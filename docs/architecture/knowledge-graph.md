@@ -21,7 +21,7 @@ flowchart TD
 
   PLATFORM --> MARKET[Marketplace]
   MARKET --> OFFERPROJ[Marketplace Offer Projection]
-  OFFERPROJ --> PRODUCT
+  OFFERPROJ --> PROD
   OFFERPROJ --> SOURCE[Business Offer Sync Reference]
   MARKET --> ORDER[Marketplace Order]
   ORDER --> LINE[Order Line]
