@@ -6,6 +6,7 @@
 
 - [ADR-0001: سه اصل معماری اکوسیستم](0001-ecosystem-architecture-principles.md)
 - [ADR-0002: مالکیت دامنه و داده](0002-domain-data-ownership.md)
+- [ADR-0003: انتقال مالکیت سبد مصرف‌کننده به B2C](0003-b2c-cart-ownership.md)
 
 ## قالب ADR جدید
 
