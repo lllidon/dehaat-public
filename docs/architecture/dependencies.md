@@ -23,6 +23,8 @@
 - tenant descriptor شامل tenantId، businessId، clusterId و databaseName
 - cluster credentials provider برای امکان چندکلاستری در آینده
 
+در بررسی مستقیم source فعلی، Core در src/main.ts global prefix با مقدار /api تنظیم نکرده و Business CoreIntegrationService مسیر POST /internal/business-tenants/resolve را فراخوانی می‌کند. پس مسیر صحیح فعلی بدون /api است. مستندات قدیمی Business در بخشی از متن prefix متفاوتی ذکر کرده‌اند؛ کد اجرایی بر متن ناسازگار اولویت دارد. endpointهای نهایی همچنان باید در dehaat-contracts ثبت و منتشر شوند.
+
 نام متغیرها و مسیرهای endpoint در کد جدید باید از contract و configuration schema رسمی گرفته شوند؛ این فهرست توصیف منبع فعلی است، نه الزام نام‌گذاری نهایی.
 
 ## نیازمندی‌های سازگاری
