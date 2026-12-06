@@ -35,9 +35,14 @@
 - MongoDB standalone باید برای مسیرهای پایه پشتیبانی شود.
 - لاگ‌ها نباید token، password، service secret یا اطلاعات شخصی غیرضروری ثبت کنند.
 
-## اختلاف مستندات legacy که باید پیش از قرارداد نهایی حل شود
+## مسیرهای داخلی تأییدشده در منبع فعلی
 
-در مستندات sarichain-back-business مسیرهای Core integration با و بدون پیشوند /api ذکر شده‌اند، در حالی که مستندات Core به نبود global prefix اشاره می‌کند. مسیر واقعی باید از controller decorators و Swagger فعلی استخراج شود. تا آن زمان endpointها در dehaat-contracts نباید قطعی اعلام شوند.
+بازبینی src/main.ts نشان می‌دهد global prefix با setGlobalPrefix تنظیم نشده است. Controllerهای Core از مسیرهای زیر استفاده می‌کنند:
+- POST /internal/business-tenants/resolve
+- GET /internal/business-tenants/active
+- GET /internal/business-catalog/:collection و مسیرهای جزئی مرتبط
+
+در Business Backend نیز CoreIntegrationService درخواست resolve را به baseUrl + /internal/business-tenants/resolve می‌فرستد. بنابراین در منبع فعلی نباید /api به این مسیرها اضافه شود. این مسیرها هنوز باید به‌صورت OpenAPI رسمی در dehaat-contracts استخراج و منتشر شوند؛ وضعیتشان در این سند «تأییدشده در source فعلی، منتشرنشده در registry» است.
 
 ## ترتیب وابستگی
 
