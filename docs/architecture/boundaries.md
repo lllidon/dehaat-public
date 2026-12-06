@@ -10,10 +10,12 @@
 | کاربران داخلی و نقش‌ها | Business | tenant-local |
 | مشتری و تأمین‌کننده خصوصی | Business | tenant-local |
 | محصول محلی، قیمت و واحد | Business | tenant-local؛ ارجاع اختیاری به Core |
+| شرایط عرضه و منبع قیمت/موجودی بازار | Business | انتشار projection از طریق Core API؛ Core منبع داده tenant نیست |
 | انبار، موجودی و گردش | Business | tenant-local |
 | سبد، فاکتور، دریافت وجه | Business | tenant-local |
 | دفتر کل و مطالبات | Business | tenant-local |
 | سفارش بازار مرکزی | Core | reference و همگام‌سازی قراردادی |
+| Marketplace Offer Projection | Core | Business منبع شرایط عرضه؛ Core نگهدارنده projection بازار |
 | فرصت و کمیسیون واسطه | Trade | تعامل از API در صورت نیاز |
 | حمل بازار مرکزی | Core Logistics | مصرف API |
 | پنل Business | همین محصول، در apps/panel | فقط Business API |
