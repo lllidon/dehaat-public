@@ -19,6 +19,8 @@ flowchart TD
   CAT --> BP[Business Product]
   BP --> PRICE[Price Tiers]
   BP --> UNIT[Units / Conversion]
+  BP --> PUB[Published Offer Terms]
+  PUB --> SYNC[Core Marketplace Offer Projection]
   WH --> STOCK[Stock Balance]
   STOCK --> MOV[Stock Movement Ledger]
 
@@ -41,6 +43,7 @@ flowchart TD
 | Business User / Role | Business | کاربر داخلی و دسترسی عملیاتی |
 | Customer / Supplier | Business | دفترچه طرف حساب اختصاصی |
 | Local Product / Price | Business | مستقل یا متصل به محصول Core |
+| Marketplace Offer Source | Business | شرایط، قیمت و موجودی منبع قبل از انتشار؛ Core فقط projection بازار را نگه می‌دارد |
 | Unit / Conversion | Business | نسبت صحیح صورت/مخرج |
 | Warehouse / Stock | Business | tenant-scoped |
 | Cart / Invoice | Business | گردش فروش داخلی |
@@ -51,6 +54,7 @@ flowchart TD
 
 - tenant database فقط با descriptor معتبر resolve می‌شود.
 - Business هیچ اتصال مستقیمی به MongoDB Core ندارد.
+- انتشار عرضه در بازار مرکزی از مسیر API قراردادی انجام می‌شود؛ Core projection بازار را نگه می‌دارد و Business منبع داده عملیاتی/قیمت tenant-local باقی می‌ماند.
 - مبلغ به‌صورت integer minor unit با currency code ذخیره می‌شود.
 - تبدیل واحد از numerator/denominator صحیح استفاده می‌کند.
 - موجودی با ledger حرکت append-only و عملیات idempotent کنترل می‌شود.
