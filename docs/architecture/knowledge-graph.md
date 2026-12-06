@@ -20,6 +20,9 @@ flowchart TD
   PROD --> OFFER[Marketplace Offer Reference]
 
   PLATFORM --> MARKET[Marketplace]
+  MARKET --> OFFERPROJ[Marketplace Offer Projection]
+  OFFERPROJ --> PRODUCT
+  OFFERPROJ --> SOURCE[Business Offer Sync Reference]
   MARKET --> ORDER[Marketplace Order]
   ORDER --> LINE[Order Line]
   ORDER --> PAY[Payment Reference]
@@ -46,10 +49,11 @@ flowchart TD
 | Organization | سازمان/کسب‌وکار ثبت‌شده | Core |
 | Tenant Registry | نگاشت سازمان تأییدشده به tenant descriptor | Core |
 | Product / Category / Brand | کاتالوگ مرجع عمومی | Core |
-| Marketplace Offer | عرضه قابل ارائه در بازار مرکزی | Core یا دامنه بازار مرکزی؛ نیازمند مدل نهایی |
+| Marketplace Offer Projection | نمایش/عرضه منتشرشده در بازار مرکزی با ارجاع به محصول و منبع فروشنده | Core؛ داده منبع قیمت/موجودی در Business یا عرضه‌دهنده |
 | Marketplace Order | سفارش ثبت‌شده در بازار مرکزی | Core |
 | Shipment / Dispatch | اجرای لجستیک مشترک | Core Logistics |
 | Visitor Session / Event | رویداد بازدید و تعامل | Core Tracking |
+| B2C Cart | سبد پایدار مصرف‌کننده | خارج از Core؛ B2C (استخراج از web_carts) |
 | Business Invoice / Ledger | فاکتور و دفتر کل داخلی کسب‌وکار | خارج از Core؛ Business |
 | Trade Opportunity / Commission | فرصت و کمیسیون شبکه تجاری | خارج از Core؛ Trade |
 
