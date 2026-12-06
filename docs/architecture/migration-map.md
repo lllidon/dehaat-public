@@ -19,7 +19,7 @@ sarichain-back روی main؛ README، package.json، src/modules و docs/archite
 | logistics | Core Logistics | حفظ در Core modular boundary؛ جداسازی سرویس فقط با ADR |
 | visitor-tracking | Core Tracking | حفظ ingestion و privacy controls |
 | business-integration | Internal Integration | بازبینی auth و contract |
-| cart | تصمیم باز | بررسی اینکه cart بازار مرکزی است یا B2C-specific |
+| cart و web_carts | dehaat-b2c | استخراج cart aggregate، persistence، merge و mutation؛ Core فقط quote/availability و checkout validation را ارائه می‌کند |
 | home-slides | احتمالاً Website/B2C | تفکیک محتوای عمومی از merchandising |
 | web-catalog.controller | API presentation | فقط endpointهای public catalog بمانند؛ منطق storefront منتقل شود |
 
@@ -34,9 +34,9 @@ sarichain-back روی main؛ README، package.json، src/modules و docs/archite
 
 ## موارد نیازمند تصمیم
 
-- مالک cart و cart persistence
+- قرارداد نهایی Cart API و migration داده web_carts به B2C
 - مالک home slides و محتوای merchandising
-- Offer در برابر Product و Business Product
+- مرز Offer Projection در Core و Business Product/price/stock source در Business
 - مرز payment/settlement پلتفرم
 - retention و anonymization برای Visitor Tracking
 - پیشوند واقعی endpointهای internal؛ اسناد legacy درباره /api اختلاف دارند.
