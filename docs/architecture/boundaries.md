@@ -13,6 +13,8 @@ Core تنها مالک داده‌ها و invariantهایی است که ماهی
 | تأیید کسب‌وکار و Tenant Registry | Core | کامل |
 | کاتالوگ مرجع | Core | کامل |
 | قیمت محلی و سطوح قیمت فروشگاه | Business | فقط reference/مصرف API |
+| Marketplace Offer Projection | Core | انتشار/نمایش در بازار بر اساس sync معتبر از Business |
+| B2C Cart و Cart Persistence | B2C | Core فقط quote/availability و checkout validation ارائه می‌کند |
 | مشتریان خصوصی فروشگاه | Business | بدون مالکیت |
 | موجودی انبار کسب‌وکار | Business | بدون مالکیت |
 | فاکتور و دفتر کل داخلی | Business | بدون مالکیت |
@@ -30,11 +32,13 @@ Core تنها مالک داده‌ها و invariantهایی است که ماهی
 5. API داخلی فقط برای service identity مجاز است؛ توکن داخلی هرگز به مرورگر ارسال نمی‌شود.
 6. سرویس‌های Core از import مستقیم مدل persistence یکدیگر پرهیز می‌کنند؛ ارتباط از interface یا contract انجام می‌شود.
 7. B2C-specific UI behavior در Core قرار نمی‌گیرد؛ وجود ماژول cart یا web controller در منبع قدیمی به‌تنهایی دلیل مالکیت Core نیست.
-8. هیچ workflow مالی Business یا Trade در Core بازسازی نمی‌شود.
+8. ماژول cart فعلی و collection وبی web_carts در Core منبع legacy هستند؛ مالکیت هدف cart به B2C منتقل می‌شود. Core همچنان قیمت/موجودی و شرایط سفارش را سمت سرور اعتبارسنجی می‌کند و سفارش رسمی بازار را ثبت می‌کند.
+9. Core می‌تواند projection عرضه کسب‌وکار را برای بازار نگهداری کند، اما منبع قیمت/موجودی tenant-local در Business باقی می‌ماند.
+10. هیچ workflow مالی Business یا Trade در Core بازسازی نمی‌شود.
 
 ## مرزهای باز برای ADR
 
-- مالک نهایی cart پایدار B2C در برابر cart صرفاً UI
+- قرارداد نهایی cart API در B2C و مرز آن با Core checkout validation
 - مالکیت و snapshot نشانی‌های تحویل مشتری
 - مرز Offer/Marketplace Listing در برابر Business Product
 - مرز Visitor Tracking خام و Analytics تجمیعی
