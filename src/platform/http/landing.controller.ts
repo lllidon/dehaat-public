@@ -9,7 +9,23 @@ const LANDING_PAGE = String.raw`<!doctype html>
   <meta name="theme-color" content="#f5f8f2">
   <meta name="description" content="Dehaat Core؛ هسته مرکزی، ماژولار و API-first پلتفرم دهات.">
   <title>دهات | هسته مرکزی پلتفرم</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link
+    rel="preload"
+    href="https://cdn.jsdelivr.net/npm/vazir-font@30.1.0/dist/Vazir-Variable.woff2"
+    as="font"
+    type="font/woff2"
+    crossorigin
+  >
   <style>
+    /* Vazir by Saber Rastikerdar — SIL Open Font License 1.1 */
+    @font-face {
+      font-family: "Vazir";
+      src: url("https://cdn.jsdelivr.net/npm/vazir-font@30.1.0/dist/Vazir-Variable.woff2") format("woff2");
+      font-style: normal;
+      font-weight: 100 900;
+      font-display: swap;
+    }
     :root {
       color-scheme: light;
       --ink: #19352b;
@@ -21,7 +37,10 @@ const LANDING_PAGE = String.raw`<!doctype html>
       --line: #e3ebe3;
       --paper: #ffffff;
       --bg: #f5f8f2;
-      font-family: Vazirmatn, IRANSans, Tahoma, "Segoe UI", sans-serif;
+      font-family: "Vazir", Tahoma, "Segoe UI", sans-serif;
+    }
+    html, body, button, input, select, textarea {
+      font-family: "Vazir", Tahoma, "Segoe UI", sans-serif;
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }

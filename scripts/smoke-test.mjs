@@ -36,6 +36,8 @@ const landingResponse = await fetch(origin + '/');
 assert.equal(landingResponse.status, 200, 'The root landing page must be available.');
 const landingHtml = await landingResponse.text();
 assert.match(landingHtml, /دهات/);
+assert.match(landingHtml, /font-family: "Vazir"/);
+assert.match(landingHtml, /Vazir-Variable\.woff2/);
 assert.ok(landingHtml.includes('href="/api/docs"'));
 
 const swaggerResponse = await fetch(origin + '/api/docs/');
