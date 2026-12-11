@@ -18,6 +18,7 @@ import { JwtAccessTokenIssuer } from './infrastructure/security/jwt-access-token
 import { JwtPanelTokenVerifier } from './infrastructure/security/jwt-panel-token-verifier';
 import { RoleRecord,RoleSchema,PermissionRecord,PermissionSchema,RolePermissionRecord,RolePermissionSchema,CustomerRoleRecord,CustomerRoleSchema,RoleRequestRecord,RoleRequestSchema } from './infrastructure/persistence/iam.schema';
 import { IamController } from './presentation/http/iam.controller';
+import { AdminUsersController } from './presentation/http/admin-users.controller';
 import { PanelAuthController } from './presentation/http/panel-auth.controller';
 
 @Module({
@@ -39,7 +40,7 @@ import { PanelAuthController } from './presentation/http/panel-auth.controller';
       }),
     }),
   ],
-  controllers: [PanelAuthController, IamController],
+  controllers: [PanelAuthController, IamController, AdminUsersController],
   providers: [
     LoginPanelUseCase,
     MongoosePlatformUserRepository,

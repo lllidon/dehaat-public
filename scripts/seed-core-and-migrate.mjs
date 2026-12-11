@@ -20,6 +20,12 @@ const roles = [
  ['regional_manager','مدیر منطقه',true,['province','county','city']],
 ];
 const permissions = [
+ ['customer.read','مشاهده مشتری'],['customer.create','ایجاد مشتری'],['customer.update','ویرایش مشتری'],['customer.archive','بایگانی مشتری'],
+ ['platform.user.read','مشاهده کاربران پنل'],['platform.user.create','ایجاد کاربر پنل'],['platform.user.update','ویرایش کاربر پنل'],['platform.user.password','تغییر رمز کاربر پنل'],
+ ['catalog.category.read','مشاهده دسته‌بندی'],['catalog.category.create','ایجاد دسته‌بندی'],['catalog.category.update','ویرایش دسته‌بندی'],['catalog.category.archive','بایگانی دسته‌بندی'],
+ ['catalog.brand.read','مشاهده برند'],['catalog.brand.create','ایجاد برند'],['catalog.brand.update','ویرایش برند'],
+ ['catalog.attribute.read','مشاهده فیلترهای دسته‌بندی'],['catalog.attribute.create','ایجاد فیلتر دسته‌بندی'],['catalog.attribute.update','ویرایش فیلتر دسته‌بندی'],
+ ['catalog.unit.read','مشاهده واحدها'],['catalog.unit.create','ایجاد واحد'],['catalog.product.archive','بایگانی محصول'],
  ['customer.address.read','مشاهده آدرس'],['customer.address.create','ایجاد آدرس'],['customer.address.update','ویرایش آدرس'],['customer.address.delete','حذف آدرس'],
  ['catalog.product.read','مشاهده محصول'],['catalog.product.create','ایجاد محصول'],['catalog.product.update','ویرایش محصول'],['catalog.product.publish','انتشار محصول'],
  ['order.read','مشاهده سفارش'],['order.accept','پذیرش سفارش'],['order.deliver','تحویل سفارش'],
