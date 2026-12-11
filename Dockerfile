@@ -11,6 +11,6 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm install --omit=dev --no-audit --no-fund
 COPY --from=build /app/dist ./dist
-EXPOSE 124
+EXPOSE 3124
 USER node
 CMD ["node", "dist/main.js"]

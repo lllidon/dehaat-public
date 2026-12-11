@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-const port = process.env.PORT ?? '124';
+const port = process.env.PORT ?? '3124';
 const baseUrl = 'http://127.0.0.1:' + port + '/api';
 const pause = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));

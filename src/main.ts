@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  const port = config.get<number>('PORT', 124);
+  const port = config.get<number>('PORT', 3124);
   await app.listen(port, '0.0.0.0');
 }
 

@@ -21,7 +21,7 @@ jobs:
           --health-retries 10
     env:
       NODE_ENV: test
-      PORT: 124
+      PORT: 3124
       MONGODB_URI: mongodb://127.0.0.1:27017
       MONGODB_DATABASE: dehaat_core_ci
       JWT_SECRET: ci-test-secret-with-at-least-32-bytes-long
