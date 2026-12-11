@@ -23,13 +23,16 @@ export class PlatformUserRecord {
   @Prop({ type: Date, default: null }) lastLoginAt?: Date | null;
   @Prop({ type: Date, default: null }) passwordChangedAt?: Date | null;
 
+  @Prop({ type: [String], default: [] }) access!: string[];
+  @Prop({ type: { displayName: String, avatarUrl: String, locale: String }, _id: false, default: {} }) profile!: { displayName?: string; avatarUrl?: string; locale?: string };
+
   @Prop({ required: true, select: false })
   passwordHash: string;
 
   @Prop({
     type: [String],
     enum: Object.values(PlatformRole),
-    default: [PlatformRole.PLATFORM_ADMIN],
+    default: [],
     required: true,
   })
   roles: PlatformRole[];

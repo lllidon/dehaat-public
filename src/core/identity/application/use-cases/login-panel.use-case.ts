@@ -55,6 +55,9 @@ export class LoginPanelUseCase {
         id: user.id,
         email: user.email,
         roles: user.roles,
+        username: user.username,
+        access: user.access ?? [],
+        profile: user.profile ?? {},
       },
     };
   }

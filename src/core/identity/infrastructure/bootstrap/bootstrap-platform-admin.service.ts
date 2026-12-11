@@ -23,9 +23,8 @@ export class BootstrapPlatformAdminService implements OnApplicationBootstrap {
     const email = this.config.get<string>('BOOTSTRAP_ADMIN_EMAIL', '').trim();
     const password = this.config.get<string>('BOOTSTRAP_ADMIN_PASSWORD', '');
 
-    if (!email && !password) {
-      return;
-    }
+    if (!email || !password) return;
+    if (!this.users.count || await this.users.count() !== 0) return;
 
     const existingUser = await this.users.findByEmail(email);
     if (existingUser) {
@@ -35,6 +34,9 @@ export class BootstrapPlatformAdminService implements OnApplicationBootstrap {
 
     await this.users.create({
       email,
+      username: 'milad',
+      access: ['*'],
+      profile: { displayName: 'Milad', locale: 'fa-IR' },
       passwordHash: await this.passwordHasher.hash(password),
       roles: [PlatformRole.PLATFORM_ADMIN],
       isActive: true,

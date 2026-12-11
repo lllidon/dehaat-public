@@ -14,12 +14,14 @@ export class MongoosePlatformUserRepository implements PlatformUserRepository {
 
   async findByEmail(email: string): Promise<PlatformUser | null> {
     const document = await this.model
-      .findOne({ email: email.trim().toLowerCase() })
+      .findOne(email.includes('@') ? { email: email.trim().toLowerCase() } : { username: email.trim().toLowerCase() })
       .select('+passwordHash')
       .exec();
 
     return document ? this.toDomain(document) : null;
   }
+
+  async count(): Promise<number> { return this.model.countDocuments().exec(); }
 
   async create(input: CreatePlatformUserInput): Promise<PlatformUser> {
     const document = await this.model.create(input);
@@ -40,6 +42,8 @@ export class MongoosePlatformUserRepository implements PlatformUserRepository {
       passwordChangedAt: document.passwordChangedAt ?? null,
       passwordHash: document.passwordHash,
       roles: document.roles,
+      access: document.access ?? [],
+      profile: document.profile ?? {},
       isActive: document.isActive,
       createdAt: document.createdAt,
     };
