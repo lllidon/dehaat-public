@@ -71,7 +71,11 @@ describe('Core catalog persistence invariants', () => {
       createdBy: actorId,
       updatedBy: actorId,
     });
-    await expect(product.validate()).rejects.toHaveProperty('errors.physical.temperatureMinC');
+    const validationError = await product.validate().then(
+      () => null,
+      (error: { errors?: Record<string, unknown> }) => error,
+    );
+    expect(validationError?.errors?.['physical.temperatureMinC']).toBeDefined();
   });
 
   it('requires base units to reference themselves with factor one', async () => {
