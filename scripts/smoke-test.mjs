@@ -40,7 +40,18 @@ assert.ok(landingHtml.includes('href="/api/docs"'));
 
 const swaggerResponse = await fetch(origin + '/api/docs/');
 assert.equal(swaggerResponse.status, 200, 'Swagger UI must be available.');
-assert.match(await swaggerResponse.text(), /swagger-ui/);
+const swaggerHtml = await swaggerResponse.text();
+assert.match(swaggerHtml, /swagger-ui/);
+assert.match(
+  swaggerResponse.headers.get('content-security-policy') ?? '',
+  /script-src[^;]*'unsafe-inline'/,
+  'Swagger bootstrap script must be allowed by its route-specific CSP.',
+);
+assert.doesNotMatch(
+  landingResponse.headers.get('content-security-policy') ?? '',
+  /script-src[^;]*'unsafe-inline'/,
+  'The public landing page must retain the default restrictive script policy.',
+);
 
 const liveness = await fetch(baseUrl + '/health/live');
 assert.equal(liveness.status, 200);

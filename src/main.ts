@@ -14,7 +14,30 @@ async function bootstrap(): Promise<void> {
     .map((origin) => origin.trim())
     .filter(Boolean);
 
-  app.use(helmet());
+  const standardSecurityHeaders = helmet();
+  // Swagger UI ships an inline bootstrap script; relax script-src only on its own routes.
+  const swaggerSecurityHeaders = helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        fontSrc: ["'self'", 'https:', 'data:'],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+        imgSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        scriptSrcAttr: ["'none'"],
+        styleSrc: ["'self'", 'https:', "'unsafe-inline'"],
+      },
+    },
+  });
+  app.use((request, response, next) => {
+    const securityHeaders = request.path.startsWith('/api/docs')
+      ? swaggerSecurityHeaders
+      : standardSecurityHeaders;
+    securityHeaders(request, response, next);
+  });
   app.enableCors({
     origin: corsOrigins.length > 0 ? corsOrigins : false,
     credentials: true,
