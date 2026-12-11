@@ -45,6 +45,7 @@ export class LoginPanelUseCase {
     const accessToken = await this.tokenIssuer.issue({
       userId: user.id,
       roles: user.roles,
+      access: user.access ?? [],
     });
 
     return {
@@ -55,6 +56,9 @@ export class LoginPanelUseCase {
         id: user.id,
         email: user.email,
         roles: user.roles,
+        access: user.access ?? [],
+        profile: user.profile ?? {},
+        username: user.username,
         username: user.username,
         access: user.access ?? [],
         profile: user.profile ?? {},

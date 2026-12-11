@@ -35,6 +35,7 @@ describe('LoginPanelUseCase', () => {
     expect(tokenIssuer.issue).toHaveBeenCalledWith({
       userId: 'admin-1',
       roles: [PlatformRole.PLATFORM_ADMIN],
+      access: [],
     });
     expect(result.accessToken).toBe('signed-token');
     expect(result.expiresIn).toBe(900);

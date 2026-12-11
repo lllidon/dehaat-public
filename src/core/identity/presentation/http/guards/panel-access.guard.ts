@@ -14,11 +14,13 @@ import {
   PanelTokenVerifier,
 } from '../../../application/ports/panel-token-verifier';
 import { PlatformRole } from '../../../domain/platform-role';
+import { REQUIRED_ACCESS_KEY } from './require-access.decorator';
 import { REQUIRED_ROLES_KEY } from '../decorators/require-roles.decorator';
 
 export interface PanelPrincipal {
   userId: string;
   roles: PlatformRole[];
+  access: string[];
 }
 
 export interface PanelRequest extends Request {
@@ -56,7 +58,8 @@ export class PanelAccessGuard implements CanActivate {
     if (
       !payload.sub ||
       !Array.isArray(payload.roles) ||
-      !payload.roles.every((role) => Object.values(PlatformRole).includes(role))
+      !payload.roles.every((role) => Object.values(PlatformRole).includes(role)) ||
+      (payload.access !== undefined && (!Array.isArray(payload.access) || !payload.access.every((permission) => typeof permission === 'string')))
     ) {
       throw new UnauthorizedException('The panel access token is invalid.');
     }
@@ -64,6 +67,7 @@ export class PanelAccessGuard implements CanActivate {
     request.user = {
       userId: payload.sub,
       roles: payload.roles,
+      access: payload.access ?? [],
     };
 
     const requiredRoles =
@@ -77,6 +81,11 @@ export class PanelAccessGuard implements CanActivate {
       !requiredRoles.some((role) => request.user.roles.includes(role))
     ) {
       throw new ForbiddenException('You do not have permission to perform this action.');
+    }
+
+    const requiredAccess = this.reflector.getAllAndOverride<string[]>(REQUIRED_ACCESS_KEY, [context.getHandler(), context.getClass()]) ?? [];
+    if (requiredAccess.length && !request.user.access.includes('*') && !requiredAccess.every((permission) => request.user.access.includes(permission))) {
+      throw new ForbiddenException('You do not have the required permission.');
     }
 
     return true;

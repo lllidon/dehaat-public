@@ -7,11 +7,12 @@ import { PlatformRole } from '../../domain/platform-role';
 export class JwtAccessTokenIssuer implements AccessTokenIssuer {
   constructor(private readonly jwt: JwtService) {}
 
-  issue(input: { userId: string; roles: PlatformRole[] }): Promise<string> {
+  issue(input: { userId: string; roles: PlatformRole[]; access?: string[] }): Promise<string> {
     return this.jwt.signAsync(
       {
         sub: input.userId,
         roles: input.roles,
+        access: input.access ?? [],
       },
       {
         audience: 'panel',
