@@ -73,9 +73,9 @@ export class OrganizationRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null }) approvedBy?: Types.ObjectId | null;
   @Prop({ type: Date, default: null }) rejectedAt?: Date | null;
   @Prop({ type: MongoSchema.Types.ObjectId, default: null }) rejectedBy?: Types.ObjectId | null;
-  @Prop({ trim: true, maxlength: 1000, default: null }) rejectionReason?: string | null;
+  @Prop({ type: String, trim: true, maxlength: 1000, default: null }) rejectionReason?: string | null;
   @Prop({ type: Date, default: null }) suspendedAt?: Date | null;
-  @Prop({ trim: true, maxlength: 1000, default: null }) suspensionReason?: string | null;
+  @Prop({ type: String, trim: true, maxlength: 1000, default: null }) suspensionReason?: string | null;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true }) createdBy!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true }) updatedBy!: Types.ObjectId;
   @Prop({ type: Date, default: null }) archivedAt?: Date | null;
