@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
+import { normalizeMobile } from '../../domain/customer';
 import { CustomerStatus } from '../../domain/customer-status';
 
 export type CustomerDocument = HydratedDocument<CustomerRecord>;
@@ -16,7 +17,7 @@ export class CustomerRecord {
   @Prop({ required: true, trim: true, maxlength: 80 })
   lastName: string;
 
-  @Prop({ required: true, trim: true })
+  @Prop({ required: true, trim: true, set: normalizeMobile })
   mobile: string;
 
   @Prop({ type: String, trim: true, lowercase: true, default: null })

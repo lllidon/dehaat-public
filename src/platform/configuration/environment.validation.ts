@@ -46,7 +46,8 @@ export function validateEnvironment(
     );
   }
 
-  if (adminPassword && (adminPassword.length < 12 || adminPassword.length > 128)) {
+  const localBootstrap = environment.NODE_ENV !== 'production' && environment.ALLOW_INSECURE_LOCAL_BOOTSTRAP === 'true';
+  if (adminPassword && (adminPassword.length < (localBootstrap ? 6 : 12) || adminPassword.length > 128)) {
     throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain 12 to 128 characters.');
   }
 

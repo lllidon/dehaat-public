@@ -23,6 +23,8 @@ export interface PlatformUser {
 export interface CreatePlatformUserInput {
   email: string;
   username?: string;
+  access?: string[];
+  profile?: PlatformUserProfile;
   passwordHash: string;
   roles: PlatformRole[];
   isActive: boolean;
