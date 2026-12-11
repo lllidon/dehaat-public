@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './platform/http/api-exception.filter';
 
@@ -32,7 +33,7 @@ async function bootstrap(): Promise<void> {
       },
     },
   });
-  app.use((request, response, next) => {
+  app.use((request: Request, response: Response, next: NextFunction) => {
     const securityHeaders = request.path.startsWith('/api/docs')
       ? swaggerSecurityHeaders
       : standardSecurityHeaders;
