@@ -52,6 +52,7 @@ const documentSchema = SchemaFactory.createForClass(OrganizationDocument);
 export class OrganizationRecord {
   @Prop({ required: true, trim: true, maxlength: 160 }) name!: string;
   @Prop({ trim: true, maxlength: 180 }) legalName?: string;
+  @Prop({ trim: true, maxlength: 20000 }) description?: string;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 40, match: /^[a-z0-9][a-z0-9-]{0,39}$/ })
   code!: string;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 80, match: /^[a-z0-9][a-z0-9-]{0,79}$/ })

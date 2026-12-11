@@ -64,7 +64,7 @@ All cross-service references are identifiers and versioned API contracts. Other 
 
 - Category: code, name, slug, parentId, level, ancestorIds[], image/description, tags, active/featured and sort order. Level 1 has no parent; levels 2 and 3 require the corresponding ancestor path.
 - Brand: code/name/slug, description, logo, country, website, tags and active state.
-- Product: sku, barcode, kind, masterProductId, category/brand references, image gallery, attributes, baseUnitCode, alternativeUnitCodes[], origin country and publish lifecycle.
+- Product: sku, barcode, kind, masterProductId, category/brand references, image gallery, attributes, baseUnitCode, alternativeUnitCodes[], origin country, publish lifecycle and physical/logistics attributes (density, shipping weight, refrigeration, temperature band, fragility and dimensions).
 - Product catalog intentionally excludes price, merchant price levels, offers, and inventory. Those values have different owners and lifecycles.
 - Tags have a scope (general, category, brand, product) and a unique key.
 - Units define dimension, base unit, conversion factor and display precision. Conversion records explicitly define source, target and positive factor.

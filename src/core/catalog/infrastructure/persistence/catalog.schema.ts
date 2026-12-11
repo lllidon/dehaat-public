@@ -83,6 +83,27 @@ export class ProductAttributeRecord {
 
 const productAttributeSchema = SchemaFactory.createForClass(ProductAttributeRecord);
 
+
+@Schema({ _id: false, strict: 'throw' })
+export class ProductDimensionsRecord {
+  @Prop({ required: true, min: Number.MIN_VALUE, max: 100000 }) lengthMm!: number;
+  @Prop({ required: true, min: Number.MIN_VALUE, max: 100000 }) widthMm!: number;
+  @Prop({ required: true, min: Number.MIN_VALUE, max: 100000 }) heightMm!: number;
+}
+const productDimensionsSchema = SchemaFactory.createForClass(ProductDimensionsRecord);
+
+@Schema({ _id: false, strict: 'throw' })
+export class ProductPhysicalRecord {
+  @Prop({ min: Number.MIN_VALUE, max: 10000 }) standardDensityKgM3?: number;
+  @Prop({ min: Number.MIN_VALUE, max: 100000000 }) shippingWeightG?: number;
+  @Prop({ type: Boolean, default: false }) requiresRefrigeration!: boolean;
+  @Prop({ type: Number, min: -80, max: 80 }) temperatureMinC?: number;
+  @Prop({ type: Number, min: -80, max: 80 }) temperatureMaxC?: number;
+  @Prop({ type: Boolean, default: false }) fragile!: boolean;
+  @Prop({ type: productDimensionsSchema }) shippingDimensions?: ProductDimensionsRecord;
+}
+const productPhysicalSchema = SchemaFactory.createForClass(ProductPhysicalRecord);
+
 @Schema({ collection: 'products', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class ProductRecord extends CatalogEntryBase {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ })
@@ -102,6 +123,7 @@ export class ProductRecord extends CatalogEntryBase {
   @Prop({ trim: true, uppercase: true, maxlength: 2, match: /^[A-Z]{2}$/ }) originCountryCode?: string;
   @Prop({ type: Boolean, default: false }) isPublished!: boolean;
   @Prop({ type: Date, default: null }) publishedAt?: Date | null;
+  @Prop({ type: productPhysicalSchema, default: undefined }) physical?: ProductPhysicalRecord;
   @Prop({ type: Date, default: null }) archivedAt?: Date | null;
 }
 export const ProductSchema = SchemaFactory.createForClass(ProductRecord);
@@ -117,6 +139,13 @@ ProductSchema.pre('validate', function () {
   }
   if (this.kind === ProductKind.VARIANT && this.masterProductId == null) {
     this.invalidate('masterProductId', 'A variant must reference its master product.');
+  }
+  const physical = this.physical;
+  if ((physical?.temperatureMinC == null) !== (physical?.temperatureMaxC == null)) {
+    this.invalidate('physical.temperatureMinC', 'Provide both minimum and maximum transport temperatures.');
+  }
+  if (physical?.temperatureMinC != null && physical?.temperatureMaxC != null && physical.temperatureMinC > physical.temperatureMaxC) {
+    this.invalidate('physical.temperatureMinC', 'Minimum transport temperature cannot exceed maximum temperature.');
   }
 });
 

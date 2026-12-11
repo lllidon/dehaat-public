@@ -58,6 +58,22 @@ describe('Core catalog persistence invariants', () => {
     await expect(product.validate()).rejects.toHaveProperty('errors.masterProductId');
   });
 
+  it('rejects invalid minimum/maximum transport temperature ranges', async () => {
+    const product = new ProductModel({
+      name: 'Cold-chain item',
+      slug: 'cold-chain-item',
+      sku: 'SKU-COLD-CHAIN',
+      kind: 'master',
+      masterProductId: null,
+      categoryId: new Types.ObjectId(),
+      baseUnitCode: 'kg',
+      physical: { temperatureMinC: 8, temperatureMaxC: -2 },
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+    await expect(product.validate()).rejects.toHaveProperty('errors.physical.temperatureMinC');
+  });
+
   it('requires base units to reference themselves with factor one', async () => {
     const unit = new UnitModel({
       code: 'kg',
