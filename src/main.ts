@@ -8,7 +8,7 @@ import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './platform/http/api-exception.filter';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, { logger: ['error', 'warn', 'fatal'] });
   const config = app.get(ConfigService);
   const corsOrigins = (config.get<string>('CORS_ORIGINS') ?? '')
     .split(',')
@@ -82,6 +82,7 @@ async function bootstrap(): Promise<void> {
 
   const port = config.get<number>('PORT', 3124);
   await app.listen(port, '0.0.0.0');
+  console.log(`Dehaat Core is running at http://localhost:${port} | Swagger: http://localhost:${port}/api/docs`);
 }
 
 void bootstrap();
