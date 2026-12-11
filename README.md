@@ -79,7 +79,7 @@ src/
 - Geography: استان و شهر با کد مرجع و مختصات تقریبی.
 - Audit: سوابق تغییرات و عملیات مدیریتی.
 - Visitor Tracking: نشست و رویداد بازدیدکننده با نگهداری محدود.
-- Public Directory: فهرست عمومی تأمین‌کننده، تولیدکننده و ارائه‌دهنده خدمت.
+- Public Directory: فهرست عمومی تأمین‌کننده، تولیدکننده و ارائه‌دهنده خدمت.\n- Logistics: درخواست حمل، ناوگان، تجمیع سفارش‌های آماده ارسال، تخصیص متناسب هزینه و تأیید تحویل.\n- Analytics: projection رویدادمحور فروش و گزارش‌های مدیریتی.\n- Organization Review: گردش بررسی و ارتقای حساب سازمانی.
 
 برای درج idempotent اطلاعات مرجع استان و شهر که از نسخه قبلی سامانه بازبینی و با مجوز MIT نگهداری شده است:
 
@@ -109,7 +109,7 @@ API به‌صورت پیش‌فرض روی پورت 3124 اجرا می‌شود.
 
 برای ایجاد اولین مدیر پنل، هر دو متغیر bootstrap باید فقط در اولین راه‌اندازی تنظیم شوند؛ اگر حساب از قبل وجود داشته باشد، رمز آن بازنویسی نمی‌شود.
 
-## API فعلی
+## ماژول‌های عملیاتی جدید\n\n- درخواست و بررسی ارتقای حساب: `POST /api/integration/organizations/:id/submit` و `/api/panel/organizations/*`\n- حمل‌ونقل: `/api/panel/logistics/*` و `/api/integration/logistics/*`\n- تحلیل فروش: `/api/panel/analytics/sales/*` و `/api/integration/analytics/sales-events`\n\nبرای ارتباط سرویس به سرویس، `CORE_INTEGRATION_API_KEY` را در `.env` با یک مقدار تصادفی حداقل ۳۲ بایتی تنظیم کنید. این کلید فقط باید در سرورهای مورد اعتماد نگهداری شود. قراردادها و مرزهای مالی در `docs/architecture/logistics-v1.md` و `docs/architecture/sales-analytics-v1.md` مستند شده‌اند.\n\n## API فعلی
 
 - POST /api/panel/auth/login
 - GET /api/panel/customer

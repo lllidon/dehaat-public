@@ -21,6 +21,11 @@ describe('validateEnvironment', () => {
     ).toThrow('JWT_SECRET');
   });
 
+  it('accepts an optional strong integration key and rejects a weak one', () => {
+    expect(validateEnvironment({ ...validEnvironment, CORE_INTEGRATION_API_KEY: 'a-secure-integration-key-with-at-least-32-bytes' })).toMatchObject({ CORE_INTEGRATION_API_KEY: 'a-secure-integration-key-with-at-least-32-bytes' });
+    expect(() => validateEnvironment({ ...validEnvironment, CORE_INTEGRATION_API_KEY: 'short' })).toThrow('CORE_INTEGRATION_API_KEY');
+  });
+
   it('requires both bootstrap administrator settings together', () => {
     expect(() =>
       validateEnvironment({
