@@ -52,6 +52,6 @@ import { PanelAccessGuard } from './presentation/http/guards/panel-access.guard'
     BootstrapPlatformAdminService,
     PanelAccessGuard,
   ],
-  exports: [PanelAccessGuard],
+  exports: [PanelAccessGuard, JwtModule],
 })
 export class IdentityModule {}
