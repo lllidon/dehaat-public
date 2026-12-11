@@ -10,7 +10,7 @@ The order/commerce service remains the source of truth for orders, customer frei
 2. Core stores a transport request and returns a one-time six-digit delivery code. The trusted commerce/notification service must deliver that code to the customer; only a bcrypt hash is persisted.
 3. Operations registers drivers and vehicles, then creates a consolidated trip from compatible ready requests.
 4. Core validates driver qualification and license expiry, vehicle shipment-class support, refrigeration needs, weight and volume capacity, and that every customer freight amount is already paid.
-5. The trip carrier quote is split across shipments proportionally to shipment weight. Integer rounding remainder is assigned to the final allocation so allocations sum exactly to the carrier quote.
+5. The trip carrier quote is split across shipments proportionally to each order's originally quoted customer freight (the default allocation basis). Weight or volume can be selected explicitly for special carrier contracts. Integer rounding remainder is assigned to the final allocation so allocations sum exactly to the carrier quote.
 6. Customer freight remains the amount collected per order before consolidation. Platform transport margin is `sum(customerFreightKarsas) - carrierCostKarsas`. A trip cannot be created with a negative margin.
 7. Trip transitions are guarded. Once in transit, the trusted integration verifies each customer's delivery code. The trip is completed when all its shipments are delivered.
 

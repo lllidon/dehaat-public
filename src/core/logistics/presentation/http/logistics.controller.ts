@@ -13,5 +13,6 @@ export class LogisticsController{constructor(private service:LogisticsService,@I
 @ApiTags('Integration / Logistics')@UseGuards(CoreIntegrationGuard)@Controller('integration/logistics')
 export class LogisticsIntegrationController{constructor(private service:LogisticsService){}
 @Post('ready-orders')@ApiOperation({summary:'Idempotently register an order that is ready for dispatch; returns a one-time delivery code for customer notification.'})ready(@Body()b:ReadyOrderDto){return this.service.readyOrder(b);}
+@Post('trips/:tripId/status')@ApiOperation({summary:'Apply a driver-side trip status update after the calling gateway verifies driver ownership.'})updateTripStatus(@Param('tripId',ParseObjectIdPipe)tripId:string,@Body()b:UpdateTripStatusDto){return this.service.transitionTrip(tripId,b.status as any);}
 @Post('trips/:tripId/deliveries/:orderId/confirm')@ApiOperation({summary:'Verify customer delivery code and complete the shipment.'})confirm(@Param('tripId',ParseObjectIdPipe)tripId:string,@Param('orderId')orderId:string,@Body('code')code:string){if(typeof code!=='string'||!/^\d{6}$/.test(code))throw new NotFoundException('A six-digit delivery code is required.');return this.service.confirmDelivery(tripId,orderId,code);}
 }
