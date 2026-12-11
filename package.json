@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Dehaat platform core API",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "nest build",
     "start": "node dist/main.js",
@@ -14,7 +16,8 @@
     "test:cov": "jest --coverage --runInBand",
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke-test.mjs",
-    "seed:geography": "node scripts/seed-geography.mjs"
+    "seed:geography": "node scripts/seed-geography.mjs",
+    "seed:core": "node scripts/seed-core-and-migrate.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
