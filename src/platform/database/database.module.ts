@@ -10,7 +10,8 @@ import { MongooseModule } from '@nestjs/mongoose';
       useFactory: (config: ConfigService) => ({
         uri: config.getOrThrow<string>('MONGODB_URI'),
         dbName: config.get<string>('MONGODB_DATABASE', 'dehaat_core'),
-        autoIndex: config.get<string>('NODE_ENV') !== 'production',
+        // This is a new, empty database. Build declared indexes during bootstrap.
+        autoIndex: true,
         serverSelectionTimeoutMS: 10000,
         maxPoolSize: 10,
         minPoolSize: 0,

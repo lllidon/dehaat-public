@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, HydratedDocument, Model } from 'mongoose';
+import { HydratedDocument, Model } from 'mongoose';
 import { Customer } from '../../domain/customer';
 import { CustomerAlreadyExistsError } from '../../domain/customer.errors';
 import { CustomerStatus } from '../../domain/customer-status';
@@ -36,7 +36,7 @@ export class MongooseCustomerRepository implements CustomerRepository {
   }
 
   async list(filter: CustomerListFilter): Promise<PaginatedCustomers> {
-    const query: FilterQuery<CustomerRecord> = {};
+    const query: Record<string, any> = {};
 
     if (filter.status) {
       query.status = filter.status;
