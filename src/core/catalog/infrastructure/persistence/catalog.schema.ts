@@ -15,6 +15,10 @@ const imageReference = {
 
 abstract class CatalogEntryBase {
   @Prop({ required: true, trim: true, maxlength: 160 }) name!: string;
+  @Prop({ trim: true, maxlength: 180 }) title?: string;
+  @Prop({ trim: true, maxlength: 180 }) metaTitle?: string;
+  @Prop({ trim: true, maxlength: 320 }) metaDescription?: string;
+  @Prop({ trim: true, maxlength: 500 }) imageAlt?: string;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 180, match: safeSlug }) slug!: string;
   @Prop({ trim: true, maxlength: 500 }) shortDescription?: string;
   @Prop({ trim: true, maxlength: 20000 }) description?: string;
@@ -204,3 +208,22 @@ export class UnitConversionRecord {
 export const UnitConversionSchema = SchemaFactory.createForClass(UnitConversionRecord);
 UnitConversionSchema.index({ fromCode: 1, toCode: 1 }, { unique: true, name: 'uniq_unit_conversion_pair' });
 UnitConversionSchema.index({ toCode: 1, isActive: 1 }, { name: 'unit_conversion_reverse_lookup' });
+
+@Schema({ collection: 'category_attribute_definitions', timestamps: true, versionKey: false, strict: 'throw' })
+export class CategoryAttributeDefinitionRecord {
+ @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) categoryId!: Types.ObjectId;
+ @Prop({ required: true, trim: true, lowercase: true, maxlength: 80, match: /^[a-z0-9][a-z0-9._-]*$/ }) key!: string;
+ @Prop({ required: true, trim: true, maxlength: 100 }) label!: string;
+ @Prop({ required: true, enum: ['text','number','boolean','select','multiselect','range'] }) type!: string;
+ @Prop({ type: [String], default: [] }) options!: string[];
+ @Prop({ type: Boolean, default: false }) required!: boolean;
+ @Prop({ type: Boolean, default: true }) isFilterable!: boolean;
+ @Prop({ type: Boolean, default: true }) isVariantAxis!: boolean;
+ @Prop({ type: Number, default: 0, min: 0, max: 10000 }) sortOrder!: number;
+ @Prop({ trim: true, maxlength: 30 }) unitCode?: string;
+ @Prop({ type: MongoSchema.Types.Mixed, default: null }) validation?: Record<string, unknown> | null;
+ @Prop({ type: Boolean, default: true }) isActive!: boolean;
+}
+export const CategoryAttributeDefinitionSchema = SchemaFactory.createForClass(CategoryAttributeDefinitionRecord);
+CategoryAttributeDefinitionSchema.index({ categoryId: 1, key: 1 }, { unique: true, name: 'uniq_category_attribute_key' });
+CategoryAttributeDefinitionSchema.index({ categoryId: 1, isFilterable: 1, isActive: 1, sortOrder: 1 });

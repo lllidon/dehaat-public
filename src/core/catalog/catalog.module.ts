@@ -1,3 +1,6 @@
+import { CatalogAdminController } from './presentation/http/catalog-admin.controller';
+import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
+import { IdentityModule } from '../identity/identity.module';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
@@ -12,11 +15,14 @@ import {
   UnitConversionRecord,
   UnitConversionSchema,
   UnitRecord,
+  CategoryAttributeDefinitionRecord,
+  CategoryAttributeDefinitionSchema,
   UnitSchema,
 } from './infrastructure/persistence/catalog.schema';
 
 @Module({
   imports: [
+    IdentityModule,
     MongooseModule.forFeature([
       { name: CategoryRecord.name, schema: CategorySchema },
       { name: BrandRecord.name, schema: BrandSchema },
@@ -24,8 +30,11 @@ import {
       { name: TagRecord.name, schema: TagSchema },
       { name: UnitRecord.name, schema: UnitSchema },
       { name: UnitConversionRecord.name, schema: UnitConversionSchema },
+      { name: CategoryAttributeDefinitionRecord.name, schema: CategoryAttributeDefinitionSchema },
     ]),
   ],
+  controllers: [CatalogAdminController],
+  providers: [PanelAccessGuard],
   exports: [MongooseModule],
 })
 export class CatalogModule {}

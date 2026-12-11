@@ -16,6 +16,8 @@ import {
 import { BcryptJsPasswordHasher } from './infrastructure/security/bcryptjs-password-hasher';
 import { JwtAccessTokenIssuer } from './infrastructure/security/jwt-access-token-issuer';
 import { JwtPanelTokenVerifier } from './infrastructure/security/jwt-panel-token-verifier';
+import { RoleRecord, RoleSchema, PermissionRecord, PermissionSchema, RolePermissionRecord, RolePermissionSchema, CustomerRoleRecord, CustomerRoleSchema, RoleRequestRecord, RoleRequestSchema } from './infrastructure/persistence/iam.schema';
+import { IamController } from './presentation/http/iam.controller';
 import { PanelAuthController } from './presentation/http/panel-auth.controller';
 
 @Module({
@@ -23,6 +25,11 @@ import { PanelAuthController } from './presentation/http/panel-auth.controller';
     ConfigModule,
     MongooseModule.forFeature([
       { name: PlatformUserRecord.name, schema: PlatformUserSchema },
+      { name: RoleRecord.name, schema: RoleSchema },
+      { name: PermissionRecord.name, schema: PermissionSchema },
+      { name: RolePermissionRecord.name, schema: RolePermissionSchema },
+      { name: CustomerRoleRecord.name, schema: CustomerRoleSchema },
+      { name: RoleRequestRecord.name, schema: RoleRequestSchema },
     ]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -32,7 +39,7 @@ import { PanelAuthController } from './presentation/http/panel-auth.controller';
       }),
     }),
   ],
-  controllers: [PanelAuthController],
+  controllers: [PanelAuthController, IamController],
   providers: [
     LoginPanelUseCase,
     MongoosePlatformUserRepository,
