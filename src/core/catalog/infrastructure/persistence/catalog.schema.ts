@@ -29,7 +29,7 @@ abstract class CatalogEntryBase {
   updatedAt: Date;
 }
 
-@Schema({ collection: 'categories', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'categories', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class CategoryRecord extends CatalogEntryBase {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 40, match: /^[A-Z0-9][A-Z0-9_-]*$/ })
   code!: string;
@@ -57,7 +57,7 @@ CategorySchema.pre('validate', function () {
   }
 });
 
-@Schema({ collection: 'brands', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'brands', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class BrandRecord extends CatalogEntryBase {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 40, match: /^[A-Z0-9][A-Z0-9_-]*$/ })
   code!: string;
@@ -83,7 +83,7 @@ export class ProductAttributeRecord {
 
 const productAttributeSchema = SchemaFactory.createForClass(ProductAttributeRecord);
 
-@Schema({ collection: 'products', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'products', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class ProductRecord extends CatalogEntryBase {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ })
   sku!: string;

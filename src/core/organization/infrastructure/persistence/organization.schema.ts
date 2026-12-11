@@ -48,7 +48,7 @@ const contactSchema = SchemaFactory.createForClass(OrganizationContact);
 const addressSchema = SchemaFactory.createForClass(OrganizationAddress);
 const documentSchema = SchemaFactory.createForClass(OrganizationDocument);
 
-@Schema({ collection: 'organizations', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'organizations', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class OrganizationRecord {
   @Prop({ required: true, trim: true, maxlength: 160 }) name!: string;
   @Prop({ trim: true, maxlength: 180 }) legalName?: string;
@@ -92,7 +92,7 @@ OrganizationSchema.index(
 OrganizationSchema.index({ status: 1, createdAt: -1 }, { name: 'organization_status_created' });
 OrganizationSchema.index({ ownerUserId: 1, status: 1 }, { name: 'organization_owner_status' });
 
-@Schema({ collection: 'organization_memberships', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'organization_memberships', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class OrganizationMembershipRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, required: true }) organizationId!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true }) userId!: Types.ObjectId;
@@ -116,7 +116,7 @@ OrganizationMembershipSchema.index(
 OrganizationMembershipSchema.index({ userId: 1, status: 1 }, { name: 'membership_user_status' });
 OrganizationMembershipSchema.index({ organizationId: 1, status: 1, createdAt: -1 }, { name: 'membership_org_status' });
 
-@Schema({ collection: 'tenant_registry', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'tenant_registry', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class TenantRegistryRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, unique: true }) organizationId!: Types.ObjectId;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 80, match: /^[a-z0-9][a-z0-9-]{0,79}$/ })

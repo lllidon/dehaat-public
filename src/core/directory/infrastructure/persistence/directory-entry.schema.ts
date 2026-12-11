@@ -23,7 +23,7 @@ export class DirectoryAssetRecord {
 }
 const assetSchema = SchemaFactory.createForClass(DirectoryAssetRecord);
 
-@Schema({ collection: 'public_directory_entries', timestamps: true, versionKey: false, strict: 'throw', optimisticConcurrency: true })
+@Schema({ collection: 'public_directory_entries', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class DirectoryEntryRecord {
   @Prop({ required: true, trim: true, maxlength: 160 }) name!: string;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 180, match: /^[a-z0-9][a-z0-9-]{0,179}$/ })
