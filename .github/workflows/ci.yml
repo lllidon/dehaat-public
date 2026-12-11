@@ -9,6 +9,25 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      PORT: 124
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DATABASE: dehaat_core_ci
+      JWT_SECRET: ci-test-secret-with-at-least-32-bytes-long
+      CORS_ORIGINS: http://localhost:3000
+      BOOTSTRAP_ADMIN_EMAIL: ci-admin@dehaat.test
+      BOOTSTRAP_ADMIN_PASSWORD: Ci-Test-Password-12345
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,3 +43,12 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Start API
+        run: |
+          npm start > /tmp/dehaat-core-api.log 2>&1 &
+          echo $! > /tmp/dehaat-core-api.pid
+      - name: HTTP and MongoDB smoke test
+        run: npm run smoke
+      - name: Print API log on failure
+        if: failure()
+        run: cat /tmp/dehaat-core-api.log
