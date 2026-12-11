@@ -12,6 +12,7 @@ import {
   CustomerRecord,
   CustomerSchema,
 } from './infrastructure/persistence/customer.schema';
+import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
 
 @Module({
@@ -23,6 +24,7 @@ import { PanelCustomerController } from './presentation/http/panel-customer.cont
   ],
   controllers: [PanelCustomerController],
   providers: [
+    PanelAccessGuard,
     MongooseCustomerRepository,
     {
       provide: CUSTOMER_REPOSITORY,

@@ -27,6 +27,14 @@
 - Bootstrap مدیر اولیه فقط با BOOTSTRAP_ADMIN_EMAIL و BOOTSTRAP_ADMIN_PASSWORD انجام می‌شود.
 - اگر حساب bootstrap از قبل وجود داشته باشد، رمز و نقش آن بازنویسی نمی‌شود.
 
+## مرزبندی ماژول احراز هویت
+
+- IdentityModule مالک پیکربندی JWT، صدور توکن و اعتبارسنجی توکن پنل است.
+- IdentityModule فقط قرارداد PANEL_TOKEN_VERIFIER را export می‌کند؛ ماژول‌های مصرف‌کننده به JwtService یا تنظیمات داخلی JWT وابسته نمی‌شوند.
+- هر Feature Module که روی Controller خود از @UseGuards(PanelAccessGuard) استفاده می‌کند، PanelAccessGuard را در providers همان ماژول ثبت و IdentityModule را import می‌کند.
+- در Feature Moduleها نباید JwtModule.register() یا secret مستقل دیگری تعریف شود.
+- Guard در محدوده Feature Module اجرا می‌شود، اما اعتبارسنجی توکن را از Port صادرشده توسط Identity دریافت می‌کند. این الگو از خطای dependency resolution و تکرار پیکربندی امنیتی جلوگیری می‌کند.
+
 ## قواعد
 
 - احراز هویت با access token معتبر و audience مناسب.

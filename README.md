@@ -20,6 +20,7 @@ src/
     configuration/
     database/
     http/
+      landing.controller.ts
   core/
     identity/
       domain/
@@ -38,6 +39,14 @@ src/
 
 هر عملیات کاربردی در یک Use Case مستقل قرار می‌گیرد: ورودی مشخص می‌گیرد و خروجی مشخص برمی‌گرداند. Controller فقط مسئول HTTP، DTO و تبدیل ورودی/خروجی است. Repository جزئیات ذخیره‌سازی را پنهان می‌کند.
 
+## صفحه اصلی و مستندات
+
+- Landing Page: http://localhost:3124/
+- Swagger UI: http://localhost:3124/api/docs
+- Health: http://localhost:3124/api/health/ready
+
+اگر Nginx طبق تنظیم deploy/nginx/dehaat-core.conf اجرا شود، صفحه اصلی از http://localhost:124/ و Swagger از http://localhost:124/api/docs در دسترس خواهد بود.
+
 ## تفکیک مسیرهای API
 
 - /api/web/*: قابلیت‌های وب عمومی که مالک دامنه آن‌ها Core است.
@@ -46,8 +55,6 @@ src/
 - /api/health/*: سلامت سرویس.
 
 سبد خرید مصرف‌کننده متعلق به dehaat-b2c است؛ بنابراین /api/web/cart در Core پیاده‌سازی نمی‌شود. این مسیر در سرویس مالک B2C ایجاد خواهد شد.
-
-Swagger در حالت اجرای مستقیم: http://localhost:3124/api/docs
 
 ## پیش‌نیازها
 

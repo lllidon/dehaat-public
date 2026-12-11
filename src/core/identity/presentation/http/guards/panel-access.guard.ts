@@ -2,19 +2,19 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
+import {
+  PANEL_TOKEN_VERIFIER,
+  PanelTokenPayload,
+  PanelTokenVerifier,
+} from '../../../application/ports/panel-token-verifier';
 import { PlatformRole } from '../../../domain/platform-role';
 import { REQUIRED_ROLES_KEY } from '../decorators/require-roles.decorator';
-
-interface PanelTokenPayload {
-  sub: string;
-  roles: PlatformRole[];
-}
 
 export interface PanelPrincipal {
   userId: string;
@@ -28,7 +28,8 @@ export interface PanelRequest extends Request {
 @Injectable()
 export class PanelAccessGuard implements CanActivate {
   constructor(
-    private readonly jwt: JwtService,
+    @Inject(PANEL_TOKEN_VERIFIER)
+    private readonly tokenVerifier: PanelTokenVerifier,
     private readonly reflector: Reflector,
   ) {}
 
@@ -47,10 +48,7 @@ export class PanelAccessGuard implements CanActivate {
 
     let payload: PanelTokenPayload;
     try {
-      payload = await this.jwt.verifyAsync<PanelTokenPayload>(token, {
-        audience: 'panel',
-        issuer: 'dehaat-core',
-      });
+      payload = await this.tokenVerifier.verify(token);
     } catch {
       throw new UnauthorizedException('The panel access token is invalid or expired.');
     }

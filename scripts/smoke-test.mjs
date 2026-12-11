@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 
 const port = process.env.PORT ?? '3124';
-const baseUrl = 'http://127.0.0.1:' + port + '/api';
+const origin = 'http://127.0.0.1:' + port;
+const baseUrl = origin + '/api';
 const pause = (milliseconds) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
@@ -30,6 +31,16 @@ async function readJson(response) {
 }
 
 await waitUntilReady();
+
+const landingResponse = await fetch(origin + '/');
+assert.equal(landingResponse.status, 200, 'The root landing page must be available.');
+const landingHtml = await landingResponse.text();
+assert.match(landingHtml, /دهات/);
+assert.ok(landingHtml.includes('href="/api/docs"'));
+
+const swaggerResponse = await fetch(origin + '/api/docs/');
+assert.equal(swaggerResponse.status, 200, 'Swagger UI must be available.');
+assert.match(await swaggerResponse.text(), /swagger-ui/);
 
 const liveness = await fetch(baseUrl + '/health/live');
 assert.equal(liveness.status, 200);
@@ -97,4 +108,4 @@ const archivedCustomerResponse = await fetch(
 );
 assert.equal(archivedCustomerResponse.status, 404);
 
-console.log('Core HTTP and MongoDB smoke tests passed.');
+console.log('Core landing, Swagger, HTTP and MongoDB smoke tests passed.');

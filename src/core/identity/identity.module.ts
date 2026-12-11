@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 import { LoginPanelUseCase } from './application/use-cases/login-panel.use-case';
 import { ACCESS_TOKEN_ISSUER } from './application/ports/access-token-issuer';
+import { PANEL_TOKEN_VERIFIER } from './application/ports/panel-token-verifier';
 import { PASSWORD_HASHER } from './application/ports/password-hasher';
 import { PLATFORM_USER_REPOSITORY } from './application/ports/platform-user.repository';
 import { BootstrapPlatformAdminService } from './infrastructure/bootstrap/bootstrap-platform-admin.service';
@@ -14,8 +15,8 @@ import {
 } from './infrastructure/persistence/platform-user.schema';
 import { BcryptJsPasswordHasher } from './infrastructure/security/bcryptjs-password-hasher';
 import { JwtAccessTokenIssuer } from './infrastructure/security/jwt-access-token-issuer';
+import { JwtPanelTokenVerifier } from './infrastructure/security/jwt-panel-token-verifier';
 import { PanelAuthController } from './presentation/http/panel-auth.controller';
-import { PanelAccessGuard } from './presentation/http/guards/panel-access.guard';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { PanelAccessGuard } from './presentation/http/guards/panel-access.guard'
     MongoosePlatformUserRepository,
     BcryptJsPasswordHasher,
     JwtAccessTokenIssuer,
+    JwtPanelTokenVerifier,
     {
       provide: PLATFORM_USER_REPOSITORY,
       useExisting: MongoosePlatformUserRepository,
@@ -49,9 +51,12 @@ import { PanelAccessGuard } from './presentation/http/guards/panel-access.guard'
       provide: ACCESS_TOKEN_ISSUER,
       useExisting: JwtAccessTokenIssuer,
     },
+    {
+      provide: PANEL_TOKEN_VERIFIER,
+      useExisting: JwtPanelTokenVerifier,
+    },
     BootstrapPlatformAdminService,
-    PanelAccessGuard,
   ],
-  exports: [PanelAccessGuard, JwtModule],
+  exports: [PANEL_TOKEN_VERIFIER],
 })
 export class IdentityModule {}
