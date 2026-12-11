@@ -132,6 +132,7 @@ export class ProductRecord extends CatalogEntryBase {
 }
 export const ProductSchema = SchemaFactory.createForClass(ProductRecord);
 ProductSchema.index({ name: 'text', title: 'text', shortDescription: 'text', description: 'text' }, { name: 'product_catalog_text' });
+ProductSchema.index({ categoryId: 1, 'attributes.key': 1, 'attributes.value': 1, isActive: 1, isPublished: 1 }, { name: 'product_category_attribute_filter' });
 ProductSchema.index({ sku: 1 }, { unique: true, name: 'uniq_product_sku' });
 ProductSchema.index({ slug: 1 }, { unique: true, name: 'uniq_product_slug' });
 ProductSchema.index({ barcode: 1 }, { unique: true, sparse: true, name: 'uniq_product_barcode' });

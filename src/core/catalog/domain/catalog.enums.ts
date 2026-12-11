@@ -13,6 +13,9 @@ export enum ProductAttributeType {
   TEXT = 'text',
   NUMBER = 'number',
   BOOLEAN = 'boolean',
+  SELECT = 'select',
+  MULTISELECT = 'multiselect',
+  RANGE = 'range',
 }
 
 export enum UnitDimension {
