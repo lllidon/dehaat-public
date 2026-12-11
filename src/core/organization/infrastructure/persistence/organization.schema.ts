@@ -145,7 +145,7 @@ export class OrganizationReviewRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null }) reviewerId?: Types.ObjectId | null;
   @Prop({ required: true, enum: ['submitted', 'approved', 'rejected', 'changes_requested'] })
   decision!: string;
-  @Prop({ trim: true, maxlength: 1500, default: null }) reason?: string | null;
+  @Prop({ type: String, trim: true, maxlength: 1500, default: null }) reason?: string | null;
   @Prop({ type: [String], default: [] }) documentStorageKeys!: string[];
   @Prop({ type: Date, default: Date.now }) occurredAt!: Date;
 }
