@@ -15,6 +15,8 @@ import {
 import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
 import { AddressRecord, AddressSchema } from './infrastructure/persistence/address.schema';
 import { AddressController } from './presentation/http/address.controller';
+import { AddressRecord, AddressSchema } from './infrastructure/persistence/address.schema';
+import { AddressController } from './presentation/http/address.controller';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
 
 @Module({
@@ -22,6 +24,7 @@ import { PanelCustomerController } from './presentation/http/panel-customer.cont
     IdentityModule,
     MongooseModule.forFeature([
       { name: CustomerRecord.name, schema: CustomerSchema },
+      { name: AddressRecord.name, schema: AddressSchema },
       { name: AddressRecord.name, schema: AddressSchema },
     ]),
   ],
