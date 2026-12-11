@@ -52,6 +52,9 @@ export class MongooseCustomerRepository implements CustomerRepository {
         { lastName: searchExpression },
         { mobile: searchExpression },
         { email: searchExpression },
+        { organization: searchExpression },
+        { province: searchExpression },
+        { city: searchExpression },
       ];
     }
 
@@ -117,6 +120,16 @@ export class MongooseCustomerRepository implements CustomerRepository {
       lastName: document.lastName,
       mobile: document.mobile,
       email: document.email ?? null,
+      ...(document.organization !== undefined && { organization: document.organization }),
+      ...(document.provinceCode !== undefined && { provinceCode: document.provinceCode }),
+      ...(document.cityCode !== undefined && { cityCode: document.cityCode }),
+      ...(document.province !== undefined && { province: document.province }),
+      ...(document.city !== undefined && { city: document.city }),
+      ...(document.address !== undefined && { address: document.address }),
+      ...(document.postalCode !== undefined && { postalCode: document.postalCode }),
+      ...(document.notes !== undefined && { notes: document.notes }),
+      ...(document.latitude !== undefined && { latitude: document.latitude }),
+      ...(document.longitude !== undefined && { longitude: document.longitude }),
       status: document.status,
       createdAt: document.createdAt,
       updatedAt: document.updatedAt,

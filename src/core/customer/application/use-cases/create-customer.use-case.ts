@@ -11,6 +11,16 @@ export interface CreateCustomerInput {
   lastName: string;
   mobile: string;
   email?: string | null;
+  organization?: string;
+  provinceCode?: string;
+  cityCode?: string;
+  province?: string;
+  city?: string;
+  address?: string;
+  postalCode?: string;
+  notes?: string;
+  latitude?: number;
+  longitude?: number;
   actorId: string;
 }
 
@@ -27,6 +37,16 @@ export class CreateCustomerUseCase {
       lastName: input.lastName.trim(),
       mobile: normalizeMobile(input.mobile),
       email: normalizeEmail(input.email),
+      ...(input.organization !== undefined && { organization: input.organization.trim() }),
+      ...(input.provinceCode !== undefined && { provinceCode: input.provinceCode.trim() }),
+      ...(input.cityCode !== undefined && { cityCode: input.cityCode.trim() }),
+      ...(input.province !== undefined && { province: input.province.trim() }),
+      ...(input.city !== undefined && { city: input.city.trim() }),
+      ...(input.address !== undefined && { address: input.address.trim() }),
+      ...(input.postalCode !== undefined && { postalCode: input.postalCode.trim() }),
+      ...(input.notes !== undefined && { notes: input.notes.trim() }),
+      ...(input.latitude !== undefined && { latitude: input.latitude }),
+      ...(input.longitude !== undefined && { longitude: input.longitude }),
       status: CustomerStatus.ACTIVE,
       createdBy: input.actorId,
       updatedBy: input.actorId,

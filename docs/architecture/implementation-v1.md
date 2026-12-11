@@ -44,11 +44,22 @@
 - حساب مدیر اولیه فقط با دو متغیر محیطی BOOTSTRAP_ADMIN_EMAIL و BOOTSTRAP_ADMIN_PASSWORD ساخته می‌شود.
 - اگر حساب موجود باشد، bootstrap رمز یا نقش آن را بازنویسی نمی‌کند.
 
-## دیتابیس
+## دیتابیس و مدل‌های پایه
 
 - database name: dehaat_core
-- collections: platform_users، customers
+- Identity: platform_users
+- Customer: customers
+- Organization: organizations، organization_memberships، organization_reviews، tenant_registry
+- Catalog: categories، brands، products، tags، units، unit_conversions
+- Geography: provinces، cities
+- Audit: audit_logs
+- Visitor Tracking: visitor_sessions، visitor_events
+- Directory: public_directory_entries
 - MongoDB standalone پشتیبانی می‌شود.
+- مدل‌های قابل تغییر از timestamps و optimistic concurrency استفاده می‌کنند.
+- شناسه‌های یکتا با indexهای MongoDB enforce می‌شوند.
+- برای درج داده‌های مرجع استان/شهر از npm run seed:geography استفاده کنید.
+- جزئیات فیلدها، مالکیت و قواعد index در docs/architecture/database-model-v1.md آمده است.
 - در نسخه اول از transaction چندسندی استفاده نمی‌شود.
 
 ## لجستیک و استخراج سرویس

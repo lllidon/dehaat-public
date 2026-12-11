@@ -7,14 +7,28 @@ export interface Customer {
   lastName: string;
   mobile: string;
   email: string | null;
+  organization?: string;
+  provinceCode?: string;
+  cityCode?: string;
+  province?: string;
+  city?: string;
+  address?: string;
+  postalCode?: string;
+  notes?: string;
+  latitude?: number;
+  longitude?: number;
   status: CustomerStatus;
   createdAt: Date;
   updatedAt: Date;
 }
 
 export function normalizeMobile(value: string): string {
-  const mobile = value.replace(/[^\d+]/g, '');
-  if (!/^\+?\d{8,15}$/.test(mobile)) {
+  const asciiDigits = value.trim()
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  const compact = asciiDigits.replace(/[^\d+]/g, '');
+  const mobile = /^09\d{9}$/.test(compact) ? '+98' + compact.slice(1) : compact;
+  if (!/^\+?[1-9]\d{7,14}$/.test(mobile)) {
     throw new InvalidCustomerDataError('Mobile number is not valid.');
   }
   return mobile;

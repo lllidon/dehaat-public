@@ -8,6 +8,16 @@ export interface CreateCustomerRecord {
   lastName: string;
   mobile: string;
   email: string | null;
+  organization?: string;
+  provinceCode?: string;
+  cityCode?: string;
+  province?: string;
+  city?: string;
+  address?: string;
+  postalCode?: string;
+  notes?: string;
+  latitude?: number;
+  longitude?: number;
   status: CustomerStatus;
   createdBy: string;
   updatedBy: string;
@@ -18,6 +28,16 @@ export interface UpdateCustomerRecord {
   lastName?: string;
   mobile?: string;
   email?: string | null;
+  organization?: string;
+  provinceCode?: string;
+  cityCode?: string;
+  province?: string;
+  city?: string;
+  address?: string;
+  postalCode?: string;
+  notes?: string;
+  latitude?: number;
+  longitude?: number;
   status?: CustomerStatus;
   updatedBy: string;
 }

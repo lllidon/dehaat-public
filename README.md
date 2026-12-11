@@ -2,10 +2,6 @@
 
 هسته مرکزی پلتفرم دهات؛ یک Modular Monolith مستقل برای قابلیت‌های مشترک و مرجع داده‌های مرکزی.
 
-## وضعیت فعلی
-
-پیاده‌سازی اجرایی از صفر آغاز شده است. این پروژه دیتابیس مستقل خود را با نام پیش‌فرض dehaat_core ایجاد می‌کند و هیچ داده، collection یا API از سامانه قدیمی را به‌صورت خودکار نمی‌خواند یا مهاجرت نمی‌دهد.
-
 ## اصول معماری
 
 1. **استقلال کانال‌ها:** B2C، Business، Trade و پنل‌ها فقط از APIهای قراردادی استفاده می‌کنند؛ دسترسی مستقیم به دیتابیس یا import کد داخلی یکدیگر ممنوع است.
@@ -32,37 +28,76 @@ src/
       application/
       infrastructure/
       presentation/http/
+    organization/
+      domain/
+      infrastructure/persistence/
+    catalog/
+      domain/
+      infrastructure/persistence/
+    geography/
+      infrastructure/persistence/
+      data/
+    audit/
+      infrastructure/persistence/
+    visitor-tracking/
+      infrastructure/persistence/
+    directory/
+      infrastructure/persistence/
     health/
       application/
       presentation/http/
 ~~~
 
-هر عملیات کاربردی در یک Use Case مستقل قرار می‌گیرد: ورودی مشخص می‌گیرد و خروجی مشخص برمی‌گرداند. Controller فقط مسئول HTTP، DTO و تبدیل ورودی/خروجی است. Repository جزئیات ذخیره‌سازی را پنهان می‌کند.
+هر عملیات کاربردی باید در Use Case مستقل قرار گیرد: ورودی مشخص می‌گیرد و خروجی مشخص می‌دهد. Controller فقط مسئول HTTP، DTO و تبدیل ورودی/خروجی است. Repository جزئیات ذخیره‌سازی را پنهان می‌کند.
 
 ## صفحه اصلی و مستندات
 
 - Landing Page: http://localhost:3124/
 - Swagger UI: http://localhost:3124/api/docs
 - Health: http://localhost:3124/api/health/ready
+- مدل داده: docs/architecture/database-model-v1.md
 
 اگر Nginx طبق تنظیم deploy/nginx/dehaat-core.conf اجرا شود، صفحه اصلی از http://localhost:124/ و Swagger از http://localhost:124/api/docs در دسترس خواهد بود.
 
 ## تفکیک مسیرهای API
 
 - /api/web/*: قابلیت‌های وب عمومی که مالک دامنه آن‌ها Core است.
-- /api/panel/*: عملیات پنل مدیریت و کنترل دسترسی نقش‌محور.
+- /api/panel/*: عملیات مدیریتی و کنترل دسترسی نقش‌محور.
 - /api/internal/*: ارتباط server-to-server با احراز هویت سرویس.
 - /api/health/*: سلامت سرویس.
 
-سبد خرید مصرف‌کننده متعلق به dehaat-b2c است؛ بنابراین /api/web/cart در Core پیاده‌سازی نمی‌شود. این مسیر در سرویس مالک B2C ایجاد خواهد شد.
+سبد خرید مصرف‌کننده و دفترچه نشانی‌های تحویل متعلق به dehaat-b2c است؛ بنابراین در Core پیاده‌سازی نمی‌شوند.
 
-## پیش‌نیازها
+## زیرساخت داده‌های مشترک
 
-- Node.js 22+
-- MongoDB 8+ (standalone برای شروع کافی است)
+ماژول‌های داده‌ای ثبت‌شده در Core:
+
+- Identity: حساب پلتفرم، شناسه‌های ورود، نقش‌ها و زمان‌های تأیید.
+- Customer: پروفایل پایه مشتری، اطلاعات تماس و محل سکونت عمومی.
+- Organization: سازمان، عضویت، بررسی/تأیید و Tenant Registry.
+- Catalog: دسته‌بندی، برند، محصول مرجع، ویژگی‌ها، برچسب‌ها و واحدهای اندازه‌گیری.
+- Geography: استان و شهر با کد مرجع و مختصات تقریبی.
+- Audit: سوابق تغییرات و عملیات مدیریتی.
+- Visitor Tracking: نشست و رویداد بازدیدکننده با نگهداری محدود.
+- Public Directory: فهرست عمومی تأمین‌کننده، تولیدکننده و ارائه‌دهنده خدمت.
+
+برای درج idempotent اطلاعات مرجع استان و شهر که از نسخه قبلی سامانه بازبینی و با مجوز MIT نگهداری شده است:
+
+~~~bash
+npm run seed:geography
+~~~
+
+این فرمان فقط کدهای فاقد رکورد را درج می‌کند و اطلاعاتی را که مدیر سیستم اصلاح کرده باشد بازنویسی نمی‌کند. مختصات مراکز شهرها فقط راهنمای نقشه هستند، نه موقعیت دقیق مزرعه یا مقصد تحویل.
+
+قیمت فروشنده، سطح قیمت، موجودی، سبد خرید، فاکتور و دفتر کل فروشگاه همچنان خارج از مالکیت Core هستند.
 
 ## راه‌اندازی محلی
 
+پیش‌نیازها:
+- Node.js 22+
+- MongoDB 8+ (standalone برای شروع کافی است)
+
+مراحل:
 1. npm install
 2. cp .env.example .env
 3. در .env یک JWT_SECRET تصادفی با حداقل ۳۲ بایت قرار دهید.
@@ -89,7 +124,7 @@ Customer حذف فیزیکی نمی‌شود و با وضعیت archived بای�
 
 ## دیتابیس
 
-نام دیتابیس پیش‌فرض dehaat_core است. Collectionهای اولیه توسط ماژول‌های مالک ایجاد می‌شوند. هیچ اتصال به دیتابیس قدیمی Sarichain در این نسخه وجود ندارد.
+نام دیتابیس پیش‌فرض dehaat_core است. هر ماژول مالک collectionهای خودش است. هیچ اتصال به دیتابیس قدیمی Sarichain در زمان اجرا وجود ندارد. داده‌های جغرافیایی فقط از طریق seed صریح وارد می‌شوند.
 
 ## تست و Build
 
