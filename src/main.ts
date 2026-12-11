@@ -68,6 +68,10 @@ async function bootstrap(): Promise<void> {
     .addTag('System / Health')
     .addTag('Panel / Authentication')
     .addTag('Panel / Customers')
+    .addTag('Panel / Customer Addresses')
+    .addTag('Panel / Users')
+    .addTag('Panel / IAM')
+    .addTag('Panel / Catalog')
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);

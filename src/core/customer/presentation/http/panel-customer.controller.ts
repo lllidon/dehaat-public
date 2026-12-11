@@ -29,6 +29,7 @@ import {
   PanelRequest,
   PanelAccessGuard,
 } from '../../../identity/presentation/http/guards/panel-access.guard';
+import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
 import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
 import { CreateCustomerDto } from './dto/create-customer.dto';
@@ -50,6 +51,7 @@ export class PanelCustomerController {
   ) {}
 
   @Post()
+  @RequireAccess('customer.create')
   @ApiOperation({ summary: 'Create a platform customer profile.' })
   @ApiCreatedResponse({ description: 'Customer profile created.' })
   create(@Body() input: CreateCustomerDto, @Req() request: PanelRequest) {
@@ -60,6 +62,7 @@ export class PanelCustomerController {
   }
 
   @Get()
+  @RequireAccess('customer.read')
   @ApiOperation({ summary: 'List customers with pagination and search.' })
   @ApiOkResponse({ description: 'Paginated customer list.' })
   list(@Query() query: ListCustomersQueryDto) {
@@ -67,12 +70,14 @@ export class PanelCustomerController {
   }
 
   @Get(':id')
+  @RequireAccess('customer.read')
   @ApiOperation({ summary: 'Get one customer by identifier.' })
   get(@Param('id', ParseObjectIdPipe) id: string) {
     return this.getCustomer.execute(id);
   }
 
   @Patch(':id')
+  @RequireAccess('customer.update')
   @ApiOperation({ summary: 'Update a customer profile.' })
   update(
     @Param('id', ParseObjectIdPipe) id: string,
@@ -87,6 +92,7 @@ export class PanelCustomerController {
   }
 
   @Delete(':id')
+  @RequireAccess('customer.archive')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Archive a customer without physically deleting the record.' })
   archive(@Param('id', ParseObjectIdPipe) id: string, @Req() request: PanelRequest) {
