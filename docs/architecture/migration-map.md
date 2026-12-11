@@ -1,42 +1,35 @@
-# Core Migration Map
+# Greenfield Implementation Roadmap
 
-## منبع بررسی‌شده
+## تصمیم مبنا
 
-sarichain-back روی main؛ README، package.json، src/modules و docs/architecture/hybrid-shipping.md بررسی شده‌اند. منبع فعلی NestJS/TypeScript/Mongoose است.
+این مخزن از صفر توسعه می‌یابد. هیچ دیتابیس یا collection قدیمی به Core جدید متصل نمی‌شود و هیچ داده‌ای از Sarichain مهاجرت نمی‌کند. کدهای قبلی فقط برای استخراج نیازمندی‌ها و سناریوهای کسب‌وکار قابل مطالعه‌اند.
 
-## نگاشت اولیه
+## ترتیب پیاده‌سازی
 
-| ماژول منبع | مقصد هدف | اقدام |
+| مرحله | دامنه | خروجی قابل تست |
 |---|---|---|
-| auth | Core Identity | حفظ دامنه و بازبینی token/session |
-| members | Core Membership | حفظ و شفاف‌سازی user/person |
-| organization | Core Organization | حفظ |
-| businesses | Business Approval / Registry | حفظ فقط هویت/وضعیت مرکزی کسب‌وکار |
-| categories, brands, products, catalog, catalog-common | Core Catalog | حفظ مرجع کاتالوگ؛ جدا از Business Product |
-| locations | Core Location | حفظ |
-| directory | Core Directory | حفظ API و moderation عمومی |
-| inspections | Core Inspection | حفظ policy و workflow مرکزی |
-| logistics | Core Logistics | حفظ در Core modular boundary؛ جداسازی سرویس فقط با ADR |
-| visitor-tracking | Core Tracking | حفظ ingestion و privacy controls |
-| business-integration | Internal Integration | بازبینی auth و contract |
-| cart و web_carts | dehaat-b2c | استخراج cart aggregate، persistence، merge و mutation؛ Core فقط quote/availability و checkout validation را ارائه می‌کند |
-| home-slides | احتمالاً Website/B2C | تفکیک محتوای عمومی از merchandising |
-| web-catalog.controller | API presentation | فقط endpointهای public catalog بمانند؛ منطق storefront منتقل شود |
+| 1 | Platform Foundation | config، Mongo connection، HTTP pipeline، Swagger، health |
+| 2 | Identity | panel login، JWT، roles و bootstrap admin |
+| 3 | Customer | CRUD، pagination، validation و soft archive |
+| 4 | Organization | organization و membership |
+| 5 | Tenant Registry | tenant descriptor و secure resolve |
+| 6 | Reference Catalog | product، category و brand |
+| 7 | Marketplace | offer projection و marketplace order |
+| 8 | Logistics | quote، shipment، dispatch و proof of delivery |
+| 9 | Tracking / Directory / Inspection | قابلیت‌های مشترک پلتفرمی |
 
-## قواعد مهاجرت
+## قواعد توسعه
 
-1. ابتدا route، DTO، schema، service و consumerها inventory شوند.
-2. هر collection یک owner رسمی داشته باشد؛ دو سرویس نباید writer هم‌زمان برای یک collection داشته باشند.
-3. API قدیمی با adapter موقت پشت قرارداد نسخه‌بندی‌شده قرار گیرد.
-4. مهاجرت data با dual-write بدون idempotency ممنوع است.
-5. هر مرحله شامل contract test، regression test و rollback plan باشد.
-6. هیچ‌کدام از ماژول‌ها تا زمان تصویب ADR صرفاً بر اساس نام پوشه منتقل نشوند.
+1. هر مرحله باید مستقل build و test شود.
+2. API هر مرحله در Swagger و dehaat-contracts ثبت شود.
+3. مدل داده فقط متعلق به یک bounded context است.
+4. ماژول‌ها به repository داخلی یکدیگر دسترسی مستقیم ندارند.
+5. از MongoDB standalone برای قابلیت‌های پایه پشتیبانی می‌شود.
+6. عملیات چندمرحله‌ای باید idempotent، قابل audit و قابل بازیابی باشند.
+7. انتقال به مرحله بعد فقط پس از عبور تست‌های مرحله جاری مجاز است.
 
-## موارد نیازمند تصمیم
+## مرزهای مهم
 
-- قرارداد نهایی Cart API و migration داده web_carts به B2C
-- مالک home slides و محتوای merchandising
-- مرز Offer Projection در Core و Business Product/price/stock source در Business
-- مرز payment/settlement پلتفرم
-- retention و anonymization برای Visitor Tracking
-- پیشوند واقعی endpointهای internal؛ اسناد legacy درباره /api اختلاف دارند.
+- Cart و تجربه خرید مصرف‌کننده در dehaat-b2c ساخته می‌شود.
+- Customer در Core به معنی پروفایل شخص/مشتری پلتفرم است؛ مشتریان اختصاصی هر فروشگاه در Business باقی می‌مانند.
+- Logistics ابتدا یک ماژول مستقل درون Core است و در آینده می‌تواند به سرویس جداگانه استخراج شود.

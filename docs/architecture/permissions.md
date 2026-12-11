@@ -2,7 +2,7 @@
 
 ## اصل
 
-مجوز در سرویس مالک داده enforce می‌شود. نقش فرانت‌اند یا نام route به‌تنهایی مجوز ایجاد نمی‌کند. مدل نهایی می‌تواند ترکیبی از RBAC و ABAC باشد: نقش + سازمان/tenant + رابطه + scope منبع + وضعیت.
+مجوز در سرویس مالک داده enforce می‌شود. نام route یا نقش ظاهری فرانت‌اند به‌تنهایی مجوز ایجاد نمی‌کند. مدل هدف ترکیبی از RBAC و ABAC است: نقش + سازمان/tenant + رابطه + scope منبع + وضعیت.
 
 ## نقش‌های مفهومی
 
@@ -18,6 +18,15 @@
 | Support Operator | دسترسی محدود، زمان‌دار و audit شده |
 | Service Principal | endpointهای داخلی مشخص و فقط server-to-server |
 
+## پیاده‌سازی فعلی
+
+- ورود پنل در POST /api/panel/auth/login انجام می‌شود.
+- JWT پنل با audience=panel، issuer=dehaat-core و اعتبار ۱۵ دقیقه صادر می‌شود.
+- نقش‌های اجرایی فعلی: platform_admin و customer_manager.
+- مسیرهای Panel با PanelAccessGuard و RequireRoles محافظت می‌شوند.
+- Bootstrap مدیر اولیه فقط با BOOTSTRAP_ADMIN_EMAIL و BOOTSTRAP_ADMIN_PASSWORD انجام می‌شود.
+- اگر حساب bootstrap از قبل وجود داشته باشد، رمز و نقش آن بازنویسی نمی‌شود.
+
 ## قواعد
 
 - احراز هویت با access token معتبر و audience مناسب.
@@ -27,4 +36,4 @@
 - دسترسی داخلی با allowlist endpoint و permission اختصاصی کنترل می‌شود.
 - عملیات admin، tenant resolve، تغییر حساب تسویه و داده حساس audit می‌شود.
 - شناسه رکورد در URL جایگزین مجوز مالکیت نیست.
-- پشتیبانی cross-tenant به صورت پیش‌فرض ممنوع است.
+- دسترسی cross-tenant به صورت پیش‌فرض ممنوع است.

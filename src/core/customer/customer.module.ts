@@ -1,0 +1,38 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { IdentityModule } from '../identity/identity.module';
+import { CUSTOMER_REPOSITORY } from './application/ports/customer.repository';
+import { ArchiveCustomerUseCase } from './application/use-cases/archive-customer.use-case';
+import { CreateCustomerUseCase } from './application/use-cases/create-customer.use-case';
+import { GetCustomerUseCase } from './application/use-cases/get-customer.use-case';
+import { ListCustomersUseCase } from './application/use-cases/list-customers.use-case';
+import { UpdateCustomerUseCase } from './application/use-cases/update-customer.use-case';
+import { MongooseCustomerRepository } from './infrastructure/persistence/mongoose-customer.repository';
+import {
+  CustomerRecord,
+  CustomerSchema,
+} from './infrastructure/persistence/customer.schema';
+import { PanelCustomerController } from './presentation/http/panel-customer.controller';
+
+@Module({
+  imports: [
+    IdentityModule,
+    MongooseModule.forFeature([
+      { name: CustomerRecord.name, schema: CustomerSchema },
+    ]),
+  ],
+  controllers: [PanelCustomerController],
+  providers: [
+    MongooseCustomerRepository,
+    {
+      provide: CUSTOMER_REPOSITORY,
+      useExisting: MongooseCustomerRepository,
+    },
+    CreateCustomerUseCase,
+    ListCustomersUseCase,
+    GetCustomerUseCase,
+    UpdateCustomerUseCase,
+    ArchiveCustomerUseCase,
+  ],
+})
+export class CustomerModule {}

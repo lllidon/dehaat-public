@@ -1,56 +1,89 @@
 # Dehaat Core
 
-هسته مرکزی پلتفرم دهات؛ مالک قابلیت‌های واقعاً مشترک و مرجع داده‌های مرکزی است. این مخزن جایگزین فروشگاه B2C یا پنل کسب‌وکار نیست و نباید به محل تجمیع همه منطق‌های محصول تبدیل شود.
+هسته مرکزی پلتفرم دهات؛ یک Modular Monolith مستقل برای قابلیت‌های مشترک و مرجع داده‌های مرکزی.
 
-## وضعیت
+## وضعیت فعلی
 
-این مخزن در حال حاضر از نظر کد اجرایی خالی است. مستندات حاضر نقشه هدف و مبنای مهاجرت از sarichain-back هستند، نه ادعای انتقال یا پیاده‌سازی کد.
+پیاده‌سازی اجرایی از صفر آغاز شده است. این پروژه دیتابیس مستقل خود را با نام پیش‌فرض dehaat_core ایجاد می‌کند و هیچ داده، collection یا API از سامانه قدیمی را به‌صورت خودکار نمی‌خواند یا مهاجرت نمی‌دهد.
 
-## سه اصل معماری الزام‌آور
+## اصول معماری
 
 1. **استقلال کانال‌ها:** B2C، Business، Trade و پنل‌ها فقط از APIهای قراردادی استفاده می‌کنند؛ دسترسی مستقیم به دیتابیس یا import کد داخلی یکدیگر ممنوع است.
-2. **Core ماژولار:** در فاز فعلی Core به‌صورت Modular Monolith با ماژول‌های مستقل، مالکیت روشن و وابستگی یک‌طرفه ساخته می‌شود؛ استخراج سرویس مستقل در آینده ممکن است.
-3. **استقلال مدل تجاری با زیرساخت مشترک:** گردش‌کارهای B2C، Business و Trade مستقل‌اند. Core فقط قابلیت‌های مشترک و خدمات پلتفرمی را ارائه می‌کند.
+2. **Core ماژولار:** Modular Monolith با ماژول‌های چندسطحی، مرز مالکیت مشخص و وابستگی کنترل‌شده؛ استخراج سرویس مستقل در آینده ممکن است.
+3. **استقلال مدل تجاری با زیرساخت مشترک:** گردش‌کارهای B2C، Business و Trade مستقل‌اند. Core قابلیت‌های واقعاً مشترک و خدمات پلتفرمی را ارائه می‌کند.
 
-## دامنه مالکیت Core
+## ساختار کد
 
-- هویت مرکزی، نشست و احراز هویت پلتفرم
-- اشخاص، عضویت‌ها، سازمان‌ها و ثبت/تأیید کسب‌وکار
-- رجیستری Tenant و resolve امن مقصد داده کسب‌وکار
-- کاتالوگ مرجع عمومی شامل محصول، دسته‌بندی و برند
-- APIهای بازار و سفارش‌هایی که واقعاً متعلق به بازار مرکزی‌اند
-- خدمات مکان، دایرکتوری عمومی و بازرسی/اعتبارسنجی مرکزی
-- خدمات لجستیک مشترک و سیاست‌های پلتفرمی
-- دریافت رویدادهای Visitor Tracking و تحلیل مجاز پلتفرمی
-- اتصال‌های server-to-server و APIهای داخلی مجاز
+~~~text
+src/
+  platform/
+    configuration/
+    database/
+    http/
+  core/
+    identity/
+      domain/
+      application/
+      infrastructure/
+      presentation/http/
+    customer/
+      domain/
+      application/
+      infrastructure/
+      presentation/http/
+    health/
+      application/
+      presentation/http/
+~~~
 
-Core مالک دفتر حسابداری داخلی هر کسب‌وکار، مشتریان اختصاصی فروشگاه، قیمت‌های محلی، انبار و فاکتورهای داخلی Business نیست.
+هر عملیات کاربردی در یک Use Case مستقل قرار می‌گیرد: ورودی مشخص می‌گیرد و خروجی مشخص برمی‌گرداند. Controller فقط مسئول HTTP، DTO و تبدیل ورودی/خروجی است. Repository جزئیات ذخیره‌سازی را پنهان می‌کند.
 
-## منابع مهاجرت بررسی‌شده
+## تفکیک مسیرهای API
 
-- sarichain-back: NestJS، TypeScript و MongoDB؛ شامل auth، members، organization، businesses، catalog، categories، brands، products، locations، directory، inspections، logistics، visitor-tracking و business-integration.
-- بخش‌هایی از sarichain-back مانند cart، home-slides و web-catalog controller نیازمند تعیین تکلیف هستند؛ پیش از انتقال باید مالکیت B2C یا Core آن‌ها مشخص شود.
-- sarichain-back-business فقط از طریق API داخلی به Core متصل می‌شود؛ اتصال مستقیم به MongoDB Core ممنوع است.
+- /api/web/*: قابلیت‌های وب عمومی که مالک دامنه آن‌ها Core است.
+- /api/panel/*: عملیات پنل مدیریت و کنترل دسترسی نقش‌محور.
+- /api/internal/*: ارتباط server-to-server با احراز هویت سرویس.
+- /api/health/*: سلامت سرویس.
 
-## مستندات
+سبد خرید مصرف‌کننده متعلق به dehaat-b2c است؛ بنابراین /api/web/cart در Core پیاده‌سازی نمی‌شود. این مسیر در سرویس مالک B2C ایجاد خواهد شد.
 
-- docs/architecture/knowledge-graph.md
-- docs/architecture/boundaries.md
-- docs/architecture/dependencies.md
-- docs/architecture/permissions.md
-- docs/architecture/migration-map.md
-- docs/adr/README.md
+Swagger: http://localhost:124/api/docs
 
-## قواعد توسعه
+## پیش‌نیازها
 
-- هر ماژول مالک داده و invariantهای خودش است.
-- ارتباط بین ماژول‌ها از application port/interface یا event قراردادی انجام شود؛ import لایه persistence ماژول دیگر ممنوع.
-- کنترل دسترسی، tenant scope و اعتبارسنجی در سمت سرور انجام می‌شود.
-- API عمومی و داخلی از قراردادهای dehaat-contracts پیروی می‌کنند.
-- هیچ‌گاه شناسه Tenant یا نام دیتابیس از مرورگر قابل اعتماد نیست.
-- عملیات حساس باید idempotent و قابل ممیزی باشند.
-- پشتیبانی از MongoDB standalone یک الزام است؛ قابلیت replica set نباید شرط راه‌اندازی پایه شود.
+- Node.js 22+
+- MongoDB 8+ (standalone برای شروع کافی است)
 
-## اجرای کد
+## راه‌اندازی محلی
 
-هنوز کد اجرایی در این مخزن ثبت نشده است. پیش از مهاجرت، ساختار ماژول‌ها، APIها، مدل داده و تست‌های مرجع باید در ADR و نقشه مهاجرت تأیید شوند.
+1. npm install
+2. cp .env.example .env
+3. در .env یک JWT_SECRET تصادفی با حداقل ۳۲ بایت قرار دهید.
+4. در صورت نیاز برای اولین راه‌اندازی، BOOTSTRAP_ADMIN_EMAIL و BOOTSTRAP_ADMIN_PASSWORD را تنظیم کنید.
+5. docker compose up -d mongodb
+6. npm run start:dev
+
+API روی پورت 124 اجرا می‌شود. برای ایجاد اولین مدیر پنل، هر دو متغیر bootstrap باید فقط در اولین راه‌اندازی تنظیم شوند؛ اگر حساب از قبل وجود داشته باشد، رمز آن بازنویسی نمی‌شود.
+
+## API فعلی
+
+- POST /api/panel/auth/login
+- GET /api/panel/customer
+- POST /api/panel/customer
+- GET /api/panel/customer/:id
+- PATCH /api/panel/customer/:id
+- DELETE /api/panel/customer/:id
+- GET /api/health/live
+- GET /api/health/ready
+
+Customer حذف فیزیکی نمی‌شود و با وضعیت archived بایگانی می‌شود.
+
+## دیتابیس
+
+نام دیتابیس پیش‌فرض dehaat_core است. Collectionهای اولیه توسط ماژول‌های مالک ایجاد می‌شوند. هیچ اتصال به دیتابیس قدیمی Sarichain در این نسخه وجود ندارد.
+
+## تست و Build
+
+- npm test
+- npm run typecheck
+- npm run build
