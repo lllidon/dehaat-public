@@ -2,7 +2,7 @@ import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, 
 import { InjectModel } from '@nestjs/mongoose'; import { ApiBearerAuth, ApiTags } from '@nestjs/swagger'; import { Model, Types } from 'mongoose';
 import { PanelAccessGuard } from '../../../identity/presentation/http/guards/panel-access.guard'; import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator'; import { PlatformRole } from '../../../identity/domain/platform-role'; import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
 import { PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
-import { CategoryRecord, ProductRecord, BrandRecord, CategoryAttributeDefinitionRecord } from '../infrastructure/persistence/catalog.schema';
+import { CategoryRecord, ProductRecord, BrandRecord, CategoryAttributeDefinitionRecord } from '../../infrastructure/persistence/catalog.schema';
 @ApiTags('Panel / Catalog') @ApiBearerAuth('panel-access-token') @UseGuards(PanelAccessGuard) @RequireRoles(PlatformRole.PLATFORM_ADMIN) @Controller('panel/catalog')
 export class CatalogAdminController {
  constructor(@InjectModel(CategoryRecord.name) private categories:Model<CategoryRecord>,@InjectModel(ProductRecord.name) private products:Model<ProductRecord>,@InjectModel(BrandRecord.name) private brands:Model<BrandRecord>,@InjectModel(CategoryAttributeDefinitionRecord.name) private definitions:Model<CategoryAttributeDefinitionRecord>){}
