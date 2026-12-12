@@ -3,13 +3,14 @@ import {
   CUSTOMER_REPOSITORY,
   CustomerRepository,
 } from '../ports/customer.repository';
-import { normalizeEmail, normalizeMobile } from '../../domain/customer';
+import { normalizeEmail, normalizeMobile, normalizeNationalId } from '../../domain/customer';
 import { CustomerStatus } from '../../domain/customer-status';
 
 export interface CreateCustomerInput {
   firstName: string;
   lastName: string;
   mobile: string;
+  nationalId?: string;
   email?: string | null;
   organization?: string;
   provinceCode?: string;
@@ -36,6 +37,7 @@ export class CreateCustomerUseCase {
       firstName: input.firstName.trim(),
       lastName: input.lastName.trim(),
       mobile: normalizeMobile(input.mobile),
+      ...(input.nationalId !== undefined && { nationalId: normalizeNationalId(input.nationalId) }),
       email: normalizeEmail(input.email),
       ...(input.organization !== undefined && { organization: input.organization.trim() }),
       ...(input.provinceCode !== undefined && { provinceCode: input.provinceCode.trim() }),
