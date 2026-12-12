@@ -21,6 +21,12 @@ export class ZoneRecord {
   @Prop({ trim: true, maxlength: 1000 })
   description?: string;
 
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  createdBy!: Types.ObjectId;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  updatedBy!: Types.ObjectId;
+
   @Prop({ type: Boolean, default: true, index: true })
   isActive!: boolean;
 }
@@ -54,6 +60,12 @@ export class BranchRecord {
 
   @Prop({ trim: true, maxlength: 500 })
   address?: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  createdBy!: Types.ObjectId;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  updatedBy!: Types.ObjectId;
 
   @Prop({ type: Boolean, default: true, index: true })
   isActive!: boolean;
