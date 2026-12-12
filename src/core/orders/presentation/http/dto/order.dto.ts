@@ -8,6 +8,7 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsMongoId,
   IsObject,
   IsOptional,
@@ -94,12 +95,6 @@ export class CreateOrderItemDto {
   @IsOptional()
   @IsMongoId()
   sellerTenantId?: string;
-
-  @ApiPropertyOptional({ description: 'Groups seller-specific orders from one B2C checkout.' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  checkoutGroupId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -243,6 +238,12 @@ export class CreateOrderDto {
   @IsOptional()
   @IsMongoId()
   sellerTenantId?: string;
+
+  @ApiPropertyOptional({ description: 'Groups seller-specific orders from one B2C checkout.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  checkoutGroupId?: string;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -391,6 +392,7 @@ export class AttachBusinessOrderReferenceDto {
 
   @ApiProperty({ example: 'BUS-1405-000012' })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(80)
   businessOrderCode!: string;
 

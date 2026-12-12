@@ -34,7 +34,7 @@ import {
   OrderMetaRecord,
   OrderRecord,
 } from './infrastructure/persistence/order.schema';
-import { CreateOrderDto, CreateOrderMetaEventDto } from './presentation/http/dto/order.dto';
+import { AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './presentation/http/dto/order.dto';
 import { WalletService } from '../wallet/wallet.service';
 
 type OrderActor = {
@@ -621,6 +621,7 @@ export class OrderService implements OnModuleInit {
 
   async attachBusinessReference(orderCode: string, dto: AttachBusinessOrderReferenceDto) {
     this.assertOrderCode(orderCode);
+    if (!dto.businessOrderCode?.trim()) throw new BadRequestException('businessOrderCode is required.');
     const order = await this.requireOrder(orderCode);
     const sourceSystem = OrderSourceSystem.BUSINESS;
     const eventFingerprint = fingerprint({
@@ -708,12 +709,12 @@ export class OrderService implements OnModuleInit {
         actorType: 'service',
         sourceSystem,
         metadata: {
+          ...(dto.metadata ?? {}),
           sellerTenantId: dto.sellerTenantId,
           sellerOrganizationId: dto.sellerOrganizationId ?? null,
           businessOrderCode: dto.businessOrderCode,
           businessSourceOrderId: dto.businessSourceOrderId ?? null,
           businessSourceBuyerId: dto.businessSourceBuyerId ?? null,
-          ...(dto.metadata ?? {}),
         },
         correlationId: dto.correlationId ?? undefined,
         occurredAt: new Date(),
