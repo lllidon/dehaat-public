@@ -1,0 +1,96 @@
+# Wallet & Finance Core v1
+
+## Scope and design
+
+Wallet is a modular Core capability with an API boundary for trusted commerce services. It is not a bank, payment gateway, or external settlement provider. Upstream systems must confirm payment/payout before calling posting endpoints.
+
+- Wallet owners: customer, organization, driver, platform, external.
+- Each wallet has exactly one financial unit; an owner may have multiple wallets, one per unit.
+- Amounts are integer minor units. Floating-point monetary values are rejected. Each currency defines precision (0-6).
+- Wallet snapshots expose available, reserved and credit-limit balances. A negative available balance is permitted only up to the configured credit limit.
+- Posted documents and wallet transactions are append-only. Corrections use a compensating adjustment; historical documents are never edited or deleted.
+- Every financial document is double-entry balanced independently for each currency.
+- Currency conversion uses a stored rational rate (numerator/denominator) and integer arithmetic. The exact rate and resulting amount are stored on the document.
+- Posting endpoints require an idempotency key. Reusing a key with a different payload is rejected.
+
+## Ledger accounts
+
+| Code | Account | Nature |
+|---|---|---|
+| 1000 | Cash/payment clearing | Asset |
+| 1100 | FX clearing | Asset |
+| 2100 | Wallet available | Liability |
+| 2110 | Wallet reserved | Liability |
+| 3900 | Adjustment clearing | Equity |
+
+Wallet subaccounts are created per wallet and currency. System clearing accounts are created lazily. The chart of accounts can be expanded without changing wallet APIs.
+
+## Supported postings
+
+- Deposit: debit cash clearing, credit wallet available.
+- Withdrawal request: reserve funds; on payout confirmation debit wallet reserved and credit cash clearing. Rejection releases the reserved amount.
+- Same-unit transfer: debit source wallet, credit destination wallet.
+- Reserve: debit available, credit reserved.
+- Release: debit reserved, credit available.
+- Capture: debit reserved, credit cash clearing.
+- Positive adjustment: debit adjustment clearing, credit wallet available.
+- Negative adjustment: debit wallet available, credit adjustment clearing.
+- FX transfer: a balanced source-currency journal to FX clearing and a separate balanced target-currency journal from FX clearing.
+
+Withdrawal requests reserve funds immediately. Finance staff mark them paid only after the external payout is confirmed, or reject them to release the reservation. Paid withdrawal review requires an external payout reference.
+
+## Standalone MongoDB compatibility
+
+No MongoDB replica set or multi-document transaction is required. Each wallet has an atomic operation lock and a last-applied-operation marker. A durable idempotent operation record is created before balances are changed. Wallet changes are applied one document at a time while locks are held; journal documents and wallet subledger entries are then written idempotently. If the process stops mid-operation, the operation remains pending and locked. On service startup, pending operations are retried; callers can also retry the original request with the same idempotency key and payload. Finance administrators can inspect pending operations through the panel API.
+
+This is a pragmatic standalone-safe posting workflow. For high-volume financial settlement, migrate the module to a dedicated ledger service and transactional datastore while preserving API contracts and document identifiers.
+
+## Default financial units
+
+The seed script creates:
+- KARSA: internal Dehaat credit unit, zero decimal places, base unit.
+- IRR: Iranian rial, zero decimal places.
+- TOMAN: toman, zero decimal places.
+
+It also seeds the fixed denomination conversion 10 IRR = 1 TOMAN in both directions. KARSA exchange rates are deliberately not invented; configure them through the panel after the business policy is approved.
+
+Run `npm run seed:core` to seed currencies and fixed denomination rates. Existing currency definitions and exchange rates are not overwritten.
+
+## API
+
+Panel (JWT + platform-admin role + granular access):
+- `GET/POST /api/panel/wallets`
+- `GET /api/panel/wallets/:id`
+- `GET /api/panel/wallets/:id/transactions`
+- `GET /api/panel/wallets/:id/reconciliation`
+- `POST /api/panel/wallets/:id/deposits`
+- `POST /api/panel/wallets/transfers`
+- `POST /api/panel/wallets/:id/adjustments`
+- `PATCH /api/panel/wallets/:id/credit-limit`
+- `PATCH /api/panel/wallets/:id/status`
+- `GET/POST/PATCH /api/panel/wallets/currencies`
+- `POST /api/panel/wallets/exchange-rates`
+- `GET /api/panel/wallets/withdrawals`
+- `POST /api/panel/wallets/withdrawals/:id/review`
+- `GET /api/panel/wallets/documents` and `/documents/:id`
+- `GET /api/panel/wallets/trial-balance`
+- `GET /api/panel/wallets/pending-operations`
+
+Trusted server-to-server (header `x-core-integration-key`):
+- `POST /api/integration/wallets`
+- `GET /api/integration/wallets/owner/:ownerType/:ownerId/:currencyCode`
+- `POST /api/integration/wallets/:walletId/deposits`
+- `POST /api/integration/wallets/:walletId/reservations`
+- `POST /api/integration/wallets/:walletId/reservations/release`
+- `POST /api/integration/wallets/:walletId/reservations/capture`
+- `POST /api/integration/wallets/:walletId/withdrawals`
+- `POST /api/integration/wallets/transfers`
+- `POST /api/integration/wallets/exchange-transfers`
+
+All posting requests require a unique `idempotencyKey`. The amount is provided as `amountMinor`, not a decimal float. With a precision of 2, 12345 represents 123.45 units.
+
+## Financial document integrity
+
+Every posted document stores a unique document number, operation ID, idempotency key, document type, actor, reference, timestamp, currency totals and immutable debit/credit lines. Each line stores account identity, unit, debit and credit minor amounts. The service validates per-currency balance before posting.
+
+The wallet statement is a subledger projection of immutable wallet transactions. Reconciliation compares available/reserved snapshots with the wallet's ledger account balances. Trial balance groups journal lines by unit and account.
