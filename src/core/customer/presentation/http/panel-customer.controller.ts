@@ -86,7 +86,7 @@ export class PanelCustomerController {
   @RequireAccess('customer.create')
   @ApiOperation({ summary: 'Create a platform customer profile.' })
   @ApiCreatedResponse({ description: 'Customer profile created.' })
-  create(@Body() input: CreateCustomerDto, @Req() request: PanelRequest) {
+  async create(@Body() input: CreateCustomerDto, @Req() request: PanelRequest) {
     return this.createCustomer.execute({
       ...input,
       zoneId: await this.resolveCustomerZone(input.provinceCode, request.user),
