@@ -222,3 +222,27 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .dark .customer-status-filter{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
 @media(max-width:1050px){.customer-panel .iam-toolbar-actions{justify-content:flex-start}.customer-panel .iam-search{width:min(240px,45vw)}}
 @media(max-width:680px){.customer-metrics{grid-template-columns:minmax(0,1fr)}.customer-panel .iam-toolbar-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto}.customer-panel .iam-search{grid-column:1/-1;width:100%;max-width:none}.customer-panel .iam-toolbar-actions .primary{grid-column:1/-1;justify-content:center}.customer-status-filter{min-width:0;width:100%}}
+
+/* Customer profile: required fields, database-backed address book */
+.customer-editor{width:min(920px,100%);padding:22px}
+.customer-main-fields{margin-bottom:20px}
+.customer-main-fields>label.required:before,.customer-address-card .required:before{content:"*";color:#e05b65;font-weight:800;margin-inline-end:4px}
+.customer-main-fields>label>small{font-size:9px;color:var(--muted);line-height:1.5}
+.customer-address-section{border-top:1px solid var(--line);padding-top:17px;margin-top:8px}
+.customer-address-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:13px}
+.customer-address-heading h3{display:flex;align-items:center;gap:8px;margin:0;color:var(--text);font-size:13px}
+.customer-address-heading p{margin:5px 0 0;color:var(--muted);font-size:10px;line-height:1.7}
+.customer-address-heading .iam-secondary{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.customer-address-card{padding:15px;margin:12px 0;border:1px solid var(--line);border-radius:12px;background:rgba(125,145,175,.035)}
+.customer-address-card.is-default{border-color:#6b9cff;background:rgba(70,128,255,.045)}
+.customer-address-card-head{display:flex;align-items:center;gap:9px;margin-bottom:13px}
+.customer-address-card-head>b{font-size:11px;color:var(--text);margin-inline-end:auto}
+.customer-default-label{display:inline-flex;align-items:center;gap:5px;color:#3676df;background:rgba(70,128,255,.1);border-radius:20px;padding:5px 9px;font-size:9px}
+.customer-make-default{border:0;background:transparent;color:#4b7fda;font:inherit;font-size:9px;padding:6px}
+.customer-remove-address{width:29px;height:29px;border:1px solid var(--line);border-radius:7px;background:transparent;color:#d65b63;display:grid;place-items:center}
+.customer-no-address{padding:24px;text-align:center;border:1px dashed var(--line);border-radius:10px;color:var(--muted);font-size:10px}
+.customer-notes{margin-top:17px}
+.customer-editor .iam-alert{margin:14px 0 0}
+.customer-editor .iam-form-grid select:disabled,.customer-editor .iam-form-grid input:disabled,.customer-editor .iam-form-grid textarea:disabled{opacity:.82;cursor:default}
+.customer-editor .iam-form-grid label.required{position:relative}
+@media(max-width:680px){.customer-editor{padding:15px}.customer-address-heading{align-items:flex-start;flex-direction:column}.customer-address-heading .iam-secondary{align-self:flex-start}.customer-address-card{padding:11px}.customer-address-card-head{flex-wrap:wrap}}
