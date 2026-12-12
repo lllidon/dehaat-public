@@ -203,28 +203,40 @@ export class CatalogAdminController {
         const definition = byKey.get(key);
         if (!definition) throw new BadRequestException('Unknown or non-filterable category attribute: ' + key);
         if (value === '' || value === null || value === undefined) continue;
-        if (definition.type === 'range' || (typeof value === 'object' && !Array.isArray(value))) {
+        if (definition.type === 'range') {
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Range filter requires min/max values.');
           const range = value as { min?: number; max?: number };
           if ((range.min !== undefined && !Number.isFinite(Number(range.min))) || (range.max !== undefined && !Number.isFinite(Number(range.max)))) {
             throw new BadRequestException('Invalid numeric range for ' + key);
           }
+          if (range.min !== undefined && range.max !== undefined && Number(range.min) > Number(range.max)) {
+            throw new BadRequestException('Minimum filter value cannot exceed maximum for ' + key);
+          }
           const comparisons: Record<string, unknown>[] = [];
-          if (range.min !== undefined) comparisons.push({ $gte: [{ $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, Number(range.min)] });
-          if (range.max !== undefined) comparisons.push({ $lte: [{ $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, Number(range.max)] });
+          if (range.min !== undefined) comparisons.push({ $gte: [null, Number(range.min)] });
+          if (range.max !== undefined) comparisons.push({ $lte: [null, Number(range.max)] });
           if (comparisons.length) clauses.push({
             $expr: { $anyElementTrue: [{ $map: {
               input: { $filter: { input: { $ifNull: ['$attributes', []] }, as: 'attribute', cond: { $eq: ['$$attribute.key', key] } } },
               as: 'attribute', in: { $and: comparisons.map((comparison) => {
                 const operator = Object.keys(comparison)[0];
                 const pair = (comparison as any)[operator] as unknown[];
-                return { [operator]: [ { $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, pair[1] ] };
+                return { [operator]: [{ $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, pair[1]] };
               }) },
             } }] },
           });
-        } else if (Array.isArray(value)) {
+        } else if (definition.type === 'multiselect' && Array.isArray(value)) {
+          if (value.some((item) => typeof item !== 'string' || (definition.options.length && !definition.options.includes(item)))) {
+            throw new BadRequestException('Invalid filter option for ' + key);
+          }
           clauses.push({ attributes: { $elemMatch: { key, value: JSON.stringify(value) } } });
         } else {
-          clauses.push({ attributes: { $elemMatch: { key, value: String(value) } } });
+          if (typeof value === 'object' || Array.isArray(value)) throw new BadRequestException('Invalid filter value for ' + key);
+          const normalized = String(value);
+          if (definition.type === 'select' && !definition.options.includes(normalized)) throw new BadRequestException('Invalid filter option for ' + key);
+          if (definition.type === 'boolean' && !['true', 'false'].includes(normalized)) throw new BadRequestException('Invalid boolean filter for ' + key);
+          if (definition.type === 'number' && !Number.isFinite(Number(normalized))) throw new BadRequestException('Invalid numeric filter for ' + key);
+          clauses.push({ attributes: { $elemMatch: { key, value: normalized } } });
         }
       }
       if (clauses.length) query.$and = clauses;
