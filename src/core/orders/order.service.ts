@@ -306,9 +306,22 @@ export class OrderService implements OnModuleInit {
     this.assertOrderCode(orderCode);
     const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).exec();
     if (!order) throw new NotFoundException('Order not found.');
-    if (!order.zoneId) throw new ConflictException('This order has no province zone. Update the buyer delivery province before assigning a branch.');
     const branch = await this.branchDirectory.getActiveBranch(branchId);
-    if (String(branch.zoneId) !== String(order.zoneId)) throw new BadRequestException('The target branch must belong to the order zone.');
+    let orderZoneId = order.zoneId ? new Types.ObjectId(String(order.zoneId)) : null;
+    if (!orderZoneId && order.buyerId) {
+      const buyer = await this.customers.findById(String(order.buyerId)).select('zoneId').lean().exec();
+      if ((buyer as any)?.zoneId) orderZoneId = new Types.ObjectId(String((buyer as any).zoneId));
+    }
+    if (!orderZoneId) {
+      const provinceCode = String((order.deliverySnapshot as any)?.provinceCode ?? '');
+      if (provinceCode) {
+        const zone = await this.branchDirectory.resolveActiveZoneByProvince(provinceCode);
+        if (zone) orderZoneId = new Types.ObjectId(String(zone._id));
+      }
+    }
+    if (!orderZoneId) throw new ConflictException('This order has no province zone. Update the buyer delivery province before assigning a branch.');
+    if (String(branch.zoneId) !== String(orderZoneId)) throw new BadRequestException('The target branch must belong to the order zone.');
+    order.zoneId = orderZoneId;
     const previousBranchId = order.branchId ? new Types.ObjectId(String(order.branchId)) : null;
     order.branchId = new Types.ObjectId(String(branch._id));
     order.branchAssignedAt = new Date();
@@ -605,10 +618,11 @@ export class OrderService implements OnModuleInit {
     if (query.sourceOrderId) filter.sourceOrderId = String(query.sourceOrderId);
     if (query.checkoutGroupId) filter.checkoutGroupId = String(query.checkoutGroupId);
     if (query.sellerTenantId) filter.sellerTenantId = objectId(String(query.sellerTenantId));
-    if (Array.isArray(query.zoneIds) || Array.isArray(query.branchIds)) {
+    if (Array.isArray(query.zoneIds) || Array.isArray(query.branchIds) || Array.isArray(query.buyerIds)) {
       const scope: Record<string, any>[] = [];
       if (Array.isArray(query.zoneIds) && query.zoneIds.length) scope.push({ zoneId: { $in: query.zoneIds.map((id: string) => objectId(id)) } });
       if (Array.isArray(query.branchIds) && query.branchIds.length) scope.push({ branchId: { $in: query.branchIds.map((id: string) => objectId(id)) } });
+      if (Array.isArray(query.buyerIds) && query.buyerIds.length) scope.push({ buyerId: { $in: query.buyerIds.map((id: string) => objectId(id)) } });
       if (!scope.length) return { items: [], total: 0, limit, skip };
       filter.$or = scope;
     }
