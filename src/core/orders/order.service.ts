@@ -63,8 +63,9 @@ const TRANSITIONS: Record<OrderMetaScope, Record<string, string[]>> = {
     [OrderStatus.RETURNED]: [OrderStatus.CLOSED],
   },
   [OrderMetaScope.PAYMENT]: {
-    [OrderPaymentStatus.PENDING]: [OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
-    [OrderPaymentStatus.AUTHORIZED]: [OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
+    [OrderPaymentStatus.PENDING]: [OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
+    [OrderPaymentStatus.AUTHORIZED]: [OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
+    [OrderPaymentStatus.PARTIALLY_PAID]: [OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
     [OrderPaymentStatus.FAILED]: [OrderPaymentStatus.PENDING, OrderPaymentStatus.CANCELLED],
     [OrderPaymentStatus.PAID]: [OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED],
     [OrderPaymentStatus.PARTIALLY_REFUNDED]: [OrderPaymentStatus.REFUNDED],
@@ -321,6 +322,15 @@ export class OrderService implements OnModuleInit {
           buyerSnapshot: dto.buyerSnapshot,
           sellerSnapshot: dto.sellerSnapshot ?? null,
           deliverySnapshot: dto.deliverySnapshot ?? null,
+          paymentMethod: dto.paymentMethod ?? undefined,
+          paymentTerms: dto.paymentTerms ?? undefined,
+          fulfillmentMode: dto.fulfillmentMode ?? undefined,
+          shippingMethod: dto.shippingMethod ?? undefined,
+          requestedDeliveryAt: dto.requestedDeliveryAt ? new Date(dto.requestedDeliveryAt) : null,
+          promisedDeliveryAt: dto.promisedDeliveryAt ? new Date(dto.promisedDeliveryAt) : null,
+          buyerReference: dto.buyerReference ?? undefined,
+          couponCode: dto.couponCode ?? undefined,
+          shippingQuoteId: dto.shippingQuoteId ?? undefined,
           currencyCode: dto.currencyCode.toUpperCase(),
           itemsCount: dto.items.length,
           ...totals,
@@ -402,6 +412,18 @@ export class OrderService implements OnModuleInit {
               sellerTenantId: objectId(item.sellerTenantId ?? dto.sellerTenantId),
               sellerOrganizationId: objectId(item.sellerOrganizationId ?? dto.sellerOrganizationId),
               quantityMilli: item.quantityMilli,
+              lineStatus: 'pending',
+              acceptedQuantityMilli: 0,
+              preparedQuantityMilli: 0,
+              shippedQuantityMilli: 0,
+              deliveredQuantityMilli: 0,
+              cancelledQuantityMilli: 0,
+              returnedQuantityMilli: 0,
+              taxCode: item.taxCode ?? undefined,
+              taxRateBps: item.taxRateBps ?? undefined,
+              discountCode: item.discountCode ?? undefined,
+              offerId: item.offerId ?? undefined,
+              shippingAllocationMinor: item.shippingAllocationMinor ?? 0,
               unitCode: item.unitCode.toUpperCase(),
               unitName: item.unitName,
               baseUnitCode: item.baseUnitCode.toUpperCase(),
@@ -701,14 +723,17 @@ export class OrderService implements OnModuleInit {
   async financialDocuments(orderCode: string) {
     this.assertOrderCode(orderCode);
     await this.requireOrder(orderCode);
-    const [current, legacy] = await Promise.all([
+    const [currentDocuments, legacyDocuments, currentTransactions, legacyTransactions] = await Promise.all([
       this.wallet.listDocuments({ referenceType: 'marketplace_order', referenceId: orderCode, limit: 200 }),
       this.wallet.listDocuments({ referenceType: 'order', referenceId: orderCode, limit: 200 }),
+      this.wallet.listTransactionsByReference('marketplace_order', orderCode, 300),
+      this.wallet.listTransactionsByReference('order', orderCode, 300),
     ]);
     return {
       orderCode,
       referenceType: 'marketplace_order',
-      documents: [...current, ...legacy],
+      documents: [...currentDocuments, ...legacyDocuments],
+      transactions: [...currentTransactions, ...legacyTransactions],
     };
   }
 }

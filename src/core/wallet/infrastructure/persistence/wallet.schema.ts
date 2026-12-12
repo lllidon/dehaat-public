@@ -104,6 +104,7 @@ WalletFinancialDocumentSchema.index({referenceType:1,referenceId:1});
 export const WalletTransactionSchema=SchemaFactory.createForClass(WalletTransactionRecord);
 WalletTransactionSchema.index({walletId:1,operationId:1},{unique:true,name:'uniq_wallet_operation_transaction'});
 WalletTransactionSchema.index({walletId:1,occurredAt:-1});
+WalletTransactionSchema.index({referenceType:1,referenceId:1,occurredAt:-1});
 @Schema({collection:'wallet_operations',timestamps:true,versionKey:false,strict:'throw'}) export class WalletOperationRecord {
  @Prop({required:true,trim:true,unique:true,maxlength:160}) idempotencyKey!:string;
  @Prop({required:true,enum:Object.values(WalletOperationType)}) operationType!:WalletOperationType;

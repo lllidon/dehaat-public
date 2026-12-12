@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
@@ -7,6 +7,7 @@ import { PlatformRole } from '../../../identity/domain/platform-role';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { OrderService } from '../../order.service';
 import { CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
+import { OrderSourceSystem } from '../../domain/order.enums';
 
 @ApiTags('Integration / Marketplace Orders')
 @UseGuards(CoreIntegrationGuard)
@@ -19,6 +20,9 @@ export class OrderIntegrationController {
     summary: 'Create a canonical Dehaat marketplace order with immutable item snapshots and a monthly Jalali order code.',
   })
   create(@Body() body: CreateOrderDto) {
+    if (body.sourceSystem === OrderSourceSystem.CORE_PANEL) {
+      throw new BadRequestException('core-panel cannot be used as an integration source.');
+    }
     return this.service.createOrder(body);
   }
 
@@ -27,6 +31,9 @@ export class OrderIntegrationController {
     summary: 'Append an idempotent order, payment, fulfillment, shipment or refund status event.',
   })
   applyEvent(@Param('orderCode') orderCode: string, @Body() body: CreateOrderMetaEventDto) {
+    if (!body.sourceSystem || body.sourceSystem === OrderSourceSystem.CORE_PANEL) {
+      throw new BadRequestException('A trusted integration sourceSystem is required for order events.');
+    }
     return this.service.applyMetaEvent(orderCode, body, { actorType: 'service' });
   }
 }
@@ -89,7 +96,7 @@ export class PanelOrderController {
     @Body() body: CreateOrderMetaEventDto,
     @Req() request: PanelRequest,
   ) {
-    return this.service.applyMetaEvent(orderCode, body, {
+    return this.service.applyMetaEvent(orderCode, { ...body, sourceSystem: OrderSourceSystem.CORE_PANEL }, {
       actorType: 'user',
       actorId: request.user.userId,
     });

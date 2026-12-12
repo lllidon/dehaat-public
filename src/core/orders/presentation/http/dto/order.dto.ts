@@ -22,6 +22,10 @@ import {
   OrderBuyerType,
   OrderChannel,
   OrderMetaScope,
+  OrderPaymentMethod,
+  OrderPaymentTerms,
+  OrderFulfillmentMode,
+  OrderShippingMethod,
   OrderSourceSystem,
 } from '../../../domain/order.enums';
 
@@ -160,6 +164,38 @@ export class CreateOrderItemDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
+  @MaxLength(60)
+  taxCode?: string;
+
+  @ApiPropertyOptional({ description: 'Tax rate in basis points (100 = 1%).' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  taxRateBps?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  discountCode?: string;
+
+  @ApiPropertyOptional({ description: 'Marketplace offer reference, if applicable.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  offerId?: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  shippingAllocationMinor?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   @MaxLength(600)
   imageUrl?: string;
 
@@ -224,6 +260,54 @@ export class CreateOrderDto {
   @IsOptional()
   @IsObject()
   sellerSnapshot?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ enum: OrderPaymentMethod })
+  @IsOptional()
+  @IsEnum(OrderPaymentMethod)
+  paymentMethod?: OrderPaymentMethod;
+
+  @ApiPropertyOptional({ enum: OrderPaymentTerms })
+  @IsOptional()
+  @IsEnum(OrderPaymentTerms)
+  paymentTerms?: OrderPaymentTerms;
+
+  @ApiPropertyOptional({ enum: OrderFulfillmentMode })
+  @IsOptional()
+  @IsEnum(OrderFulfillmentMode)
+  fulfillmentMode?: OrderFulfillmentMode;
+
+  @ApiPropertyOptional({ enum: OrderShippingMethod })
+  @IsOptional()
+  @IsEnum(OrderShippingMethod)
+  shippingMethod?: OrderShippingMethod;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  requestedDeliveryAt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  promisedDeliveryAt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  buyerReference?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  couponCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  shippingQuoteId?: string;
 
   @ApiPropertyOptional({ type: Object })
   @IsOptional()

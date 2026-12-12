@@ -6,6 +6,11 @@ import {
   OrderCreationStatus,
   OrderCreationJobStatus,
   OrderFulfillmentStatus,
+  OrderFulfillmentMode,
+  OrderItemStatus,
+  OrderPaymentMethod,
+  OrderPaymentTerms,
+  OrderShippingMethod,
   OrderMetaProcessingStatus,
   OrderMetaRecordType,
   OrderMetaScope,
@@ -76,6 +81,33 @@ export class OrderRecord {
 
   @Prop({ type: MongoSchema.Types.Mixed, default: null, immutable: true })
   deliverySnapshot?: Record<string, unknown> | null;
+
+  @Prop({ type: String, enum: Object.values(OrderPaymentMethod), default: null, immutable: true })
+  paymentMethod?: OrderPaymentMethod | null;
+
+  @Prop({ type: String, enum: Object.values(OrderPaymentTerms), default: null, immutable: true })
+  paymentTerms?: OrderPaymentTerms | null;
+
+  @Prop({ type: String, enum: Object.values(OrderFulfillmentMode), default: null, immutable: true })
+  fulfillmentMode?: OrderFulfillmentMode | null;
+
+  @Prop({ type: String, enum: Object.values(OrderShippingMethod), default: null, immutable: true })
+  shippingMethod?: OrderShippingMethod | null;
+
+  @Prop({ type: Date, default: null, immutable: true })
+  requestedDeliveryAt?: Date | null;
+
+  @Prop({ type: Date, default: null, immutable: true })
+  promisedDeliveryAt?: Date | null;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  buyerReference?: string;
+
+  @Prop({ trim: true, maxlength: 80, immutable: true })
+  couponCode?: string;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  shippingQuoteId?: string;
 
   @Prop({ required: true, uppercase: true, trim: true, match: /^[A-Z][A-Z0-9]{1,11}$/ })
   currencyCode!: string;
@@ -209,6 +241,42 @@ export class OrderItemRecord {
 
   @Prop({ required: true, min: 1, max: Number.MAX_SAFE_INTEGER, immutable: true })
   quantityMilli!: number;
+
+  @Prop({ required: true, enum: Object.values(OrderItemStatus), default: OrderItemStatus.PENDING })
+  lineStatus!: OrderItemStatus;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  acceptedQuantityMilli!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  preparedQuantityMilli!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  shippedQuantityMilli!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  deliveredQuantityMilli!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  cancelledQuantityMilli!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  returnedQuantityMilli!: number;
+
+  @Prop({ trim: true, maxlength: 60, immutable: true })
+  taxCode?: string;
+
+  @Prop({ min: 0, max: 10000, immutable: true })
+  taxRateBps?: number;
+
+  @Prop({ trim: true, maxlength: 80, immutable: true })
+  discountCode?: string;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0, immutable: true })
+  shippingAllocationMinor!: number;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  offerId?: string;
 
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 30, immutable: true })
   unitCode!: string;

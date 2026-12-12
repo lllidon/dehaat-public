@@ -35,7 +35,7 @@ A compound unique index enforces `sellerTenantId + businessOrderCode`; another u
 One document per canonical marketplace order:
 - Public/internal identity: `_id`, immutable `orderCode`, `channel`, `sourceSystem`, `sourceOrderId`, `businessOrderCode`, `idempotencyKey`, request fingerprint.
 - Parties: buyer type/id/snapshot, seller organization and tenant references, seller snapshot.
-- Delivery: immutable address/recipient snapshot at checkout time.
+- Delivery: immutable address/recipient snapshot at checkout time, fulfillment mode, shipping method, requested/promised delivery dates and shipping quote reference. Payment terms/method, buyer reference and coupon code are snapshotted as well.
 - Currency and totals: currencyCode, itemsCount, quantityTotals grouped by unitCode, sellerSubtotalMinor, customerSubtotalMinor, discountMinor, taxMinor, shippingMinor, platformFeeMinor, grandTotalMinor.
 - Creation reliability: `creationStatus`, `placedAt`, `readyAt`, actor and note.
 
@@ -51,7 +51,7 @@ Each line is a separate document, joined by the canonical `orderCode` and also c
 - Unit code/name, base unit and rational conversion numerator/denominator.
 - Seller and customer unit-price snapshots.
 - Seller/customer subtotals, line discount, line tax and final line total.
-- Optional image and line note.
+- Tax code/rate snapshot, offer reference, shipping allocation, optional image and line note. Each line also reserves fields for accepted/prepared/shipped/delivered/cancelled/returned quantities and line fulfillment status, enabling later split/partial fulfilment without changing the order header.
 
 Line amounts are calculated server-side with integer/BigInt arithmetic and rounded half-up to the nearest minor unit. The order total is calculated from line snapshots plus order-level discount, tax and freight. Platform fee is retained as a separate accounting fact and is not silently added to customer payable total.
 
@@ -91,7 +91,7 @@ Initial state:
 
 Transitions are independently guarded for each scope. Examples:
 - Order: pending_acceptance → accepted/rejected/cancelled → preparing → ready_for_dispatch → in_fulfillment → delivered/partially_delivered.
-- Payment: pending → authorized/paid/failed/cancelled; paid → partially_refunded/refunded.
+- Payment: pending → authorized/partially_paid/paid/failed/cancelled; partially_paid → paid/failed/cancelled; paid → partially_refunded/refunded.
 - Fulfillment: not_started → accepted → preparing → ready → partially_fulfilled/fulfilled.
 - Shipment: not_ready → ready → assigned → picked_up → in_transit → delivered/partially_delivered.
 - Refund: not_requested → requested → approved/rejected → processing → refunded/partially_refunded.
@@ -130,7 +130,7 @@ All create and event commands require idempotency keys. A repeated key with a di
 - Add source-specific service identities and signed end-user actor assertions; the current integration guard still uses a shared secret.
 - Connect Business approval/preparation and B2C checkout/fulfillment events to the orderMeta event API.
 - Connect Logistics ready/assigned/picked-up/in-transit/delivered transitions to orderMeta.
-- Add partial line fulfilment, split shipments, partial cancellation, return authorization and refund amount limits.
+- Complete the line-level fulfillment command API, partial line fulfilment, split shipments, partial cancellation, return authorization and refund amount limits.
 - Add wallet orchestration for payment reserve/capture/release and seller/driver settlement only after explicit financial policy and provider confirmation.
 - Add durable outbox publication for downstream consumers; current orderMeta event records are persisted locally but are not yet relayed to a broker.
 - Add tenant-scoped panel access and finance audit coverage.

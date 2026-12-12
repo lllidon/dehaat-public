@@ -12,6 +12,49 @@ export enum OrderSourceSystem {
   LOGISTICS = 'dehaat-logistics',
 }
 
+export enum OrderPaymentMethod {
+  ONLINE = 'online',
+  WALLET = 'wallet',
+  PAY_ON_DELIVERY = 'pay_on_delivery',
+  BANK_TRANSFER = 'bank_transfer',
+  CREDIT = 'credit',
+  MIXED = 'mixed',
+  OTHER = 'other',
+}
+
+export enum OrderPaymentTerms {
+  PREPAID = 'prepaid',
+  PAY_ON_DELIVERY = 'pay_on_delivery',
+  AFTER_DELIVERY = 'after_delivery',
+  CREDIT_TERMS = 'credit_terms',
+}
+
+export enum OrderFulfillmentMode {
+  DELIVERY = 'delivery',
+  PICKUP = 'pickup',
+  DIGITAL = 'digital',
+  SERVICE = 'service',
+}
+
+export enum OrderShippingMethod {
+  PLATFORM_LOGISTICS = 'platform_logistics',
+  SELLER_DELIVERY = 'seller_delivery',
+  CUSTOMER_PICKUP = 'customer_pickup',
+  THIRD_PARTY = 'third_party',
+}
+
+export enum OrderItemStatus {
+  PENDING = 'pending',
+  ACCEPTED = 'accepted',
+  REJECTED = 'rejected',
+  PREPARING = 'preparing',
+  READY = 'ready',
+  PARTIALLY_FULFILLED = 'partially_fulfilled',
+  FULFILLED = 'fulfilled',
+  CANCELLED = 'cancelled',
+  RETURNED = 'returned',
+}
+
 export enum OrderBuyerType {
   CUSTOMER = 'customer',
   ORGANIZATION = 'organization',
@@ -66,6 +109,7 @@ export enum OrderStatus {
 export enum OrderPaymentStatus {
   PENDING = 'pending',
   AUTHORIZED = 'authorized',
+  PARTIALLY_PAID = 'partially_paid',
   PAID = 'paid',
   FAILED = 'failed',
   CANCELLED = 'cancelled',
