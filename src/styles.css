@@ -325,3 +325,7 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .dark .catalog-product-cell>img,.dark .catalog-product-cell>span{background:#263e60;color:#a8c6ff}
 @media(max-width:1000px){.catalog-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:680px){.catalog-metrics{grid-template-columns:minmax(0,1fr)}.catalog-filter-toolbar{align-items:stretch}.catalog-filter-toolbar .iam-search{flex-basis:100%}.catalog-filter-toolbar select{flex:1;max-width:none;min-width:0}.catalog-main-editor{padding:14px}.catalog-form-section{padding:10px}.catalog-attribute-intro{align-items:flex-start;flex-direction:column}.catalog-attribute-intro button{align-self:flex-start}.catalog-variant-list>article{align-items:flex-start;flex-wrap:wrap}}
+
+.catalog-range-filter{display:flex;gap:5px}
+.catalog-range-filter input{width:88px;min-width:0}
+.dark .catalog-range-filter input{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
