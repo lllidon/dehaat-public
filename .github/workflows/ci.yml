@@ -43,6 +43,8 @@ jobs:
         run: npm run typecheck
       - name: Build
         run: npm run build
+      - name: Seed geography and core permissions
+        run: npm run seed:geography && npm run seed:core
       - name: Start API
         run: |
           npm start > /tmp/dehaat-core-api.log 2>&1 &
