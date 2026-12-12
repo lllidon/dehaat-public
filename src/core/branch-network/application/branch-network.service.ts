@@ -200,8 +200,11 @@ export class BranchNetworkService {
       if (!branch) throw new BadRequestException('The branch does not belong to the selected active zone.');
       const hasZoneManagerScope = actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === input.zoneId);
       const hasBranchManagerScope = actor.assignments.some(item => item.roleCode === 'branch_manager' && item.branchId === input.branchId);
-      if (!this.isGlobal(actor) && !hasZoneManagerScope && !(roleCode !== 'branch_manager' && hasBranchManagerScope)) {
-        throw new ForbiddenException('Only the zone manager or the manager of this branch can appoint this staff role.');
+      if (roleCode === 'branch_manager' && !this.isGlobal(actor) && !hasZoneManagerScope) {
+        throw new ForbiddenException('Only the zone manager can appoint a branch manager.');
+      }
+      if (['sales','warehouse','finance','branch_staff'].includes(roleCode) && !this.isGlobal(actor) && !hasBranchManagerScope) {
+        throw new ForbiddenException('Only the manager of this branch can create its operational staff.');
       }
       if (roleCode === 'branch_manager' && !this.isGlobal(actor) && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === input.zoneId)) {
         throw new ForbiddenException('Only the zone manager can appoint a branch manager.');
@@ -249,6 +252,7 @@ export class BranchNetworkService {
     if (assignment.branchId) await this.assertBranchAccess(actor, String(assignment.branchId));
     if (!this.isGlobal(actor) && assignment.roleCode === 'zone_manager') throw new ForbiddenException('Only the platform administrator can manage a zone manager.');
     if (!this.isGlobal(actor) && assignment.roleCode === 'branch_manager' && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === String(assignment.zoneId))) throw new ForbiddenException('Only the zone manager can manage a branch manager.');
+    if (!this.isGlobal(actor) && !['zone_manager','branch_manager'].includes(assignment.roleCode) && !actor.assignments.some(item => item.roleCode === 'branch_manager' && item.branchId === String(assignment.branchId))) throw new ForbiddenException('Only the manager of this branch can manage its operational staff.');
     if (input.permissions) {
       const allowed = ROLE_PERMISSIONS[assignment.roleCode] ?? [];
       if (input.permissions.some(permission => !allowed.includes(permission))) throw new BadRequestException('Requested permissions exceed the role permission set.');
