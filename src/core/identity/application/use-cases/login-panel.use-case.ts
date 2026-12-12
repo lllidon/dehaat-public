@@ -52,7 +52,8 @@ export class LoginPanelUseCase {
       access: user.access ?? [],
     });
 
-    const staffAssignments = await this.assignments.find({userId:new Types.ObjectId(user.id),status:'active',effectiveFrom:{$lte:new Date()},$or:[{effectiveUntil:null},{effectiveUntil:{$gt:new Date()}}]}).lean().exec();
+    const assignmentUserId = Types.ObjectId.isValid(user.id) ? new Types.ObjectId(user.id) : user.id;
+    const staffAssignments = await this.assignments.find({userId:assignmentUserId,status:'active',effectiveFrom:{$lte:new Date()},$or:[{effectiveUntil:null},{effectiveUntil:{$gt:new Date()}}]}).lean().exec();
 
     return {
       accessToken,
