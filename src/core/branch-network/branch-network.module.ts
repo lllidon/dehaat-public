@@ -6,6 +6,7 @@ import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-acc
 import { BranchRecord, BranchSchema, ZoneRecord, ZoneSchema } from './infrastructure/persistence/branch-network.schema';
 import { BranchNetworkService, BranchDirectory } from './application/branch-network.service';
 import { BranchNetworkController } from './presentation/http/branch-network.controller';
+import { CustomerRecord, CustomerSchema } from '../customer/infrastructure/persistence/customer.schema';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { BranchNetworkController } from './presentation/http/branch-network.cont
     MongooseModule.forFeature([
       { name: ZoneRecord.name, schema: ZoneSchema },
       { name: BranchRecord.name, schema: BranchSchema },
+      { name: CustomerRecord.name, schema: CustomerSchema },
     ]),
   ],
   controllers: [BranchNetworkController],
