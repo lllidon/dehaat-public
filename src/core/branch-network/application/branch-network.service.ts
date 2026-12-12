@@ -253,6 +253,10 @@ export class BranchNetworkService {
     if (!this.isGlobal(actor) && assignment.roleCode === 'zone_manager') throw new ForbiddenException('Only the platform administrator can manage a zone manager.');
     if (!this.isGlobal(actor) && assignment.roleCode === 'branch_manager' && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === String(assignment.zoneId))) throw new ForbiddenException('Only the zone manager can manage a branch manager.');
     if (!this.isGlobal(actor) && !['zone_manager','branch_manager'].includes(assignment.roleCode) && !actor.assignments.some(item => item.roleCode === 'branch_manager' && item.branchId === String(assignment.branchId))) throw new ForbiddenException('Only the manager of this branch can manage its operational staff.');
+    if (input.isActive === true) {
+      if (!await this.zones.exists({ _id: assignment.zoneId, isActive: true })) throw new ConflictException('Reactivate the zone before reactivating its staff assignments.');
+      if (assignment.branchId && !await this.branches.exists({ _id: assignment.branchId, isActive: true })) throw new ConflictException('Reactivate the branch before reactivating its staff assignments.');
+    }
     if (input.permissions) {
       const allowed = ROLE_PERMISSIONS[assignment.roleCode] ?? [];
       if (input.permissions.some(permission => !allowed.includes(permission))) throw new BadRequestException('Requested permissions exceed the role permission set.');
