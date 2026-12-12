@@ -246,7 +246,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   };
 
   const loadVariants=async(master:Product)=>{
-    VariantMaster(master);VariantLoading(true);ErrorText('');
+    VariantMaster(master);VariantLoading(true);ErrorText('');EditingVariant(null);VariantValues({});VariantDraft({name:master.name,title:'',slug:'',sku:'',barcode:'',baseUnitCode:master.baseUnitCode||baseUnits[0]?.code||'',alternativeUnitCodes:[],shortDescription:'',description:''});
     try{await fetchDefinitions(master.categoryId);const rows=await api('/panel/catalog/products/'+idOf(master)+'/variants',session.accessToken);Variants(Array.isArray(rows)?rows:[]);}
     catch(e){ErrorText(e instanceof Error?e.message:tx('دریافت تنوع‌های محصول ناموفق بود.','Could not load product variants.'));}
     finally{VariantLoading(false);}
@@ -557,7 +557,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
         {variantDefinitions.map(def=><label key={def._id} className={def.required?'required':''}>{def.label}{renderAttributeInput(def,variantValues[def.key]||'',value=>VariantValues((old:Record<string,string>)=>({...old,[def.key]:value})))}</label>)}
       </div>
       {error&&<div className="iam-alert error"><AlertCircle size={15}/>{error}</div>}
-      <footer><button className="primary" disabled={saving}>{saving?tx('در حال ثبت...','Saving...'):tx(editingVariant?'ذخیره تغییرات تنوع':'ثبت تنوع محصول',editingVariant?'Save variant changes':'Create variant')}</button></footer></form>
+      <footer>{editingVariant&&<button type="button" className="iam-secondary" onClick={openVariantCreate}>{tx('لغو ویرایش','Cancel edit')}</button>}<button className="primary" disabled={saving}>{saving?tx('در حال ثبت...','Saving...'):tx(editingVariant?'ذخیره تغییرات تنوع':'ثبت تنوع محصول',editingVariant?'Save variant changes':'Create variant')}</button></footer></form>
     </section></div>}
   </div>;
 }
