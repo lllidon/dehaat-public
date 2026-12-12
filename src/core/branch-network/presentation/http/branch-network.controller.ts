@@ -2,9 +2,9 @@ import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
 import { PlatformRole } from '../../../identity/domain/platform-role';
-import { PanelAccessGuard, PanelRequest } from '../../identity/presentation/http/guards/panel-access.guard';
-import { RequireRoles } from '../../identity/presentation/http/decorators/require-roles.decorator';
-import { RequireAccess } from '../../identity/presentation/http/guards/require-access.decorator';
+import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
+import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
+import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
 import { BranchNetworkService } from '../../application/branch-network.service';
 import { CreateBranchDto, CreateStaffDto, CreateZoneDto, UpdateBranchDto, UpdateStaffDto, UpdateZoneDto } from './dto/branch-network.dto';
 
