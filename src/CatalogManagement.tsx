@@ -221,7 +221,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
 
   const loadVariants=async(master:Product)=>{
     VariantMaster(master);VariantLoading(true);ErrorText('');
-    try{const rows=await api('/panel/catalog/products/'+idOf(master)+'/variants',session.accessToken);Variants(Array.isArray(rows)?rows:[]);}
+    try{await fetchDefinitions(master.categoryId);const rows=await api('/panel/catalog/products/'+idOf(master)+'/variants',session.accessToken);Variants(Array.isArray(rows)?rows:[]);}
     catch(e){ErrorText(e instanceof Error?e.message:tx('دریافت تنوع‌های محصول ناموفق بود.','Could not load product variants.'));}
     finally{VariantLoading(false);}
   };
@@ -515,7 +515,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
 
     {variantMaster&&<div className="iam-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)VariantMaster(null)}}><section className="iam-editor catalog-variant-editor"><header><div><small>{tx('مدیریت تنوع محصول','Product variants')}</small><h2>{variantMaster.name}</h2><p>{tx('محصول مادر','Master product')}: <code>{variantMaster.sku}</code></p></div><button onClick={()=>VariantMaster(null)}><X size={18}/></button></header>
       <div className="catalog-variant-list">{variants.map(v=><article key={idOf(v)}><div><b>{v.name}</b><small><code>{v.sku}</code> · {unitName(v.baseUnitCode)} · {v.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key)).map(a=>a.label+': '+a.value).join('، ')}</small></div><button className="iam-icon-button" title={tx('ویرایش تنوع','Edit variant')} onClick={()=>openVariantEdit(v)}><Pencil size={14}/></button><span className={'iam-state '+(v.isPublished?'good':'warn')}>{v.isPublished?tx('منتشر','Published'):tx('پیش‌نویس','Draft')}</span><button className="iam-icon-button" onClick={()=>void publishProduct(v,!v.isPublished)}>{v.isPublished?<X size={14}/>:<Check size={14}/>}</button></article>)}{!variants.length&&!variantLoading&&<div className="iam-empty">{tx('هنوز تنوعی برای این محصول تعریف نشده است.','No variants defined for this product yet.')}</div>}{variantLoading&&<div className="iam-loading"><RefreshCw size={16}/>{tx('در حال دریافت تنوع‌ها...','Loading variants...')}</div>}</div>
-      <form className="catalog-variant-form" onSubmit={saveVariant}><h3>{editingVariant?<Pencil size={16}/>:<Plus size={16}/ >}{editingVariant?tx('ویرایش نوع / کیفیت','Edit type or quality'):tx('افزودن نوع / کیفیت جدید','Add a new type or quality')}</h3><div className="iam-form-grid">
+      <form className="catalog-variant-form" onSubmit={saveVariant}><h3>{editingVariant?<Pencil size={16}/>:<Plus size={16}/>}{editingVariant?tx('ویرایش نوع / کیفیت','Edit type or quality'):tx('افزودن نوع / کیفیت جدید','Add a new type or quality')}</h3><div className="iam-form-grid">
         <label className="required">{tx('نام نوع محصول','Variant name')}<input required value={variantDraft.name} onChange={e=>setVariantDraft((d:any)=>({...d,name:e.target.value,slug:d.slug||safeSlug(e.target.value)}))}/></label>
         <label className="required">{tx('SKU یکتا','Unique SKU')}<input required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" value={variantDraft.sku} onChange={e=>setVariantDraft((d:any)=>({...d,sku:e.target.value.toUpperCase()}))}/></label>
         <label className="required">{tx('Slug','URL slug')}<input required value={variantDraft.slug} onChange={e=>setVariantDraft((d:any)=>({...d,slug:e.target.value}))}/></label>
