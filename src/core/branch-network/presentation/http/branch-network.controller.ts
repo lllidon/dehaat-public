@@ -51,6 +51,11 @@ export class BranchNetworkController {
   @ApiOperation({ summary: 'Update branch contact details or active state.' })
   updateBranch(@Param('branchId', ParseObjectIdPipe) branchId: string, @Body() body: UpdateBranchDto, @Req() request: PanelRequest) { return this.network.updateBranch(branchId, body, request.user); }
 
+  @Get('staff-roles')
+  @RequireAccess('structure.staff.read')
+  @ApiOperation({ summary: 'List supported staff roles and their assignable permission sets.' })
+  staffRoles() { return this.network.listStaffRoles(); }
+
   @Get('staff')
   @RequireAccess('structure.staff.read')
   @ApiOperation({ summary: 'List staff assignments within the caller organizational scope.' })
