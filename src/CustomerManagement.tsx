@@ -76,6 +76,12 @@ export default function CustomerManagement({ session, language }: { session: Aut
   const [addresses, Addresses] = useState<Address[]>([]);
   const [addressLoading, AddressLoading] = useState(false);
   const isAllowed = session.user.roles?.some(role => ['platform_admin', 'customer_manager', 'zone_manager', 'branch_manager', 'branch_staff'].includes(role)) === true;
+  const isGlobalCustomerManager = session.user.roles?.some(role => ['platform_admin','customer_manager'].includes(role)) === true;
+  const hasPermission = (permission:string) => isGlobalCustomerManager || session.user.assignments?.some(assignment => assignment.permissions.includes(permission)) === true;
+  const canCreateCustomer = hasPermission('customer.create');
+  const canUpdateCustomer = hasPermission('customer.update');
+  const canArchiveCustomer = hasPermission('customer.archive');
+  const canManageAddresses = hasPermission('customer.address.create') || hasPermission('customer.address.update');
   const tx = (fa: string, en: string) => tr(language, fa, en);
 
   const loadCities = useCallback(async (provinceCode: string) => {
@@ -239,7 +245,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
         <select className="customer-status-filter" value={status} onChange={e=>{Status(e.target.value);PageNo(1)}}><option value="">{tx('همه وضعیت‌ها','All statuses')}</option><option value="active">{tx('فعال','Active')}</option><option value="inactive">{tx('غیرفعال','Inactive')}</option></select>
         <button className="iam-icon-button" onClick={exportCsv} title={tx('خروجی CSV صفحه جاری','Export current page')}><Download size={17}/></button>
         <button className="iam-icon-button" onClick={()=>Reload(x=>x+1)} title={tx('بازخوانی','Refresh')}><RefreshCw size={17}/></button>
-        <button className="primary" onClick={()=>void open('create')}><Plus size={16}/>{tx('افزودن مشتری','Add customer')}</button>
+        {canCreateCustomer&&<button className="primary" onClick={()=>void open('create')}><Plus size={16}/>{tx('افزودن مشتری','Add customer')}</button>}
       </div></div>
       {error && !editor && <div className="iam-alert error"><AlertCircle size={16}/><span>{error}</span><button onClick={()=>Reload(x=>x+1)}><RefreshCw size={14}/>{tx('تلاش مجدد','Retry')}</button></div>}
       {notice && <div className="iam-alert success">{notice}</div>}
@@ -261,10 +267,10 @@ export default function CustomerManagement({ session, language }: { session: Aut
           <label>{tx('سازمان / مجموعه','Organization')}<input maxLength={160} disabled={editor.mode==='view'} value={draft.organization||''} onChange={e=>Draft(d=>({...d,organization:e.target.value}))}/></label>
         </div>
         <section className="customer-address-section">
-          <div className="customer-address-heading"><div><h3><MapPin size={17}/>{tx('نشانی‌های مشتری','Customer addresses')}</h3><p>{tx('حداقل یک نشانی ثبت کنید و یکی را به‌عنوان پیش‌فرض انتخاب کنید.','Add at least one address and select exactly one default.')}</p></div>{editor.mode!=='view'&&<button type="button" className="iam-secondary" onClick={addAddress}><Plus size={15}/>{tx('افزودن نشانی','Add address')}</button>}</div>
+          <div className="customer-address-heading"><div><h3><MapPin size={17}/>{tx('نشانی‌های مشتری','Customer addresses')}</h3><p>{tx('حداقل یک نشانی ثبت کنید و یکی را به‌عنوان پیش‌فرض انتخاب کنید.','Add at least one address and select exactly one default.')}</p></div>{editor.mode!=='view'&&canManageAddresses&&<button type="button" className="iam-secondary" onClick={addAddress}><Plus size={15}/>{tx('افزودن نشانی','Add address')}</button>}</div>
           {addressLoading&&<div className="iam-loading"><RefreshCw size={16}/>{tx('در حال دریافت نشانی‌ها...','Loading addresses...')}</div>}
           {addresses.map((address,index)=>address._deleted?null:<article className={'customer-address-card '+(address.isDefault?'is-default':'')} key={address.localKey}>
-            <div className="customer-address-card-head"><b>{tx('نشانی','Address')} {index+1}</b>{address.isDefault?<span className="customer-default-label"><Star size={13} fill="currentColor"/>{tx('پیش‌فرض','Default')}</span>:editor.mode!=='view'?<button type="button" className="customer-make-default" onClick={()=>setDefaultAddress(address.localKey)}>{tx('انتخاب به‌عنوان پیش‌فرض','Set as default')}</button>:null}{editor.mode!=='view'&&<button type="button" className="customer-remove-address" onClick={()=>removeAddress(address.localKey)} title={tx('حذف نشانی','Remove address')}><Trash2 size={15}/></button>}</div>
+            <div className="customer-address-card-head"><b>{tx('نشانی','Address')} {index+1}</b>{address.isDefault?<span className="customer-default-label"><Star size={13} fill="currentColor"/>{tx('پیش‌فرض','Default')}</span>:editor.mode!=='view'&&canManageAddresses?<button type="button" className="customer-make-default" onClick={()=>setDefaultAddress(address.localKey)}>{tx('انتخاب به‌عنوان پیش‌فرض','Set as default')}</button>:null}{editor.mode!=='view'&&canManageAddresses&&<button type="button" className="customer-remove-address" onClick={()=>removeAddress(address.localKey)} title={tx('حذف نشانی','Remove address')}><Trash2 size={15}/></button>}</div>
             <div className="iam-form-grid">
               <label className="required">{tx('عنوان نشانی','Address title')}<input required maxLength={80} disabled={editor.mode==='view'} placeholder={tx('مثلاً منزل، محل کار','e.g. Home, Office')} value={address.title} onChange={e=>updateAddress(address.localKey,{title:e.target.value})}/></label>
               <label>{tx('نوع نشانی','Address type')}<select disabled={editor.mode==='view'} value={address.type} onChange={e=>updateAddress(address.localKey,{type:e.target.value})}>{Object.entries(addressTypes).map(([key,names])=><option key={key} value={key}>{tx(names[0],names[1])}</option>)}</select></label>
