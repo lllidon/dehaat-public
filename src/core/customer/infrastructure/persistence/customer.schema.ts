@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Schema as MongoSchema, Types } from 'mongoose';
 import { normalizeMobile } from '../../domain/customer';
 import { CustomerStatus } from '../../domain/customer-status';
 
@@ -30,7 +30,7 @@ export class CustomerRecord {
   // Delivery-address books remain owned by the B2C application.
   @Prop({ trim: true, maxlength: 160 }) organization?: string;
   @Prop({ trim: true, match: /^\d{1,10}$/ }) provinceCode?: string;
-  @Prop({ type: require('mongoose').Schema.Types.ObjectId, default: null, index: true }) zoneId?: import('mongoose').Types.ObjectId | null;
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) zoneId?: Types.ObjectId | null;
   @Prop({ trim: true, match: /^\d{1,10}$/ }) cityCode?: string;
   @Prop({ trim: true, maxlength: 100 }) province?: string;
   @Prop({ trim: true, maxlength: 100 }) city?: string;
