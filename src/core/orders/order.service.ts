@@ -273,7 +273,7 @@ export class OrderService implements OnModuleInit {
           idempotencyKey: dto.idempotencyKey,
           orderCode,
           requestFingerprint,
-          payload: dto,
+          payload: dto as unknown as Record<string, unknown>,
           status: OrderCreationJobStatus.PENDING,
           attempts: 0,
         });
@@ -312,8 +312,8 @@ export class OrderService implements OnModuleInit {
           requestFingerprint: job.requestFingerprint,
           channel: dto.channel,
           sourceSystem: dto.sourceSystem,
-          sourceOrderId: dto.sourceOrderId ?? null,
-          businessOrderCode: dto.businessOrderCode ?? null,
+          sourceOrderId: dto.sourceOrderId ?? undefined,
+          businessOrderCode: dto.businessOrderCode ?? undefined,
           sellerTenantId: objectId(dto.sellerTenantId),
           sellerOrganizationId: objectId(dto.sellerOrganizationId),
           buyerType: dto.buyerType,
@@ -327,7 +327,7 @@ export class OrderService implements OnModuleInit {
           creationStatus: OrderCreationStatus.CREATING,
           placedAt: dto.placedAt ? new Date(dto.placedAt) : new Date(),
           actorType: 'service',
-          note: dto.note ?? null,
+          note: dto.note ?? undefined,
         });
       } catch (error: any) {
         if (error?.code !== 11000) throw error;
@@ -578,7 +578,7 @@ export class OrderService implements OnModuleInit {
       scope: dto.scope,
       eventType: dto.eventType,
       toStatus: dto.toStatus,
-      reason: dto.reason ?? null,
+      reason: dto.reason ?? undefined,
       metadata: dto.metadata ?? null,
       sourceSystem,
     });
@@ -624,7 +624,7 @@ export class OrderService implements OnModuleInit {
         sourceSystem,
         reason: dto.reason ?? null,
         metadata: dto.metadata ?? null,
-        correlationId: dto.correlationId ?? null,
+        correlationId: dto.correlationId ?? undefined,
         occurredAt: new Date(),
       });
     } catch (error: any) {

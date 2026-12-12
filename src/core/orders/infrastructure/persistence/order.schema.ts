@@ -34,6 +34,7 @@ const orderQuantityTotalSchema = SchemaFactory.createForClass(OrderQuantityTotal
   strict: 'throw',
 })
 export class OrderRecord {
+  _id: Types.ObjectId;
   @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
   orderCode!: string;
 
