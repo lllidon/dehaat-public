@@ -357,6 +357,16 @@ export class CatalogAdminController {
     if (body.brandId) changes.brandId = new Types.ObjectId(body.brandId);
     if (body.slug) changes.slug = body.slug.toLowerCase();
     const document = await this.products.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
+    if (old.kind === ProductKind.MASTER && body.attributes) {
+      const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+      const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
+      const childVariants = await this.products.find({ masterProductId: old._id, kind: ProductKind.VARIANT, archivedAt: null }).exec();
+      for (const variant of childVariants) {
+        const axisAttributes = (variant.attributes ?? []).filter((attribute) => variantKeys.has(attribute.key));
+        variant.attributes = [...attributes, ...axisAttributes] as any;
+        await variant.save();
+      }
+    }
     return document;
   }
 
