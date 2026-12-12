@@ -190,11 +190,11 @@ export class CatalogAdminController {
       query.kind = kind;
     }
     if (search?.trim()) {
-      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\    if (search?.trim()) query.$text = { $search: search.trim() };');
+      const exactCode = search.trim().toUpperCase();
       query.$or = [
         { $text: { $search: search.trim() } },
-        { sku: { $regex: '^' + escapedSearch, $options: 'i' } },
-        { barcode: { $regex: '^' + escapedSearch, $options: 'i' } },
+        { sku: exactCode },
+        { barcode: exactCode },
       ];
     }
 
