@@ -245,7 +245,7 @@ export class CatalogAdminController {
     const category = await this.findCategory(body.categoryId);
     if (body.brandId && !await this.brands.exists({ _id: body.brandId, isActive: true })) throw new NotFoundException('Brand not found.');
     const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
-    const attributes = await this.validateProductAttributes(body.categoryId, body.attributes ?? []);
+    const attributes = await this.validateProductAttributes(body.categoryId, body.attributes ?? [], true, false, true);
     const actorId = new Types.ObjectId(request.user.userId);
     return this.products.create({
       ...body,
@@ -341,10 +341,10 @@ export class CatalogAdminController {
         const inherited = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
         attributes = [...inherited, ...variantAttributes] as unknown as ProductAttributeInput[];
       } else {
-        attributes = await this.validateProductAttributes(categoryId, body.attributes, true);
+        attributes = await this.validateProductAttributes(categoryId, body.attributes, true, false, true);
       }
     } else if (body.categoryId && body.categoryId !== old.categoryId.toString()) {
-      attributes = await this.validateProductAttributes(categoryId, [], true, old.kind === ProductKind.VARIANT);
+      attributes = await this.validateProductAttributes(categoryId, [], true, old.kind === ProductKind.VARIANT, old.kind === ProductKind.MASTER);
     }
     const changes: Record<string, unknown> = {
       ...body,
@@ -524,6 +524,7 @@ export class CatalogAdminController {
     attributes: ProductAttributeInput[],
     enforceRequired = true,
     variantOnly = false,
+    masterOnly = false,
   ) {
     if (!Types.ObjectId.isValid(categoryId)) throw new BadRequestException('A valid categoryId is required.');
     const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
@@ -534,6 +535,7 @@ export class CatalogAdminController {
       const definition = byKey.get(attribute.key);
       if (!definition || seen.has(attribute.key)) throw new BadRequestException('Unknown or duplicate category attribute: ' + attribute.key);
       if (variantOnly && !definition.isVariantAxis) throw new BadRequestException('Attribute is not configured as a product variant axis: ' + attribute.key);
+      if (masterOnly && definition.isVariantAxis) throw new BadRequestException('Variant-axis attributes must be assigned to a product variant: ' + attribute.key);
       seen.add(attribute.key);
       const value = String(attribute.value);
       if (!value.trim()) throw new BadRequestException('Empty product attribute value: ' + attribute.key);
@@ -564,7 +566,7 @@ export class CatalogAdminController {
     }
     if (enforceRequired) {
       for (const definition of definitions) {
-        if (definition.required && (!variantOnly || definition.isVariantAxis) && !seen.has(definition.key)) throw new BadRequestException('Required product attribute missing: ' + definition.key);
+        if (definition.required && (!variantOnly || definition.isVariantAxis) && (!masterOnly || !definition.isVariantAxis) && !seen.has(definition.key)) throw new BadRequestException('Required product attribute missing: ' + definition.key);
       }
     }
     return normalized;
