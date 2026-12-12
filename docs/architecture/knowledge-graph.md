@@ -94,7 +94,8 @@ flowchart TD
   META --> SHIPMENT[Shipment lifecycle]
   META --> REFUND[Refund lifecycle]
   ORDER -->|referenceId = orderCode| WALLET[Wallet financial documents and transactions]
-  BUSINESS[Business tenant] -->|businessOrderCode| ORDER
+  BUSINESS[Business tenant] -->|businessOrderCode / businessSourceOrderId| ORDER
+  CHECKOUT[Multi-seller checkoutGroupId] -. groups seller-specific orders .-> ORDER
 ~~~
 
 - `orderCode` نمونه: `D0509000001`؛ D + سال دو رقمی شمسی + ماه دو رقمی شمسی + شمارنده شش رقمی ماهانه.

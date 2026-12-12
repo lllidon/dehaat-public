@@ -22,9 +22,12 @@ Example: `D0509000001`:
 
 The numbering period is resolved from the Core server clock in `Asia/Tehran`, not a caller-supplied timestamp. A unique `order_counters.key` per prefix/year/month is incremented atomically with MongoDB `findOneAndUpdate + $inc`. The unique orderCode index is the final integrity barrier. The counter resets naturally when the Jalali month changes. Sequence gaps are allowed after failed attempts; numbers are never recycled, including for cancelled orders. The six-digit sequence supports up to 999,999 codes per prefix/month.
 
-The public code is independent from MongoDB `_id`. Business-originated orders preserve both:
+The public code is independent from MongoDB `_id`. A canonical order is seller-specific. If one B2C checkout contains products from multiple sellers, B2C creates one seller order per tenant and supplies the same `checkoutGroupId` to group them in the customer experience. Business-originated orders preserve both:
 - `businessOrderCode`: the original unique order number within the tenant.
+- `businessSourceOrderId`: the original Business database order ID.
 - `orderCode`: the globally unique Dehaat order number.
+
+When a B2C order is first created before the seller's Business system creates its local order, Business later attaches its local reference through `POST /api/integration/orders/:orderCode/business-reference`. The seller tenant, local order code, local order ID and optional Business customer ID are attached once and audited in orderMeta. `sourceBuyerId` remains the ID from the original source channel; `businessSourceBuyerId` is the Business-local customer mapping.
 
 A compound unique index enforces `sellerTenantId + businessOrderCode`; source order identity is unique by `sourceSystem + sellerTenantId + sourceOrderId` so two Business tenants may safely have identical local MongoDB ObjectIds. Idempotency keys are scoped by `sourceSystem`.
 
@@ -35,7 +38,7 @@ A compound unique index enforces `sellerTenantId + businessOrderCode`; source or
 One document per canonical marketplace order:
 - Public/internal identity: `_id`, immutable `orderCode`, `channel`, `sourceSystem`, `sourceOrderId`, `businessOrderCode`, `idempotencyKey`, request fingerprint.
 - Parties: buyer type/Core buyer ID/source-system buyer ID/snapshot, seller organization and tenant references, seller snapshot.
-- Delivery: immutable address/recipient snapshot at checkout time, fulfillment mode, shipping method, requested/promised delivery dates and shipping quote reference. Payment terms/method, buyer reference and coupon code are snapshotted as well.
+- Checkout grouping: optional `checkoutGroupId` links seller-specific orders created from one multi-seller B2C checkout. Delivery: immutable address/recipient snapshot at checkout time, fulfillment mode, shipping method, requested/promised delivery dates and shipping quote reference. Payment terms/method, buyer reference and coupon code are snapshotted as well.
 - Currency and totals: currencyCode, itemsCount, quantityTotals grouped by unitCode, sellerSubtotalMinor, customerSubtotalMinor, discountMinor, taxMinor, shippingMinor, platformFeeMinor, grandTotalMinor.
 - Creation reliability: `creationStatus`, `placedAt`, `readyAt`, actor and note.
 
@@ -44,7 +47,7 @@ Money is stored only as integer minor units. No binary floating-point money is a
 ### `order_items` — independent order lines
 
 Each line is a separate document, joined by the canonical `orderCode` and also carrying the internal `orderId`:
-- Unique `orderCode + lineNo`.
+- Unique `orderCode + lineNo`. One canonical order contains lines for one seller tenant; mixed-seller carts are split into seller-specific orders and linked by checkoutGroupId.
 - Canonical product reference, source item reference, SKU, product/brand/category names and product/variant snapshots.
 - Seller tenant/organization references.
 - `quantityMilli`: quantity scaled by 1,000 (e.g. 1.250 units = 1250).
@@ -111,6 +114,7 @@ This allows finance and support staff to trace all financial documents by the pu
 
 Trusted integration (currently shared `x-core-integration-key`; service-specific credentials remain a P0 security task):
 - `POST /api/integration/orders` — create canonical order and return orderCode.
+- `POST /api/integration/orders/:orderCode/business-reference` — attach the Business tenant local order code/ID to an existing B2C-origin order.
 - `POST /api/integration/orders/:orderCode/meta/events` — append a guarded order/payment/fulfillment/shipment/refund event.
 
 Panel (JWT + platform-admin + granular access):

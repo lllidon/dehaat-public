@@ -95,6 +95,12 @@ export class CreateOrderItemDto {
   @IsMongoId()
   sellerTenantId?: string;
 
+  @ApiPropertyOptional({ description: 'Groups seller-specific orders from one B2C checkout.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  checkoutGroupId?: string;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsMongoId()
@@ -371,6 +377,51 @@ export class CreateOrderDto {
   @IsString()
   @MaxLength(1000)
   note?: string;
+}
+
+export class AttachBusinessOrderReferenceDto {
+  @ApiProperty()
+  @IsMongoId()
+  sellerTenantId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  sellerOrganizationId?: string;
+
+  @ApiProperty({ example: 'BUS-1405-000012' })
+  @IsString()
+  @MaxLength(80)
+  businessOrderCode!: string;
+
+  @ApiPropertyOptional({ description: 'Business database order ID.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  businessSourceOrderId?: string;
+
+  @ApiPropertyOptional({ description: 'Customer ID in the Business tenant.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  businessSourceBuyerId?: string;
+
+  @ApiProperty({ example: 'dehaat-business:attach:D0509000001:BUS-1405-000012' })
+  @IsString()
+  @MaxLength(160)
+  @Matches(/^[A-Za-z0-9:_-]{12,160}$/)
+  idempotencyKey!: string;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  correlationId?: string;
 }
 
 export class CreateOrderMetaEventDto {

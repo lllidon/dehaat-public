@@ -111,7 +111,7 @@ Audit events capture actor type/id, action, resource type/id, organization/tenan
 ### Marketplace Orders
 
 - The public identifier is `DYYMMNNNNNN`: D + two-digit Jalali year + two-digit Jalali month + six-digit monthly sequence, resolved using Asia/Tehran.
-- Business-originated orders preserve the tenant-local `businessOrderCode` alongside the globally unique `orderCode`.
+- Business-originated orders preserve the tenant-local `businessOrderCode` and `businessSourceOrderId` alongside the globally unique `orderCode`. B2C orders can attach the Business local reference later; `checkoutGroupId` groups seller-specific orders from a mixed-seller checkout.
 - Order headers and line items are separate collections. `order_items.orderCode` is the canonical cross-service relation; `orderId` is the internal ObjectId relation.
 - Product, brand, category, seller/customer prices, units, quantity conversion, buyer/source buyer and delivery details, payment terms/method and requested delivery window are snapshotted at order creation.
 - All money fields are safe integer minor units. Quantity is stored as integer milli-units; aggregate quantities are grouped by unitCode rather than incorrectly summing kilograms, pieces and other incompatible units; conversion factors are rational numerator/denominator values.

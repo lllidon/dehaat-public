@@ -28,6 +28,7 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 - POST /api/panel/orders/:orderCode/meta/events
 - POST /api/integration/organizations/applications
 - POST /api/integration/orders
+- POST /api/integration/orders/:orderCode/business-reference
 - POST /api/integration/orders/:orderCode/meta/events
 
 نمونه /api/web/cart صرفاً الگوی نام‌گذاری است. مالکیت Cart مصرف‌کننده با dehaat-b2c است و endpoint آن در Core پیاده نمی‌شود.

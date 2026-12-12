@@ -6,7 +6,7 @@ import { RequireAccess } from '../../../identity/presentation/http/guards/requir
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { OrderService } from '../../order.service';
-import { CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
+import { AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
 import { OrderSourceSystem } from '../../domain/order.enums';
 
 @ApiTags('Integration / Marketplace Orders')
@@ -24,6 +24,12 @@ export class OrderIntegrationController {
       throw new BadRequestException('core-panel cannot be used as an integration source.');
     }
     return this.service.createOrder(body);
+  }
+
+  @Post(':orderCode/business-reference')
+  @ApiOperation({ summary: 'Attach a Business tenant local order code to an existing cross-channel Dehaat order.' })
+  attachBusinessReference(@Param('orderCode') orderCode: string, @Body() body: AttachBusinessOrderReferenceDto) {
+    return this.service.attachBusinessReference(orderCode, body);
   }
 
   @Post(':orderCode/meta/events')

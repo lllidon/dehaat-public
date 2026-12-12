@@ -58,13 +58,19 @@ export class OrderRecord {
   @Prop({ trim: true, maxlength: 120, immutable: true })
   sourceOrderId?: string;
 
-  @Prop({ trim: true, maxlength: 80, immutable: true })
+  @Prop({ trim: true, maxlength: 80 })
   businessOrderCode?: string;
 
-  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  @Prop({ trim: true, maxlength: 120 })
+  businessSourceOrderId?: string;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  checkoutGroupId?: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
   sellerTenantId?: Types.ObjectId | null;
 
-  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
   sellerOrganizationId?: Types.ObjectId | null;
 
   @Prop({ required: true, enum: Object.values(OrderBuyerType), immutable: true })
@@ -75,6 +81,9 @@ export class OrderRecord {
 
   @Prop({ trim: true, maxlength: 120, immutable: true })
   sourceBuyerId?: string;
+
+  @Prop({ trim: true, maxlength: 120 })
+  businessSourceBuyerId?: string;
 
   @Prop({ type: MongoSchema.Types.Mixed, required: true, immutable: true })
   buyerSnapshot!: Record<string, unknown>;
@@ -185,6 +194,11 @@ OrderSchema.index(
 );
 OrderSchema.index({ channel: 1, creationStatus: 1, placedAt: -1 });
 OrderSchema.index({ sellerTenantId: 1, placedAt: -1 });
+OrderSchema.index({ checkoutGroupId: 1, placedAt: -1 });
+OrderSchema.index(
+  { sellerTenantId: 1, businessSourceOrderId: 1 },
+  { unique: true, name: 'uniq_business_source_order_per_tenant', partialFilterExpression: { businessSourceOrderId: { $type: 'string' } } },
+);
 OrderSchema.index({ buyerId: 1, placedAt: -1 });
 
 @Schema({

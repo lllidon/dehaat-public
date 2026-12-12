@@ -168,6 +168,17 @@ export class OrderService implements OnModuleInit {
     if (dto.sourceSystem !== OrderSourceSystem.CORE_PANEL && expected[dto.channel] !== dto.sourceSystem) {
       throw new BadRequestException('The sourceSystem does not match the order channel.');
     }
+    const itemSellerTenantIds = [...new Set(dto.items.map((item) => item.sellerTenantId).filter((value): value is string => Boolean(value)))];
+    if (itemSellerTenantIds.length > 1) {
+      throw new BadRequestException('A canonical order is seller-specific. Split multi-seller checkout into separate orders and share checkoutGroupId.');
+    }
+    if (dto.sellerTenantId && itemSellerTenantIds.some((id) => id !== dto.sellerTenantId)) {
+      throw new BadRequestException('All order items must belong to the order seller tenant.');
+    }
+    const itemSellerOrganizationIds = [...new Set(dto.items.map((item) => item.sellerOrganizationId).filter((value): value is string => Boolean(value)))];
+    if (itemSellerOrganizationIds.length > 1 || (dto.sellerOrganizationId && itemSellerOrganizationIds.some((id) => id !== dto.sellerOrganizationId))) {
+      throw new BadRequestException('All order items must belong to the order seller organization.');
+    }
     if (dto.channel === OrderChannel.BUSINESS && (!dto.sellerTenantId || !dto.businessOrderCode?.trim())) {
       throw new BadRequestException('Business orders require sellerTenantId and businessOrderCode.');
     }
@@ -177,6 +188,14 @@ export class OrderService implements OnModuleInit {
     if (dto.buyerType === OrderBuyerType.GUEST && dto.buyerId) {
       throw new BadRequestException('Guest orders must not contain a registered buyerId.');
     }
+  }
+
+  private resolveSellerTenantId(dto: CreateOrderDto): string | undefined {
+    return dto.sellerTenantId ?? dto.items.find((item) => item.sellerTenantId)?.sellerTenantId;
+  }
+
+  private resolveSellerOrganizationId(dto: CreateOrderDto): string | undefined {
+    return dto.sellerOrganizationId ?? dto.items.find((item) => item.sellerOrganizationId)?.sellerOrganizationId;
   }
 
   private buildTotals(dto: CreateOrderDto) {
@@ -316,11 +335,14 @@ export class OrderService implements OnModuleInit {
           channel: dto.channel,
           sourceOrderId: dto.sourceOrderId ?? undefined,
           businessOrderCode: dto.businessOrderCode ?? undefined,
-          sellerTenantId: objectId(dto.sellerTenantId),
-          sellerOrganizationId: objectId(dto.sellerOrganizationId),
+          sellerTenantId: objectId(this.resolveSellerTenantId(dto)),
+          sellerOrganizationId: objectId(this.resolveSellerOrganizationId(dto)),
+          businessSourceOrderId: dto.channel === OrderChannel.BUSINESS ? dto.sourceOrderId ?? undefined : undefined,
+          checkoutGroupId: dto.checkoutGroupId ?? undefined,
           buyerType: dto.buyerType,
           buyerId: objectId(dto.buyerId),
           sourceBuyerId: dto.sourceBuyerId ?? undefined,
+          businessSourceBuyerId: dto.sourceSystem === OrderSourceSystem.BUSINESS ? dto.sourceBuyerId ?? undefined : undefined,
           buyerSnapshot: dto.buyerSnapshot,
           sellerSnapshot: dto.sellerSnapshot ?? null,
           deliverySnapshot: dto.deliverySnapshot ?? null,
@@ -411,8 +433,8 @@ export class OrderService implements OnModuleInit {
               categoryName: item.categoryName ?? null,
               variantSnapshot: item.variantSnapshot ?? null,
               productSnapshot: item.productSnapshot ?? null,
-              sellerTenantId: objectId(item.sellerTenantId ?? dto.sellerTenantId),
-              sellerOrganizationId: objectId(item.sellerOrganizationId ?? dto.sellerOrganizationId),
+              sellerTenantId: objectId(item.sellerTenantId ?? this.resolveSellerTenantId(dto)),
+              sellerOrganizationId: objectId(item.sellerOrganizationId ?? this.resolveSellerOrganizationId(dto)),
               quantityMilli: item.quantityMilli,
               lineStatus: 'pending',
               acceptedQuantityMilli: 0,
@@ -520,6 +542,10 @@ export class OrderService implements OnModuleInit {
       filter.channel = query.channel;
     }
     if (query.orderCode) filter.orderCode = String(query.orderCode).toUpperCase();
+    if (query.businessOrderCode) filter.businessOrderCode = String(query.businessOrderCode);
+    if (query.businessSourceOrderId) filter.businessSourceOrderId = String(query.businessSourceOrderId);
+    if (query.sourceOrderId) filter.sourceOrderId = String(query.sourceOrderId);
+    if (query.checkoutGroupId) filter.checkoutGroupId = String(query.checkoutGroupId);
     if (query.sellerTenantId) filter.sellerTenantId = objectId(String(query.sellerTenantId));
     if (query.from || query.to) {
       filter.placedAt = {};
@@ -591,6 +617,116 @@ export class OrderService implements OnModuleInit {
     const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).select('_id').lean().exec();
     if (!order) throw new NotFoundException('Order not found.');
     return order;
+  }
+
+  async attachBusinessReference(orderCode: string, dto: AttachBusinessOrderReferenceDto) {
+    this.assertOrderCode(orderCode);
+    const order = await this.requireOrder(orderCode);
+    const sourceSystem = OrderSourceSystem.BUSINESS;
+    const eventFingerprint = fingerprint({
+      orderCode,
+      sellerTenantId: dto.sellerTenantId,
+      sellerOrganizationId: dto.sellerOrganizationId ?? null,
+      businessOrderCode: dto.businessOrderCode,
+      businessSourceOrderId: dto.businessSourceOrderId ?? null,
+      businessSourceBuyerId: dto.businessSourceBuyerId ?? null,
+      metadata: dto.metadata ?? null,
+    });
+
+    const existingEvent = await this.meta.findOne({
+      recordType: OrderMetaRecordType.EVENT,
+      sourceSystem,
+      idempotencyKey: dto.idempotencyKey,
+    }).lean().exec();
+    if (existingEvent) {
+      if (existingEvent.eventFingerprint !== eventFingerprint) {
+        throw new ConflictException('This Business reference idempotencyKey has already been used with a different payload.');
+      }
+      return { order: await this.getOrderDetail(orderCode), event: existingEvent, duplicate: true };
+    }
+
+    const tenantId = objectId(dto.sellerTenantId);
+    const organizationId = objectId(dto.sellerOrganizationId);
+    const current = await this.orders.findById(order._id).lean().exec();
+    if (!current) throw new NotFoundException('Order not found.');
+    if (current.sellerTenantId && String(current.sellerTenantId) !== dto.sellerTenantId) {
+      throw new ConflictException('The order is already associated with a different seller tenant.');
+    }
+    if (current.sellerOrganizationId && dto.sellerOrganizationId && String(current.sellerOrganizationId) !== dto.sellerOrganizationId) {
+      throw new ConflictException('The order is already associated with a different seller organization.');
+    }
+    if (current.businessOrderCode && current.businessOrderCode !== dto.businessOrderCode) {
+      throw new ConflictException('A different Business local order code is already attached.');
+    }
+    if (current.businessSourceOrderId && dto.businessSourceOrderId && current.businessSourceOrderId !== dto.businessSourceOrderId) {
+      throw new ConflictException('A different Business source order ID is already attached.');
+    }
+    if (current.businessSourceBuyerId && dto.businessSourceBuyerId && current.businessSourceBuyerId !== dto.businessSourceBuyerId) {
+      throw new ConflictException('A different Business source buyer ID is already attached.');
+    }
+
+    const update: Record<string, any> = {
+      sellerTenantId: tenantId,
+      businessOrderCode: dto.businessOrderCode,
+    };
+    if (organizationId) update.sellerOrganizationId = organizationId;
+    if (dto.businessSourceOrderId) update.businessSourceOrderId = dto.businessSourceOrderId;
+    if (dto.businessSourceBuyerId) update.businessSourceBuyerId = dto.businessSourceBuyerId;
+
+    const attachConditions: any[] = [
+      { $or: [{ sellerTenantId: tenantId }, { sellerTenantId: null }] },
+      { $or: [{ businessOrderCode: dto.businessOrderCode }, { businessOrderCode: null }] },
+    ];
+    if (dto.sellerOrganizationId) attachConditions.push({ $or: [{ sellerOrganizationId: organizationId }, { sellerOrganizationId: null }] });
+    if (dto.businessSourceOrderId) attachConditions.push({ $or: [{ businessSourceOrderId: dto.businessSourceOrderId }, { businessSourceOrderId: null }] });
+    if (dto.businessSourceBuyerId) attachConditions.push({ $or: [{ businessSourceBuyerId: dto.businessSourceBuyerId }, { businessSourceBuyerId: null }] });
+
+    let updatedOrder: any;
+    try {
+      updatedOrder = await this.orders.findOneAndUpdate(
+        { _id: order._id, $and: attachConditions },
+        { $set: update },
+        { new: true, runValidators: true },
+      ).lean().exec();
+    } catch (error: any) {
+      if (error?.code === 11000) throw new ConflictException('The Business order code or source order ID is already linked to another Dehaat order.');
+      throw error;
+    }
+    if (!updatedOrder) throw new ConflictException('Business order reference changed concurrently or conflicts with an existing seller mapping.');
+
+    let event: any;
+    try {
+      event = await this.meta.create({
+        recordType: OrderMetaRecordType.EVENT,
+        orderId: order._id,
+        orderCode,
+        scope: OrderMetaScope.ORDER,
+        eventType: 'business.reference.attached',
+        idempotencyKey: dto.idempotencyKey,
+        eventFingerprint,
+        processingStatus: OrderMetaProcessingStatus.APPLIED,
+        actorType: 'service',
+        sourceSystem,
+        metadata: {
+          sellerTenantId: dto.sellerTenantId,
+          sellerOrganizationId: dto.sellerOrganizationId ?? null,
+          businessOrderCode: dto.businessOrderCode,
+          businessSourceOrderId: dto.businessSourceOrderId ?? null,
+          businessSourceBuyerId: dto.businessSourceBuyerId ?? null,
+          ...(dto.metadata ?? {}),
+        },
+        correlationId: dto.correlationId ?? undefined,
+        occurredAt: new Date(),
+        appliedAt: new Date(),
+      });
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      event = await this.meta.findOne({ recordType: OrderMetaRecordType.EVENT, sourceSystem, idempotencyKey: dto.idempotencyKey }).lean().exec();
+      if (!event || event.eventFingerprint !== eventFingerprint) {
+        throw new ConflictException('The Business reference event idempotency key is already in use.');
+      }
+    }
+    return { order: await this.getOrderDetail(orderCode), event, duplicate: false };
   }
 
   async applyMetaEvent(orderCode: string, dto: CreateOrderMetaEventDto, actor: OrderActor) {
