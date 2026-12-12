@@ -29,3 +29,12 @@
 ## کنترل‌های اجباری
 
 MFA/step-up برای عملیات پرخطر در صورت پشتیبانی هویت، audit کامل، reason code، محدودیت export، tenant-scoped support access، و جلوگیری از دسترسی دائمی پشتیبانی به اطلاعات محرمانه.
+
+
+## API Explorer و Swagger
+
+- پنل می‌تواند OpenAPI زنده Core را برای مستندسازی و آزمون کنترل‌شده مصرف کند؛ این کار مالکیت API را به پنل منتقل نمی‌کند.
+- فقط endpointهای Panel با access token پنل قابلیت اجرا از مرورگر دارند.
+- endpointهای Integration صرفاً مستندات‌اند و فقط توسط سرویس‌های مجاز server-to-server فراخوانی می‌شوند.
+- دسترسی هر operation باید از metadata واقعی permission/role در Core استخراج شود؛ UI حق استنتاج یا اعطای مجوز ندارد.
+- برای mutationهای حساس، reason، confirmation و audit الزامی است.

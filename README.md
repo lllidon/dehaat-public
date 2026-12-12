@@ -1,10 +1,12 @@
 # Dehaat Core Panel
 
-رابط مدیریت و عملیات مرکزی پلتفرم دهات؛ ابزار کارکنان و مدیران مجاز پلتفرم، نه پنل روزمره کسب‌وکارها یا شرکای Trade.
+پنل مدیریت و عملیات مرکزی پلتفرم دهات؛ ابزار کارکنان و مدیران مجاز پلتفرم، نه پنل روزمره کسب‌وکارها یا شرکای Trade.
 
-## وضعیت
+## وضعیت فعلی
 
-این مخزن خالی است. منبع مهاجرت رابط فعلی sarichain-panel است؛ نگاشت صفحه‌ها باید پیش از انتقال کد با APIهای Core تطبیق داده شود.
+این مخزن در حال حاضر مستندات معماری و مهاجرت را نگهداری می‌کند و هنوز اپلیکیشن اجرایی React در آن پیاده‌سازی نشده است. درخت فعلی مخزن شامل ۹ فایل مستندات است؛ package.json، کد برنامه، تست و pipeline فرانت‌اند هنوز ایجاد نشده‌اند.
+
+تصمیم فنی برای پیاده‌سازی رابط: **React + TypeScript**. مخزن قدیمی sarichain-panel نیز با React 19، TypeScript و Vite ساخته شده و می‌تواند منبع انتقال انتخابی کامپوننت‌ها و الگوهای UI باشد؛ API client و workflowها باید برای قراردادهای Core بازنویسی شوند. انتخاب جزئیات ظاهری و طراحی نهایی پس از تأیید کارفرما انجام می‌شود.
 
 ## سه اصل معماری الزام‌آور
 
@@ -15,11 +17,12 @@
 ## مالکیت این مخزن
 
 - تجربه کاربری مدیریت مرکزی و ناوبری عملیات پلتفرم
-- نمایش/مدیریت کاربران و عضویت‌های مرکزی بر اساس مجوز
+- نمایش/مدیریت کاربران و مجوزهای مرکزی بر اساس دسترسی مؤثر Core
 - مدیریت سازمان‌ها، تأیید کسب‌وکار و وضعیت Tenant از طریق API
-- مدیریت کاتالوگ مرجع، دسته‌بندی و برند
+- مدیریت کاتالوگ مرجع، دسته‌بندی، برند، ویژگی و واحد
 - مدیریت سیاست‌های مرکزی لجستیک و دایرکتوری/بازرسی در صورت وجود API
-- داشبورد سلامت، audit و تحلیل‌های مجاز پلتفرم
+- داشبورد سلامت، سفارش‌های بازارگاه، Wallet پلتفرم، Audit و تحلیل‌های مجاز
+- **API Explorer مبتنی بر OpenAPI:** مشاهده گروه‌ها، مسیرها، متدها، پارامترها، DTOها، نمونه پاسخ و احراز هویت؛ اجرای درخواست فقط برای endpointهای مجاز پنل
 - تنظیمات و دسترسی‌های مختص مدیر پلتفرم
 
 ## خارج از مسئولیت
@@ -28,11 +31,23 @@
 
 ## منبع مهاجرت
 
-sarichain-panel دارای featureهای auth، catalog، directory، financial، home-slides، inspections، inventory، locations، members، organization، pilot، tracking و transport است. هر feature باید بر اساس مالکیت داده طبقه‌بندی شود؛ نام پوشه به‌تنهایی دلیل انتقال به Core Panel نیست. featureهای inventory/financial که مربوط به کسب‌وکار هستند باید به Business منتقل یا حذف شوند.
+مخزن sarichain-panel یک اپ React/Vite/TypeScript است و featureهای auth، catalog، directory، financial، home-slides، inspections، inventory، locations، members، organization، pilot، tracking و transport دارد. هر feature باید بر اساس مالکیت داده طبقه‌بندی شود؛ نام پوشه به‌تنهایی دلیل انتقال به Core Panel نیست. featureهای inventory/financial که مربوط به کسب‌وکار هستند باید به Business منتقل یا حذف شوند. endpointهای قدیمی با Core یکسان فرض نمی‌شوند؛ نمونه مهم، مسیر ورود قدیمی /api/auth/login در برابر /api/panel/auth/login در Core است.
+
+## Swagger و قرارداد API
+
+Core با NestJS Swagger مستندات را در /api/docs ارائه می‌کند و سند OpenAPI از همان تعریف controllerها، DTOها و metadata ساخته می‌شود (مسیر JSON پیش‌فرض Nest Swagger برابر /api/docs-json است). API Explorer باید سند زنده را از Core بخواند و از ساخت دستی فهرست endpointها یا schemaهای موازی اجتناب کند.
+
+- نمایش پیش‌فرض فقط گروه‌های Panel/* و System / Health است.
+- گروه‌های Integration/* صرفاً برای مطالعه قرارداد نمایش داده می‌شوند؛ اجرای آن‌ها از مرورگر ممنوع است.
+- احراز هویت پنل با POST /api/panel/auth/login و Bearer access token انجام می‌شود.
+- مجوز واقعی در Core و توسط guard اعمال می‌شود؛ مخفی‌کردن دکمه در UI کنترل امنیتی محسوب نمی‌شود.
+- metadata مربوط به RequireAccess در حال حاضر به‌صورت خودکار در OpenAPI ثبت نمی‌شود؛ برای نمایش مجوز هر operation باید extension نسخه‌بندی‌شده مانند x-required-permissions به سند اضافه شود یا از رجیستری معتبر مجوزها استفاده شود.
+- توکن یا service secret نباید در bundle یا local storage دائمی قرار گیرد. درخواست‌های مرورگر فقط به APIهای Panel ارسال می‌شوند.
 
 ## مستندات
 
 - docs/architecture/knowledge-graph.md
+- docs/architecture/api-explorer.md
 - docs/architecture/boundaries.md
 - docs/architecture/dependencies.md
 - docs/architecture/permissions.md
@@ -41,4 +56,4 @@ sarichain-panel دارای featureهای auth، catalog، directory، financial�
 
 ## امنیت
 
-این پنل سطح دسترسی بالا دارد. RBAC/ABAC در API اجباری است؛ UI صرفاً تجربه را محدود می‌کند. عملیات حساس باید audit، دلیل اقدام و شناسه همبستگی داشته باشند. دسترسی پشتیبانی به داده Tenant باید موقت، محدود و قابل ممیزی باشد.
+این پنل سطح دسترسی بالا دارد. RBAC/ABAC در API اجباری است؛ UI صرفاً تجربه را محدود می‌کند. عملیات حساس باید audit، دلیل اقدام و شناسه همبستگی داشته باشند. دسترسی پشتیبانی به داده Tenant باید موقت، محدود و قابل ممیزی.
