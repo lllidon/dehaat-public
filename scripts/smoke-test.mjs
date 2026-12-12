@@ -331,7 +331,7 @@ const salesStaffCreateResponse = await fetch(baseUrl + '/panel/structure/staff',
     zoneId: zone._id, branchId: sariBranch._id, roleCode: 'sales',
   }),
 });
-assert.equal(salesStaffCreateResponse.status, 201, 'Branch manager must be able to create sales staff in their own branch.');
+assert.equal(salesStaffCreateResponse.status, 201, 'Branch manager must be able to create sales staff in their own branch. HTTP ' + salesStaffCreateResponse.status + ': ' + await salesStaffCreateResponse.clone().text());
 
 const babolManagerLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
