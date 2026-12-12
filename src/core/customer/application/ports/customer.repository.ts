@@ -11,6 +11,7 @@ export interface CreateCustomerRecord {
   email: string | null;
   organization?: string;
   provinceCode?: string;
+  zoneId?: string | null;
   cityCode?: string;
   province?: string;
   city?: string;
@@ -49,6 +50,7 @@ export interface CustomerListFilter {
   limit: number;
   search?: string;
   status?: CustomerStatus;
+  zoneIds?: string[];
 }
 
 export interface PaginatedCustomers {
