@@ -20,6 +20,9 @@ export class CustomerRecord {
   @Prop({ required: true, trim: true, set: normalizeMobile })
   mobile: string;
 
+  @Prop({ trim: true, match: /^\\d{10}$/ })
+  nationalId?: string;
+
   @Prop({ type: String, trim: true, lowercase: true, default: null })
   email: string | null;
 
@@ -59,5 +62,6 @@ export class CustomerRecord {
 
 export const CustomerSchema = SchemaFactory.createForClass(CustomerRecord);
 CustomerSchema.index({ mobile: 1 }, { unique: true, name: 'uniq_customer_mobile' });
+CustomerSchema.index({ nationalId: 1 }, { unique: true, partialFilterExpression: { nationalId: { $type: 'string' } }, name: 'uniq_customer_national_id' });
 CustomerSchema.index({ status: 1, createdAt: -1 }, { name: 'customer_status_created_at' });
 CustomerSchema.index({ provinceCode: 1, cityCode: 1, status: 1 }, { name: 'customer_location_status' });
