@@ -33,9 +33,12 @@ import {
   OrderItemRecord,
   OrderMetaRecord,
   OrderRecord,
+  OrderBranchAssignmentRecord,
 } from './infrastructure/persistence/order.schema';
 import { AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './presentation/http/dto/order.dto';
 import { WalletService } from '../wallet/wallet.service';
+import { BranchDirectory } from '../branch-network/application/branch-network.service';
+import { CustomerRecord } from '../customer/infrastructure/persistence/customer.schema';
 
 type OrderActor = {
   actorType: 'user' | 'service' | 'system';
@@ -127,6 +130,9 @@ export class OrderService implements OnModuleInit {
     @InjectModel(OrderCounterRecord.name) private readonly counters: Model<OrderCounterRecord>,
     @InjectModel(OrderCreationJobRecord.name) private readonly creationJobs: Model<OrderCreationJobRecord>,
     @InjectModel(OrderMetaRecord.name) private readonly meta: Model<OrderMetaRecord>,
+    @InjectModel(OrderBranchAssignmentRecord.name) private readonly branchAssignments: Model<OrderBranchAssignmentRecord>,
+    @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
+    private readonly branchDirectory: BranchDirectory,
     private readonly wallet: WalletService,
   ) {}
 
@@ -273,6 +279,53 @@ export class OrderService implements OnModuleInit {
     }
   }
 
+
+  private async resolveBranchRouting(dto: CreateOrderDto) {
+    const buyer = dto.buyerId
+      ? await this.customers.findById(dto.buyerId).select('zoneId provinceCode').lean().exec()
+      : null;
+    const provinceCode = String((buyer as any)?.provinceCode ?? (dto.deliverySnapshot as any)?.provinceCode ?? (dto.buyerSnapshot as any)?.provinceCode ?? '');
+    let zoneId: Types.ObjectId | null = (buyer as any)?.zoneId ? new Types.ObjectId(String((buyer as any).zoneId)) : null;
+    if (!zoneId && provinceCode) {
+      const zone = await this.branchDirectory.resolveActiveZoneByProvince(provinceCode);
+      if (zone) zoneId = new Types.ObjectId(String(zone._id));
+    }
+    let branchId: Types.ObjectId | null = null;
+    if (dto.branchId) {
+      const branch = await this.branchDirectory.getActiveBranch(dto.branchId);
+      if (zoneId && String(branch.zoneId) !== String(zoneId)) {
+        throw new BadRequestException('The selected branch does not belong to the buyer province zone.');
+      }
+      zoneId = new Types.ObjectId(String(branch.zoneId));
+      branchId = new Types.ObjectId(String(branch._id));
+    }
+    return { zoneId, branchId };
+  }
+
+  async assignOrderBranch(orderCode: string, branchId: string, actorId: string, note?: string) {
+    this.assertOrderCode(orderCode);
+    const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).exec();
+    if (!order) throw new NotFoundException('Order not found.');
+    if (!order.zoneId) throw new ConflictException('This order has no province zone. Update the buyer delivery province before assigning a branch.');
+    const branch = await this.branchDirectory.getActiveBranch(branchId);
+    if (String(branch.zoneId) !== String(order.zoneId)) throw new BadRequestException('The target branch must belong to the order zone.');
+    const previousBranchId = order.branchId ? new Types.ObjectId(String(order.branchId)) : null;
+    order.branchId = new Types.ObjectId(String(branch._id));
+    order.branchAssignedAt = new Date();
+    order.branchAssignedBy = new Types.ObjectId(actorId);
+    await order.save();
+    await this.branchAssignments.create({
+      orderId: order._id,
+      orderCode: order.orderCode,
+      zoneId: order.zoneId,
+      previousBranchId,
+      branchId: branch._id,
+      assignedBy: new Types.ObjectId(actorId),
+      note: note?.trim() || undefined,
+    });
+    return { orderCode: order.orderCode, zoneId: String(order.zoneId), branchId: String(branch._id), branchName: branch.name, assignedAt: order.branchAssignedAt };
+  }
+
   async createOrder(dto: CreateOrderDto) {
     this.validateSource(dto);
     const requestFingerprint = fingerprint(dto);
@@ -326,6 +379,7 @@ export class OrderService implements OnModuleInit {
     let order = await this.orders.findOne({ sourceSystem: job.sourceSystem, idempotencyKey: job.idempotencyKey }).exec();
 
     if (!order) {
+      const routing = await this.resolveBranchRouting(dto);
       try {
         order = await this.orders.create({
           orderCode: job.orderCode,
@@ -341,6 +395,10 @@ export class OrderService implements OnModuleInit {
           checkoutGroupId: dto.checkoutGroupId ?? undefined,
           buyerType: dto.buyerType,
           buyerId: objectId(dto.buyerId),
+          zoneId: routing.zoneId,
+          branchId: routing.branchId,
+          branchAssignedAt: routing.branchId ? new Date() : null,
+          branchAssignedBy: null,
           sourceBuyerId: dto.sourceBuyerId ?? undefined,
           businessSourceBuyerId: dto.sourceSystem === OrderSourceSystem.BUSINESS ? dto.sourceBuyerId ?? undefined : undefined,
           buyerSnapshot: dto.buyerSnapshot,
@@ -547,6 +605,13 @@ export class OrderService implements OnModuleInit {
     if (query.sourceOrderId) filter.sourceOrderId = String(query.sourceOrderId);
     if (query.checkoutGroupId) filter.checkoutGroupId = String(query.checkoutGroupId);
     if (query.sellerTenantId) filter.sellerTenantId = objectId(String(query.sellerTenantId));
+    if (Array.isArray(query.zoneIds) || Array.isArray(query.branchIds)) {
+      const scope: Record<string, any>[] = [];
+      if (Array.isArray(query.zoneIds) && query.zoneIds.length) scope.push({ zoneId: { $in: query.zoneIds.map((id: string) => objectId(id)) } });
+      if (Array.isArray(query.branchIds) && query.branchIds.length) scope.push({ branchId: { $in: query.branchIds.map((id: string) => objectId(id)) } });
+      if (!scope.length) return { items: [], total: 0, limit, skip };
+      filter.$or = scope;
+    }
     if (query.from || query.to) {
       filter.placedAt = {};
       if (query.from) {
