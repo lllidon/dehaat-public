@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsMongoId, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
-import { WalletOwnerType, WalletStatus } from '../../domain/wallet.enums';
+import { WalletOwnerType, WalletStatus } from '../../../domain/wallet.enums';
 const keyPattern=/^[A-Za-z0-9][A-Za-z0-9._:-]{0,119}$/;
 export class CreateWalletCurrencyDto {
  @ApiProperty({example:'KARSA'}) @IsString() @Matches(/^[A-Z][A-Z0-9]{1,11}$/) code!:string;

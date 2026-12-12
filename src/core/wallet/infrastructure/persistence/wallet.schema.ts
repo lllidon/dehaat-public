@@ -26,7 +26,7 @@ WalletCurrencySchema.index({isBase:1},{unique:true,partialFilterExpression:{isBa
  @Prop({type:MongoSchema.Types.ObjectId,default:null,select:false}) lastAppliedOperationId?:Types.ObjectId|null;
  @Prop({type:MongoSchema.Types.ObjectId,default:null}) createdBy?:Types.ObjectId|null;
  @Prop({type:Date,default:null}) closedAt?:Date|null;
- createdAt:Date;updatedAt:Date;
+ createdAt:Date;updatedAt:Date;revision?:number;
 }
 export const WalletSchema=SchemaFactory.createForClass(WalletRecord);
 WalletSchema.index({ownerType:1,ownerId:1,currencyCode:1},{unique:true,name:'uniq_owner_wallet_currency'});
