@@ -63,6 +63,10 @@ export class AddressController {
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() body: UpdateAddressDto,
   ) {
+    const existing = await this.addresses.findOne({
+      _id: id, customerId, isActive: true, deletedAt: null,
+    }).select('_id').lean().exec();
+    if (!existing) throw new NotFoundException('Address not found.');
     const addressInput = await this.validateGeography(body);
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
