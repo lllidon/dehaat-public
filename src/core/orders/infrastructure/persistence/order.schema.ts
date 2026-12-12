@@ -79,6 +79,18 @@ export class OrderRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
   buyerId?: Types.ObjectId | null;
 
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true, index: true })
+  zoneId?: Types.ObjectId | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true })
+  branchId?: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  branchAssignedAt?: Date | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  branchAssignedBy?: Types.ObjectId | null;
+
   @Prop({ trim: true, maxlength: 120, immutable: true })
   sourceBuyerId?: string;
 
@@ -200,6 +212,8 @@ OrderSchema.index(
   { unique: true, name: 'uniq_business_source_order_per_tenant', partialFilterExpression: { businessSourceOrderId: { $type: 'string' } } },
 );
 OrderSchema.index({ buyerId: 1, placedAt: -1 });
+OrderSchema.index({ zoneId: 1, placedAt: -1 }, { name: 'order_zone_placed' });
+OrderSchema.index({ branchId: 1, placedAt: -1 }, { name: 'order_branch_placed' });
 
 @Schema({
   collection: 'order_items',
@@ -504,3 +518,30 @@ OrderMetaSchema.index(
 );
 OrderMetaSchema.index({ orderCode: 1, recordType: 1, occurredAt: -1 });
 OrderMetaSchema.index({ scope: 1, toStatus: 1, occurredAt: -1 });
+
+
+@Schema({ collection: 'order_branch_assignments', timestamps: true, versionKey: false, strict: 'throw' })
+export class OrderBranchAssignmentRecord {
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true })
+  orderId!: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, maxlength: 20, index: true })
+  orderCode!: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true })
+  zoneId!: Types.ObjectId;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  previousBranchId?: Types.ObjectId | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  branchId!: Types.ObjectId;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  assignedBy!: Types.ObjectId;
+
+  @Prop({ trim: true, maxlength: 500 })
+  note?: string;
+}
+export const OrderBranchAssignmentSchema = SchemaFactory.createForClass(OrderBranchAssignmentRecord);
+OrderBranchAssignmentSchema.index({ orderCode: 1, createdAt: -1 }, { name: 'order_branch_assignment_history' });
