@@ -663,8 +663,16 @@ export class OrderService implements OnModuleInit {
       ? await this.meta.find({ recordType: OrderMetaRecordType.STATE, orderCode: { $in: orders.map((x: any) => x.orderCode) } }).lean().exec()
       : [];
     const stateByCode = new Map(states.map((state: any) => [state.orderCode, state]));
+    const legacyBuyerIds = orders.filter((order: any) => !order.zoneId && order.buyerId).map((order: any) => order.buyerId);
+    const legacyBuyers = legacyBuyerIds.length
+      ? await this.customers.find({ _id: { $in: legacyBuyerIds } }).select('_id zoneId').lean().exec()
+      : [];
+    const zoneByBuyer = new Map(legacyBuyers.filter((buyer: any) => buyer.zoneId).map((buyer: any) => [String(buyer._id), String(buyer.zoneId)]));
     return {
-      items: orders.map((order: any) => ({ order, meta: stateByCode.get(order.orderCode) ?? null })),
+      items: orders.map((order: any) => ({
+        order: { ...order, zoneId: order.zoneId ? String(order.zoneId) : (order.buyerId ? zoneByBuyer.get(String(order.buyerId)) ?? null : null) },
+        meta: stateByCode.get(order.orderCode) ?? null,
+      })),
       total,
       limit,
       skip,
