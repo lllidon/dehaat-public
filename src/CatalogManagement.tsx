@@ -91,6 +91,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   const [variantMaster,VariantMaster]=useState<Product|null>(null);
   const [variants,Variants]=useState<Product[]>([]);
   const [variantDraft,VariantDraft]=useState<any>({name:'',title:'',slug:'',sku:'',barcode:'',baseUnitCode:'',alternativeUnitCodes:[] as string[],shortDescription:'',description:''});
+  const [editingVariant,EditingVariant]=useState<Product|null>(null);
   const [variantValues,VariantValues]=useState<Record<string,string>>({});
   const [variantLoading,VariantLoading]=useState(false);
   const [query,Query]=useState('');
@@ -225,6 +226,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     finally{VariantLoading(false);}
   };
   const openVariantCreate=()=>{
+    EditingVariant(null);
     setVariantDraft({name:variantMaster?.name||'',title:'',slug:'',sku:'',barcode:'',baseUnitCode:variantMaster?.baseUnitCode||baseUnits[0]?.code||'',alternativeUnitCodes:[],shortDescription:'',description:''});
     setVariantValues({});
     ErrorText('');
@@ -329,6 +331,13 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     catch(e){ErrorText(e instanceof Error?e.message:tx('تغییر وضعیت انتشار ناموفق بود.','Could not change publish status.'));}
   };
 
+  const openVariantEdit=(item:Product)=>{
+    EditingVariant(item);
+    setVariantDraft({name:item.name,title:item.title||'',slug:item.slug,sku:item.sku,barcode:item.barcode||'',baseUnitCode:item.baseUnitCode,alternativeUnitCodes:item.alternativeUnitCodes||[],shortDescription:item.shortDescription||'',description:item.description||''});
+    setVariantValues(attributeValueMap(item.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key))));
+    ErrorText('');
+  };
+
   const saveVariant=async(event:FormEvent)=>{
     event.preventDefault();if(!variantMaster)return;Saving(true);ErrorText('');
     const attrs:ProductAttribute[]=[];
@@ -338,8 +347,12 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       else if(definition.required){ErrorText(tx('مشخصه تنوع «'+definition.label+'» اجباری است.','Required variant attribute "'+definition.label+'" is missing.'));Saving(false);return;}
     }
     const body={name:variantDraft.name.trim(),title:variantDraft.title||undefined,slug:(variantDraft.slug||safeSlug(variantDraft.name)).trim(),sku:variantDraft.sku.trim().toUpperCase(),barcode:variantDraft.barcode||undefined,baseUnitCode:variantDraft.baseUnitCode,alternativeUnitCodes:variantDraft.alternativeUnitCodes||[],shortDescription:variantDraft.shortDescription||undefined,description:variantDraft.description||undefined,attributes:attrs};
-    try{await api('/panel/catalog/products/'+idOf(variantMaster)+'/variants',session.accessToken,{method:'POST',body:JSON.stringify(body)});await loadVariants(variantMaster);openVariantCreate();Notice(tx('تنوع محصول ایجاد شد.','Product variant created.'));}
-    catch(e){ErrorText(e instanceof Error?e.message:tx('ایجاد تنوع محصول ناموفق بود.','Could not create product variant.'));}
+    try{
+      if(editingVariant) await api('/panel/catalog/products/'+idOf(editingVariant),session.accessToken,{method:'PATCH',body:JSON.stringify(body)});
+      else await api('/panel/catalog/products/'+idOf(variantMaster)+'/variants',session.accessToken,{method:'POST',body:JSON.stringify(body)});
+      await loadVariants(variantMaster);openVariantCreate();Notice(tx(editingVariant?'تنوع محصول ویرایش شد.':'تنوع محصول ایجاد شد.',editingVariant?'Product variant updated.':'Product variant created.'));
+    }
+    catch(e){ErrorText(e instanceof Error?e.message:tx('ذخیره تنوع محصول ناموفق بود.','Could not save product variant.'));}
     finally{Saving(false);}
   };
 
@@ -501,8 +514,8 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     </form></div>}
 
     {variantMaster&&<div className="iam-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)VariantMaster(null)}}><section className="iam-editor catalog-variant-editor"><header><div><small>{tx('مدیریت تنوع محصول','Product variants')}</small><h2>{variantMaster.name}</h2><p>{tx('محصول مادر','Master product')}: <code>{variantMaster.sku}</code></p></div><button onClick={()=>VariantMaster(null)}><X size={18}/></button></header>
-      <div className="catalog-variant-list">{variants.map(v=><article key={idOf(v)}><div><b>{v.name}</b><small><code>{v.sku}</code> · {unitName(v.baseUnitCode)} · {v.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key)).map(a=>a.label+': '+a.value).join('، ')}</small></div><span className={'iam-state '+(v.isPublished?'good':'warn')}>{v.isPublished?tx('منتشر','Published'):tx('پیش‌نویس','Draft')}</span><button className="iam-icon-button" onClick={()=>void publishProduct(v,!v.isPublished)}>{v.isPublished?<X size={14}/>:<Check size={14}/>}</button></article>)}{!variants.length&&!variantLoading&&<div className="iam-empty">{tx('هنوز تنوعی برای این محصول تعریف نشده است.','No variants defined for this product yet.')}</div>}{variantLoading&&<div className="iam-loading"><RefreshCw size={16}/>{tx('در حال دریافت تنوع‌ها...','Loading variants...')}</div>}</div>
-      <form className="catalog-variant-form" onSubmit={saveVariant}><h3><Plus size={16}/>{tx('افزودن نوع / کیفیت جدید','Add a new type or quality')}</h3><div className="iam-form-grid">
+      <div className="catalog-variant-list">{variants.map(v=><article key={idOf(v)}><div><b>{v.name}</b><small><code>{v.sku}</code> · {unitName(v.baseUnitCode)} · {v.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key)).map(a=>a.label+': '+a.value).join('، ')}</small></div><button className="iam-icon-button" title={tx('ویرایش تنوع','Edit variant')} onClick={()=>openVariantEdit(v)}><Pencil size={14}/></button><span className={'iam-state '+(v.isPublished?'good':'warn')}>{v.isPublished?tx('منتشر','Published'):tx('پیش‌نویس','Draft')}</span><button className="iam-icon-button" onClick={()=>void publishProduct(v,!v.isPublished)}>{v.isPublished?<X size={14}/>:<Check size={14}/>}</button></article>)}{!variants.length&&!variantLoading&&<div className="iam-empty">{tx('هنوز تنوعی برای این محصول تعریف نشده است.','No variants defined for this product yet.')}</div>}{variantLoading&&<div className="iam-loading"><RefreshCw size={16}/>{tx('در حال دریافت تنوع‌ها...','Loading variants...')}</div>}</div>
+      <form className="catalog-variant-form" onSubmit={saveVariant}><h3>{editingVariant?<Pencil size={16}/>:<Plus size={16}/ >}{editingVariant?tx('ویرایش نوع / کیفیت','Edit type or quality'):tx('افزودن نوع / کیفیت جدید','Add a new type or quality')}</h3><div className="iam-form-grid">
         <label className="required">{tx('نام نوع محصول','Variant name')}<input required value={variantDraft.name} onChange={e=>setVariantDraft((d:any)=>({...d,name:e.target.value,slug:d.slug||safeSlug(e.target.value)}))}/></label>
         <label className="required">{tx('SKU یکتا','Unique SKU')}<input required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" value={variantDraft.sku} onChange={e=>setVariantDraft((d:any)=>({...d,sku:e.target.value.toUpperCase()}))}/></label>
         <label className="required">{tx('Slug','URL slug')}<input required value={variantDraft.slug} onChange={e=>setVariantDraft((d:any)=>({...d,slug:e.target.value}))}/></label>
@@ -512,7 +525,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
         {variantDefinitions.map(def=><label key={def._id} className={def.required?'required':''}>{def.label}{renderAttributeInput(def,variantValues[def.key]||'',value=>setVariantValues(old=>({...old,[def.key]:value})))}</label>)}
       </div>
       {error&&<div className="iam-alert error"><AlertCircle size={15}/>{error}</div>}
-      <footer><button className="primary" disabled={saving}>{saving?tx('در حال ثبت...','Saving...'):tx('ثبت تنوع محصول','Create variant')}</button></footer></form>
+      <footer><button className="primary" disabled={saving}>{saving?tx('در حال ثبت...','Saving...'):tx(editingVariant?'ذخیره تغییرات تنوع':'ثبت تنوع محصول',editingVariant?'Save variant changes':'Create variant')}</button></footer></form>
     </section></div>}
   </div>;
 }
