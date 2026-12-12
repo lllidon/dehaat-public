@@ -219,7 +219,7 @@ export class CatalogAdminController {
                 const pair = (comparison as any)[operator] as unknown[];
                 return { [operator]: [ { $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, pair[1] ] };
               }) },
-            } } }] },
+            } }] },
           });
         } else if (Array.isArray(value)) {
           clauses.push({ attributes: { $elemMatch: { key, value: JSON.stringify(value) } } });
