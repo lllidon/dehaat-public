@@ -229,7 +229,7 @@ export class BranchNetworkService {
       const count = await this.permissions.countDocuments({ code: { $in: input.permissions }, isActive: true }).exec();
       if (count !== [...new Set(input.permissions)].length) throw new BadRequestException('One or more permissions are unknown or inactive.');
     }
-    assignment.set({ ...(input.permissions ? { permissions: [...new Set(input.permissions)] } : {}), ...(input.isActive !== undefined ? { status: input.isActive ? 'active' : 'inactive', effectiveUntil: input.isActive ? null : new Date() } : {}) });
+    assignment.set({ ...(input.permissions ? { permissions: [...new Set(input.permissions)] } : {}), ...(input.isActive !== undefined ? { status: input.isActive ? 'active' : 'inactive', effectiveFrom: input.isActive ? new Date() : assignment.effectiveFrom, effectiveUntil: input.isActive ? null : new Date() } : {}) });
     await assignment.save();
     await this.syncUserRoles(String(assignment.userId));
     return assignment.toObject();
