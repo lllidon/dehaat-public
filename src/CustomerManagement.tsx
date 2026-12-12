@@ -124,7 +124,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
         provinceCode: a.provinceCode || customer.provinceCode || '',
         cityCode: a.cityCode || customer.cityCode || ''
       }));
-      if (!loaded.length) loaded.push(newAddress(true));
+      if (!loaded.length) loaded.push({ ...newAddress(true), provinceCode: customer.provinceCode || '', cityCode: customer.cityCode || '', province: customer.province || '', city: customer.city || '', fullAddress: customer.address || '', postalCode: customer.postalCode || '' });
       else if (!loaded.some(a => a.isDefault)) loaded[0].isDefault = true;
       Addresses(loaded);
       for (const code of [...new Set(loaded.map(a => a.provinceCode).filter(Boolean))]) void loadCities(code);
@@ -153,7 +153,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
 
   const saveAddresses = async (customerId: string) => {
     const removed = addresses.filter(a => a._deleted && addressId(a));
-    for (const address of removed) await request('/panel/customers/' + customerId + '/addresses/' + addressId(address), session.accessToken, { method: 'DELETE' });
+    for (const address of removed) {\n      await request('/panel/customers/' + customerId + '/addresses/' + addressId(address), session.accessToken, { method: 'DELETE' });\n      Addresses(old => old.filter(item => item.localKey !== address.localKey));\n    }
     const active = addresses.filter(a => !a._deleted);
     const ordered = [...active.filter(a => !a.isDefault), ...active.filter(a => a.isDefault)];
     for (const address of ordered) {
