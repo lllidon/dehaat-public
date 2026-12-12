@@ -8,8 +8,8 @@ import { PermissionRecord, StaffAssignmentRecord } from '../../identity/infrastr
 import { PASSWORD_HASHER, PasswordHasher } from '../../identity/application/ports/password-hasher';
 import { ProvinceRecord, CityRecord } from '../../geography/infrastructure/persistence/geography.schema';
 import { PanelPrincipal } from '../../identity/presentation/http/guards/panel-access.guard';
-import { ZoneRecord, BranchRecord } from './infrastructure/persistence/branch-network.schema';
-import { CreateBranchDto, CreateStaffDto, CreateZoneDto, UpdateBranchDto, UpdateStaffDto, UpdateZoneDto } from './presentation/http/dto/branch-network.dto';
+import { ZoneRecord, BranchRecord } from '../infrastructure/persistence/branch-network.schema';
+import { CreateBranchDto, CreateStaffDto, CreateZoneDto, UpdateBranchDto, UpdateStaffDto, UpdateZoneDto } from '../presentation/http/dto/branch-network.dto';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   zone_manager: ['structure.zone.read','structure.branch.read','structure.branch.create','structure.branch.update','structure.staff.read','structure.staff.create','structure.staff.update','customer.read','customer.create','customer.update','customer.archive','order.read','order.manage','order.assign','order.financial.read'],
