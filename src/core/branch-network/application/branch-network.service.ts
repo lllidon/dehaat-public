@@ -96,7 +96,7 @@ export class BranchNetworkService {
   }
   async createZone(input: CreateZoneDto, actor: PanelPrincipal) {
     if (!actor.roles.includes(PlatformRole.PLATFORM_ADMIN)) throw new ForbiddenException('Only the platform administrator can create zones.');
-    const province = await this.provinces.findOne({ code: input.provinceCode, isActive: true }).lean().exec();
+    const province = await this.provinces.findOne({ code: input.provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] }).lean().exec();
     if (!province) throw new BadRequestException('Select a valid active province.');
     const code = (input.code || 'Z-' + province.code).toUpperCase();
     try {
@@ -138,7 +138,7 @@ export class BranchNetworkService {
     const zone = await this.zones.findOne({ _id: zoneId, isActive: true }).lean().exec();
     if (!zone) throw new NotFoundException('Active zone not found.');
     if (input.cityCode) {
-      const city = await this.cities.findOne({ code: input.cityCode, provinceCode: zone.provinceCode, isActive: true }).lean().exec();
+      const city = await this.cities.findOne({ code: input.cityCode, provinceCode: zone.provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] }).lean().exec();
       if (!city) throw new BadRequestException('The selected city does not belong to this zone province.');
     }
     try {
