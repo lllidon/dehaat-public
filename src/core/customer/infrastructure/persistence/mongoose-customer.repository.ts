@@ -44,6 +44,8 @@ export class MongooseCustomerRepository implements CustomerRepository {
       query.status = { $ne: CustomerStatus.ARCHIVED };
     }
 
+    if (filter.zoneIds) query.zoneId = { $in: filter.zoneIds };
+
     if (filter.search?.trim()) {
       const escapedSearch = filter.search.trim().replace(/[.*+?^$()|[\]\\]/g, '\\$&');
       const searchExpression = new RegExp(escapedSearch, 'i');
@@ -124,6 +126,7 @@ export class MongooseCustomerRepository implements CustomerRepository {
       email: document.email ?? null,
       ...(document.organization !== undefined && { organization: document.organization }),
       ...(document.provinceCode !== undefined && { provinceCode: document.provinceCode }),
+      zoneId: document.zoneId ? document.zoneId.toString() : null,
       ...(document.cityCode !== undefined && { cityCode: document.cityCode }),
       ...(document.province !== undefined && { province: document.province }),
       ...(document.city !== undefined && { city: document.city }),
