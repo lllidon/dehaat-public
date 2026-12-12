@@ -359,7 +359,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   };
 
   const publishProduct=async(item:Product,publish:boolean)=>{
-    try{await api('/panel/catalog/products/'+idOf(item)+'/'+(publish?'publish':'unpublish'),session.accessToken,{method:'POST'});Notice(tx(publish?'محصول منتشر شد.':'انتشار محصول لغو شد.',publish?'Product published.':'Product unpublished.'));Reload(x=>x+1);}
+    try{await api('/panel/catalog/products/'+idOf(item)+'/'+(publish?'publish':'unpublish'),session.accessToken,{method:'POST'});Notice(tx(publish?'محصول منتشر شد.':'انتشار محصول لغو شد.',publish?'Product published.':'Product unpublished.'));Reload(x=>x+1);if(variantMaster&&item.kind==='variant')await loadVariants(variantMaster);}
     catch(e){ErrorText(e instanceof Error?e.message:tx('تغییر وضعیت انتشار ناموفق بود.','Could not change publish status.'));}
   };
 
