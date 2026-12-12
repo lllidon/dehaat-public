@@ -1,9 +1,9 @@
-import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, NotFoundException, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Model } from 'mongoose';
 import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
-import { PanelAccessGuard } from '../../../identity/presentation/http/guards/panel-access.guard';
+import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
@@ -15,7 +15,7 @@ import { CityRecord, ProvinceRecord } from '../../../geography/infrastructure/pe
 @ApiTags('Panel / Customer Addresses')
 @ApiBearerAuth('panel-access-token')
 @UseGuards(PanelAccessGuard)
-@RequireRoles(PlatformRole.PLATFORM_ADMIN, PlatformRole.CUSTOMER_MANAGER)
+@RequireRoles(PlatformRole.PLATFORM_ADMIN, PlatformRole.CUSTOMER_MANAGER, PlatformRole.ZONE_MANAGER, PlatformRole.BRANCH_MANAGER, PlatformRole.BRANCH_STAFF)
 @Controller('panel/customers/:customerId/addresses')
 export class AddressController {
   constructor(
@@ -29,8 +29,8 @@ export class AddressController {
   @RequireAccess('customer.address.read')
   @ApiOperation({ summary: 'List active addresses belonging to a customer.' })
   @ApiOkResponse({ description: 'Customer address book.' })
-  async list(@Param('customerId', ParseObjectIdPipe) customerId: string) {
-    await this.ensureCustomer(customerId);
+  async list(@Param('customerId', ParseObjectIdPipe) customerId: string, @Req() request: PanelRequest) {
+    await this.ensureCustomer(customerId, request.user);
     return this.addresses.find({ customerId, isActive: true, deletedAt: null })
       .sort({ isDefault: -1, createdAt: -1 }).lean().exec();
   }
@@ -42,8 +42,9 @@ export class AddressController {
   async create(
     @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Body() body: CreateAddressDto,
+    @Req() request: PanelRequest,
   ) {
-    await this.ensureCustomer(customerId);
+    await this.ensureCustomer(customerId, request.user);
     const addressInput = await this.validateGeography(body);
     const currentDefault = await this.addresses.findOne({
       customerId, isDefault: true, isActive: true, deletedAt: null,
@@ -62,7 +63,9 @@ export class AddressController {
     @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() body: UpdateAddressDto,
+    @Req() request: PanelRequest,
   ) {
+    await this.ensureCustomer(customerId, request.user);
     const existing = await this.addresses.findOne({
       _id: id, customerId, isActive: true, deletedAt: null,
     }).select('_id').lean().exec();
@@ -86,7 +89,9 @@ export class AddressController {
   async setDefault(
     @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Param('id', ParseObjectIdPipe) id: string,
+    @Req() request: PanelRequest,
   ) {
+    await this.ensureCustomer(customerId, request.user);
     const document = await this.addresses.findOne({
       _id: id, customerId, isActive: true, deletedAt: null,
     }).exec();
@@ -103,7 +108,9 @@ export class AddressController {
   async remove(
     @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Param('id', ParseObjectIdPipe) id: string,
+    @Req() request: PanelRequest,
   ) {
+    await this.ensureCustomer(customerId, request.user);
     const before = await this.addresses.findOne({ _id: id, customerId, isActive: true, deletedAt: null })
       .select('isDefault').lean().exec();
     const wasDefault = before?.isDefault === true;
@@ -141,9 +148,14 @@ export class AddressController {
     return { ...input, province: province.name, city: city.name };
   }
 
-  private async ensureCustomer(id: string) {
-    if (!await this.customers.findById(id).select('_id').lean().exec()) {
-      throw new NotFoundException('Customer not found.');
+  private async ensureCustomer(id: string, user: PanelRequest['user']) {
+    const global = user.roles.includes(PlatformRole.PLATFORM_ADMIN) || user.roles.includes(PlatformRole.CUSTOMER_MANAGER);
+    const filter: Record<string, any> = { _id: id };
+    if (!global) {
+      const zoneIds = [...new Set(user.assignments.map(item => item.zoneId))];
+      if (!zoneIds.length) throw new ForbiddenException('No active zone assignment is available for this account.');
+      filter.zoneId = { $in: zoneIds };
     }
+    if (!await this.customers.findOne(filter).select('_id').lean().exec()) throw new NotFoundException('Customer not found.');
   }
 }
