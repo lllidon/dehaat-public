@@ -9,6 +9,7 @@ import { PlatformRole } from '../../../identity/domain/platform-role';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { OrderService } from '../../order.service';
 import { OrderRecord } from '../../infrastructure/persistence/order.schema';
+import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
 import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
 import { OrderSourceSystem } from '../../domain/order.enums';
 
@@ -53,21 +54,24 @@ export class OrderIntegrationController {
 @RequireRoles(PlatformRole.PLATFORM_ADMIN, PlatformRole.CUSTOMER_MANAGER, PlatformRole.ZONE_MANAGER, PlatformRole.BRANCH_MANAGER, PlatformRole.BRANCH_STAFF)
 @Controller('panel/orders')
 export class PanelOrderController {
-  constructor(private readonly service: OrderService, @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>) {}
+  constructor(private readonly service: OrderService, @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>, @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>) {}
 
   private isGlobal(user: PanelRequest['user']) { return user.roles.includes(PlatformRole.PLATFORM_ADMIN) || user.roles.includes(PlatformRole.CUSTOMER_MANAGER); }
-  private scope(user: PanelRequest['user']) {
+  private async scope(user: PanelRequest['user']) {
     const zoneIds = [...new Set(user.assignments.filter(item => item.roleCode === 'zone_manager').map(item => item.zoneId))];
     const branchIds = [...new Set(user.assignments.filter(item => item.branchId).map(item => item.branchId as string))];
     if (!this.isGlobal(user) && !zoneIds.length && !branchIds.length) throw new ForbiddenException('No active zone or branch assignment is available for this account.');
-    return { zoneIds, branchIds };
+    const buyers = zoneIds.length ? await this.customers.find({ zoneId: { $in: zoneIds } }).select('_id').lean().exec() : [];
+    const buyerIds = buyers.map((buyer: any) => String(buyer._id));
+    return { zoneIds, branchIds, buyerIds };
   }
   private async assertOrderScope(orderCode: string, user: PanelRequest['user']) {
     if (this.isGlobal(user)) return;
-    const scope = this.scope(user);
+    const scope = await this.scope(user);
     const clauses: Record<string, any>[] = [];
     if (scope.zoneIds.length) clauses.push({ zoneId: { $in: scope.zoneIds } });
     if (scope.branchIds.length) clauses.push({ branchId: { $in: scope.branchIds } });
+    if (scope.buyerIds.length) clauses.push({ buyerId: { $in: scope.buyerIds } });
     const exists = await this.orders.exists({ orderCode, $or: clauses });
     if (!exists) throw new NotFoundException('Order not found.');
   }
@@ -75,10 +79,10 @@ export class PanelOrderController {
   @Get()
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'Search canonical marketplace orders and current status projections.' })
-  list(@Query() query: Record<string, any>, @Req() request: PanelRequest) {
+  async list(@Query() query: Record<string, any>, @Req() request: PanelRequest) {
     if (this.isGlobal(request.user)) return this.service.listOrders(query);
-    const scope = this.scope(request.user);
-    return this.service.listOrders({ ...query, zoneIds: scope.zoneIds, branchIds: scope.branchIds });
+    const scope = await this.scope(request.user);
+    return this.service.listOrders({ ...query, zoneIds: scope.zoneIds, branchIds: scope.branchIds, buyerIds: scope.buyerIds });
   }
 
   @Get(':orderCode')
