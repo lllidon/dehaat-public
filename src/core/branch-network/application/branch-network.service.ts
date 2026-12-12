@@ -100,7 +100,8 @@ export class BranchNetworkService {
     if (!province) throw new BadRequestException('Select a valid active province.');
     const code = (input.code || 'Z-' + province.code).toUpperCase();
     try {
-      const zone = await this.zones.create({ code, name: input.name?.trim() || province.name.trim(), provinceCode: province.code, provinceName: province.name.trim(), description: input.description?.trim() });
+      const actorId = new Types.ObjectId(actor.userId);
+      const zone = await this.zones.create({ code, name: input.name?.trim() || province.name.trim(), provinceCode: province.code, provinceName: province.name.trim(), description: input.description?.trim(), createdBy: actorId, updatedBy: actorId });
       await this.customers.updateMany({ provinceCode: province.code, $or: [{ zoneId: null }, { zoneId: { $exists: false } }] }, { $set: { zoneId: zone._id } }).exec();
       return zone;
     } catch (error: any) {
@@ -110,13 +111,16 @@ export class BranchNetworkService {
   }
   async updateZone(zoneId: string, input: UpdateZoneDto, actor: PanelPrincipal) {
     if (!actor.roles.includes(PlatformRole.PLATFORM_ADMIN)) throw new ForbiddenException('Only the platform administrator can update zones.');
-    const zone = await this.zones.findByIdAndUpdate(zoneId, { $set: input }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
+    const zone = await this.zones.findByIdAndUpdate(zoneId, { $set: { ...input, updatedBy: new Types.ObjectId(actor.userId) } }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
     if (!zone) throw new NotFoundException('Zone not found.');
     if (input.isActive === false) {
       await this.branches.updateMany({ zoneId: zone._id }, { $set: { isActive: false } }).exec();
+      const affected = await this.assignments.find({ zoneId: zone._id, status: 'active' }).select('userId').lean().exec();
       await this.assignments.updateMany({ zoneId: zone._id, status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+      for (const userId of [...new Set(affected.map(item => String(item.userId)))]) await this.syncUserRoles(userId);
       await this.zones.updateOne({ _id: zone._id }, { $set: { managerUserId: null } }).exec();
       await this.branches.updateMany({ zoneId: zone._id }, { $set: { managerUserId: null } }).exec();
+      zone.managerUserId = null;
     }
     return zone;
   }
@@ -138,7 +142,8 @@ export class BranchNetworkService {
       if (!city) throw new BadRequestException('The selected city does not belong to this zone province.');
     }
     try {
-      return await this.branches.create({ ...input, code: input.code.toUpperCase(), zoneId: zone._id });
+      const actorId = new Types.ObjectId(actor.userId);
+      return await this.branches.create({ ...input, code: input.code.toUpperCase(), zoneId: zone._id, createdBy: actorId, updatedBy: actorId });
     } catch (error: any) {
       if (error?.code === 11000) throw new ConflictException('Branch code already exists.');
       throw error;
@@ -146,11 +151,14 @@ export class BranchNetworkService {
   }
   async updateBranch(branchId: string, input: UpdateBranchDto, actor: PanelPrincipal) {
     await this.assertBranchAccess(actor, branchId, true);
-    const branch = await this.branches.findByIdAndUpdate(branchId, { $set: input }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
+    const branch = await this.branches.findByIdAndUpdate(branchId, { $set: { ...input, updatedBy: new Types.ObjectId(actor.userId) } }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
     if (!branch) throw new NotFoundException('Branch not found.');
     if (input.isActive === false) {
+      const affected = await this.assignments.find({ branchId: branch._id, status: 'active' }).select('userId').lean().exec();
       await this.assignments.updateMany({ branchId: branch._id, status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+      for (const userId of [...new Set(affected.map(item => String(item.userId)))]) await this.syncUserRoles(userId);
       await this.branches.updateOne({ _id: branch._id }, { $set: { managerUserId: null } }).exec();
+      branch.managerUserId = null;
     }
     return branch;
   }
@@ -180,6 +188,7 @@ export class BranchNetworkService {
     const roleCode = input.roleCode;
     if (!ROLE_PERMISSIONS[roleCode]) throw new BadRequestException('Unsupported staff role.');
     await this.assertZoneAccess(actor, input.zoneId);
+    if (!await this.zones.exists({ _id: input.zoneId, isActive: true })) throw new NotFoundException('Active zone not found.');
     const isZoneManager = roleCode === 'zone_manager';
     const isBranchRole = roleCode !== 'zone_manager';
     if (isZoneManager && !actor.roles.includes(PlatformRole.PLATFORM_ADMIN)) throw new ForbiddenException('Only the platform administrator can appoint a zone manager.');
@@ -213,11 +222,15 @@ export class BranchNetworkService {
     try {
       const assignment = await this.assignments.create({ userId: user._id, zoneId: new Types.ObjectId(input.zoneId), branchId: branch?._id ?? null, roleCode, permissions: [...new Set(requestedPermissions)], status: 'active', assignedBy: new Types.ObjectId(actor.userId), effectiveFrom: new Date() });
       if (isZoneManager) {
+        const previous = await this.assignments.find({ zoneId: new Types.ObjectId(input.zoneId), roleCode: 'zone_manager', status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
         await this.assignments.updateMany({ zoneId: new Types.ObjectId(input.zoneId), roleCode: 'zone_manager', status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+        for (const oldUserId of [...new Set(previous.map(item => String(item.userId)))]) await this.syncUserRoles(oldUserId);
         await this.zones.updateOne({ _id: input.zoneId }, { $set: { managerUserId: user._id } }).exec();
       }
       if (roleCode === 'branch_manager' && branch) {
+        const previous = await this.assignments.find({ branchId: branch._id, roleCode: 'branch_manager', status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
         await this.assignments.updateMany({ branchId: branch._id, roleCode: 'branch_manager', status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+        for (const oldUserId of [...new Set(previous.map(item => String(item.userId)))]) await this.syncUserRoles(oldUserId);
         await this.branches.updateOne({ _id: branch._id }, { $set: { managerUserId: user._id } }).exec();
       }
       return { user: { id: String(user._id), email: user.email, username: user.username, firstName: user.firstName, lastName: user.lastName, phone: user.phone, roles: user.roles }, assignment };
@@ -242,16 +255,18 @@ export class BranchNetworkService {
     }
     assignment.set({ ...(input.permissions ? { permissions: [...new Set(input.permissions)] } : {}), ...(input.isActive !== undefined ? { status: input.isActive ? 'active' : 'inactive', effectiveFrom: input.isActive ? new Date() : assignment.effectiveFrom, effectiveUntil: input.isActive ? null : new Date() } : {}) });
     await assignment.save();
-    await this.syncUserRoles(String(assignment.userId));
+    await this.syncUserRoles(String(assignment.userId), input.isActive === true);
     return assignment.toObject();
   }
-  private async syncUserRoles(userId: string) {
+  private async syncUserRoles(userId: string, reactivate = false) {
     const active = await this.assignments.find({ userId, status: 'active' }).select('roleCode').lean().exec();
-    const roles = [...new Set(active.map(item => PLATFORM_ROLE[item.roleCode]).filter(Boolean))];
+    const roles = [...new Set(active.map(item => PLATFORM_ROLE[item.roleCode]).filter((role): role is PlatformRole => Boolean(role)))];
     const user = await this.users.findById(userId).select('roles').exec();
     if (!user) return;
     const retained = user.roles.filter(role => GLOBAL_ROLES.includes(role));
     user.roles = [...new Set([...retained, ...roles])];
+    if (!roles.length && !retained.length) user.isActive = false;
+    else if (reactivate) user.isActive = true;
     await user.save();
   }
 }
