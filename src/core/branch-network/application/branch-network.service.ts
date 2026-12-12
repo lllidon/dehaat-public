@@ -15,10 +15,10 @@ import { CreateBranchDto, CreateStaffDto, CreateZoneDto, UpdateBranchDto, Update
 const ROLE_PERMISSIONS: Record<string, string[]> = {
   zone_manager: ['structure.zone.read','structure.branch.read','structure.branch.create','structure.branch.update','structure.staff.read','structure.staff.create','structure.staff.update','customer.read','customer.create','customer.update','customer.archive','customer.address.read','customer.address.create','customer.address.update','customer.address.delete','order.read','order.manage','order.assign','order.financial.read'],
   branch_manager: ['structure.zone.read','structure.branch.read','structure.staff.read','structure.staff.create','structure.staff.update','customer.read','customer.create','customer.update','customer.address.read','customer.address.create','customer.address.update','customer.address.delete','order.read','order.manage','order.financial.read'],
-  sales: ['customer.read','customer.create','customer.update','customer.address.read','customer.address.create','customer.address.update','order.read','order.accept','order.manage'],
-  warehouse: ['order.read','order.manage'],
-  finance: ['order.read','order.financial.read'],
-  branch_staff: ['customer.read','customer.address.read','order.read'],
+  sales: ['structure.zone.read','structure.branch.read','customer.read','customer.create','customer.update','customer.address.read','customer.address.create','customer.address.update','order.read','order.accept','order.manage'],
+  warehouse: ['structure.zone.read','structure.branch.read','order.read','order.manage'],
+  finance: ['structure.zone.read','structure.branch.read','order.read','order.financial.read'],
+  branch_staff: ['structure.zone.read','structure.branch.read','customer.read','customer.address.read','order.read'],
 };
 const PLATFORM_ROLE: Record<string, PlatformRole> = {
   zone_manager: PlatformRole.ZONE_MANAGER,
