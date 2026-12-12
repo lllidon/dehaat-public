@@ -153,7 +153,10 @@ export default function CustomerManagement({ session, language }: { session: Aut
 
   const saveAddresses = async (customerId: string) => {
     const removed = addresses.filter(a => a._deleted && addressId(a));
-    for (const address of removed) {\n      await request('/panel/customers/' + customerId + '/addresses/' + addressId(address), session.accessToken, { method: 'DELETE' });\n      Addresses(old => old.filter(item => item.localKey !== address.localKey));\n    }
+    for (const address of removed) {
+      await request('/panel/customers/' + customerId + '/addresses/' + addressId(address), session.accessToken, { method: 'DELETE' });
+      Addresses(old => old.filter(item => item.localKey !== address.localKey));
+    }
     const active = addresses.filter(a => !a._deleted);
     const ordered = [...active.filter(a => !a.isDefault), ...active.filter(a => a.isDefault)];
     for (const address of ordered) {
@@ -161,7 +164,9 @@ export default function CustomerManagement({ session, language }: { session: Aut
       if (addressId(address)) {
         await request('/panel/customers/' + customerId + '/addresses/' + addressId(address), session.accessToken, { method: 'PATCH', body: JSON.stringify(body) });
       } else {
-        await request('/panel/customers/' + customerId + '/addresses', session.accessToken, { method: 'POST', body: JSON.stringify(body) });
+        const created = await request('/panel/customers/' + customerId + '/addresses', session.accessToken, { method: 'POST', body: JSON.stringify(body) });
+        const createdId = String(created?._id || created?.id || '');
+        if (createdId) Addresses(old => old.map(item => item.localKey === address.localKey ? { ...item, _id: createdId } : item));
       }
     }
   };
