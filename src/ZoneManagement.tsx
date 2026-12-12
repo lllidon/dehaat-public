@@ -86,13 +86,13 @@ export default function ZoneManagement({ session, language }: { session: AuthSes
     try{
       if(editor==='zone'){
         if(editingZone){await request('/panel/structure/zones/'+zoneId,session.accessToken,{method:'PATCH',body:JSON.stringify({name:zoneDraft.name,description:zoneDraft.description,isActive:(zoneDraft as any).isActive})});await loadZones();Notice(tx('زون ویرایش شد.','Zone updated.'));}
-        else{const created=await request('/panel/structure/zones',session.accessToken,{method:'POST',body:JSON.stringify({provinceCode:zoneDraft.provinceCode,code:zoneDraft.code,name:zoneDraft.name,description:zoneDraft.description})});await loadZones();ZoneId(created._id);Notice(tx('زون با موفقیت ایجاد شد.','Zone created.'));}
+        else{const created=await request('/panel/structure/zones',session.accessToken,{method:'POST',body:JSON.stringify({provinceCode:zoneDraft.provinceCode,code:zoneDraft.code||undefined,name:zoneDraft.name||undefined,description:zoneDraft.description||undefined})});await loadZones();ZoneId(created._id);Notice(tx('زون با موفقیت ایجاد شد.','Zone created.'));}
       }else if(editor==='branch'){
-        if(editingBranch){await request('/panel/structure/branches/'+branchId,session.accessToken,{method:'PATCH',body:JSON.stringify({name:branchDraft.name,phone:branchDraft.phone,address:branchDraft.address,isActive:(branchDraft as any).isActive})});await loadBranches();Notice(tx('شعبه ویرایش شد.','Branch updated.'));}
-        else{const created=await request('/panel/structure/zones/'+zoneId+'/branches',session.accessToken,{method:'POST',body:JSON.stringify({code:branchDraft.code,name:branchDraft.name,cityCode:branchDraft.cityCode,cityName:cities.find(item=>item.code===branchDraft.cityCode)?.name||branchDraft.cityName||undefined,phone:branchDraft.phone,address:branchDraft.address})});await loadBranches();BranchId(created._id);Notice(tx('شعبه با موفقیت ایجاد شد.','Branch created.'));}
+        if(editingBranch){await request('/panel/structure/branches/'+branchId,session.accessToken,{method:'PATCH',body:JSON.stringify({name:branchDraft.name,phone:branchDraft.phone||undefined,address:branchDraft.address||undefined,isActive:(branchDraft as any).isActive})});await loadBranches();Notice(tx('شعبه ویرایش شد.','Branch updated.'));}
+        else{const created=await request('/panel/structure/zones/'+zoneId+'/branches',session.accessToken,{method:'POST',body:JSON.stringify({code:branchDraft.code,name:branchDraft.name,cityCode:branchDraft.cityCode||undefined,cityName:cities.find(item=>item.code===branchDraft.cityCode)?.name||branchDraft.cityName||undefined,phone:branchDraft.phone||undefined,address:branchDraft.address||undefined})});await loadBranches();BranchId(created._id);Notice(tx('شعبه با موفقیت ایجاد شد.','Branch created.'));}
       }else{
         const roleCode=editor==='zone_manager'?'zone_manager':editor==='branch_manager'?'branch_manager':staffDraft.roleCode;
-        const payload={...staffDraft,roleCode,zoneId,branchId:roleCode==='zone_manager'?undefined:(branchId||undefined)};
+        const payload={...staffDraft,phone:staffDraft.phone||undefined,roleCode,zoneId,branchId:roleCode==='zone_manager'?undefined:(branchId||undefined)};
         await request('/panel/structure/staff',session.accessToken,{method:'POST',body:JSON.stringify(payload)});
         await loadZones();await loadBranches();await loadStaff();Notice(tx('کاربر و انتصاب سازمانی ایجاد شد.','Staff account and assignment created.'));
       }
