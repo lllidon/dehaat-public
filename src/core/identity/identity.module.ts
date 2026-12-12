@@ -16,7 +16,7 @@ import {
 import { BcryptJsPasswordHasher } from './infrastructure/security/bcryptjs-password-hasher';
 import { JwtAccessTokenIssuer } from './infrastructure/security/jwt-access-token-issuer';
 import { JwtPanelTokenVerifier } from './infrastructure/security/jwt-panel-token-verifier';
-import { RoleRecord,RoleSchema,PermissionRecord,PermissionSchema,RolePermissionRecord,RolePermissionSchema,CustomerRoleRecord,CustomerRoleSchema,RoleRequestRecord,RoleRequestSchema } from './infrastructure/persistence/iam.schema';
+import { RoleRecord,RoleSchema,PermissionRecord,PermissionSchema,RolePermissionRecord,RolePermissionSchema,CustomerRoleRecord,CustomerRoleSchema,RoleRequestRecord,RoleRequestSchema,StaffAssignmentRecord,StaffAssignmentSchema } from './infrastructure/persistence/iam.schema';
 import { IamController } from './presentation/http/iam.controller';
 import { AdminUsersController } from './presentation/http/admin-users.controller';
 import { CoreIntegrationGuard } from '../../platform/http/guards/core-integration.guard';
@@ -33,6 +33,7 @@ import { PanelAuthController } from './presentation/http/panel-auth.controller';
       { name: RolePermissionRecord.name, schema: RolePermissionSchema },
       { name: CustomerRoleRecord.name, schema: CustomerRoleSchema },
       { name: RoleRequestRecord.name, schema: RoleRequestSchema },
+      { name: StaffAssignmentRecord.name, schema: StaffAssignmentSchema },
     ]),
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -68,6 +69,6 @@ import { PanelAuthController } from './presentation/http/panel-auth.controller';
     BootstrapPlatformAdminService,
     CoreIntegrationGuard,
   ],
-  exports: [PANEL_TOKEN_VERIFIER],
+  exports: [PANEL_TOKEN_VERIFIER, PASSWORD_HASHER, MongooseModule],
 })
 export class IdentityModule {}

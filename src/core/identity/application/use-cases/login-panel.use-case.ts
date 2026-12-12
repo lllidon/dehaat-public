@@ -1,4 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { StaffAssignmentRecord } from '../../infrastructure/persistence/iam.schema';
 import {
   ACCESS_TOKEN_ISSUER,
   AccessTokenIssuer,
@@ -24,6 +27,7 @@ export class LoginPanelUseCase {
     private readonly passwordHasher: PasswordHasher,
     @Inject(ACCESS_TOKEN_ISSUER)
     private readonly tokenIssuer: AccessTokenIssuer,
+    @InjectModel(StaffAssignmentRecord.name) private readonly assignments: Model<StaffAssignmentRecord>,
   ) {}
 
   async execute(input: LoginPanelInput) {
@@ -48,6 +52,9 @@ export class LoginPanelUseCase {
       access: user.access ?? [],
     });
 
+    const assignmentUserId = Types.ObjectId.isValid(user.id) ? new Types.ObjectId(user.id) : user.id;
+    const staffAssignments = await this.assignments.find({userId:assignmentUserId,status:'active',effectiveFrom:{$lte:new Date()},$or:[{effectiveUntil:null},{effectiveUntil:{$gt:new Date()}}]}).lean().exec();
+
     return {
       accessToken,
       tokenType: 'Bearer' as const,
@@ -59,6 +66,7 @@ export class LoginPanelUseCase {
         access: user.access ?? [],
         profile: user.profile ?? {},
         username: user.username,
+        assignments: staffAssignments.map((assignment:any)=>({id:String(assignment._id),zoneId:String(assignment.zoneId),branchId:assignment.branchId?String(assignment.branchId):null,roleCode:assignment.roleCode,permissions:assignment.permissions??[]})),
       },
     };
   }

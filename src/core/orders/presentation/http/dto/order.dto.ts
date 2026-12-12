@@ -259,6 +259,11 @@ export class CreateOrderDto {
   @IsMongoId()
   buyerId?: string;
 
+  @ApiPropertyOptional({ description: 'Branch selected at checkout or assigned by the trusted order router.' })
+  @IsOptional()
+  @IsMongoId()
+  branchId?: string;
+
   @ApiPropertyOptional({ description: 'Buyer ID in the source system, e.g. a Business tenant customer ID.' })
   @IsOptional()
   @IsString()
@@ -468,4 +473,17 @@ export class CreateOrderMetaEventDto {
   @IsOptional()
   @IsEnum(OrderSourceSystem)
   sourceSystem?: OrderSourceSystem;
+}
+
+
+export class AssignOrderBranchDto {
+  @ApiProperty({ description: 'Target branch identifier.' })
+  @IsMongoId()
+  branchId!: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
 }

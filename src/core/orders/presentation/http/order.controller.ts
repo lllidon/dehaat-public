@@ -1,4 +1,6 @@
-import { BadRequestException, Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
@@ -6,7 +8,9 @@ import { RequireAccess } from '../../../identity/presentation/http/guards/requir
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { OrderService } from '../../order.service';
-import { AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
+import { OrderRecord } from '../../infrastructure/persistence/order.schema';
+import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
+import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
 import { OrderSourceSystem } from '../../domain/order.enums';
 
 @ApiTags('Integration / Marketplace Orders')
@@ -47,61 +51,101 @@ export class OrderIntegrationController {
 @ApiTags('Panel / Marketplace Orders')
 @ApiBearerAuth('panel-access-token')
 @UseGuards(PanelAccessGuard)
-@RequireRoles(PlatformRole.PLATFORM_ADMIN)
+@RequireRoles(PlatformRole.PLATFORM_ADMIN, PlatformRole.CUSTOMER_MANAGER, PlatformRole.ZONE_MANAGER, PlatformRole.BRANCH_MANAGER, PlatformRole.BRANCH_STAFF)
 @Controller('panel/orders')
 export class PanelOrderController {
-  constructor(private readonly service: OrderService) {}
+  constructor(private readonly service: OrderService, @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>, @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>) {}
+
+  private isGlobal(user: PanelRequest['user']) { return user.roles.includes(PlatformRole.PLATFORM_ADMIN) || user.roles.includes(PlatformRole.CUSTOMER_MANAGER); }
+  private async scope(user: PanelRequest['user']) {
+    const zoneIds = [...new Set(user.assignments.filter(item => item.roleCode === 'zone_manager').map(item => item.zoneId))];
+    const branchIds = [...new Set(user.assignments.filter(item => item.branchId).map(item => item.branchId as string))];
+    if (!this.isGlobal(user) && !zoneIds.length && !branchIds.length) throw new ForbiddenException('No active zone or branch assignment is available for this account.');
+    const buyers = zoneIds.length ? await this.customers.find({ zoneId: { $in: zoneIds } }).select('_id').lean().exec() : [];
+    const buyerIds = buyers.map((buyer: any) => String(buyer._id));
+    return { zoneIds, branchIds, buyerIds };
+  }
+  private async assertOrderScope(orderCode: string, user: PanelRequest['user']) {
+    if (this.isGlobal(user)) return;
+    const scope = await this.scope(user);
+    const clauses: Record<string, any>[] = [];
+    if (scope.zoneIds.length) clauses.push({ zoneId: { $in: scope.zoneIds } });
+    if (scope.branchIds.length) clauses.push({ branchId: { $in: scope.branchIds } });
+    if (scope.buyerIds.length) clauses.push({ buyerId: { $in: scope.buyerIds } });
+    const exists = await this.orders.exists({ orderCode, $or: clauses });
+    if (!exists) throw new NotFoundException('Order not found.');
+  }
 
   @Get()
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'Search canonical marketplace orders and current status projections.' })
-  list(@Query() query: Record<string, any>) {
-    return this.service.listOrders(query);
+  async list(@Query() query: Record<string, any>, @Req() request: PanelRequest) {
+    if (this.isGlobal(request.user)) return this.service.listOrders(query);
+    const scope = await this.scope(request.user);
+    return this.service.listOrders({ ...query, zoneIds: scope.zoneIds, branchIds: scope.branchIds, buyerIds: scope.buyerIds });
   }
 
   @Get(':orderCode')
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'Get an order with all immutable line items and current metadata status.' })
-  detail(@Param('orderCode') orderCode: string) {
+  async detail(@Param('orderCode') orderCode: string, @Req() request: PanelRequest) {
+    await this.assertOrderScope(orderCode, request.user);
     return this.service.getOrderDetail(orderCode);
   }
 
   @Get(':orderCode/items')
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'List the separately stored order line items.' })
-  items(@Param('orderCode') orderCode: string) {
+  async items(@Param('orderCode') orderCode: string, @Req() request: PanelRequest) {
+    await this.assertOrderScope(orderCode, request.user);
     return this.service.listOrderItems(orderCode);
   }
 
   @Get(':orderCode/meta')
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'Get current order, payment, fulfillment, shipment and refund status.' })
-  meta(@Param('orderCode') orderCode: string) {
+  async meta(@Param('orderCode') orderCode: string, @Req() request: PanelRequest) {
+    await this.assertOrderScope(orderCode, request.user);
     return this.service.getOrderMeta(orderCode);
   }
 
   @Get(':orderCode/meta/events')
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'Get the append-only order lifecycle and audit event history.' })
-  events(@Param('orderCode') orderCode: string, @Query('limit') limit = '100') {
+  async events(@Param('orderCode') orderCode: string, @Req() request: PanelRequest, @Query('limit') limit = '100') {
+    await this.assertOrderScope(orderCode, request.user);
     return this.service.listOrderEvents(orderCode, Number(limit));
   }
 
   @Get(':orderCode/financial')
   @RequireAccess('order.financial.read')
   @ApiOperation({ summary: 'Trace Wallet financial documents linked to this Dehaat order code.' })
-  financial(@Param('orderCode') orderCode: string) {
+  async financial(@Param('orderCode') orderCode: string, @Req() request: PanelRequest) {
+    await this.assertOrderScope(orderCode, request.user);
     return this.service.financialDocuments(orderCode);
+  }
+
+
+  @Post(':orderCode/assign-branch')
+  @RequireAccess('order.assign')
+  @ApiOperation({ summary: 'Assign an order to a branch in its province zone. Platform or zone managers only.' })
+  async assignBranch(@Param('orderCode') orderCode: string, @Body() body: AssignOrderBranchDto, @Req() request: PanelRequest) {
+    if (!request.user.roles.includes(PlatformRole.PLATFORM_ADMIN) && !request.user.assignments.some(item => item.roleCode === 'zone_manager')) {
+      throw new ForbiddenException('Only a zone manager can assign orders to branches.');
+    }
+    await this.assertOrderScope(orderCode, request.user);
+    return this.service.assignOrderBranch(orderCode, body.branchId, request.user.userId, body.note);
   }
 
   @Post(':orderCode/meta/events')
   @RequireAccess('order.manage')
   @ApiOperation({ summary: 'Append an audited status event from the Core panel.' })
-  applyPanelEvent(
+  async applyPanelEvent(
     @Param('orderCode') orderCode: string,
     @Body() body: CreateOrderMetaEventDto,
     @Req() request: PanelRequest,
   ) {
+    await this.assertOrderScope(orderCode, request.user);
     return this.service.applyMetaEvent(orderCode, { ...body, sourceSystem: OrderSourceSystem.CORE_PANEL }, {
       actorType: 'user',
       actorId: request.user.userId,

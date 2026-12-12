@@ -224,4 +224,128 @@ const archiveCategoryResponse = await fetch(baseUrl + '/panel/catalog/categories
 });
 assert.equal(archiveCategoryResponse.status, 200, 'An empty category can be archived.');
 
+
+const zoneResponse = await fetch(baseUrl + '/panel/structure/zones', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({ code: 'SMOKE-MAZ', name: 'زون تست مازندران', provinceCode: '29' }),
+});
+assert.equal(zoneResponse.status, 201, 'Platform admin must be able to create a province zone. HTTP ' + zoneResponse.status + ': ' + await zoneResponse.clone().text());
+const zone = await readJson(zoneResponse);
+
+const branchResponse = await fetch(baseUrl + '/panel/structure/zones/' + zone._id + '/branches', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({ code: 'SMOKE-SARI', name: 'شعبه تست ساری', cityCode: '332', cityName: 'قائم شهر' }),
+});
+assert.equal(branchResponse.status, 201, 'Platform admin must be able to provision a branch.');
+const sariBranch = await readJson(branchResponse);
+
+const zonedCustomerResponse = await fetch(baseUrl + '/panel/customer', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({
+    firstName: 'Zone', lastName: 'Customer', mobile: '+989121234567',
+    email: 'zone-customer@example.com', provinceCode: '29', province: 'مازندران',
+    cityCode: '332', city: 'قائم شهر',
+  }),
+});
+assert.equal(zonedCustomerResponse.status, 201, 'Customer profile must be assigned to the province zone.');
+const zonedCustomer = await readJson(zonedCustomerResponse);
+assert.equal(String(zonedCustomer.zoneId), String(zone._id), 'Customer zone must be derived from the selected province.');
+
+const zoneManagerCreateResponse = await fetch(baseUrl + '/panel/structure/staff', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({
+    email: 'smoke-zone-manager@example.com', username: 'smoke.zone.manager',
+    password: 'SmokeZone#2026', firstName: 'Zone', lastName: 'Manager',
+    zoneId: zone._id, roleCode: 'zone_manager',
+  }),
+});
+assert.equal(zoneManagerCreateResponse.status, 201, 'Platform admin must appoint a zone manager.');
+
+const zoneManagerLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'smoke-zone-manager@example.com', password: 'SmokeZone#2026' }),
+});
+assert.equal(zoneManagerLoginResponse.status, 200, 'Zone manager must be able to sign in.');
+const zoneManagerLogin = await readJson(zoneManagerLoginResponse);
+const zoneManagerAuthorization = { ...authorization, Authorization: 'Bearer ' + zoneManagerLogin.accessToken };
+
+const babolBranchResponse = await fetch(baseUrl + '/panel/structure/zones/' + zone._id + '/branches', {
+  method: 'POST', headers: zoneManagerAuthorization,
+  body: JSON.stringify({ code: 'SMOKE-BABOL', name: 'شعبه تست بابل', cityCode: '342', cityName: 'بابل' }),
+});
+assert.equal(babolBranchResponse.status, 201, 'Zone manager must be able to create branches within the zone.');
+const babolBranch = await readJson(babolBranchResponse);
+
+const branchManagerCreateResponse = await fetch(baseUrl + '/panel/structure/staff', {
+  method: 'POST', headers: zoneManagerAuthorization,
+  body: JSON.stringify({
+    email: 'smoke-sari-manager@example.com', username: 'smoke.sari.manager',
+    password: 'SmokeSari#2026', firstName: 'Sari', lastName: 'Manager',
+    zoneId: zone._id, branchId: sariBranch._id, roleCode: 'branch_manager',
+  }),
+});
+assert.equal(branchManagerCreateResponse.status, 201, 'Zone manager must appoint a branch manager.');
+
+const babolManagerCreateResponse = await fetch(baseUrl + '/panel/structure/staff', {
+  method: 'POST', headers: zoneManagerAuthorization,
+  body: JSON.stringify({
+    email: 'smoke-babol-manager@example.com', username: 'smoke.babol.manager',
+    password: 'SmokeBabol#2026', firstName: 'Babol', lastName: 'Manager',
+    zoneId: zone._id, branchId: babolBranch._id, roleCode: 'branch_manager',
+  }),
+});
+assert.equal(babolManagerCreateResponse.status, 201, 'Zone manager must appoint managers for other branches.');
+
+const zoneBranchesResponse = await fetch(baseUrl + '/panel/structure/zones/' + zone._id + '/branches', {
+  headers: zoneManagerAuthorization,
+});
+assert.equal(zoneBranchesResponse.status, 200);
+assert.equal((await readJson(zoneBranchesResponse)).length, 2, 'Zone manager must see all branches in the zone.');
+
+const sariManagerLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'smoke-sari-manager@example.com', password: 'SmokeSari#2026' }),
+});
+assert.equal(sariManagerLoginResponse.status, 200);
+const sariManagerLogin = await readJson(sariManagerLoginResponse);
+const sariManagerAuthorization = { ...authorization, Authorization: 'Bearer ' + sariManagerLogin.accessToken };
+
+const sariBranchesResponse = await fetch(baseUrl + '/panel/structure/zones/' + zone._id + '/branches', {
+  headers: sariManagerAuthorization,
+});
+assert.equal(sariBranchesResponse.status, 200);
+const sariVisibleBranches = await readJson(sariBranchesResponse);
+assert.equal(sariVisibleBranches.length, 1, 'Branch manager must only see their own branch.');
+assert.equal(String(sariVisibleBranches[0]._id), String(sariBranch._id));
+
+const sharedCustomersResponse = await fetch(baseUrl + '/panel/customer', { headers: sariManagerAuthorization });
+assert.equal(sharedCustomersResponse.status, 200);
+const sharedCustomers = await readJson(sharedCustomersResponse);
+assert.ok(sharedCustomers.items.some((item) => item.id === zonedCustomer.id), 'Sari branch must see all customers in its zone.');
+
+const salesStaffCreateResponse = await fetch(baseUrl + '/panel/structure/staff', {
+  method: 'POST', headers: sariManagerAuthorization,
+  body: JSON.stringify({
+    email: 'smoke-sari-sales@example.com', username: 'smoke.sari.sales',
+    password: 'SmokeSales#2026', firstName: 'Sari', lastName: 'Sales',
+    zoneId: zone._id, branchId: sariBranch._id, roleCode: 'sales',
+  }),
+});
+assert.equal(salesStaffCreateResponse.status, 201, 'Branch manager must be able to create sales staff in their own branch. HTTP ' + salesStaffCreateResponse.status + ': ' + await salesStaffCreateResponse.clone().text());
+
+const babolManagerLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'smoke-babol-manager@example.com', password: 'SmokeBabol#2026' }),
+});
+assert.equal(babolManagerLoginResponse.status, 200);
+const babolManagerLogin = await readJson(babolManagerLoginResponse);
+const babolManagerAuthorization = { ...authorization, Authorization: 'Bearer ' + babolManagerLogin.accessToken };
+const babolSharedCustomersResponse = await fetch(baseUrl + '/panel/customer', { headers: babolManagerAuthorization });
+assert.equal(babolSharedCustomersResponse.status, 200);
+const babolSharedCustomers = await readJson(babolSharedCustomersResponse);
+assert.ok(babolSharedCustomers.items.some((item) => item.id === zonedCustomer.id), 'Babol branch must see the same zone customers as Sari.');
+
+const scopedOrdersResponse = await fetch(baseUrl + '/panel/orders', { headers: sariManagerAuthorization });
+assert.equal(scopedOrdersResponse.status, 200, 'Branch manager must have access to the branch-scoped order board.');
+
 console.log('Core landing, Swagger, HTTP and MongoDB smoke tests passed.');

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, Schema as MongoSchema, Types } from 'mongoose';
 import { normalizeMobile } from '../../domain/customer';
 import { CustomerStatus } from '../../domain/customer-status';
 
@@ -30,6 +30,7 @@ export class CustomerRecord {
   // Delivery-address books remain owned by the B2C application.
   @Prop({ trim: true, maxlength: 160 }) organization?: string;
   @Prop({ trim: true, match: /^\d{1,10}$/ }) provinceCode?: string;
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) zoneId?: Types.ObjectId | null;
   @Prop({ trim: true, match: /^\d{1,10}$/ }) cityCode?: string;
   @Prop({ trim: true, maxlength: 100 }) province?: string;
   @Prop({ trim: true, maxlength: 100 }) city?: string;
@@ -65,3 +66,4 @@ CustomerSchema.index({ mobile: 1 }, { unique: true, name: 'uniq_customer_mobile'
 CustomerSchema.index({ nationalId: 1 }, { unique: true, partialFilterExpression: { nationalId: { $type: 'string' } }, name: 'uniq_customer_national_id' });
 CustomerSchema.index({ status: 1, createdAt: -1 }, { name: 'customer_status_created_at' });
 CustomerSchema.index({ provinceCode: 1, cityCode: 1, status: 1 }, { name: 'customer_location_status' });
+CustomerSchema.index({ zoneId: 1, status: 1, createdAt: -1 }, { name: 'customer_zone_status_created' });
