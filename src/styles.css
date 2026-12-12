@@ -214,3 +214,11 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .top-icon.admin-gear:hover{color:var(--blue);background:#edf3ff;border-color:#dce7ff}
 .dark .top-icon.admin-gear{background:#1d293b;border-color:#344760;color:#b5c5dc}
 .dark .top-icon.admin-gear:hover{background:#263e60;color:#a8c6ff;border-color:#405b83}
+
+/* Customer management */
+.customer-panel .iam-toolbar-actions{max-width:100%}.customer-status-filter{height:39px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:var(--muted);font:inherit;font-size:10px;min-width:112px}
+.customer-metrics{grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 17px}.customer-metrics .metric{min-height:112px;padding:16px}.customer-metrics .metric-foot{display:block;margin-top:8px}.customer-metrics .metric-foot strong{font-size:21px}
+.customer-panel .iam-table{min-width:980px}.customer-panel .iam-toolbar-actions .primary{white-space:nowrap}
+.dark .customer-status-filter{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
+@media(max-width:1050px){.customer-panel .iam-toolbar-actions{justify-content:flex-start}.customer-panel .iam-search{width:min(240px,45vw)}}
+@media(max-width:680px){.customer-metrics{grid-template-columns:minmax(0,1fr)}.customer-panel .iam-toolbar-actions{display:grid;grid-template-columns:minmax(0,1fr) auto auto}.customer-panel .iam-search{grid-column:1/-1;width:100%;max-width:none}.customer-panel .iam-toolbar-actions .primary{grid-column:1/-1;justify-content:center}.customer-status-filter{min-width:0;width:100%}}
