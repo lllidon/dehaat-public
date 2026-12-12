@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Model } from 'mongoose';
@@ -10,6 +10,7 @@ import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-
 import { AddressRecord } from '../../infrastructure/persistence/address.schema';
 import { CustomerRecord } from '../../infrastructure/persistence/customer.schema';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
+import { CityRecord, ProvinceRecord } from '../../../geography/infrastructure/persistence/geography.schema';
 
 @ApiTags('Panel / Customer Addresses')
 @ApiBearerAuth('panel-access-token')
@@ -20,6 +21,8 @@ export class AddressController {
   constructor(
     @InjectModel(AddressRecord.name) private readonly addresses: Model<AddressRecord>,
     @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
+    @InjectModel(ProvinceRecord.name) private readonly provinces: Model<ProvinceRecord>,
+    @InjectModel(CityRecord.name) private readonly cities: Model<CityRecord>,
   ) {}
 
   @Get()
@@ -41,6 +44,7 @@ export class AddressController {
     @Body() body: CreateAddressDto,
   ) {
     await this.ensureCustomer(customerId);
+    const addressInput = await this.validateGeography(body);
     const currentDefault = await this.addresses.findOne({
       customerId, isDefault: true, isActive: true, deletedAt: null,
     }).select('_id').lean().exec();
@@ -48,7 +52,7 @@ export class AddressController {
     if (makeDefault) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }
-    return this.addresses.create({ ...body, isDefault: makeDefault, customerId });
+    return this.addresses.create({ ...addressInput, isDefault: makeDefault, customerId });
   }
 
   @Patch(':id')
@@ -59,12 +63,13 @@ export class AddressController {
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() body: UpdateAddressDto,
   ) {
+    const addressInput = await this.validateGeography(body);
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }
     const document = await this.addresses.findOneAndUpdate(
       { _id: id, customerId, isActive: true, deletedAt: null },
-      { $set: body },
+      { $set: addressInput },
       { new: true, runValidators: true },
     ).exec();
     if (!document) throw new NotFoundException('Address not found.');
@@ -114,6 +119,22 @@ export class AddressController {
       }
     }
     return { success: true, id: document.id };
+  }
+
+
+  private async validateGeography<T extends {
+    provinceCode?: string; cityCode?: string; province?: string; city?: string;
+  }>(input: T): Promise<T> {
+    if (!input.provinceCode && !input.cityCode) return input;
+    if (!input.provinceCode || !input.cityCode) {
+      throw new BadRequestException('Both province and city must be selected.');
+    }
+    const [province, city] = await Promise.all([
+      this.provinces.findOne({ code: input.provinceCode, isActive: true }).select('name').lean().exec(),
+      this.cities.findOne({ code: input.cityCode, provinceCode: input.provinceCode, isActive: true }).select('name').lean().exec(),
+    ]);
+    if (!province || !city) throw new BadRequestException('Selected province or city is invalid.');
+    return { ...input, province: province.name, city: city.name };
   }
 
   private async ensureCustomer(id: string) {
