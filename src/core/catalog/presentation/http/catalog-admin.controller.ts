@@ -283,7 +283,11 @@ export class CatalogAdminController {
     const master = await this.products.findOne({ _id: id, kind: ProductKind.MASTER, archivedAt: null, isActive: true }).exec();
     if (!master) throw new NotFoundException('Active master product not found.');
     const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
-    const attributes = await this.validateProductAttributes(master.categoryId.toString(), body.attributes ?? [], true, true);
+    const variantAttributes = await this.validateProductAttributes(master.categoryId.toString(), body.attributes ?? [], true, true);
+    const definitions = await this.definitions.find({ categoryId: master.categoryId, isActive: true }).lean().exec();
+    const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
+    const inheritedAttributes = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
+    const attributes = [...inheritedAttributes, ...variantAttributes];
     const actorId = new Types.ObjectId(request.user.userId);
     return this.products.create({
       ...body,
@@ -319,15 +323,29 @@ export class CatalogAdminController {
   ) {
     const old = await this.products.findOne({ _id: id, archivedAt: null }).exec();
     if (!old) throw new NotFoundException('Product not found.');
+    if (old.kind === ProductKind.VARIANT && body.categoryId && body.categoryId !== old.categoryId.toString()) throw new BadRequestException('A variant must remain in its master product category.');
     const categoryId = body.categoryId ?? old.categoryId.toString();
     if (body.categoryId) await this.findCategory(body.categoryId);
     if (body.brandId && !await this.brands.exists({ _id: body.brandId, isActive: true })) throw new NotFoundException('Brand not found.');
     const unitCodes = body.baseUnitCode || body.alternativeUnitCodes
       ? await this.validateUnitSelection(body.baseUnitCode ?? old.baseUnitCode, body.alternativeUnitCodes ?? old.alternativeUnitCodes)
       : { baseUnitCode: old.baseUnitCode, alternativeUnitCodes: old.alternativeUnitCodes };
-    const attributes = body.attributes
-      ? await this.validateProductAttributes(categoryId, body.attributes, true, old.kind === ProductKind.VARIANT)
-      : await this.validateProductAttributes(categoryId, old.attributes as unknown as ProductAttributeInput[], true, old.kind === ProductKind.VARIANT);
+    let attributes = old.attributes as unknown as ProductAttributeInput[];
+    if (body.attributes) {
+      if (old.kind === ProductKind.VARIANT) {
+        const master = old.masterProductId ? await this.products.findById(old.masterProductId).lean().exec() : null;
+        if (!master) throw new NotFoundException('Master product not found for variant.');
+        const variantAttributes = await this.validateProductAttributes(categoryId, body.attributes, true, true);
+        const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+        const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
+        const inherited = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
+        attributes = [...inherited, ...variantAttributes] as unknown as ProductAttributeInput[];
+      } else {
+        attributes = await this.validateProductAttributes(categoryId, body.attributes, true);
+      }
+    } else if (body.categoryId && body.categoryId !== old.categoryId.toString()) {
+      attributes = await this.validateProductAttributes(categoryId, [], true, old.kind === ProductKind.VARIANT);
+    }
     const changes: Record<string, unknown> = {
       ...body,
       categoryId: new Types.ObjectId(categoryId),
@@ -546,7 +564,7 @@ export class CatalogAdminController {
     }
     if (enforceRequired) {
       for (const definition of definitions) {
-        if (definition.required && !seen.has(definition.key)) throw new BadRequestException('Required product attribute missing: ' + definition.key);
+        if (definition.required && (!variantOnly || definition.isVariantAxis) && !seen.has(definition.key)) throw new BadRequestException('Required product attribute missing: ' + definition.key);
       }
     }
     return normalized;
