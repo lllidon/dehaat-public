@@ -4,6 +4,7 @@ export class AddressRecord {
  @Prop({type:MongoSchema.Types.ObjectId,required:true,index:true}) customerId!:Types.ObjectId;
  @Prop({required:true,trim:true,maxlength:80}) title!:string;
  @Prop({required:true,enum:['home','work','farm','garden','warehouse','shop','factory','other']}) type!:string;
+ @Prop({trim:true,maxlength:10}) provinceCode?:string; @Prop({trim:true,maxlength:10}) cityCode?:string;
  @Prop({trim:true,maxlength:80}) province?:string; @Prop({trim:true,maxlength:80}) county?:string; @Prop({trim:true,maxlength:80}) city?:string; @Prop({trim:true,maxlength:80}) village?:string;
  @Prop({trim:true,maxlength:120}) district?:string; @Prop({trim:true,maxlength:160}) street?:string; @Prop({trim:true,maxlength:160}) alley?:string; @Prop({trim:true,maxlength:30}) plaque?:string; @Prop({trim:true,maxlength:30}) unit?:string; @Prop({trim:true,maxlength:20}) postalCode?:string;
  @Prop({required:true,trim:true,maxlength:1000}) fullAddress!:string;
