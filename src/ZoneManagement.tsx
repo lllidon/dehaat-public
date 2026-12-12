@@ -57,7 +57,8 @@ export default function ZoneManagement({ session, language }: { session: AuthSes
   const loadStaff = useCallback(async () => {
     const params=new URLSearchParams();
     if(branchId)params.set('branchId',branchId); else if(zoneId)params.set('zoneId',zoneId);
-    try { const rows=await request('/panel/structure/staff'+(params.size?'?'+params.toString():''),session.accessToken); Staff(Array.isArray(rows)?rows:[]); }
+    const suffix=params.toString();
+    try { const rows=await request('/panel/structure/staff'+(suffix?'?'+suffix:''),session.accessToken); Staff(Array.isArray(rows)?rows:[]); }
     catch(e){ErrorText(e instanceof Error?e.message:'دریافت کاربران ناموفق بود.');}
   },[zoneId,branchId,session.accessToken]);
   useEffect(()=>{loadZones();},[loadZones]);
@@ -132,7 +133,7 @@ export default function ZoneManagement({ session, language }: { session: AuthSes
         <div className="branch-cards">{branches.map(branch=><button key={branch._id} className={branchId===branch._id?'branch-card selected':'branch-card'} onClick={()=>BranchId(branch._id)}><span><Building2 size={18}/></span><div><b>{branch.name}</b><small>{branch.cityName||'شهر تعیین نشده'} · {branch.code}</small><small>مدیر: {branch.managerUserId?userName(branch.managerUserId):'تعیین نشده'}</small></div><ChevronLeft size={15}/></button>)}</div>
         {branches.length===0&&<div className="branch-empty compact">برای این زون هنوز شعبه‌ای ثبت نشده است.</div>}
         {branchId&&<div className="branch-staff-area">
-          <div className="branch-subhead"><div><b>کاربران {selectedBranch?.name||'شعبه'}</b><small>کاربران فروش، انبار، مالی و مدیریت شعبه</small></div>{canCreateStaff&&<button className="primary" onClick={()=>openEditor(isAdmin||isZoneManager?'branch_manager':'staff')}><Plus size={14}/> افزودن کاربر</button>}</div>
+          <div className="branch-subhead"><div><b>کاربران {selectedBranch?.name||'شعبه'}</b><small>کاربران فروش، انبار، مالی و مدیریت شعبه</small></div>{canCreateStaff&&<div className="branch-head-actions">{(isAdmin||isZoneManager)&&<button className="outline" onClick={()=>openEditor('branch_manager')}><ShieldCheck size={14}/> {selectedBranch?.managerUserId?'تغییر مدیر شعبه':'انتصاب مدیر شعبه'}</button>}<button className="primary" onClick={()=>openEditor('staff')}><Plus size={14}/> افزودن کاربر</button></div>}</div>
           {staff.length===0?<div className="branch-empty compact">کاربری برای این شعبه ثبت نشده است.</div>:<div className="branch-staff-list">{staff.map(item=>{const user=item.userId as UserSummary;const role=roles.find(value=>value.code===item.roleCode);return <article key={item._id} className="branch-staff-row"><div className="branch-staff-avatar">{userName(item.userId).slice(0,1)}</div><div className="branch-staff-main"><b>{userName(item.userId)}</b><small>{user?.email||'—'} · {roleNames[item.roleCode]||item.roleCode}</small><details><summary>مجوزهای دسترسی ({item.permissions.length}) <ChevronDown size={12}/></summary><div className="branch-permission-list">{(role?.permissions||item.permissions).map(permission=><label key={permission}><input type="checkbox" checked={item.permissions.includes(permission)} onChange={event=>updatePermissions(item,permission,event.target.checked)}/><span>{permission}</span></label>)}</div></details></div><div className="branch-staff-actions"><span className={item.status==='active'?'branch-status active':'branch-status'}>{item.status==='active'?'فعال':'غیرفعال'}</span><button className="iam-icon-button" title="تغییر وضعیت" onClick={()=>toggleStaff(item)}><ShieldCheck size={15}/></button></div></article>})}</div>}
         </div>}
       </div>}
