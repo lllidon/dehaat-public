@@ -64,7 +64,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (!editor) return;
     Saving(true); ErrorText('');
-    const body = Object.fromEntries(Object.entries(draft).filter(([, value]) => value !== '' && value !== undefined));
+    const { status: _displayOnlyStatus, ...editableFields } = draft;\n    const body = Object.fromEntries(Object.entries(editableFields).filter(([, value]) => value !== '' && value !== undefined));
     try {
       if (editor.mode === 'create') await request('/panel/customer', session.accessToken, { method: 'POST', body: JSON.stringify(body) });
       else if (editor.mode === 'edit' && editor.customer) await request('/panel/customer/' + editor.customer.id, session.accessToken, { method: 'PATCH', body: JSON.stringify(body) });
@@ -121,7 +121,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
         <label>{tx('شهر','City')}<input maxLength={100} disabled={editor.mode==='view'} value={draft.city||''} onChange={e=>Draft(d=>({...d,city:e.target.value}))}/></label>
         <label>{tx('کد پستی','Postal code')}<input maxLength={20} disabled={editor.mode==='view'} value={draft.postalCode||''} onChange={e=>Draft(d=>({...d,postalCode:e.target.value}))}/></label>
         <label className="span-two">{tx('نشانی','Address')}<input maxLength={500} disabled={editor.mode==='view'} value={draft.address||''} onChange={e=>Draft(d=>({...d,address:e.target.value}))}/></label>
-        <label>{tx('وضعیت حساب','Account status')}<select disabled={editor.mode==='view'} value={draft.status} onChange={e=>Draft(d=>({...d,status:e.target.value as Draft['status']}))}><option value="active">{tx('فعال','Active')}</option><option value="inactive">{tx('غیرفعال','Inactive')}</option></select></label>
+        <label>{tx('وضعیت حساب','Account status')}<input readOnly value={tx(faStatus[draft.status]||draft.status,draft.status)} /></label>
         <label className="span-two">{tx('یادداشت داخلی','Internal notes')}<textarea maxLength={1000} disabled={editor.mode==='view'} value={draft.notes||''} onChange={e=>Draft(d=>({...d,notes:e.target.value}))}/></label>
         {editor.customer&&<div className="iam-readonly span-two"><b>{tx('شناسه مشتری','Customer ID')}</b><span className="ltr">{editor.customer.id}</span><small>{tx('ایجاد:','Created:')} {date(editor.customer.createdAt)} · {tx('آخرین بروزرسانی:','Updated:')} {date(editor.customer.updatedAt)}</small></div>}
       </div>}
