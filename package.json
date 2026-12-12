@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "smoke": "node scripts/smoke-test.mjs",
     "seed:geography": "node scripts/seed-geography.mjs",
-    "seed:core": "node scripts/seed-core-and-migrate.mjs"
+    "seed:core": "node scripts/seed-core-and-migrate.mjs",
+    "seed:catalog-units": "node scripts/seed-catalog-units.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
