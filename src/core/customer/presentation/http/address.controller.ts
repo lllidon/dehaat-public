@@ -134,8 +134,8 @@ export class AddressController {
       throw new BadRequestException('Both province and city must be selected.');
     }
     const [province, city] = await Promise.all([
-      this.provinces.findOne({ code: input.provinceCode, isActive: true }).select('name').lean().exec(),
-      this.cities.findOne({ code: input.cityCode, provinceCode: input.provinceCode, isActive: true }).select('name').lean().exec(),
+      this.provinces.findOne({ code: input.provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select('name').lean().exec(),
+      this.cities.findOne({ code: input.cityCode, provinceCode: input.provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select('name').lean().exec(),
     ]);
     if (!province || !city) throw new BadRequestException('Selected province or city is invalid.');
     return { ...input, province: province.name, city: city.name };
