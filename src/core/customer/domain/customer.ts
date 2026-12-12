@@ -10,6 +10,7 @@ export interface Customer {
   email: string | null;
   organization?: string;
   provinceCode?: string;
+  zoneId?: string | null;
   cityCode?: string;
   province?: string;
   city?: string;
