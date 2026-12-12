@@ -24,7 +24,8 @@ describe('LoginPanelUseCase', () => {
       issue: jest.fn().mockResolvedValue('signed-token'),
     } as unknown as AccessTokenIssuer;
 
-    const useCase = new LoginPanelUseCase(users, passwordHasher, tokenIssuer);
+    const assignments = { find: jest.fn().mockReturnValue({ lean: () => ({ exec: jest.fn().mockResolvedValue([]) }) }) };
+    const useCase = new LoginPanelUseCase(users, passwordHasher, tokenIssuer, assignments as any);
     const result = await useCase.execute({
       email: ' ADMIN@EXAMPLE.COM ',
       password: 'a-long-password',
@@ -52,7 +53,8 @@ describe('LoginPanelUseCase', () => {
       issue: jest.fn(),
     } as unknown as AccessTokenIssuer;
 
-    const useCase = new LoginPanelUseCase(users, passwordHasher, tokenIssuer);
+    const assignments = { find: jest.fn().mockReturnValue({ lean: () => ({ exec: jest.fn().mockResolvedValue([]) }) }) };
+    const useCase = new LoginPanelUseCase(users, passwordHasher, tokenIssuer, assignments as any);
 
     await expect(
       useCase.execute({
