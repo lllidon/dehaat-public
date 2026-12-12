@@ -486,7 +486,7 @@ export class CatalogAdminController {
   }
 
   @Patch('units/:code')
-  @RequireAccess('catalog.unit.create')
+  @RequireAccess('catalog.unit.update')
   @ApiOperation({ summary: 'Update unit labels, precision, conversion factor or active status.' })
   async updateUnit(@Param('code') code: string, @Body() body: UpdateUnitDto) {
     const unit = await this.units.findOne({ code: code.toLowerCase() }).exec();
