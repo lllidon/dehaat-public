@@ -310,6 +310,16 @@ export class CatalogAdminController {
     const actorId = new Types.ObjectId(request.user.userId);
     return this.products.create({
       ...body,
+      title: body.title ?? master.title,
+      shortDescription: body.shortDescription ?? master.shortDescription,
+      description: body.description ?? master.description,
+      imageUrl: body.imageUrl ?? master.imageUrl,
+      thumbnailUrl: body.thumbnailUrl ?? master.thumbnailUrl,
+      imageAlt: body.imageAlt ?? master.imageAlt,
+      gallery: body.gallery ?? master.gallery,
+      physical: body.physical ?? master.physical,
+      originCountryCode: body.originCountryCode ?? master.originCountryCode,
+      tagIds: body.tagIds ?? master.tagIds,
       kind: ProductKind.VARIANT,
       masterProductId: master._id,
       categoryId: master.categoryId,
