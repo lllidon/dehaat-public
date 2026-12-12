@@ -622,7 +622,7 @@ export class OrderService implements OnModuleInit {
         actorType: actor.actorType,
         actorId: objectId(actor.actorId),
         sourceSystem,
-        reason: dto.reason ?? null,
+        reason: dto.reason ?? undefined,
         metadata: dto.metadata ?? null,
         correlationId: dto.correlationId ?? undefined,
         occurredAt: new Date(),
