@@ -28,7 +28,7 @@ type Product = {
   categoryId: string; brandId?: string | null; kind: 'master'|'variant'; masterProductId?: string | null;
   baseUnitCode: string; alternativeUnitCodes: string[]; attributes: ProductAttribute[];
   shortDescription?: string; description?: string; imageUrl?: string; thumbnailUrl?: string;
-  gallery?: string[]; physical?: Record<string, any>; isActive: boolean; isPublished: boolean;
+  gallery?: string[]; imageAlt?: string; physical?: Record<string, any>; isActive: boolean; isPublished: boolean;
   createdAt?: string; updatedAt?: string;
 };
 type Page<T> = { items: T[]; total: number; page: number; limit: number; pages: number };
@@ -227,8 +227,8 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   };
   const openVariantCreate=()=>{
     EditingVariant(null);
-    setVariantDraft({name:variantMaster?.name||'',title:'',slug:'',sku:'',barcode:'',baseUnitCode:variantMaster?.baseUnitCode||baseUnits[0]?.code||'',alternativeUnitCodes:[],shortDescription:'',description:''});
-    setVariantValues({});
+    VariantDraft({name:variantMaster?.name||'',title:'',slug:'',sku:'',barcode:'',baseUnitCode:variantMaster?.baseUnitCode||baseUnits[0]?.code||'',alternativeUnitCodes:[],shortDescription:'',description:''});
+    VariantValues({});
     ErrorText('');
   };
 
@@ -339,8 +339,8 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
 
   const openVariantEdit=(item:Product)=>{
     EditingVariant(item);
-    setVariantDraft({name:item.name,title:item.title||'',slug:item.slug,sku:item.sku,barcode:item.barcode||'',baseUnitCode:item.baseUnitCode,alternativeUnitCodes:item.alternativeUnitCodes||[],shortDescription:item.shortDescription||'',description:item.description||''});
-    setVariantValues(attributeValueMap(item.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key))));
+    VariantDraft({name:item.name,title:item.title||'',slug:item.slug,sku:item.sku,barcode:item.barcode||'',baseUnitCode:item.baseUnitCode,alternativeUnitCodes:item.alternativeUnitCodes||[],shortDescription:item.shortDescription||'',description:item.description||''});
+    VariantValues(attributeValueMap(item.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key))));
     ErrorText('');
   };
 
@@ -522,13 +522,13 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     {variantMaster&&<div className="iam-overlay" onMouseDown={e=>{if(e.target===e.currentTarget)VariantMaster(null)}}><section className="iam-editor catalog-variant-editor"><header><div><small>{tx('مدیریت تنوع محصول','Product variants')}</small><h2>{variantMaster.name}</h2><p>{tx('محصول مادر','Master product')}: <code>{variantMaster.sku}</code></p></div><button onClick={()=>VariantMaster(null)}><X size={18}/></button></header>
       <div className="catalog-variant-list">{variants.map(v=><article key={idOf(v)}><div><b>{v.name}</b><small><code>{v.sku}</code> · {unitName(v.baseUnitCode)} · {v.attributes.filter(a=>variantDefinitions.some(d=>d.key===a.key)).map(a=>a.label+': '+a.value).join('، ')}</small></div><button className="iam-icon-button" title={tx('ویرایش تنوع','Edit variant')} onClick={()=>openVariantEdit(v)}><Pencil size={14}/></button><span className={'iam-state '+(v.isPublished?'good':'warn')}>{v.isPublished?tx('منتشر','Published'):tx('پیش‌نویس','Draft')}</span><button className="iam-icon-button" onClick={()=>void publishProduct(v,!v.isPublished)}>{v.isPublished?<X size={14}/>:<Check size={14}/>}</button></article>)}{!variants.length&&!variantLoading&&<div className="iam-empty">{tx('هنوز تنوعی برای این محصول تعریف نشده است.','No variants defined for this product yet.')}</div>}{variantLoading&&<div className="iam-loading"><RefreshCw size={16}/>{tx('در حال دریافت تنوع‌ها...','Loading variants...')}</div>}</div>
       <form className="catalog-variant-form" onSubmit={saveVariant}><h3>{editingVariant?<Pencil size={16}/>:<Plus size={16}/>}{editingVariant?tx('ویرایش نوع / کیفیت','Edit type or quality'):tx('افزودن نوع / کیفیت جدید','Add a new type or quality')}</h3><div className="iam-form-grid">
-        <label className="required">{tx('نام نوع محصول','Variant name')}<input required value={variantDraft.name} onChange={e=>setVariantDraft((d:any)=>({...d,name:e.target.value,slug:d.slug||safeSlug(e.target.value)}))}/></label>
-        <label className="required">{tx('SKU یکتا','Unique SKU')}<input required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" value={variantDraft.sku} onChange={e=>setVariantDraft((d:any)=>({...d,sku:e.target.value.toUpperCase()}))}/></label>
-        <label className="required">{tx('Slug','URL slug')}<input required value={variantDraft.slug} onChange={e=>setVariantDraft((d:any)=>({...d,slug:e.target.value}))}/></label>
-        <label className="required">{tx('واحد پایه این نوع','Variant base unit')}<select required value={variantDraft.baseUnitCode} onChange={e=>setVariantDraft((d:any)=>({...d,baseUnitCode:e.target.value,alternativeUnitCodes:[]}))}><option value="">{tx('انتخاب واحد','Select unit')}</option>{baseUnits.map(u=><option key={u.code} value={u.code}>{u.nameFa} ({u.symbol})</option>)}</select></label>
-        <label>{tx('واحدهای جایگزین','Alternative units')}<select multiple value={variantDraft.alternativeUnitCodes} onChange={e=>setVariantDraft((d:any)=>({...d,alternativeUnitCodes:Array.from(e.target.selectedOptions).map(o=>o.value)}))}>{units.filter(u=>u.isActive&&!u.isBase&&u.baseUnitCode===variantDraft.baseUnitCode).map(u=><option key={u.code} value={u.code}>{u.nameFa} ({u.symbol}) ×{u.factorToBase}</option>)}</select></label>
-        <label>{tx('بارکد','Barcode')}<input value={variantDraft.barcode} onChange={e=>setVariantDraft((d:any)=>({...d,barcode:e.target.value.toUpperCase()}))}/></label>
-        {variantDefinitions.map(def=><label key={def._id} className={def.required?'required':''}>{def.label}{renderAttributeInput(def,variantValues[def.key]||'',value=>setVariantValues(old=>({...old,[def.key]:value})))}</label>)}
+        <label className="required">{tx('نام نوع محصول','Variant name')}<input required value={variantDraft.name} onChange={e=>VariantDraft((d:any)=>({...d,name:e.target.value,slug:d.slug||safeSlug(e.target.value)}))}/></label>
+        <label className="required">{tx('SKU یکتا','Unique SKU')}<input required pattern="[A-Za-z0-9][A-Za-z0-9._-]*" value={variantDraft.sku} onChange={e=>VariantDraft((d:any)=>({...d,sku:e.target.value.toUpperCase()}))}/></label>
+        <label className="required">{tx('Slug','URL slug')}<input required value={variantDraft.slug} onChange={e=>VariantDraft((d:any)=>({...d,slug:e.target.value}))}/></label>
+        <label className="required">{tx('واحد پایه این نوع','Variant base unit')}<select required value={variantDraft.baseUnitCode} onChange={e=>VariantDraft((d:any)=>({...d,baseUnitCode:e.target.value,alternativeUnitCodes:[]}))}><option value="">{tx('انتخاب واحد','Select unit')}</option>{baseUnits.map(u=><option key={u.code} value={u.code}>{u.nameFa} ({u.symbol})</option>)}</select></label>
+        <label>{tx('واحدهای جایگزین','Alternative units')}<select multiple value={variantDraft.alternativeUnitCodes} onChange={e=>VariantDraft((d:any)=>({...d,alternativeUnitCodes:Array.from(e.target.selectedOptions).map(o=>o.value)}))}>{units.filter(u=>u.isActive&&!u.isBase&&u.baseUnitCode===variantDraft.baseUnitCode).map(u=><option key={u.code} value={u.code}>{u.nameFa} ({u.symbol}) ×{u.factorToBase}</option>)}</select></label>
+        <label>{tx('بارکد','Barcode')}<input value={variantDraft.barcode} onChange={e=>VariantDraft((d:any)=>({...d,barcode:e.target.value.toUpperCase()}))}/></label>
+        {variantDefinitions.map(def=><label key={def._id} className={def.required?'required':''}>{def.label}{renderAttributeInput(def,variantValues[def.key]||'',value=>VariantValues((old:Record<string,string>)=>({...old,[def.key]:value})))}</label>)}
       </div>
       {error&&<div className="iam-alert error"><AlertCircle size={15}/>{error}</div>}
       <footer><button className="primary" disabled={saving}>{saving?tx('در حال ثبت...','Saving...'):tx(editingVariant?'ذخیره تغییرات تنوع':'ثبت تنوع محصول',editingVariant?'Save variant changes':'Create variant')}</button></footer></form>
