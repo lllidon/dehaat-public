@@ -69,3 +69,14 @@
 ## موارد خارج از نسخه اول
 
 Cart، سفارش بازار، پرداخت، حسابداری، انبار Business، Trade، Visitor Analytics و سرویس مستقل Logistics.
+
+## وضعیت توسعه پس از Foundation — 2026-12-12
+
+این سند در ابتدا فقط Foundation، Identity پنل و Customer را پوشش می‌داد. در سورس فعلی دامنه‌های Organization Review، Catalog Admin، Logistics v1، Sales Analytics v1 و Wallet & Finance v1 نیز اضافه شده‌اند. ماژول‌های Audit، Visitor Tracking، Directory و Geography فعلاً عمدتاً persistence/seed هستند؛ وجود schema به معنی تکمیل API نیست.
+
+مسیرهای واقعی:
+- Panel: /api/panel/*
+- Server-to-server integration: /api/integration/*
+- Health: /api/health/*
+
+برای وضعیت دقیق هر دامنه و اولویت‌های تکمیل، docs/architecture/core-gap-analysis-v1.md و docs/architecture/knowledge-graph.md را مرجع قرار دهید.

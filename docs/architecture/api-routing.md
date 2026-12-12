@@ -6,9 +6,9 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 
 | Prefix | Audience | Authentication |
 |---|---|---|
-| /api/web/* | وب/مصرف‌کننده | endpoint-specific; public یا customer token |
-| /api/panel/* | پنل‌های مدیریتی | JWT با audience=panel و RBAC |
-| /api/internal/* | سرویس به سرویس | service identity و permission محدود |
+| /api/web/* | وب/مصرف‌کننده | در حال حاضر controller عمومی Core برای این گروه ثبت نشده است |
+| /api/panel/* | پنل‌های مدیریتی | JWT با audience=panel، نقش و permission claim |
+| /api/integration/* | سرویس به سرویس | فعلاً یک CORE_INTEGRATION_API_KEY مشترک؛ service principal مستقل هنوز لازم است |
 | /api/health/* | مانیتورینگ | عمومی، بدون داده حساس |
 
 ## نمونه مسیرها
@@ -18,8 +18,18 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 - POST /api/panel/customer
 - GET /api/health/live
 - GET /api/health/ready
+- POST /api/integration/logistics/ready-orders
+- POST /api/integration/analytics/sales-events
+- POST /api/integration/wallets/:walletId/deposits
+- POST /api/integration/organizations/applications
 
 نمونه /api/web/cart صرفاً الگوی نام‌گذاری است. مالکیت Cart مصرف‌کننده با dehaat-b2c است و endpoint آن در Core پیاده نمی‌شود.
+
+## وضعیت فعلی و شکاف امنیتی
+
+- src/main.ts همه controllerها را به یک Swagger document اضافه می‌کند؛ بنابراین مسیرهای integration در Swagger فعلی نیز دیده می‌شوند. این با سیاست مطلوب انتشار مستندات عمومی سازگار نیست و باید Swagger عمومی و داخلی جدا یا مسیرهای داخلی از سند عمومی حذف شوند.
+- Integration Guard فعلی یک کلید مشترک را بررسی می‌کند؛ تا زمان service principal و permission مستقل، این سازوکار فقط برای شبکه محدود و سرویس‌های کاملاً مورد اعتماد مناسب است.
+- مسیر /api/internal/* در سورس فعلی پیاده‌سازی نشده است؛ گروه واقعی ارتباط سرویس به سرویس /api/integration/* است.
 
 ## Swagger
 

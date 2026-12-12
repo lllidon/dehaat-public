@@ -35,14 +35,17 @@
 - MongoDB standalone باید برای مسیرهای پایه پشتیبانی شود.
 - لاگ‌ها نباید token، password، service secret یا اطلاعات شخصی غیرضروری ثبت کنند.
 
-## مسیرهای داخلی تأییدشده در منبع فعلی
+## مسیرهای API موجود در سورس main
 
-بازبینی src/main.ts نشان می‌دهد global prefix با setGlobalPrefix تنظیم نشده است. Controllerهای Core از مسیرهای زیر استفاده می‌کنند:
-- POST /internal/business-tenants/resolve
-- GET /internal/business-tenants/active
-- GET /internal/business-catalog/:collection و مسیرهای جزئی مرتبط
+src/main.ts با setGlobalPrefix('api') مسیر پایه را تنظیم می‌کند. کنترلرهای فعلی از گروه‌های زیر استفاده می‌کنند:
+- /api/panel/*: عملیات پنل با JWT و مجوزهای پنل.
+- /api/integration/*: عملیات server-to-server با CORE_INTEGRATION_API_KEY مشترک.
+- /api/health/*: liveness و readiness.
+- /: landing page.
 
-در Business Backend نیز CoreIntegrationService درخواست resolve را به baseUrl + /internal/business-tenants/resolve می‌فرستد. بنابراین در منبع فعلی نباید /api به این مسیرها اضافه شود. این مسیرها هنوز باید به‌صورت OpenAPI رسمی در dehaat-contracts استخراج و منتشر شوند؛ وضعیتشان در این سند «تأییدشده در source فعلی، منتشرنشده در registry» است.
+در سورس فعلی controller برای /api/internal/business-tenants/resolve، /api/internal/business-tenants/active یا /api/internal/business-catalog/* یافت نشد. Tenant Registry در حال حاضر schema دارد، اما lifecycle service و resolve API عملیاتی ندارد. این مسیرها نباید در اسناد یا قراردادهای مصرف‌کننده به‌عنوان endpoint موجود معرفی شوند تا زمان پیاده‌سازی و تست.
+
+همچنین در package.json فعلی وابستگی/بسته منتشرشده‌ای برای dehaat-contracts دیده نمی‌شود؛ انتشار OpenAPI و event schemaهای versioned باید به‌عنوان کار مستقل انجام شود.
 
 ## ترتیب وابستگی
 

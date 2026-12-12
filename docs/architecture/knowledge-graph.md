@@ -1,5 +1,7 @@
 # Core Knowledge Graph
 
+> این گراف دو سطح را از هم جدا می‌کند: مدل هدف دامنه و وضعیت واقعی پیاده‌سازی. حضور یک موجودیت در نمودار به‌تنهایی به معنی وجود API یا سرویس عملیاتی نیست؛ ماتریس وضعیت در انتهای سند مرجع تشخیص است.
+
 ## دامنه مفهومی
 
 ~~~mermaid
@@ -69,3 +71,72 @@ flowchart TD
 ## قواعد هویت و ارجاع
 
 شناسه‌های Core در API به‌عنوان reference منتشر می‌شوند. سرویس مصرف‌کننده نباید مدل Mongoose یا جزئیات persistence را import کند. برای snapshot سفارش، داده‌های ضروری معامله در زمان ثبت نگهداری می‌شوند تا تغییر کاتالوگ بعدی سابقه سفارش را تغییر ندهد.
+
+## Wallet & Finance — موجودیت‌ها و روابط
+
+~~~mermaid
+flowchart TD
+  PLATFORM[Dehaat Platform] --> WALLET[Wallet & Finance]
+  WALLET --> OWNER[Wallet Owner]
+  OWNER --> CUSTOMER[Customer]
+  OWNER --> ORG[Organization]
+  OWNER --> DRIVER[Driver]
+  OWNER --> PLATFORMACCOUNT[Platform Account]
+  WALLET --> CURRENCY[Financial Unit]
+  WALLET --> SNAPSHOT[Wallet Snapshot]
+  SNAPSHOT --> AVAILABLE[Available Balance]
+  SNAPSHOT --> RESERVED[Reserved Balance]
+  SNAPSHOT --> CREDIT[Credit Limit]
+  WALLET --> OP[Idempotent Wallet Operation]
+  OP --> TX[Wallet Transaction]
+  OP --> DOC[Immutable Financial Document]
+  DOC --> JOURNAL[Double-entry Journal Lines]
+  JOURNAL --> ACCOUNT[Ledger Account]
+  WALLET --> FX[Exchange Rate]
+  WALLET --> WITHDRAWAL[Withdrawal Request]
+  ORDER[Marketplace Order - target] -. reserve/capture/settle .-> WALLET
+  LOGISTICS[Logistics Trip] -. carrier settlement fact .-> WALLET
+  PAYMENT[External Payment/Payout Provider] -. verified confirmation .-> WALLET
+~~~
+
+### مالکیت و مرز مالی
+
+- Core Wallet مالک مانده‌های اعتباری/مالی پلتفرم و اسناد تسویه پلتفرمی است.
+- Business همچنان مالک فاکتور، حساب مشتریان خصوصی، دریافت/پرداخت داخلی و دفتر کل کسب‌وکار خودش است.
+- B2C مالک سبد خرید پایدار است؛ Core فقط قرارداد سفارش و orchestration بازار مرکزی را مالک می‌شود.
+- Wallet deposit فقط پس از تأیید پرداخت بیرونی مجاز است؛ withdrawal فقط پس از تأیید پرداخت بیرونی نهایی می‌شود.
+- رزرو، آزادسازی و capture باید به شناسه سفارش/تعهد دامنه‌ای ارجاع داده شوند.
+- هر سند مالی به تفکیک واحد مالی باید تراز باشد؛ انتقال بین واحدها نرخ، مقدار مبدا و مقدار مقصد را ثبت می‌کند.
+
+## وضعیت واقعی پیاده‌سازی در Core — 2026-12-12
+
+| حوزه | وضعیت در سورس main | جمع‌بندی |
+|---|---|---|
+| Identity / Panel IAM | پیاده‌سازی اولیه | ورود پنل، JWT، کاربران و جداول نقش/مجوز موجود؛ محاسبه permission از role_permissions و ABAC کامل نیست. |
+| Customer | پیاده‌سازی عملیاتی پنل | CRUD، بایگانی نرم و مدیریت آدرس پنلی موجود است. |
+| Organization | پیاده‌سازی ناقص | درخواست و بررسی سازمان موجود؛ چرخه کامل Tenant Registry و resolve API هنوز موجود نیست. |
+| Catalog | پیاده‌سازی مدیریت پنل | CRUD مدیریت کاتالوگ موجود؛ API عمومی و trusted read/sync کامل نیست. |
+| Logistics | پیاده‌سازی نسخه اول | درخواست آماده حمل، ناوگان، تجمیع، تخصیص کرایه و کد تحویل موجود؛ هویت راننده، GPS و بازیابی کامل نیازمند توسعه است. |
+| Sales Analytics | پیاده‌سازی نسخه اول | ورود رویداد و گزارش فروش موجود؛ کنترل کیفیت و reconciliation کامل‌تر لازم است. |
+| Wallet & Finance | پیاده‌سازی نسخه اول | کیف پول چندواحدی، دفتر کل دوطرفه، سند مالی، رزرو/تسویه، برداشت، انتقال، FX و تطبیق موجود؛ درگاه پرداخت و تسویه بانکی بیرونی موجود نیست. |
+| Health | پایه عملیاتی | liveness و readiness اتصال MongoDB موجود است. |
+| Audit | فقط persistence | schema و index موجود؛ writer/interceptor سراسری وجود ندارد. |
+| Visitor Tracking | فقط persistence | schema نشست و رویداد و TTL موجود؛ ingestion API و consent enforcement وجود ندارد. |
+| Directory | فقط persistence | schema فهرست عمومی موجود؛ API و moderation وجود ندارد. |
+| Geography | فقط persistence و seed | داده استان/شهر موجود؛ API خواندن عمومی/داخلی وجود ندارد. |
+| Marketplace Order | پیاده‌سازی نشده در Core | در مدل هدف تعریف شده، اما ماژول/سرویس/controller سفارش در سورس Core وجود ندارد. |
+| Inspection | پیاده‌سازی نشده در Core | تعدادی permission seed شده؛ ماژول عملیاتی بازرسی وجود ندارد. |
+| Payment Provider | پیاده‌سازی نشده | Wallet به تأیید بیرونی نیاز دارد؛ adapter و webhook provider وجود ندارد. |
+
+### گراف وابستگی و اولویت تکمیل
+
+1. Security foundation: service principal مستقل، permission resolution، scope enforcement، rate limiting و محدودسازی Swagger داخلی.
+2. Audit و observability سراسری.
+3. Tenant Registry lifecycle و APIهای خواندن/همگام‌سازی کاتالوگ.
+4. Marketplace Order و event/outbox contract.
+5. اتصال سفارش به Wallet با posting idempotent و تراز.
+6. تکمیل امنیت و بازیابی Logistics.
+7. عملیاتی‌کردن Visitor Tracking، Directory، Geography و Inspection.
+8. Payment provider، notification، settlement و analytics پیشرفته.
+
+برای جزئیات، معیارهای پذیرش و تفکیک P0/P1/P2 به docs/architecture/core-gap-analysis-v1.md مراجعه شود.

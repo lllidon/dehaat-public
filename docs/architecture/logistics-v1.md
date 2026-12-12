@@ -16,7 +16,7 @@ The order/commerce service remains the source of truth for orders, customer frei
 
 ## Important financial boundary
 
-The logistics module does not debit wallets, collect customer money, or settle carrier payouts. Those are responsibilities of the future immutable double-entry Wallet/Ledger module. The current module accepts a trusted `freightPaid` fact and a carrier cost quote, and records the resulting transport allocation and platform margin for reconciliation.
+The logistics module does not debit wallets, collect customer money, or settle carrier payouts. A separate Core Wallet & Finance v1 module now provides multi-unit wallets and immutable double-entry financial documents, but Logistics is not yet wired to it. The current module accepts a trusted `freightPaid` fact and a carrier cost quote, and records the resulting transport allocation and platform margin for reconciliation. The next integration increment must connect order/trip settlement to Wallet using stable idempotency keys and explicit carrier/platform payee references; do not infer payment or payout completion from a Logistics status change.
 
 ## Integration security
 

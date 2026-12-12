@@ -1,14 +1,15 @@
 # Dehaat Core
 
-هسته مرکزی پلتفرم دهات؛ یک Modular Monolith مستقل برای قابلیت‌های مشترک و مرجع داده‌های مرکزی.
+هسته مرکزی پلتفرم دهات؛ یک Modular Monolith برای قابلیت‌های مشترک، مرجع داده‌های مرکزی و قراردادهای بین سرویس‌ها.
 
 ## اصول معماری
 
 1. **استقلال کانال‌ها:** B2C، Business، Trade و پنل‌ها فقط از APIهای قراردادی استفاده می‌کنند؛ دسترسی مستقیم به دیتابیس یا import کد داخلی یکدیگر ممنوع است.
-2. **Core ماژولار:** Modular Monolith با ماژول‌های چندسطحی، مرز مالکیت مشخص و وابستگی کنترل‌شده؛ استخراج سرویس مستقل در آینده ممکن است.
-3. **استقلال مدل تجاری با زیرساخت مشترک:** گردش‌کارهای B2C، Business و Trade مستقل‌اند. Core قابلیت‌های واقعاً مشترک و خدمات پلتفرمی را ارائه می‌کند.
+2. **Core ماژولار:** مرز مالکیت هر دامنه مشخص است و ماژول‌ها باید قابلیت استخراج مستقل در آینده را حفظ کنند.
+3. **مالکیت داده:** Core مالک داده‌های پلتفرمی و سفارش بازار مرکزی است؛ B2C مالک سبد خرید، Business مالک موجودی/قیمت/فاکتور و دفتر کل خصوصی خود، و Trade مالک فرصت‌ها و کمیسیون‌های تجاری خودش است.
+4. **توسعه افزایشی:** وجود schema یا نام ماژول به معنی تکمیل API نیست. وضعیت عملیاتی هر دامنه در اسناد معماری مشخص می‌شود.
 
-## ساختار کد
+## ساختار کد فعلی
 
 ~~~text
 src/
@@ -16,80 +17,52 @@ src/
     configuration/
     database/
     http/
-      landing.controller.ts
   core/
-    identity/
-      domain/
-      application/
-      infrastructure/
-      presentation/http/
-    customer/
-      domain/
-      application/
-      infrastructure/
-      presentation/http/
-    organization/
-      domain/
-      infrastructure/persistence/
-    catalog/
-      domain/
-      infrastructure/persistence/
-    geography/
-      infrastructure/persistence/
-      data/
-    audit/
-      infrastructure/persistence/
-    visitor-tracking/
-      infrastructure/persistence/
-    directory/
-      infrastructure/persistence/
-    health/
-      application/
-      presentation/http/
+    identity/          # panel identity, IAM and role requests
+    customer/          # customer profile and panel address administration
+    organization/      # organization applications and review
+    catalog/           # canonical catalog administration
+    geography/         # province/city persistence and seed
+    audit/              # audit persistence schema
+    visitor-tracking/  # visitor session/event persistence
+    directory/         # public directory persistence
+    logistics/         # dispatch, trips and delivery confirmation
+    analytics/         # sales facts and read models
+    wallet/             # multi-currency wallet and financial journal
+    health/             # liveness/readiness
 ~~~
 
-هر عملیات کاربردی باید در Use Case مستقل قرار گیرد: ورودی مشخص می‌گیرد و خروجی مشخص می‌دهد. Controller فقط مسئول HTTP، DTO و تبدیل ورودی/خروجی است. Repository جزئیات ذخیره‌سازی را پنهان می‌کند.
+## مسیرهای واقعی API
 
-## صفحه اصلی و مستندات
+- /api/panel/*: عملیات مدیریتی با JWT و مجوزهای پنل.
+- /api/integration/*: ارتباط server-to-server؛ در نسخه فعلی با CORE_INTEGRATION_API_KEY مشترک.
+- /api/health/*: liveness و readiness.
+- /: landing page.
 
-- Landing Page: http://localhost:3124/
-- Swagger UI: http://localhost:3124/api/docs
-- Health: http://localhost:3124/api/health/ready
+گروه‌های /api/web/* و /api/internal/* در معماری هدف مطرح هستند، اما controller متناظر آن‌ها در نسخه فعلی Core ثبت نشده است. سبد خرید مصرف‌کننده و دفترچه نشانی‌های تحویل متعلق به dehaat-b2c است.
+
+## وضعیت ماژول‌ها
+
+- **Identity / IAM:** ورود پنل و مدیریت اولیه کاربران/مجوزها؛ effective RBAC/ABAC و service principalها نیازمند تکمیل‌اند.
+- **Customer:** CRUD پنلی، بایگانی نرم و مدیریت آدرس.
+- **Organization:** درخواست و بررسی ارتقای حساب؛ چرخه Tenant Registry و resolve API هنوز تکمیل نشده است.
+- **Catalog:** مدیریت پنلی دسته‌بندی، برند، محصول، واحد و ویژگی‌ها؛ API عمومی و trusted read/sync نیازمند تکمیل است.
+- **Logistics:** نسخه اول درخواست حمل، ناوگان، تجمیع، تخصیص کرایه و تأیید تحویل.
+- **Analytics:** ورود رویداد فروش و گزارش‌های مدیریتی نسخه اول.
+- **Wallet & Finance:** کیف پول چندواحدی، دفتر کل دوطرفه، اسناد مالی، انتقال، رزرو، برداشت و تطبیق مالی.
+- **Audit، Visitor Tracking، Directory و Geography:** فعلاً persistence/seed؛ سرویس‌ها و APIهای عملیاتی آن‌ها نیازمند تکمیل‌اند.
+- **Marketplace Order و Inspection:** در مدل هدف تعریف شده‌اند اما هنوز در Core پیاده‌سازی نشده‌اند.
+
+## مستندات معماری
+
 - مدل داده: docs/architecture/database-model-v1.md
-
-اگر Nginx طبق تنظیم deploy/nginx/dehaat-core.conf اجرا شود، صفحه اصلی از http://localhost:124/ و Swagger از http://localhost:124/api/docs در دسترس خواهد بود.
-
-## تفکیک مسیرهای API
-
-- /api/web/*: قابلیت‌های وب عمومی که مالک دامنه آن‌ها Core است.
-- /api/panel/*: عملیات مدیریتی و کنترل دسترسی نقش‌محور.
-- /api/internal/*: ارتباط server-to-server با احراز هویت سرویس.
-- /api/health/*: سلامت سرویس.
-
-سبد خرید مصرف‌کننده و دفترچه نشانی‌های تحویل متعلق به dehaat-b2c است؛ بنابراین در Core پیاده‌سازی نمی‌شوند.
-
-## زیرساخت داده‌های مشترک
-
-ماژول‌های داده‌ای ثبت‌شده در Core:
-
-- Identity: حساب پلتفرم، شناسه‌های ورود، نقش‌ها و زمان‌های تأیید.
-- Customer: پروفایل پایه مشتری، اطلاعات تماس و محل سکونت عمومی.
-- Organization: سازمان، عضویت، بررسی/تأیید و Tenant Registry.
-- Catalog: دسته‌بندی، برند، محصول مرجع، ویژگی‌ها، برچسب‌ها و واحدهای اندازه‌گیری.
-- Geography: استان و شهر با کد مرجع و مختصات تقریبی.
-- Audit: سوابق تغییرات و عملیات مدیریتی.
-- Visitor Tracking: نشست و رویداد بازدیدکننده با نگهداری محدود.
-- Public Directory: فهرست عمومی تأمین‌کننده، تولیدکننده و ارائه‌دهنده خدمت.\n- Logistics: درخواست حمل، ناوگان، تجمیع سفارش‌های آماده ارسال، تخصیص متناسب هزینه و تأیید تحویل.\n- Analytics: projection رویدادمحور فروش و گزارش‌های مدیریتی.\n- Wallet & Finance: کیف پول چندواحدی، دفتر کل دوطرفه، اسناد مالی، انتقال، رزرو، برداشت و تطبیق مالی.\n- Organization Review: گردش بررسی و ارتقای حساب سازمانی.
-
-برای درج idempotent اطلاعات مرجع استان و شهر که از نسخه قبلی سامانه بازبینی و با مجوز MIT نگهداری شده است:
-
-~~~bash
-npm run seed:geography
-~~~
-
-این فرمان فقط کدهای فاقد رکورد را درج می‌کند و اطلاعاتی را که مدیر سیستم اصلاح کرده باشد بازنویسی نمی‌کند. مختصات مراکز شهرها فقط راهنمای نقشه هستند، نه موقعیت دقیق مزرعه یا مقصد تحویل.
-
-قیمت فروشنده، سطح قیمت، موجودی، سبد خرید، فاکتور و دفتر کل فروشگاه همچنان خارج از مالکیت Core هستند.
+- مرزهای مالکیت دامنه: docs/architecture/boundaries.md
+- گراف دانش: docs/architecture/knowledge-graph.md
+- تحلیل شکاف و نقشه تکمیل هسته: docs/architecture/core-gap-analysis-v1.md
+- مسیرهای API: docs/architecture/api-routing.md
+- کیف پول و امور مالی: docs/architecture/wallet-finance-v1.md
+- لجستیک: docs/architecture/logistics-v1.md
+- تحلیل فروش: docs/architecture/sales-analytics-v1.md
 
 ## راه‌اندازی محلی
 
@@ -103,28 +76,13 @@ npm run seed:geography
 3. در .env یک JWT_SECRET تصادفی با حداقل ۳۲ بایت قرار دهید.
 4. در صورت نیاز برای اولین راه‌اندازی، BOOTSTRAP_ADMIN_EMAIL و BOOTSTRAP_ADMIN_PASSWORD را تنظیم کنید.
 5. docker compose up -d mongodb
-6. npm run start:dev
+6. npm run seed:geography
+7. npm run seed:core
+8. npm run start:dev
 
-API به‌صورت پیش‌فرض روی پورت 3124 اجرا می‌شود. در Linux پورت‌های کمتر از 1024 (از جمله 124) به دسترسی ویژه نیاز دارند؛ برای انتشار روی localhost:124، reverse proxy را روی پورت 124 قرار دهید و آن را به 3124 هدایت کنید. روی محیط توسعه Windows می‌توان PORT=124 تنظیم کرد.
+API به‌صورت پیش‌فرض روی پورت 3124 اجرا می‌شود. در صورت نیاز می‌توان PORT را در env تغییر داد. برای محیط production، CORE_INTEGRATION_API_KEY باید یک مقدار تصادفی حداقل ۳۲ بایتی باشد و فقط در سرورهای مورد اعتماد نگهداری شود. این کلید در نسخه فعلی بین integration callerها مشترک است؛ استفاده گسترده production به service principal و مجوز مستقل هر سرویس نیاز دارد.
 
-برای ایجاد اولین مدیر پنل، هر دو متغیر bootstrap باید فقط در اولین راه‌اندازی تنظیم شوند؛ اگر حساب از قبل وجود داشته باشد، رمز آن بازنویسی نمی‌شود.
-
-## ماژول‌های عملیاتی جدید\n\n- درخواست و بررسی ارتقای حساب: `POST /api/integration/organizations/:id/submit` و `/api/panel/organizations/*`\n- حمل‌ونقل: `/api/panel/logistics/*` و `/api/integration/logistics/*`\n- تحلیل فروش: `/api/panel/analytics/sales/*` و `/api/integration/analytics/sales-events`\n\nبرای ارتباط سرویس به سرویس، `CORE_INTEGRATION_API_KEY` را در `.env` با یک مقدار تصادفی حداقل ۳۲ بایتی تنظیم کنید. این کلید فقط باید در سرورهای مورد اعتماد نگهداری شود. قراردادها و مرزهای مالی در `docs/architecture/logistics-v1.md` و `docs/architecture/sales-analytics-v1.md` مستند شده‌اند.\n\n## API فعلی
-
-- POST /api/panel/auth/login
-- GET /api/panel/customer
-- POST /api/panel/customer
-- GET /api/panel/customer/:id
-- PATCH /api/panel/customer/:id
-- DELETE /api/panel/customer/:id
-- GET /api/health/live
-- GET /api/health/ready
-
-Customer حذف فیزیکی نمی‌شود و با وضعیت archived بایگانی می‌شود.
-
-## دیتابیس
-
-نام دیتابیس پیش‌فرض dehaat_core است. هر ماژول مالک collectionهای خودش است. هیچ اتصال به دیتابیس قدیمی Sarichain در زمان اجرا وجود ندارد. داده‌های جغرافیایی فقط از طریق seed صریح وارد می‌شوند.
+Swagger UI: http://localhost:3124/api/docs
 
 ## تست و Build
 
