@@ -75,7 +75,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
   const [cities, Cities] = useState<Record<string, Option[]>>({});
   const [addresses, Addresses] = useState<Address[]>([]);
   const [addressLoading, AddressLoading] = useState(false);
-  const isAllowed = session.user.roles?.some(role => ['platform_admin', 'customer_manager'].includes(role)) === true;
+  const isAllowed = session.user.roles?.some(role => ['platform_admin', 'customer_manager', 'zone_manager', 'branch_manager', 'branch_staff'].includes(role)) === true;
   const tx = (fa: string, en: string) => tr(language, fa, en);
 
   const loadCities = useCallback(async (provinceCode: string) => {
