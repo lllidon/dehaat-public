@@ -97,6 +97,9 @@ export class AddressController {
     @Param('customerId', ParseObjectIdPipe) customerId: string,
     @Param('id', ParseObjectIdPipe) id: string,
   ) {
+    const before = await this.addresses.findOne({ _id: id, customerId, isActive: true, deletedAt: null })
+      .select('isDefault').lean().exec();
+    const wasDefault = before?.isDefault === true;
     const document = await this.addresses.findOneAndUpdate(
       { _id: id, customerId, isActive: true, deletedAt: null },
       { $set: { isActive: false, isDefault: false, deletedAt: new Date() } },
