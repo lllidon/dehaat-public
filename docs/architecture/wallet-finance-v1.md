@@ -97,7 +97,7 @@ All order-related Wallet operations must use the canonical Dehaat order code, no
 - `referenceId: DYYMMNNNNNN` (the exact `orderCode`)
 - stable idempotency keys per operation, for example `order:D0509000001:payment:reserve:v1`, `order:D0509000001:payment:capture:v1` or `order:D0509000001:payment:release:v1`.
 
-The order panel reads immutable Wallet financial documents by this reference. OrderMeta records payment lifecycle/status and provider references; it must not duplicate debit/credit journal lines. A payment status may become paid only after the trusted payment provider has confirmed it and the corresponding Wallet posting policy has succeeded.
+The order panel reads immutable Wallet financial documents and wallet subledger transactions by this reference. A compound reference index supports efficient lookup. OrderMeta records payment lifecycle/status and provider references; it must not duplicate debit/credit journal lines. A payment status may become paid only after the trusted payment provider has confirmed it and the corresponding Wallet posting policy has succeeded.
 
 ## Financial document integrity
 

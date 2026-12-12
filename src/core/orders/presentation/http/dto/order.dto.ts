@@ -247,10 +247,16 @@ export class CreateOrderDto {
   @IsEnum(OrderBuyerType)
   buyerType!: OrderBuyerType;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Core customer/organization ID when the buyer is registered in Core.' })
   @IsOptional()
   @IsMongoId()
   buyerId?: string;
+
+  @ApiPropertyOptional({ description: 'Buyer ID in the source system, e.g. a Business tenant customer ID.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sourceBuyerId?: string;
 
   @ApiProperty({ type: Object })
   @IsObject()

@@ -257,14 +257,14 @@ export class OrderService implements OnModuleInit {
   async createOrder(dto: CreateOrderDto) {
     this.validateSource(dto);
     const requestFingerprint = fingerprint(dto);
-    let job = await this.creationJobs.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+    let job = await this.creationJobs.findOne({ sourceSystem: dto.sourceSystem, idempotencyKey: dto.idempotencyKey }).exec();
 
     if (job && job.requestFingerprint !== requestFingerprint) {
       throw new ConflictException('This order idempotencyKey has already been used with a different payload.');
     }
 
     if (!job) {
-      const existingOrder = await this.orders.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+      const existingOrder = await this.orders.findOne({ sourceSystem: dto.sourceSystem, idempotencyKey: dto.idempotencyKey }).exec();
       if (existingOrder && existingOrder.requestFingerprint !== requestFingerprint) {
         throw new ConflictException('This order idempotencyKey has already been used with a different payload.');
       }
@@ -272,6 +272,7 @@ export class OrderService implements OnModuleInit {
       try {
         job = await this.creationJobs.create({
           idempotencyKey: dto.idempotencyKey,
+          sourceSystem: dto.sourceSystem,
           orderCode,
           requestFingerprint,
           payload: dto as unknown as Record<string, unknown>,
@@ -280,7 +281,7 @@ export class OrderService implements OnModuleInit {
         });
       } catch (error: any) {
         if (error?.code !== 11000) throw error;
-        job = await this.creationJobs.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+        job = await this.creationJobs.findOne({ sourceSystem: dto.sourceSystem, idempotencyKey: dto.idempotencyKey }).exec();
         if (!job || job.requestFingerprint !== requestFingerprint) {
           throw new ConflictException('The order idempotency key or generated order code is already registered.');
         }
@@ -303,13 +304,14 @@ export class OrderService implements OnModuleInit {
     }
     this.validateSource(dto);
     const totals = this.buildTotals(dto);
-    let order = await this.orders.findOne({ idempotencyKey: job.idempotencyKey }).exec();
+    let order = await this.orders.findOne({ sourceSystem: job.sourceSystem, idempotencyKey: job.idempotencyKey }).exec();
 
     if (!order) {
       try {
         order = await this.orders.create({
           orderCode: job.orderCode,
           idempotencyKey: job.idempotencyKey,
+          sourceSystem: job.sourceSystem,
           requestFingerprint: job.requestFingerprint,
           channel: dto.channel,
           sourceSystem: dto.sourceSystem,
@@ -319,6 +321,7 @@ export class OrderService implements OnModuleInit {
           sellerOrganizationId: objectId(dto.sellerOrganizationId),
           buyerType: dto.buyerType,
           buyerId: objectId(dto.buyerId),
+          sourceBuyerId: dto.sourceBuyerId ?? undefined,
           buyerSnapshot: dto.buyerSnapshot,
           sellerSnapshot: dto.sellerSnapshot ?? null,
           deliverySnapshot: dto.deliverySnapshot ?? null,
@@ -341,7 +344,7 @@ export class OrderService implements OnModuleInit {
         });
       } catch (error: any) {
         if (error?.code !== 11000) throw error;
-        order = await this.orders.findOne({ idempotencyKey: job.idempotencyKey }).exec();
+        order = await this.orders.findOne({ sourceSystem: job.sourceSystem, idempotencyKey: job.idempotencyKey }).exec();
         if (!order || order.orderCode !== job.orderCode) {
           throw new ConflictException('The source order or generated Dehaat order code is already registered.');
         }
@@ -607,6 +610,7 @@ export class OrderService implements OnModuleInit {
 
     let event = await this.meta.findOne({
       recordType: OrderMetaRecordType.EVENT,
+      sourceSystem,
       idempotencyKey: dto.idempotencyKey,
     }).exec();
 
@@ -653,6 +657,7 @@ export class OrderService implements OnModuleInit {
       if (error?.code !== 11000) throw error;
       event = await this.meta.findOne({
         recordType: OrderMetaRecordType.EVENT,
+        sourceSystem,
         idempotencyKey: dto.idempotencyKey,
       }).exec();
       if (!event || event.eventFingerprint !== eventFingerprint) {

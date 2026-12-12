@@ -15,7 +15,7 @@ Core تنها مالک داده‌ها و invariantهایی است که ماهی
 | قیمت محلی و سطوح قیمت فروشگاه | Business | فقط reference/مصرف API |
 | Marketplace Offer Projection | Core | انتشار/نمایش در بازار بر اساس sync معتبر از Business |
 | Marketplace Order / orderCode | Core | هویت سراسری و lifecycle بین‌کانالی سفارش |
-| Business local order / businessOrderCode | Business | شماره داخلی و عملیات سفارش tenant؛ Core فقط شماره محلی را به orderCode متصل می‌کند |
+| Business local order / businessOrderCode | Business | شماره داخلی و عملیات سفارش tenant؛ Core فقط شماره محلی را به orderCode متصل می‌کند؛ sourceBuyerId نیز برای مشتری محلی tenant حفظ می‌شود |
 | Order Items snapshot | Core | snapshot اقلام معامله در زمان ثبت؛ تغییرات بعدی کاتالوگ نباید سفارش را تغییر دهد |
 | Order payment/shipment state | Core orderMeta | وضعیت تجمیعی و تاریخچه؛ منبع رخداد پرداخت/حمل، سرویس مجاز و provider است |
 | B2C Cart و Cart Persistence | B2C | Core فقط quote/availability و checkout validation ارائه می‌کند |

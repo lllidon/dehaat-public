@@ -16,7 +16,7 @@ The order/commerce service remains the source of truth for orders, customer frei
 
 ## Marketplace order metadata
 
-The canonical order lifecycle and shipment projection are owned by the Orders module. Logistics integrations should append idempotent `shipment` scope events to `POST /api/integration/orders/:orderCode/meta/events` for ready, assigned, picked-up, in-transit, delivered, failed and cancelled transitions. The event source is `dehaat-logistics`; stable event idempotency keys must include the orderCode and transition. Logistics request/trip collections remain operational records and are not a replacement for the cross-channel orderMeta history.
+The canonical order lifecycle and shipment projection are owned by the Orders module. The order financial endpoint returns both Wallet financial documents and wallet subledger transactions by the canonical orderCode reference. Logistics integrations should append idempotent `shipment` scope events to `POST /api/integration/orders/:orderCode/meta/events` for ready, assigned, picked-up, in-transit, delivered, failed and cancelled transitions. The event source is `dehaat-logistics`; stable event idempotency keys must include the orderCode and transition. Logistics request/trip collections remain operational records and are not a replacement for the cross-channel orderMeta history.
 
 ## Important financial boundary
 

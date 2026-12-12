@@ -73,6 +73,9 @@ export class OrderRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
   buyerId?: Types.ObjectId | null;
 
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  sourceBuyerId?: string;
+
   @Prop({ type: MongoSchema.Types.Mixed, required: true, immutable: true })
   buyerSnapshot!: Record<string, unknown>;
 
@@ -163,7 +166,7 @@ export class OrderRecord {
 }
 export const OrderSchema = SchemaFactory.createForClass(OrderRecord);
 OrderSchema.index({ orderCode: 1 }, { unique: true, name: 'uniq_dehaat_order_code' });
-OrderSchema.index({ idempotencyKey: 1 }, { unique: true, name: 'uniq_order_idempotency_key' });
+OrderSchema.index({ sourceSystem: 1, idempotencyKey: 1 }, { unique: true, name: 'uniq_order_idempotency_per_source' });
 OrderSchema.index(
   { sellerTenantId: 1, businessOrderCode: 1 },
   {
@@ -173,7 +176,7 @@ OrderSchema.index(
   },
 );
 OrderSchema.index(
-  { sourceSystem: 1, sourceOrderId: 1 },
+  { sourceSystem: 1, sellerTenantId: 1, sourceOrderId: 1 },
   {
     unique: true,
     name: 'uniq_source_order_per_system',
@@ -356,6 +359,9 @@ OrderCounterSchema.index({ key: 1 }, { unique: true, name: 'uniq_order_counter_p
   strict: 'throw',
 })
 export class OrderCreationJobRecord {
+  @Prop({ required: true, enum: Object.values(OrderSourceSystem), immutable: true })
+  sourceSystem!: OrderSourceSystem;
+
   @Prop({ required: true, trim: true, maxlength: 160 })
   idempotencyKey!: string;
 
@@ -381,7 +387,7 @@ export class OrderCreationJobRecord {
   completedAt?: Date | null;
 }
 export const OrderCreationJobSchema = SchemaFactory.createForClass(OrderCreationJobRecord);
-OrderCreationJobSchema.index({ idempotencyKey: 1 }, { unique: true, name: 'uniq_order_creation_job_idempotency' });
+OrderCreationJobSchema.index({ sourceSystem: 1, idempotencyKey: 1 }, { unique: true, name: 'uniq_order_creation_job_idempotency_per_source' });
 OrderCreationJobSchema.index({ orderCode: 1 }, { unique: true, name: 'uniq_order_creation_job_code' });
 OrderCreationJobSchema.index({ status: 1, createdAt: 1 });
 
@@ -475,10 +481,10 @@ OrderMetaSchema.index(
   },
 );
 OrderMetaSchema.index(
-  { idempotencyKey: 1 },
+  { sourceSystem: 1, idempotencyKey: 1 },
   {
     unique: true,
-    name: 'uniq_order_meta_event_idempotency',
+    name: 'uniq_order_meta_event_idempotency_per_source',
     partialFilterExpression: { recordType: OrderMetaRecordType.EVENT },
   },
 );

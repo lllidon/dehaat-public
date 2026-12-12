@@ -24,7 +24,7 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 - GET /api/panel/orders
 - GET /api/panel/orders/:orderCode
 - GET /api/panel/orders/:orderCode/meta/events
-- GET /api/panel/orders/:orderCode/financial
+- GET /api/panel/orders/:orderCode/financial — اسناد مالی و تراکنش‌های دفتر فرعی Wallet با ارجاع به orderCode
 - POST /api/panel/orders/:orderCode/meta/events
 - POST /api/integration/organizations/applications
 - POST /api/integration/orders
@@ -49,7 +49,7 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 ## Marketplace Orders
 
 - شماره تجاری دهات مستقل از MongoDB ObjectId است: `DYYMMNNNNNN`.
-- Business باید شماره داخلی tenant خود را در `businessOrderCode` بفرستد؛ Core شماره سراسری `orderCode` را تولید می‌کند.
+- Business باید شماره داخلی tenant خود را در `businessOrderCode` بفرستد؛ Core شماره سراسری `orderCode` را تولید می‌کند. شناسه سفارش مبدأ با sourceSystem و sellerTenantId یکتا می‌شود.
 - هر ردیف در `order_items` سند جداگانه است و با `orderCode` به سفارش متصل می‌شود.
 - وضعیت‌های سفارش و تاریخچه در `orderMeta` نگهداری می‌شوند؛ رویدادهای status باید idempotent و مطابق transition map باشند.
 - اسناد مالی Wallet با `referenceType=marketplace_order` و `referenceId=orderCode` به سفارش مرتبط می‌شوند.

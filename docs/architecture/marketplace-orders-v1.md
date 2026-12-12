@@ -26,7 +26,7 @@ The public code is independent from MongoDB `_id`. Business-originated orders pr
 - `businessOrderCode`: the original unique order number within the tenant.
 - `orderCode`: the globally unique Dehaat order number.
 
-A compound unique index enforces `sellerTenantId + businessOrderCode`; another unique index enforces `sourceSystem + sourceOrderId` when a source order ID is supplied.
+A compound unique index enforces `sellerTenantId + businessOrderCode`; source order identity is unique by `sourceSystem + sellerTenantId + sourceOrderId` so two Business tenants may safely have identical local MongoDB ObjectIds. Idempotency keys are scoped by `sourceSystem`.
 
 ## Collections
 
@@ -34,7 +34,7 @@ A compound unique index enforces `sellerTenantId + businessOrderCode`; another u
 
 One document per canonical marketplace order:
 - Public/internal identity: `_id`, immutable `orderCode`, `channel`, `sourceSystem`, `sourceOrderId`, `businessOrderCode`, `idempotencyKey`, request fingerprint.
-- Parties: buyer type/id/snapshot, seller organization and tenant references, seller snapshot.
+- Parties: buyer type/Core buyer ID/source-system buyer ID/snapshot, seller organization and tenant references, seller snapshot.
 - Delivery: immutable address/recipient snapshot at checkout time, fulfillment mode, shipping method, requested/promised delivery dates and shipping quote reference. Payment terms/method, buyer reference and coupon code are snapshotted as well.
 - Currency and totals: currencyCode, itemsCount, quantityTotals grouped by unitCode, sellerSubtotalMinor, customerSubtotalMinor, discountMinor, taxMinor, shippingMinor, platformFeeMinor, grandTotalMinor.
 - Creation reliability: `creationStatus`, `placedAt`, `readyAt`, actor and note.
@@ -51,7 +51,7 @@ Each line is a separate document, joined by the canonical `orderCode` and also c
 - Unit code/name, base unit and rational conversion numerator/denominator.
 - Seller and customer unit-price snapshots.
 - Seller/customer subtotals, line discount, line tax and final line total.
-- Tax code/rate snapshot, offer reference, shipping allocation, optional image and line note. Each line also reserves fields for accepted/prepared/shipped/delivered/cancelled/returned quantities and line fulfillment status, enabling later split/partial fulfilment without changing the order header.
+- Tax code/rate snapshot, offer reference, shipping allocation, optional image and line note. Each line also stores line fulfillment status and accepted/prepared/shipped/delivered/cancelled/returned quantity counters, enabling line-level and partial fulfilment without changing the order header.
 
 Line amounts are calculated server-side with integer/BigInt arithmetic and rounded half-up to the nearest minor unit. The order total is calculated from line snapshots plus order-level discount, tax and freight. Platform fee is retained as a separate accounting fact and is not silently added to customer payable total.
 
@@ -119,7 +119,7 @@ Panel (JWT + platform-admin + granular access):
 - `GET /api/panel/orders/:orderCode/items`
 - `GET /api/panel/orders/:orderCode/meta`
 - `GET /api/panel/orders/:orderCode/meta/events`
-- `GET /api/panel/orders/:orderCode/financial` — Wallet documents with `marketplace_order` reference and legacy `order` reference.
+- `GET /api/panel/orders/:orderCode/financial` — Wallet financial documents and wallet subledger transactions with `marketplace_order` reference and legacy `order` reference.
 - `POST /api/panel/orders/:orderCode/meta/events` — audited panel status event.
 
 All create and event commands require idempotency keys. A repeated key with a different payload is rejected.

@@ -26,13 +26,13 @@ flowchart TD
   OFFERPROJ --> PROD
   OFFERPROJ --> SOURCE[Business Offer Sync Reference]
   MARKET --> ORDER[Marketplace Order]
-  ORDER --> LINE[order_items]
+  ORDER --> LINE[order_items + line fulfillment counters]
   ORDER --> META[orderMeta state + events]
   META --> PAY[Payment Status]
   META --> FUL[Fulfillment Status]
   META --> SHIPSTATUS[Shipment Status]
   META --> REFUND[Refund Status]
-  ORDER --> PAYDOC[Wallet Financial Documents by orderCode]
+  ORDER --> PAYDOC[Wallet Documents + Transactions by orderCode]
   ORDER --> FUL[Fulfillment]
   FUL --> SHIP[Shipment]
   SHIP --> VEH[Vehicle / Driver]
@@ -58,7 +58,7 @@ flowchart TD
 | Product / Category / Brand | کاتالوگ مرجع عمومی | Core |
 | Marketplace Offer Projection | نمایش/عرضه منتشرشده در بازار مرکزی با ارجاع به محصول و منبع فروشنده | Core؛ داده منبع قیمت/موجودی در Business یا عرضه‌دهنده |
 | Marketplace Order | سفارش ثبت‌شده در بازار مرکزی با orderCode سراسری و ردیف‌های مستقل | Core |
-| Order Item | snapshot مستقل هر قلم سفارش؛ اتصال با orderCode و orderId | Core |
+| Order Item | snapshot مستقل هر قلم سفارش، قیمت/واحد و پیشرفت آماده‌سازی/تحویل؛ اتصال با orderCode و orderId | Core |
 | Order Meta | وضعیت جاری و رویدادهای تغییرناپذیر سفارش/پرداخت/آماده‌سازی/حمل/بازپرداخت | Core |
 | Business Order Code | شماره داخلی سفارش در tenant؛ همراه با orderCode دهات نگهداری می‌شود | Business (شماره محلی) + Core (نگاشت) |
 | Shipment / Dispatch | اجرای لجستیک مشترک | Core Logistics |
@@ -93,7 +93,7 @@ flowchart TD
   META --> FULFILL[Fulfillment lifecycle]
   META --> SHIPMENT[Shipment lifecycle]
   META --> REFUND[Refund lifecycle]
-  ORDER -->|referenceId = orderCode| WALLET[Wallet financial documents]
+  ORDER -->|referenceId = orderCode| WALLET[Wallet financial documents and transactions]
   BUSINESS[Business tenant] -->|businessOrderCode| ORDER
 ~~~
 
