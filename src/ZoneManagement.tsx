@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { AlertCircle, Building2, Check, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, MapPin, Pencil, Plus, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
+import { AlertCircle, Building2, Check, ChevronDown, ChevronLeft, MapPin, Plus, RefreshCw, ShieldCheck, Users, X } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 
@@ -127,7 +127,7 @@ export default function ZoneManagement({ session, language }: { session: AuthSes
       {loading?<div className="branch-empty">در حال دریافت اطلاعات...</div>:zones.length===0?<div className="branch-empty">هنوز زونی تعریف نشده است.</div>:<div className="branch-zone-list">{zones.map(zone=><button key={zone._id} className={zoneId===zone._id?'branch-zone active':'branch-zone'} onClick={()=>{ZoneId(zone._id);BranchId('')}}><span className="branch-zone-mark"><MapPin size={16}/></span><span className="branch-zone-copy"><b>{zone.name}</b><small>{zone.provinceName} · {zone.code}</small></span><span className={zone.isActive?'branch-status active':'branch-status'}>{zone.isActive?'فعال':'غیرفعال'}</span><ChevronLeft size={16}/></button>)}</div>}
       {selectedZone&&<div className="branch-detail">
         <div className="branch-detail-head"><div><small>زون انتخاب‌شده</small><h2>{selectedZone.name}</h2><p>{selectedZone.provinceName} · کد {selectedZone.code}</p></div><div className="branch-manager-label"><ShieldCheck size={17}/><span><small>مدیر زون</small><b>{selectedZone.managerUserId?userName(selectedZone.managerUserId):'تعیین نشده'}</b></span></div></div>
-        {isAdmin&&!selectedZone.managerUserId&&<button className="outline branch-action" onClick={()=>openEditor('zone_manager')}><Plus size={14}/> انتصاب مدیر زون</button>}
+        {isAdmin&&<button className="outline branch-action" onClick={()=>openEditor('zone_manager')}><Plus size={14}/> {selectedZone.managerUserId?'تغییر مدیر زون':'انتصاب مدیر زون'}</button>}
         <div className="branch-subhead"><div><b>شعب این زون</b><small>مدیر زون مسئول ایجاد و اداره شعب است.</small></div>{canCreateBranch&&<button className="outline" onClick={()=>openEditor('branch')}><Plus size={14}/> ایجاد شعبه</button>}</div>
         <div className="branch-cards">{branches.map(branch=><button key={branch._id} className={branchId===branch._id?'branch-card selected':'branch-card'} onClick={()=>BranchId(branch._id)}><span><Building2 size={18}/></span><div><b>{branch.name}</b><small>{branch.cityName||'شهر تعیین نشده'} · {branch.code}</small><small>مدیر: {branch.managerUserId?userName(branch.managerUserId):'تعیین نشده'}</small></div><ChevronLeft size={15}/></button>)}</div>
         {branches.length===0&&<div className="branch-empty compact">برای این زون هنوز شعبه‌ای ثبت نشده است.</div>}
