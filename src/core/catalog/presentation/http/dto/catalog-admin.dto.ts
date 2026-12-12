@@ -2,7 +2,7 @@
 import { PartialType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEnum, IsInt, IsMongoId,
-  IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
+  IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
   IsUrl,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -103,7 +103,7 @@ export class CreateAttributeDefinitionDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isVariantAxis?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) unitCode?: string;
-  @ApiPropertyOptional() @IsOptional() validation?: { min?: number; max?: number; pattern?: string };
+  @ApiPropertyOptional() @IsOptional() @IsObject() validation?: { min?: number; max?: number; pattern?: string };
 }
 export class UpdateAttributeDefinitionDto extends PartialType(CreateAttributeDefinitionDto) {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
