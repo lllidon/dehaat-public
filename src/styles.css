@@ -421,3 +421,5 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .dark .order-assign select,.dark .order-search{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
 @media(max-width:900px){.branch-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.branch-summary{grid-template-columns:1fr}.branch-detail{padding:13px}.branch-detail-head{align-items:flex-start;flex-direction:column}.branch-manager-label{width:100%}.branch-cards{grid-template-columns:1fr}.branch-subhead{align-items:flex-start}.branch-permission-list{grid-template-columns:1fr}.branch-staff-row{flex-wrap:wrap}.branch-staff-main{min-width:calc(100% - 50px)}.branch-staff-actions{margin-inline-start:44px}.order-toolbar{align-items:stretch;flex-direction:column}.order-search{max-width:none}}
+
+.branch-readonly-permissions{display:block;margin-top:8px;font-size:8px;color:var(--muted);line-height:1.8;overflow-wrap:anywhere}
