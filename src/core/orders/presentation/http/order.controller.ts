@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -108,7 +108,7 @@ export class PanelOrderController {
   @Get(':orderCode/meta/events')
   @RequireAccess('order.read')
   @ApiOperation({ summary: 'Get the append-only order lifecycle and audit event history.' })
-  async events(@Param('orderCode') orderCode: string, @Query('limit') limit = '100', @Req() request: PanelRequest) {
+  async events(@Param('orderCode') orderCode: string, @Req() request: PanelRequest, @Query('limit') limit = '100') {
     await this.assertOrderScope(orderCode, request.user);
     return this.service.listOrderEvents(orderCode, Number(limit));
   }
