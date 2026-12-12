@@ -126,7 +126,7 @@ export class MongooseCustomerRepository implements CustomerRepository {
       email: document.email ?? null,
       ...(document.organization !== undefined && { organization: document.organization }),
       ...(document.provinceCode !== undefined && { provinceCode: document.provinceCode }),
-      zoneId: document.zoneId ? document.zoneId.toString() : null,
+      ...(document.zoneId && { zoneId: document.zoneId.toString() }),
       ...(document.cityCode !== undefined && { cityCode: document.cityCode }),
       ...(document.province !== undefined && { province: document.province }),
       ...(document.city !== undefined && { city: document.city }),
