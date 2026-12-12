@@ -427,7 +427,7 @@ export class CatalogAdminController {
   @ApiOperation({ summary: 'List all category-specific attribute definitions.' })
   async attributes(@Param('categoryId', ParseObjectIdPipe) id: string) {
     await this.findCategory(id);
-    return this.definitions.find({ categoryId: id }).sort({ sortOrder: 1, label: 1 }).lean().exec();
+    return this.definitions.find({ categoryId: id, isActive: true }).sort({ sortOrder: 1, label: 1 }).lean().exec();
   }
 
   @Get('categories/:categoryId/filters')
