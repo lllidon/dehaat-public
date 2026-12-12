@@ -85,6 +85,8 @@ export class BranchNetworkService {
     return branch;
   }
 
+  listStaffRoles() { return Object.entries(ROLE_PERMISSIONS).map(([code, permissions]) => ({ code, permissions })); }
+
   async listZones(actor: PanelPrincipal) {
     const filter: Record<string, any> = {};
     if (!this.isGlobal(actor)) filter._id = { $in: this.zoneIds(actor).map(id => new Types.ObjectId(id)) };
