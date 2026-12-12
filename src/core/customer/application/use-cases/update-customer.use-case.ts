@@ -15,6 +15,7 @@ export interface UpdateCustomerInput {
   email?: string | null;
   organization?: string;
   provinceCode?: string;
+  zoneId?: string | null;
   cityCode?: string;
   province?: string;
   city?: string;
@@ -46,6 +47,7 @@ export class UpdateCustomerUseCase {
       ...(changes.email !== undefined && { email: normalizeEmail(changes.email) }),
       ...(changes.organization !== undefined && { organization: changes.organization.trim() }),
       ...(changes.provinceCode !== undefined && { provinceCode: changes.provinceCode.trim() }),
+      ...(changes.zoneId !== undefined && { zoneId: changes.zoneId }),
       ...(changes.cityCode !== undefined && { cityCode: changes.cityCode.trim() }),
       ...(changes.province !== undefined && { province: changes.province.trim() }),
       ...(changes.city !== undefined && { city: changes.city.trim() }),
