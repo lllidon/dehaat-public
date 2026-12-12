@@ -1,9 +1,149 @@
-import {Body,Controller,Delete,Get,NotFoundException,Param,Patch,Post,UseGuards} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {ApiBearerAuth,ApiCreatedResponse,ApiOkResponse,ApiOperation,ApiTags} from '@nestjs/swagger';import {Model} from 'mongoose';import {RequireAccess} from '../../../identity/presentation/http/guards/require-access.decorator';import {PanelAccessGuard} from '../../../identity/presentation/http/guards/panel-access.guard';import {PlatformRole} from '../../../identity/domain/platform-role';import {RequireRoles} from '../../../identity/presentation/http/decorators/require-roles.decorator';import {ParseObjectIdPipe} from '../../../../platform/http/pipes/parse-object-id.pipe';import {AddressRecord} from '../../infrastructure/persistence/address.schema';import {CustomerRecord} from '../../infrastructure/persistence/customer.schema';import {CreateAddressDto,UpdateAddressDto} from './dto/address.dto';
-@ApiTags('Panel / Customer Addresses')@ApiBearerAuth('panel-access-token')@UseGuards(PanelAccessGuard)@RequireRoles(PlatformRole.PLATFORM_ADMIN,PlatformRole.CUSTOMER_MANAGER)@Controller('panel/customers/:customerId/addresses')
-export class AddressController{constructor(@InjectModel(AddressRecord.name)private addresses:Model<AddressRecord>,@InjectModel(CustomerRecord.name)private customers:Model<CustomerRecord>){}
-@Get()@RequireAccess('customer.address.read')@ApiOperation({summary:'List active addresses belonging to a customer.'})@ApiOkResponse({description:'Customer address book.'})async list(@Param('customerId',ParseObjectIdPipe)cid:string){await this.ensure(cid);return this.addresses.find({customerId:cid,deletedAt:null}).sort({isDefault:-1,createdAt:-1}).lean().exec();}
-@Post()@RequireAccess('customer.address.create')@ApiOperation({summary:'Add an address to a customer address book.'})@ApiCreatedResponse({description:'Created address.'})async create(@Param('customerId',ParseObjectIdPipe)cid:string,@Body()body:CreateAddressDto){await this.ensure(cid);if(body.isDefault)await this.addresses.updateMany({customerId:cid,isDefault:true},{$set:{isDefault:false}});return this.addresses.create({...body,customerId:cid});}
-@Patch(':id')@RequireAccess('customer.address.update')@ApiOperation({summary:'Update an address.'})async update(@Param('customerId',ParseObjectIdPipe)cid:string,@Param('id',ParseObjectIdPipe)id:string,@Body()body:UpdateAddressDto){if(body.isDefault)await this.addresses.updateMany({customerId:cid,isDefault:true},{$set:{isDefault:false}});const d=await this.addresses.findOneAndUpdate({_id:id,customerId:cid,deletedAt:null},{$set:body},{new:true,runValidators:true}).exec();if(!d)throw new NotFoundException('Address not found.');return d;}
-@Patch(':id/default')@RequireAccess('customer.address.update')@ApiOperation({summary:'Set one address as the customer default.'})async setDefault(@Param('customerId',ParseObjectIdPipe)cid:string,@Param('id',ParseObjectIdPipe)id:string){const d=await this.addresses.findOne({_id:id,customerId:cid,isActive:true,deletedAt:null}).exec();if(!d)throw new NotFoundException('Address not found.');await this.addresses.updateMany({customerId:cid},{$set:{isDefault:false}});d.isDefault=true;await d.save();return d;}
-@Delete(':id')@RequireAccess('customer.address.delete')@ApiOperation({summary:'Soft-delete an address.'})async remove(@Param('customerId',ParseObjectIdPipe)cid:string,@Param('id',ParseObjectIdPipe)id:string){const d=await this.addresses.findOneAndUpdate({_id:id,customerId:cid,deletedAt:null},{$set:{isActive:false,isDefault:false,deletedAt:new Date()}},{new:true}).exec();if(!d)throw new NotFoundException('Address not found.');return{success:true,id:d.id};}
-private async ensure(id:string){if(!await this.customers.findById(id).select('_id').lean().exec())throw new NotFoundException('Customer not found.');}}
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Model } from 'mongoose';
+import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
+import { PanelAccessGuard } from '../../../identity/presentation/http/guards/panel-access.guard';
+import { PlatformRole } from '../../../identity/domain/platform-role';
+import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
+import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
+import { AddressRecord } from '../../infrastructure/persistence/address.schema';
+import { CustomerRecord } from '../../infrastructure/persistence/customer.schema';
+import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
+import { CityRecord, ProvinceRecord } from '../../../geography/infrastructure/persistence/geography.schema';
+
+@ApiTags('Panel / Customer Addresses')
+@ApiBearerAuth('panel-access-token')
+@UseGuards(PanelAccessGuard)
+@RequireRoles(PlatformRole.PLATFORM_ADMIN, PlatformRole.CUSTOMER_MANAGER)
+@Controller('panel/customers/:customerId/addresses')
+export class AddressController {
+  constructor(
+    @InjectModel(AddressRecord.name) private readonly addresses: Model<AddressRecord>,
+    @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
+    @InjectModel(ProvinceRecord.name) private readonly provinces: Model<ProvinceRecord>,
+    @InjectModel(CityRecord.name) private readonly cities: Model<CityRecord>,
+  ) {}
+
+  @Get()
+  @RequireAccess('customer.address.read')
+  @ApiOperation({ summary: 'List active addresses belonging to a customer.' })
+  @ApiOkResponse({ description: 'Customer address book.' })
+  async list(@Param('customerId', ParseObjectIdPipe) customerId: string) {
+    await this.ensureCustomer(customerId);
+    return this.addresses.find({ customerId, isActive: true, deletedAt: null })
+      .sort({ isDefault: -1, createdAt: -1 }).lean().exec();
+  }
+
+  @Post()
+  @RequireAccess('customer.address.create')
+  @ApiOperation({ summary: 'Add an address to a customer address book.' })
+  @ApiCreatedResponse({ description: 'Created address.' })
+  async create(
+    @Param('customerId', ParseObjectIdPipe) customerId: string,
+    @Body() body: CreateAddressDto,
+  ) {
+    await this.ensureCustomer(customerId);
+    const addressInput = await this.validateGeography(body);
+    const currentDefault = await this.addresses.findOne({
+      customerId, isDefault: true, isActive: true, deletedAt: null,
+    }).select('_id').lean().exec();
+    const makeDefault = body.isDefault === true || !currentDefault;
+    if (makeDefault) {
+      await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
+    }
+    return this.addresses.create({ ...addressInput, isDefault: makeDefault, customerId });
+  }
+
+  @Patch(':id')
+  @RequireAccess('customer.address.update')
+  @ApiOperation({ summary: 'Update an address.' })
+  async update(
+    @Param('customerId', ParseObjectIdPipe) customerId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() body: UpdateAddressDto,
+  ) {
+    const existing = await this.addresses.findOne({
+      _id: id, customerId, isActive: true, deletedAt: null,
+    }).select('_id').lean().exec();
+    if (!existing) throw new NotFoundException('Address not found.');
+    const addressInput = await this.validateGeography(body);
+    if (body.isDefault === true) {
+      await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
+    }
+    const document = await this.addresses.findOneAndUpdate(
+      { _id: id, customerId, isActive: true, deletedAt: null },
+      { $set: addressInput },
+      { new: true, runValidators: true },
+    ).exec();
+    if (!document) throw new NotFoundException('Address not found.');
+    return document;
+  }
+
+  @Patch(':id/default')
+  @RequireAccess('customer.address.update')
+  @ApiOperation({ summary: 'Set one address as the customer default.' })
+  async setDefault(
+    @Param('customerId', ParseObjectIdPipe) customerId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    const document = await this.addresses.findOne({
+      _id: id, customerId, isActive: true, deletedAt: null,
+    }).exec();
+    if (!document) throw new NotFoundException('Address not found.');
+    await this.addresses.updateMany({ customerId }, { $set: { isDefault: false } });
+    document.isDefault = true;
+    await document.save();
+    return document;
+  }
+
+  @Delete(':id')
+  @RequireAccess('customer.address.delete')
+  @ApiOperation({ summary: 'Soft-delete an address and promote another default when needed.' })
+  async remove(
+    @Param('customerId', ParseObjectIdPipe) customerId: string,
+    @Param('id', ParseObjectIdPipe) id: string,
+  ) {
+    const before = await this.addresses.findOne({ _id: id, customerId, isActive: true, deletedAt: null })
+      .select('isDefault').lean().exec();
+    const wasDefault = before?.isDefault === true;
+    const document = await this.addresses.findOneAndUpdate(
+      { _id: id, customerId, isActive: true, deletedAt: null },
+      { $set: { isActive: false, isDefault: false, deletedAt: new Date() } },
+      { new: true },
+    ).exec();
+    if (!document) throw new NotFoundException('Address not found.');
+    if (wasDefault) {
+      const next = await this.addresses.findOne({
+        customerId, isActive: true, deletedAt: null,
+      }).sort({ createdAt: 1 }).exec();
+      if (next) {
+        next.isDefault = true;
+        await next.save();
+      }
+    }
+    return { success: true, id: document.id };
+  }
+
+
+  private async validateGeography<T extends {
+    provinceCode?: string; cityCode?: string; province?: string; city?: string;
+  }>(input: T): Promise<T> {
+    if (!input.provinceCode && !input.cityCode) return input;
+    if (!input.provinceCode || !input.cityCode) {
+      throw new BadRequestException('Both province and city must be selected.');
+    }
+    const [province, city] = await Promise.all([
+      this.provinces.findOne({ code: input.provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select('name').lean().exec(),
+      this.cities.findOne({ code: input.cityCode, provinceCode: input.provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select('name').lean().exec(),
+    ]);
+    if (!province || !city) throw new BadRequestException('Selected province or city is invalid.');
+    return { ...input, province: province.name, city: city.name };
+  }
+
+  private async ensureCustomer(id: string) {
+    if (!await this.customers.findById(id).select('_id').lean().exec()) {
+      throw new NotFoundException('Customer not found.');
+    }
+  }
+}

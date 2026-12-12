@@ -6,6 +6,7 @@ export interface Customer {
   firstName: string;
   lastName: string;
   mobile: string;
+  nationalId?: string;
   email: string | null;
   organization?: string;
   provinceCode?: string;
@@ -41,4 +42,24 @@ export function normalizeEmail(value?: string | null): string | null {
     return null;
   }
   return value.trim().toLowerCase();
+}
+
+export function normalizeNationalId(value?: string | null): string | undefined {
+  if (value === undefined || value === null || value.trim() === '') return undefined;
+  const digits = value.trim()
+    .replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  if (!/^\d{10}$/.test(digits)) {
+    throw new InvalidCustomerDataError('National ID must contain exactly 10 digits.');
+  }
+  if (/^(\d)\1{9}$/.test(digits)) {
+    throw new InvalidCustomerDataError('National ID is not valid.');
+  }
+  const sum = digits.slice(0, 9).split('').reduce((total, digit, index) => total + Number(digit) * (10 - index), 0);
+  const remainder = sum % 11;
+  const expected = remainder < 2 ? remainder : 11 - remainder;
+  if (expected !== Number(digits[9])) {
+    throw new InvalidCustomerDataError('National ID checksum is not valid.');
+  }
+  return digits;
 }

@@ -78,6 +78,8 @@ async function bootstrap(): Promise<void> {
     .addTag('Panel / Sales Analytics')
     .addTag('Integration / Sales Analytics')
     .addTag('Integration / Account Upgrade')
+    .addTag('Panel / Marketplace Orders')
+    .addTag('Integration / Marketplace Orders')
     .addTag('Panel / Wallet & Finance')
     .addTag('Integration / Wallet & Finance')
     .build();

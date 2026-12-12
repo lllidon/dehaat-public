@@ -89,6 +89,16 @@ Trusted server-to-server (header `x-core-integration-key`):
 
 All posting requests require a unique `idempotencyKey`. The amount is provided as `amountMinor`, not a decimal float. With a precision of 2, 12345 represents 123.45 units.
 
+## Marketplace order references
+
+All order-related Wallet operations must use the canonical Dehaat order code, not a tenant-local order ID:
+
+- `referenceType: marketplace_order`
+- `referenceId: DYYMMNNNNNN` (the exact `orderCode`)
+- stable idempotency keys per operation, for example `order:D0509000001:payment:reserve:v1`, `order:D0509000001:payment:capture:v1` or `order:D0509000001:payment:release:v1`.
+
+The order panel reads immutable Wallet financial documents and wallet subledger transactions by this reference. A compound reference index supports efficient lookup. OrderMeta records payment lifecycle/status and provider references; it must not duplicate debit/credit journal lines. A payment status may become paid only after the trusted payment provider has confirmed it and the corresponding Wallet posting policy has succeeded.
+
 ## Financial document integrity
 
 Every posted document stores a unique document number, operation ID, idempotency key, document type, actor, reference, timestamp, currency totals and immutable debit/credit lines. Each line stores account identity, unit, debit and credit minor amounts. The service validates per-currency balance before posting.

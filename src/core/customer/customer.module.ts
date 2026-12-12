@@ -15,11 +15,13 @@ import {
 import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
 import { AddressRecord, AddressSchema } from './infrastructure/persistence/address.schema';
 import { AddressController } from './presentation/http/address.controller';
+import { GeographyModule } from '../geography/geography.module';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
 
 @Module({
   imports: [
     IdentityModule,
+    GeographyModule,
     MongooseModule.forFeature([
       { name: CustomerRecord.name, schema: CustomerSchema },
       { name: AddressRecord.name, schema: AddressSchema },

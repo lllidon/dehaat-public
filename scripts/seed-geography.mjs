@@ -37,8 +37,8 @@ async function upsertInChunks(collection, rows, chunkSize = 500) {
 async function main() {
   const provincesRaw = JSON.parse(await readFile(new URL('provinces.json', dataDirectory), 'utf8'));
   const citiesRaw = JSON.parse(await readFile(new URL('cities.json', dataDirectory), 'utf8'));
-  const provinces = uniqueByCode(provincesRaw);
-  const cities = uniqueByCode(citiesRaw);
+  const provinces = uniqueByCode(provincesRaw).map((row) => ({ ...row, isActive: true }));
+  const cities = uniqueByCode(citiesRaw).map((row) => ({ ...row, isActive: true }));
   const provinceCodes = new Set(provinces.map((province) => String(province.code)));
   const invalidCities = cities.filter((city) => !provinceCodes.has(String(city.provinceCode)));
   if (invalidCities.length) {

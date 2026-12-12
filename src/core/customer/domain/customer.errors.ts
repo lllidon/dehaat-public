@@ -7,7 +7,7 @@ export class CustomerNotFoundError extends Error {
 
 export class CustomerAlreadyExistsError extends Error {
   constructor() {
-    super('A customer with this mobile number already exists.');
+    super('A customer with this mobile number or national ID already exists.');
     this.name = 'CustomerAlreadyExistsError';
   }
 }

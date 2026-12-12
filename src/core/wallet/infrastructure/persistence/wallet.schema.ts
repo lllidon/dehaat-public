@@ -50,6 +50,9 @@ WalletLedgerAccountSchema.index({currencyCode:1,accountCode:1});
  @Prop({required:true,trim:true,maxlength:180}) accountKey!:string;
  @Prop({required:true,trim:true,maxlength:20}) accountCode!:string;
  @Prop({required:true,trim:true,maxlength:160}) accountName!:string;
+ @Prop({required:true,enum:Object.values(WalletAccountType)}) accountType!:WalletAccountType;
+ @Prop({required:true,enum:['debit','credit']}) normalSide!:string;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null}) walletId?:Types.ObjectId|null;
  @Prop({required:true,uppercase:true,trim:true}) currencyCode!:string;
  @Prop({required:true,min:0,max:Number.MAX_SAFE_INTEGER}) debitMinor!:number;
  @Prop({required:true,min:0,max:Number.MAX_SAFE_INTEGER}) creditMinor!:number;
@@ -101,6 +104,7 @@ WalletFinancialDocumentSchema.index({referenceType:1,referenceId:1});
 export const WalletTransactionSchema=SchemaFactory.createForClass(WalletTransactionRecord);
 WalletTransactionSchema.index({walletId:1,operationId:1},{unique:true,name:'uniq_wallet_operation_transaction'});
 WalletTransactionSchema.index({walletId:1,occurredAt:-1});
+WalletTransactionSchema.index({referenceType:1,referenceId:1,occurredAt:-1});
 @Schema({collection:'wallet_operations',timestamps:true,versionKey:false,strict:'throw'}) export class WalletOperationRecord {
  @Prop({required:true,trim:true,unique:true,maxlength:160}) idempotencyKey!:string;
  @Prop({required:true,enum:Object.values(WalletOperationType)}) operationType!:WalletOperationType;

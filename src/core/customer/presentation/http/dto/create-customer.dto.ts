@@ -30,6 +30,12 @@ export class CreateCustomerDto {
   @Matches(/^\+?[0-9۰-۹٠-٩\s().-]{8,20}$/)
   mobile: string;
 
+  @ApiPropertyOptional({ example: '1234567890', description: 'Iranian national ID (10 digits)' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[0-9۰-۹٠-٩]{10}$/)
+  nationalId?: string;
+
   @ApiPropertyOptional({ example: 'sara@example.com' })
   @IsOptional()
   @IsEmail()

@@ -7,6 +7,7 @@ export interface CreateCustomerRecord {
   firstName: string;
   lastName: string;
   mobile: string;
+  nationalId?: string;
   email: string | null;
   organization?: string;
   provinceCode?: string;
@@ -27,6 +28,7 @@ export interface UpdateCustomerRecord {
   firstName?: string;
   lastName?: string;
   mobile?: string;
+  nationalId?: string;
   email?: string | null;
   organization?: string;
   provinceCode?: string;

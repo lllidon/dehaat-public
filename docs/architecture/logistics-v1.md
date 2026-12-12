@@ -6,7 +6,7 @@ The order/commerce service remains the source of truth for orders, customer frei
 
 ## Lifecycle
 
-1. Commerce posts an idempotent `orderId` to `POST /api/integration/logistics/ready-orders` after the customer freight has been collected.
+1. Commerce posts both its source-system `orderId` and the canonical Dehaat `orderCode` to `POST /api/integration/logistics/ready-orders` after the customer freight has been collected. The canonical orderCode is the cross-service reference; orderId is retained only for source compatibility.
 2. Core stores a transport request and returns a one-time six-digit delivery code. The trusted commerce/notification service must deliver that code to the customer; only a bcrypt hash is persisted.
 3. Operations registers drivers and vehicles, then creates a consolidated trip from compatible ready requests.
 4. Core validates driver qualification and license expiry, vehicle shipment-class support, refrigeration needs, weight and volume capacity, and that every customer freight amount is already paid.
@@ -14,9 +14,13 @@ The order/commerce service remains the source of truth for orders, customer frei
 6. Customer freight remains the amount collected per order before consolidation. Platform transport margin is `sum(customerFreightKarsas) - carrierCostKarsas`. A trip cannot be created with a negative margin.
 7. Trip transitions are guarded. Once in transit, the trusted integration verifies each customer's delivery code. The trip is completed when all its shipments are delivered.
 
+## Marketplace order metadata
+
+The canonical order lifecycle and shipment projection are owned by the Orders module. The order financial endpoint returns both Wallet financial documents and wallet subledger transactions by the canonical orderCode reference. Logistics integrations should append idempotent `shipment` scope events to `POST /api/integration/orders/:orderCode/meta/events` for ready, assigned, picked-up, in-transit, delivered, failed and cancelled transitions. The event source is `dehaat-logistics`; stable event idempotency keys must include the orderCode and transition. Logistics request/trip collections remain operational records and are not a replacement for the cross-channel orderMeta history.
+
 ## Important financial boundary
 
-The logistics module does not debit wallets, collect customer money, or settle carrier payouts. Those are responsibilities of the future immutable double-entry Wallet/Ledger module. The current module accepts a trusted `freightPaid` fact and a carrier cost quote, and records the resulting transport allocation and platform margin for reconciliation.
+The logistics module does not debit wallets, collect customer money, or settle carrier payouts. A separate Core Wallet & Finance v1 module now provides multi-unit wallets and immutable double-entry financial documents, but Logistics is not yet wired to it. The current module accepts a trusted `freightPaid` fact and a carrier cost quote, and records the resulting transport allocation and platform margin for reconciliation. The next integration increment must connect order/trip settlement to Wallet using stable idempotency keys and explicit carrier/platform payee references; do not infer payment or payout completion from a Logistics status change.
 
 ## Integration security
 

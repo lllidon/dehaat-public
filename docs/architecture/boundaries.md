@@ -14,6 +14,10 @@ Core تنها مالک داده‌ها و invariantهایی است که ماهی
 | کاتالوگ مرجع | Core | کامل |
 | قیمت محلی و سطوح قیمت فروشگاه | Business | فقط reference/مصرف API |
 | Marketplace Offer Projection | Core | انتشار/نمایش در بازار بر اساس sync معتبر از Business |
+| Marketplace Order / orderCode | Core | هویت سراسری و lifecycle بین‌کانالی سفارش |
+| Business local order / businessOrderCode / businessSourceOrderId | Business | شماره داخلی و عملیات سفارش tenant؛ Core فقط شماره محلی را به orderCode متصل می‌کند؛ sourceBuyerId نیز برای مشتری محلی tenant حفظ می‌شود |
+| Order Items snapshot | Core | snapshot اقلام معامله در زمان ثبت؛ تغییرات بعدی کاتالوگ نباید سفارش را تغییر دهد |
+| Order payment/shipment state | Core orderMeta | وضعیت تجمیعی و تاریخچه؛ منبع رخداد پرداخت/حمل، سرویس مجاز و provider است |
 | B2C Cart و Cart Persistence | B2C | Core فقط quote/availability و checkout validation ارائه می‌کند |
 | مشتریان خصوصی فروشگاه | Business | بدون مالکیت |
 | موجودی انبار کسب‌وکار | Business | بدون مالکیت |
@@ -35,6 +39,9 @@ Core تنها مالک داده‌ها و invariantهایی است که ماهی
 8. ماژول cart فعلی و collection وبی web_carts در Core منبع legacy هستند؛ مالکیت هدف cart به B2C منتقل می‌شود. Core همچنان قیمت/موجودی و شرایط سفارش را سمت سرور اعتبارسنجی می‌کند و سفارش رسمی بازار را ثبت می‌کند.
 9. Core می‌تواند projection عرضه کسب‌وکار را برای بازار نگهداری کند، اما منبع قیمت/موجودی tenant-local در Business باقی می‌ماند.
 10. هیچ workflow مالی Business یا Trade در Core بازسازی نمی‌شود.
+11. Business برای هر سفارش هم businessOrderCode محلی خود را حفظ می‌کند و هم orderCode یکتای دهات را از Core دریافت می‌کند.
+12. تمام ردیف‌های سفارش در order_items به‌صورت سند مستقل و با orderCode متصل می‌شوند؛ orderCode شناسه تجاری بین‌سرویسی است و _id صرفاً شناسه داخلی MongoDB.
+13. وضعیت جاری و event history در orderMeta است؛ Wallet document/transaction با referenceType=marketplace_order و referenceId=orderCode به سفارش وصل می‌شود.
 
 ## مرزهای باز برای ADR
 
