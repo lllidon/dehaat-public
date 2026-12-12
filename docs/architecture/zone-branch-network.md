@@ -25,7 +25,7 @@ Platform Admin
 - Zone Managers create branches in their zone and appoint or replace branch managers.
 - Branch Managers create, deactivate, and configure operational users (sales, warehouse, finance, and general branch staff) only within their own branch.
 - Branch Managers create and manage staff assignments within their own branch.
-- Staff assignments are separate from the user account. One account can later receive more than one assignment without duplicating identity records.
+- Staff assignments are separate from the user account. The current operational invariant is one active assignment per staff account; this keeps permission and data scope unambiguous. Multi-branch accounts can be introduced later with a scope-aware permission resolver.
 
 ## Data ownership and visibility
 
