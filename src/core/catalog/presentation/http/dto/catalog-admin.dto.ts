@@ -51,7 +51,7 @@ export class ProductAttributeDto {
   @ApiProperty() @IsString() @Matches(/^[a-z0-9][a-z0-9._-]*$/) key!: string;
   @ApiProperty() @IsString() @MaxLength(100) label!: string;
   @ApiProperty({ description: 'Values are stored as strings; multiselect values are JSON string arrays.' })
-  @IsString() @MaxLength(1000) value!: string;
+  @IsString() @MaxLength(500) value!: string;
   @ApiPropertyOptional({ enum: ProductAttributeType }) @IsOptional() @IsEnum(ProductAttributeType) valueType?: ProductAttributeType;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(30) unitCode?: string;
 }
