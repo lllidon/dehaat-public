@@ -198,8 +198,10 @@ export class BranchNetworkService {
     if (input.branchId) {
       branch = await this.branches.findOne({ _id: input.branchId, zoneId: input.zoneId, isActive: true }).lean().exec();
       if (!branch) throw new BadRequestException('The branch does not belong to the selected active zone.');
-      if (!this.isGlobal(actor) && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === input.zoneId)) {
-        throw new ForbiddenException('Only the zone manager can appoint a branch manager or staff in this zone.');
+      const hasZoneManagerScope = actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === input.zoneId);
+      const hasBranchManagerScope = actor.assignments.some(item => item.roleCode === 'branch_manager' && item.branchId === input.branchId);
+      if (!this.isGlobal(actor) && !hasZoneManagerScope && !(roleCode !== 'branch_manager' && hasBranchManagerScope)) {
+        throw new ForbiddenException('Only the zone manager or the manager of this branch can appoint this staff role.');
       }
       if (roleCode === 'branch_manager' && !this.isGlobal(actor) && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === input.zoneId)) {
         throw new ForbiddenException('Only the zone manager can appoint a branch manager.');
