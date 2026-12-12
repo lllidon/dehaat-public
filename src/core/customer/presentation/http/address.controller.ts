@@ -62,6 +62,8 @@ export class AddressController {
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }
+    const before = await this.addresses.findOne({ _id: id, customerId, isActive: true, deletedAt: null }).select('isDefault').lean().exec();
+    const wasDefault = before?.isDefault === true;
     const document = await this.addresses.findOneAndUpdate(
       { _id: id, customerId, isActive: true, deletedAt: null },
       { $set: body },
@@ -101,7 +103,7 @@ export class AddressController {
       { new: true },
     ).exec();
     if (!document) throw new NotFoundException('Address not found.');
-    if (document.isDefault) {
+    if (wasDefault) {
       const next = await this.addresses.findOne({
         customerId, isActive: true, deletedAt: null,
       }).sort({ createdAt: 1 }).exec();
