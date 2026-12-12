@@ -79,7 +79,7 @@ export class OrderRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
   buyerId?: Types.ObjectId | null;
 
-  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true, index: true })
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true })
   zoneId?: Types.ObjectId | null;
 
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true })
