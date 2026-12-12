@@ -264,7 +264,6 @@ export class BranchNetworkService {
       if (count !== [...new Set(input.permissions)].length) throw new BadRequestException('One or more permissions are unknown or inactive.');
     }
     if (input.isActive === true) {
-      const otherAssignments = await this.assignments.find({ userId: assignment.userId, status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
       await this.assignments.updateMany({ userId: assignment.userId, status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date(), updatedBy: new Types.ObjectId(actor.userId) } }).exec();
       if (assignment.roleCode === 'zone_manager') {
         const previous = await this.assignments.find({ zoneId: assignment.zoneId, roleCode: 'zone_manager', status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
