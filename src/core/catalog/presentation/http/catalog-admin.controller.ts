@@ -189,7 +189,14 @@ export class CatalogAdminController {
       if (!Object.values(ProductKind).includes(kind as ProductKind)) throw new BadRequestException('Invalid product kind.');
       query.kind = kind;
     }
-    if (search?.trim()) query.$text = { $search: search.trim() };
+    if (search?.trim()) {
+      const escapedSearch = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\    if (search?.trim()) query.$text = { $search: search.trim() };');
+      query.$or = [
+        { $text: { $search: search.trim() } },
+        { sku: { $regex: '^' + escapedSearch, $options: 'i' } },
+        { barcode: { $regex: '^' + escapedSearch, $options: 'i' } },
+      ];
+    }
 
     if (filtersJson) {
       if (!categoryId) throw new BadRequestException('Category must be selected before applying category filters.');
