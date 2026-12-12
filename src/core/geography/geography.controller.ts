@@ -16,7 +16,7 @@ export class GeographyController {
   @ApiOperation({ summary: 'List active provinces from the geography database.' })
   @ApiOkResponse({ description: 'Province code and name list.' })
   provincesList() {
-    return this.provinces.find({ isActive: true }).select({ _id: 0, code: 1, name: 1 })
+    return this.provinces.find({ $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select({ _id: 0, code: 1, name: 1 })
       .sort({ name: 1 }).lean().exec();
   }
 
@@ -25,10 +25,10 @@ export class GeographyController {
   @ApiOkResponse({ description: 'City code and name list.' })
   async citiesList(@Param('provinceCode') provinceCode: string) {
     if (!/^\d{1,10}$/.test(provinceCode)) throw new NotFoundException('Province not found.');
-    const province = await this.provinces.findOne({ code: provinceCode, isActive: true })
+    const province = await this.provinces.findOne({ code: provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] })
       .select({ _id: 0, code: 1 }).lean().exec();
     if (!province) throw new NotFoundException('Province not found.');
-    return this.cities.find({ provinceCode, isActive: true })
+    return this.cities.find({ provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] })
       .select({ _id: 0, code: 1, name: 1, provinceCode: 1 }).sort({ name: 1 }).lean().exec();
   }
 }
