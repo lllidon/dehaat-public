@@ -35,6 +35,10 @@ const permissions = [
  ['inspection.create','ثبت بازرسی'],['inspection.approve','تأیید بازرسی'],
  ['wallet.read','مشاهده کیف پول'],['wallet.manage','مدیریت کیف پول'],['wallet.settle','تسویه مالی'],['wallet.currency.manage','مدیریت واحدهای مالی و نرخ تبدیل'],['wallet.document.read','مشاهده اسناد مالی'],['wallet.reconcile','تطبیق و کنترل دفتر کل'],['wallet.adjust','ثبت اصلاحیه مالی'],['wallet.credit.manage','مدیریت اعتبار کیف پول'],['wallet.transfer','انتقال بین کیف پول‌ها'],
  ['role.assign','تخصیص نقش'],['role.revoke','لغو نقش'],
+ ['structure.zone.read','مشاهده زون‌ها'],['structure.zone.create','ایجاد زون'],['structure.zone.update','ویرایش زون'],
+ ['structure.branch.read','مشاهده شعب'],['structure.branch.create','ایجاد شعبه'],['structure.branch.update','ویرایش شعبه'],
+ ['structure.staff.read','مشاهده کاربران شعب'],['structure.staff.create','ایجاد کاربر شعبه'],['structure.staff.update','ویرایش دسترسی کاربر شعبه'],
+ ['order.assign','تخصیص سفارش به شعبه'],
 ];
 const roleIds = new Map();
 for (const [code,name,requiresApproval,allowedScopeTypes] of roles) {
