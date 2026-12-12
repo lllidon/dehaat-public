@@ -3,7 +3,7 @@ import {
   CUSTOMER_REPOSITORY,
   CustomerRepository,
 } from '../ports/customer.repository';
-import { normalizeEmail, normalizeMobile } from '../../domain/customer';
+import { normalizeEmail, normalizeMobile, normalizeNationalId } from '../../domain/customer';
 import { CustomerNotFoundError } from '../../domain/customer.errors';
 import { CustomerStatus } from '../../domain/customer-status';
 
@@ -11,6 +11,7 @@ export interface UpdateCustomerInput {
   firstName?: string;
   lastName?: string;
   mobile?: string;
+  nationalId?: string;
   email?: string | null;
   organization?: string;
   provinceCode?: string;
@@ -41,6 +42,7 @@ export class UpdateCustomerUseCase {
       ...(changes.firstName !== undefined && { firstName: changes.firstName.trim() }),
       ...(changes.lastName !== undefined && { lastName: changes.lastName.trim() }),
       ...(changes.mobile !== undefined && { mobile: normalizeMobile(changes.mobile) }),
+      ...(changes.nationalId !== undefined && { nationalId: normalizeNationalId(changes.nationalId) }),
       ...(changes.email !== undefined && { email: normalizeEmail(changes.email) }),
       ...(changes.organization !== undefined && { organization: changes.organization.trim() }),
       ...(changes.provinceCode !== undefined && { provinceCode: changes.provinceCode.trim() }),
