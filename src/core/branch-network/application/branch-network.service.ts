@@ -263,8 +263,26 @@ export class BranchNetworkService {
       const count = await this.permissions.countDocuments({ code: { $in: input.permissions }, isActive: true }).exec();
       if (count !== [...new Set(input.permissions)].length) throw new BadRequestException('One or more permissions are unknown or inactive.');
     }
+    if (input.isActive === true) {
+      const otherAssignments = await this.assignments.find({ userId: assignment.userId, status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
+      await this.assignments.updateMany({ userId: assignment.userId, status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date(), updatedBy: new Types.ObjectId(actor.userId) } }).exec();
+      if (assignment.roleCode === 'zone_manager') {
+        const previous = await this.assignments.find({ zoneId: assignment.zoneId, roleCode: 'zone_manager', status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
+        await this.assignments.updateMany({ zoneId: assignment.zoneId, roleCode: 'zone_manager', status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date(), updatedBy: new Types.ObjectId(actor.userId) } }).exec();
+        for (const userId of [...new Set(previous.map(item => String(item.userId)))]) await this.syncUserRoles(userId);
+        await this.zones.updateOne({ _id: assignment.zoneId }, { $set: { managerUserId: assignment.userId } }).exec();
+      }
+      if (assignment.roleCode === 'branch_manager' && assignment.branchId) {
+        const previous = await this.assignments.find({ branchId: assignment.branchId, roleCode: 'branch_manager', status: 'active', _id: { $ne: assignment._id } }).select('userId').lean().exec();
+        await this.assignments.updateMany({ branchId: assignment.branchId, roleCode: 'branch_manager', status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date(), updatedBy: new Types.ObjectId(actor.userId) } }).exec();
+        for (const userId of [...new Set(previous.map(item => String(item.userId)))]) await this.syncUserRoles(userId);
+        await this.branches.updateOne({ _id: assignment.branchId }, { $set: { managerUserId: assignment.userId } }).exec();
+      }
+    }
     assignment.set({ updatedBy: new Types.ObjectId(actor.userId), ...(input.permissions ? { permissions: [...new Set(input.permissions)] } : {}), ...(input.isActive !== undefined ? { status: input.isActive ? 'active' : 'inactive', effectiveFrom: input.isActive ? new Date() : assignment.effectiveFrom, effectiveUntil: input.isActive ? null : new Date() } : {}) });
     await assignment.save();
+    if (input.isActive === false && assignment.roleCode === 'zone_manager') await this.zones.updateOne({ _id: assignment.zoneId, managerUserId: assignment.userId }, { $set: { managerUserId: null } }).exec();
+    if (input.isActive === false && assignment.roleCode === 'branch_manager' && assignment.branchId) await this.branches.updateOne({ _id: assignment.branchId, managerUserId: assignment.userId }, { $set: { managerUserId: null } }).exec();
     await this.syncUserRoles(String(assignment.userId), input.isActive === true);
     return assignment.toObject();
   }
