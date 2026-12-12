@@ -22,7 +22,8 @@ Platform Admin
 
 - Platform Admin creates and deactivates zones and appoints zone managers.
 - A province can have one zone. The unique `provinceCode` index prevents duplicate zones, including inactive zones.
-- Zone Managers create branches in their zone and appoint branch managers.
+- Zone Managers create branches in their zone and appoint or replace branch managers.
+- Branch Managers create, deactivate, and configure operational users (sales, warehouse, finance, and general branch staff) only within their own branch.
 - Branch Managers create and manage staff assignments within their own branch.
 - Staff assignments are separate from the user account. One account can later receive more than one assignment without duplicating identity records.
 
@@ -50,8 +51,8 @@ Orders store `zoneId`, `branchId`, `branchAssignedAt`, and `branchAssignedBy`. A
 
 ## Role permission presets
 
-- `zone_manager`: branch lifecycle and branch staff administration, zone customer access, zone order visibility and branch assignment.
-- `branch_manager`: staff administration for the assigned branch, shared zone customer access, branch order operations and financial document access.
+- `zone_manager`: branch lifecycle, branch-manager appointment, zone customer access, zone order visibility and branch assignment. It cannot create operational staff directly.
+- `branch_manager`: operational staff administration within the assigned branch, shared zone customer access, branch order operations and financial document access.
 - `sales`: customer and address operations plus order operations.
 - `warehouse`: branch context and order operations.
 - `finance`: branch context and order financial documents.
