@@ -492,6 +492,17 @@ export class CatalogAdminController {
     const unit = await this.units.findOne({ code: code.toLowerCase() }).exec();
     if (!unit) throw new NotFoundException('Unit not found.');
     if (unit.isBase && body.factorToBase !== undefined && body.factorToBase !== 1) throw new BadRequestException('A base unit factor must remain 1.');
+    const changesConversion = body.factorToBase !== undefined && body.factorToBase !== unit.factorToBase;
+    if (body.isActive === false || changesConversion) {
+      const [productUse, attributeUse, dependentUnits] = await Promise.all([
+        this.products.exists({ archivedAt: null, $or: [{ baseUnitCode: unit.code }, { alternativeUnitCodes: unit.code }] }),
+        this.definitions.exists({ unitCode: unit.code, isActive: true }),
+        unit.isBase ? this.units.exists({ code: { $ne: unit.code }, baseUnitCode: unit.code, isActive: true }) : Promise.resolve(false),
+      ]);
+      if (productUse || attributeUse || (body.isActive === false && dependentUnits)) {
+        throw new ConflictException('This unit is referenced by products, category attributes or derived units. Remove those references before deactivating it or changing its conversion factor.');
+      }
+    }
     const document = await this.units.findOneAndUpdate({ code: unit.code }, { $set: body }, { new: true, runValidators: true }).exec();
     return document;
   }
