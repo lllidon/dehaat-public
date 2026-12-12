@@ -9,6 +9,7 @@ import { PASSWORD_HASHER, PasswordHasher } from '../../identity/application/port
 import { ProvinceRecord, CityRecord } from '../../geography/infrastructure/persistence/geography.schema';
 import { PanelPrincipal } from '../../identity/presentation/http/guards/panel-access.guard';
 import { ZoneRecord, BranchRecord } from '../infrastructure/persistence/branch-network.schema';
+import { CustomerRecord } from '../../customer/infrastructure/persistence/customer.schema';
 import { CreateBranchDto, CreateStaffDto, CreateZoneDto, UpdateBranchDto, UpdateStaffDto, UpdateZoneDto } from '../presentation/http/dto/branch-network.dto';
 
 const ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -62,6 +63,7 @@ export class BranchNetworkService {
     @InjectModel(PlatformUserRecord.name) private readonly users: Model<PlatformUserRecord>,
     @InjectModel(StaffAssignmentRecord.name) private readonly assignments: Model<StaffAssignmentRecord>,
     @InjectModel(PermissionRecord.name) private readonly permissions: Model<PermissionRecord>,
+    @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     @Inject(PASSWORD_HASHER) private readonly hasher: PasswordHasher,
   ) {}
 
@@ -98,7 +100,9 @@ export class BranchNetworkService {
     if (!province) throw new BadRequestException('Select a valid active province.');
     const code = (input.code || 'Z-' + province.code).toUpperCase();
     try {
-      return await this.zones.create({ code, name: input.name?.trim() || province.name.trim(), provinceCode: province.code, provinceName: province.name.trim(), description: input.description?.trim() });
+      const zone = await this.zones.create({ code, name: input.name?.trim() || province.name.trim(), provinceCode: province.code, provinceName: province.name.trim(), description: input.description?.trim() });
+      await this.customers.updateMany({ provinceCode: province.code, $or: [{ zoneId: null }, { zoneId: { $exists: false } }] }, { $set: { zoneId: zone._id } }).exec();
+      return zone;
     } catch (error: any) {
       if (error?.code === 11000) throw new ConflictException('A zone already exists for this province or code.');
       throw error;
@@ -111,6 +115,8 @@ export class BranchNetworkService {
     if (input.isActive === false) {
       await this.branches.updateMany({ zoneId: zone._id }, { $set: { isActive: false } }).exec();
       await this.assignments.updateMany({ zoneId: zone._id, status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+      await this.zones.updateOne({ _id: zone._id }, { $set: { managerUserId: null } }).exec();
+      await this.branches.updateMany({ zoneId: zone._id }, { $set: { managerUserId: null } }).exec();
     }
     return zone;
   }
@@ -142,12 +148,15 @@ export class BranchNetworkService {
     await this.assertBranchAccess(actor, branchId, true);
     const branch = await this.branches.findByIdAndUpdate(branchId, { $set: input }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
     if (!branch) throw new NotFoundException('Branch not found.');
-    if (input.isActive === false) await this.assignments.updateMany({ branchId: branch._id }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+    if (input.isActive === false) {
+      await this.assignments.updateMany({ branchId: branch._id, status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+      await this.branches.updateOne({ _id: branch._id }, { $set: { managerUserId: null } }).exec();
+    }
     return branch;
   }
 
   async listStaff(actor: PanelPrincipal, zoneId?: string, branchId?: string) {
-    const filter: Record<string, any> = { status: 'active' };
+    const filter: Record<string, any> = {};
     if (zoneId && !Types.ObjectId.isValid(zoneId)) throw new BadRequestException('Invalid zone identifier.');
     if (branchId && !Types.ObjectId.isValid(branchId)) throw new BadRequestException('Invalid branch identifier.');
     if (branchId) {
