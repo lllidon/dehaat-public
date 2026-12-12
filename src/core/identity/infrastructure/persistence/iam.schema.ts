@@ -25,4 +25,5 @@ export class StaffAssignmentRecord {
 }
 export const StaffAssignmentSchema=SchemaFactory.createForClass(StaffAssignmentRecord);
 StaffAssignmentSchema.index({userId:1,status:1,effectiveFrom:1,effectiveUntil:1},{name:'staff_assignment_user_active'});
+StaffAssignmentSchema.index({userId:1},{unique:true,partialFilterExpression:{status:'active'},name:'uniq_active_staff_assignment_per_user'});
 StaffAssignmentSchema.index({zoneId:1,branchId:1,status:1,roleCode:1},{name:'staff_assignment_scope_role'});
