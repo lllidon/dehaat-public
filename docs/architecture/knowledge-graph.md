@@ -26,8 +26,13 @@ flowchart TD
   OFFERPROJ --> PROD
   OFFERPROJ --> SOURCE[Business Offer Sync Reference]
   MARKET --> ORDER[Marketplace Order]
-  ORDER --> LINE[Order Line]
-  ORDER --> PAY[Payment Reference]
+  ORDER --> LINE[order_items]
+  ORDER --> META[orderMeta state + events]
+  META --> PAY[Payment Status]
+  META --> FUL[Fulfillment Status]
+  META --> SHIPSTATUS[Shipment Status]
+  META --> REFUND[Refund Status]
+  ORDER --> PAYDOC[Wallet Financial Documents by orderCode]
   ORDER --> FUL[Fulfillment]
   FUL --> SHIP[Shipment]
   SHIP --> VEH[Vehicle / Driver]
@@ -52,7 +57,10 @@ flowchart TD
 | Tenant Registry | نگاشت سازمان تأییدشده به tenant descriptor | Core |
 | Product / Category / Brand | کاتالوگ مرجع عمومی | Core |
 | Marketplace Offer Projection | نمایش/عرضه منتشرشده در بازار مرکزی با ارجاع به محصول و منبع فروشنده | Core؛ داده منبع قیمت/موجودی در Business یا عرضه‌دهنده |
-| Marketplace Order | سفارش ثبت‌شده در بازار مرکزی | Core |
+| Marketplace Order | سفارش ثبت‌شده در بازار مرکزی با orderCode سراسری و ردیف‌های مستقل | Core |
+| Order Item | snapshot مستقل هر قلم سفارش؛ اتصال با orderCode و orderId | Core |
+| Order Meta | وضعیت جاری و رویدادهای تغییرناپذیر سفارش/پرداخت/آماده‌سازی/حمل/بازپرداخت | Core |
+| Business Order Code | شماره داخلی سفارش در tenant؛ همراه با orderCode دهات نگهداری می‌شود | Business (شماره محلی) + Core (نگاشت) |
 | Shipment / Dispatch | اجرای لجستیک مشترک | Core Logistics |
 | Visitor Session / Event | رویداد بازدید و تعامل | Core Tracking |
 | B2C Cart | سبد پایدار مصرف‌کننده | خارج از Core؛ B2C (استخراج از web_carts) |
@@ -71,6 +79,28 @@ flowchart TD
 ## قواعد هویت و ارجاع
 
 شناسه‌های Core در API به‌عنوان reference منتشر می‌شوند. سرویس مصرف‌کننده نباید مدل Mongoose یا جزئیات persistence را import کند. برای snapshot سفارش، داده‌های ضروری معامله در زمان ثبت نگهداری می‌شوند تا تغییر کاتالوگ بعدی سابقه سفارش را تغییر ندهد.
+
+## Marketplace Order — موجودیت‌ها و روابط
+
+~~~mermaid
+flowchart TD
+  SOURCE[B2C / Business / Trade] -->|idempotent create| ORDER[orders]
+  COUNTER[order_counters: Jalali year + month] -->|atomic increment| ORDER
+  ORDER -->|orderCode + orderId| ITEM[order_items]
+  ORDER -->|one state record + many event records| META[orderMeta]
+  META --> ORDERSTATE[Order lifecycle]
+  META --> PAYMENT[Payment lifecycle]
+  META --> FULFILL[Fulfillment lifecycle]
+  META --> SHIPMENT[Shipment lifecycle]
+  META --> REFUND[Refund lifecycle]
+  ORDER -->|referenceId = orderCode| WALLET[Wallet financial documents]
+  BUSINESS[Business tenant] -->|businessOrderCode| ORDER
+~~~
+
+- `orderCode` نمونه: `D0509000001`؛ D + سال دو رقمی شمسی + ماه دو رقمی شمسی + شمارنده شش رقمی ماهانه.
+- شماره‌گذاری با ساعت تهران و شمارنده اتمیک MongoDB انجام می‌شود؛ شماره تخصیص‌یافته هرگز بازیافت نمی‌شود.
+- `orderMeta` هم snapshot وضعیت جاری و هم eventهای مستقل append-only را در همان collection نگهداری می‌کند؛ آرایه تاریخچه نامحدود داخل سند سفارش وجود ندارد.
+- برای کار با MongoDB standalone، ایجاد چندسندی با job پایدار و idempotent قابل بازیابی است و به replica set/transaction وابسته نیست.
 
 ## Wallet & Finance — موجودیت‌ها و روابط
 
@@ -94,7 +124,7 @@ flowchart TD
   JOURNAL --> ACCOUNT[Ledger Account]
   WALLET --> FX[Exchange Rate]
   WALLET --> WITHDRAWAL[Withdrawal Request]
-  ORDER[Marketplace Order - target] -. reserve/capture/settle .-> WALLET
+  ORDER[Marketplace Order] -. referenceType=marketplace_order; referenceId=orderCode .-> WALLET
   LOGISTICS[Logistics Trip] -. carrier settlement fact .-> WALLET
   PAYMENT[External Payment/Payout Provider] -. verified confirmation .-> WALLET
 ~~~
@@ -124,7 +154,7 @@ flowchart TD
 | Visitor Tracking | فقط persistence | schema نشست و رویداد و TTL موجود؛ ingestion API و consent enforcement وجود ندارد. |
 | Directory | فقط persistence | schema فهرست عمومی موجود؛ API و moderation وجود ندارد. |
 | Geography | فقط persistence و seed | داده استان/شهر موجود؛ API خواندن عمومی/داخلی وجود ندارد. |
-| Marketplace Order | پیاده‌سازی نشده در Core | در مدل هدف تعریف شده، اما ماژول/سرویس/controller سفارش در سورس Core وجود ندارد. |
+| Marketplace Order | نسخه اول عملیاتی | ماژول orders، header و line جدا، شماره‌گذاری شمسی، orderMeta state/event، API ایجاد و پیگیری و recovery job موجود؛ اتصال سه کانال، Logistics و settlement کامل‌تر لازم است. |
 | Inspection | پیاده‌سازی نشده در Core | تعدادی permission seed شده؛ ماژول عملیاتی بازرسی وجود ندارد. |
 | Payment Provider | پیاده‌سازی نشده | Wallet به تأیید بیرونی نیاز دارد؛ adapter و webhook provider وجود ندارد. |
 

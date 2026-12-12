@@ -23,11 +23,12 @@ src/
     organization/      # organization applications and review
     catalog/           # canonical catalog administration
     geography/         # province/city persistence and seed
-    audit/              # audit persistence schema
+    audit/             # audit persistence schema
     visitor-tracking/  # visitor session/event persistence
     directory/         # public directory persistence
-    logistics/         # dispatch, trips and delivery confirmation
-    analytics/         # sales facts and read models
+    orders/             # canonical marketplace order, items and orderMeta
+    logistics/          # dispatch, trips and delivery confirmation
+    analytics/          # sales facts and read models
     wallet/             # multi-currency wallet and financial journal
     health/             # liveness/readiness
 ~~~
@@ -47,11 +48,12 @@ src/
 - **Customer:** CRUD پنلی، بایگانی نرم و مدیریت آدرس.
 - **Organization:** درخواست و بررسی ارتقای حساب؛ چرخه Tenant Registry و resolve API هنوز تکمیل نشده است.
 - **Catalog:** مدیریت پنلی دسته‌بندی، برند، محصول، واحد و ویژگی‌ها؛ API عمومی و trusted read/sync نیازمند تکمیل است.
+- **Marketplace Orders:** نسخه اول ثبت سفارش مرکزی، شماره‌گذاری شمسی ماهانه، جداسازی اقلام، وضعیت‌ها و تاریخچه رویدادها؛ اتصال کامل به سفارشات سه سامانه، برگشت وجه و تسویه هنوز نیازمند توسعه است.
 - **Logistics:** نسخه اول درخواست حمل، ناوگان، تجمیع، تخصیص کرایه و تأیید تحویل.
 - **Analytics:** ورود رویداد فروش و گزارش‌های مدیریتی نسخه اول.
 - **Wallet & Finance:** کیف پول چندواحدی، دفتر کل دوطرفه، اسناد مالی، انتقال، رزرو، برداشت و تطبیق مالی.
 - **Audit، Visitor Tracking، Directory و Geography:** فعلاً persistence/seed؛ سرویس‌ها و APIهای عملیاتی آن‌ها نیازمند تکمیل‌اند.
-- **Marketplace Order و Inspection:** در مدل هدف تعریف شده‌اند اما هنوز در Core پیاده‌سازی نشده‌اند.
+- **Inspection:** هنوز ماژول عملیاتی ندارد.
 
 ## مستندات معماری
 
@@ -59,6 +61,7 @@ src/
 - مرزهای مالکیت دامنه: docs/architecture/boundaries.md
 - گراف دانش: docs/architecture/knowledge-graph.md
 - تحلیل شکاف و نقشه تکمیل هسته: docs/architecture/core-gap-analysis-v1.md
+- سفارشات بازار مرکزی: docs/architecture/marketplace-orders-v1.md
 - مسیرهای API: docs/architecture/api-routing.md
 - کیف پول و امور مالی: docs/architecture/wallet-finance-v1.md
 - لجستیک: docs/architecture/logistics-v1.md

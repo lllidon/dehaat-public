@@ -1,0 +1,714 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  OnModuleInit,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { createHash } from 'node:crypto';
+import { Model, Types } from 'mongoose';
+import {
+  OrderBuyerType,
+  OrderChannel,
+  OrderCreationStatus,
+  OrderCreationJobStatus,
+  OrderFulfillmentStatus,
+  OrderMetaProcessingStatus,
+  OrderMetaRecordType,
+  OrderMetaScope,
+  OrderPaymentStatus,
+  OrderRefundStatus,
+  OrderShipmentStatus,
+  OrderSourceSystem,
+  OrderStatus,
+} from './domain/order.enums';
+import { formatDehaatOrderCode, getJalaliOrderPeriod } from './domain/order-number';
+import { multiplyMinorByQuantityMilli, sumMinorAmounts } from './domain/order-money';
+import {
+  OrderCounterRecord,
+  OrderCreationJobRecord,
+  OrderItemRecord,
+  OrderMetaRecord,
+  OrderRecord,
+} from './infrastructure/persistence/order.schema';
+import { CreateOrderDto, CreateOrderMetaEventDto } from './presentation/http/dto/order.dto';
+import { WalletService } from '../wallet/wallet.service';
+
+type OrderActor = {
+  actorType: 'user' | 'service' | 'system';
+  actorId?: string | null;
+};
+
+const STATUS_FIELD: Record<OrderMetaScope, string> = {
+  [OrderMetaScope.ORDER]: 'orderStatus',
+  [OrderMetaScope.PAYMENT]: 'paymentStatus',
+  [OrderMetaScope.FULFILLMENT]: 'fulfillmentStatus',
+  [OrderMetaScope.SHIPMENT]: 'shipmentStatus',
+  [OrderMetaScope.REFUND]: 'refundStatus',
+};
+
+const TRANSITIONS: Record<OrderMetaScope, Record<string, string[]>> = {
+  [OrderMetaScope.ORDER]: {
+    [OrderStatus.PENDING_ACCEPTANCE]: [OrderStatus.ACCEPTED, OrderStatus.REJECTED, OrderStatus.CANCELLED],
+    [OrderStatus.ACCEPTED]: [OrderStatus.PREPARING, OrderStatus.CANCELLED],
+    [OrderStatus.PREPARING]: [OrderStatus.READY_FOR_DISPATCH, OrderStatus.CANCELLED],
+    [OrderStatus.READY_FOR_DISPATCH]: [OrderStatus.IN_FULFILLMENT, OrderStatus.CANCELLED],
+    [OrderStatus.IN_FULFILLMENT]: [OrderStatus.PARTIALLY_DELIVERED, OrderStatus.DELIVERED, OrderStatus.CANCELLED],
+    [OrderStatus.PARTIALLY_DELIVERED]: [OrderStatus.DELIVERED, OrderStatus.RETURN_REQUESTED],
+    [OrderStatus.DELIVERED]: [OrderStatus.RETURN_REQUESTED, OrderStatus.CLOSED],
+    [OrderStatus.RETURN_REQUESTED]: [OrderStatus.RETURNED, OrderStatus.CLOSED],
+    [OrderStatus.RETURNED]: [OrderStatus.CLOSED],
+  },
+  [OrderMetaScope.PAYMENT]: {
+    [OrderPaymentStatus.PENDING]: [OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
+    [OrderPaymentStatus.AUTHORIZED]: [OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED, OrderPaymentStatus.CANCELLED],
+    [OrderPaymentStatus.FAILED]: [OrderPaymentStatus.PENDING, OrderPaymentStatus.CANCELLED],
+    [OrderPaymentStatus.PAID]: [OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED],
+    [OrderPaymentStatus.PARTIALLY_REFUNDED]: [OrderPaymentStatus.REFUNDED],
+  },
+  [OrderMetaScope.FULFILLMENT]: {
+    [OrderFulfillmentStatus.NOT_STARTED]: [OrderFulfillmentStatus.ACCEPTED],
+    [OrderFulfillmentStatus.ACCEPTED]: [OrderFulfillmentStatus.PREPARING],
+    [OrderFulfillmentStatus.PREPARING]: [OrderFulfillmentStatus.READY],
+    [OrderFulfillmentStatus.READY]: [OrderFulfillmentStatus.PARTIALLY_FULFILLED, OrderFulfillmentStatus.FULFILLED],
+    [OrderFulfillmentStatus.PARTIALLY_FULFILLED]: [OrderFulfillmentStatus.FULFILLED],
+  },
+  [OrderMetaScope.SHIPMENT]: {
+    [OrderShipmentStatus.NOT_READY]: [OrderShipmentStatus.READY, OrderShipmentStatus.CANCELLED],
+    [OrderShipmentStatus.READY]: [OrderShipmentStatus.ASSIGNED, OrderShipmentStatus.CANCELLED],
+    [OrderShipmentStatus.ASSIGNED]: [OrderShipmentStatus.PICKED_UP, OrderShipmentStatus.CANCELLED],
+    [OrderShipmentStatus.PICKED_UP]: [OrderShipmentStatus.IN_TRANSIT],
+    [OrderShipmentStatus.IN_TRANSIT]: [OrderShipmentStatus.PARTIALLY_DELIVERED, OrderShipmentStatus.DELIVERED, OrderShipmentStatus.FAILED],
+    [OrderShipmentStatus.PARTIALLY_DELIVERED]: [OrderShipmentStatus.DELIVERED, OrderShipmentStatus.RETURNED],
+    [OrderShipmentStatus.FAILED]: [OrderShipmentStatus.READY, OrderShipmentStatus.CANCELLED],
+    [OrderShipmentStatus.DELIVERED]: [OrderShipmentStatus.RETURNED],
+  },
+  [OrderMetaScope.REFUND]: {
+    [OrderRefundStatus.NOT_REQUESTED]: [OrderRefundStatus.REQUESTED],
+    [OrderRefundStatus.REQUESTED]: [OrderRefundStatus.APPROVED, OrderRefundStatus.REJECTED],
+    [OrderRefundStatus.APPROVED]: [OrderRefundStatus.PROCESSING],
+    [OrderRefundStatus.PROCESSING]: [OrderRefundStatus.PARTIALLY_REFUNDED, OrderRefundStatus.REFUNDED, OrderRefundStatus.FAILED],
+    [OrderRefundStatus.PARTIALLY_REFUNDED]: [OrderRefundStatus.REFUNDED],
+    [OrderRefundStatus.FAILED]: [OrderRefundStatus.REQUESTED],
+  },
+};
+
+function canonicalize(value: any): any {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === 'object' && !(value instanceof Date)) {
+    return Object.keys(value).sort().reduce((result: Record<string, unknown>, key) => {
+      result[key] = canonicalize(value[key]);
+      return result;
+    }, {});
+  }
+  return value;
+}
+
+function fingerprint(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
+}
+
+function objectId(value?: string | null): Types.ObjectId | null {
+  if (!value) return null;
+  if (!Types.ObjectId.isValid(value)) throw new BadRequestException('A valid MongoDB ObjectId is required.');
+  return new Types.ObjectId(value);
+}
+
+@Injectable()
+export class OrderService implements OnModuleInit {
+  private readonly logger = new Logger(OrderService.name);
+  constructor(
+    @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>,
+    @InjectModel(OrderItemRecord.name) private readonly items: Model<OrderItemRecord>,
+    @InjectModel(OrderCounterRecord.name) private readonly counters: Model<OrderCounterRecord>,
+    @InjectModel(OrderCreationJobRecord.name) private readonly creationJobs: Model<OrderCreationJobRecord>,
+    @InjectModel(OrderMetaRecord.name) private readonly meta: Model<OrderMetaRecord>,
+    private readonly wallet: WalletService,
+  ) {}
+
+  private async nextOrderCode(now = new Date()): Promise<string> {
+    const period = getJalaliOrderPeriod(now);
+    const prefix = 'D';
+    const key = prefix + ':' + period.year + ':' + period.month;
+    let counter: any;
+    try {
+      counter = await this.counters.findOneAndUpdate(
+        { key },
+        {
+          $inc: { value: 1 },
+          $setOnInsert: { key, jalaliYear: period.year, jalaliMonth: Number(period.month), prefix },
+        },
+        { upsert: true, new: true, setDefaultsOnInsert: true },
+      ).exec();
+    } catch (error: any) {
+      // Concurrent first writers can race on the unique period key; retry against the winner.
+      if (error?.code !== 11000) throw error;
+      counter = await this.counters.findOneAndUpdate(
+        { key },
+        { $inc: { value: 1 } },
+        { new: true },
+      ).exec();
+    }
+    if (!counter || counter.value > 999999) {
+      throw new ServiceUnavailableException('The monthly Dehaat order number capacity has been exhausted.');
+    }
+    return formatDehaatOrderCode(period.year2, period.month, counter.value, prefix);
+  }
+
+  private validateSource(dto: CreateOrderDto): void {
+    const expected: Record<OrderChannel, OrderSourceSystem> = {
+      [OrderChannel.B2C]: OrderSourceSystem.B2C,
+      [OrderChannel.BUSINESS]: OrderSourceSystem.BUSINESS,
+      [OrderChannel.TRADE]: OrderSourceSystem.TRADE,
+    };
+    if (dto.sourceSystem !== OrderSourceSystem.CORE_PANEL && expected[dto.channel] !== dto.sourceSystem) {
+      throw new BadRequestException('The sourceSystem does not match the order channel.');
+    }
+    if (dto.channel === OrderChannel.BUSINESS && (!dto.sellerTenantId || !dto.businessOrderCode?.trim())) {
+      throw new BadRequestException('Business orders require sellerTenantId and businessOrderCode.');
+    }
+    if (dto.channel !== OrderChannel.BUSINESS && dto.businessOrderCode) {
+      throw new BadRequestException('businessOrderCode is reserved for orders originating in a Business tenant.');
+    }
+    if (dto.buyerType === OrderBuyerType.GUEST && dto.buyerId) {
+      throw new BadRequestException('Guest orders must not contain a registered buyerId.');
+    }
+  }
+
+  private buildTotals(dto: CreateOrderDto) {
+    const sellerLines: number[] = [];
+    const customerLines: number[] = [];
+    const discounts: number[] = [];
+    const taxes: number[] = [];
+    const quantitiesByUnit = new Map<string, number>();
+
+    for (const item of dto.items) {
+      const sellerSubtotal = multiplyMinorByQuantityMilli(item.sellerUnitPriceMinor, item.quantityMilli);
+      const customerSubtotal = multiplyMinorByQuantityMilli(item.customerUnitPriceMinor, item.quantityMilli);
+      const discount = item.lineDiscountMinor ?? 0;
+      const tax = item.lineTaxMinor ?? 0;
+      if (discount > customerSubtotal) {
+        throw new BadRequestException('A line discount cannot exceed its customer subtotal.');
+      }
+      sellerLines.push(sellerSubtotal);
+      customerLines.push(customerSubtotal);
+      discounts.push(discount);
+      taxes.push(tax);
+      const unitCode = item.unitCode.toUpperCase();
+      const currentQuantity = quantitiesByUnit.get(unitCode) ?? 0;
+      const nextQuantity = BigInt(currentQuantity) + BigInt(item.quantityMilli);
+      if (nextQuantity > BigInt(Number.MAX_SAFE_INTEGER)) throw new BadRequestException('Quantity total exceeds the safe integer range.');
+      quantitiesByUnit.set(unitCode, Number(nextQuantity));
+    }
+
+    const sellerSubtotalMinor = sumMinorAmounts(sellerLines);
+    const customerSubtotalMinor = sumMinorAmounts(customerLines);
+    const discountMinor = sumMinorAmounts([...discounts, dto.discountMinor ?? 0]);
+    const taxMinor = sumMinorAmounts([...taxes, dto.taxMinor ?? 0]);
+    const shippingMinor = dto.shippingMinor ?? 0;
+    const platformFeeMinor = dto.platformFeeMinor ?? 0;
+    if (discountMinor > customerSubtotalMinor) {
+      throw new BadRequestException('Total discounts cannot exceed the customer subtotal.');
+    }
+    const grandTotalMinor = customerSubtotalMinor - discountMinor + taxMinor + shippingMinor;
+    if (!Number.isSafeInteger(grandTotalMinor) || grandTotalMinor < 0 || grandTotalMinor > Number.MAX_SAFE_INTEGER) {
+      throw new BadRequestException('The calculated order total is outside the safe monetary range.');
+    }
+    return {
+      sellerSubtotalMinor,
+      customerSubtotalMinor,
+      discountMinor,
+      taxMinor,
+      shippingMinor,
+      platformFeeMinor,
+      grandTotalMinor,
+      quantityTotals: [...quantitiesByUnit.entries()].map(([unitCode, quantityMilli]) => ({ unitCode, quantityMilli })),
+    };
+  }
+
+  async onModuleInit(): Promise<void> {
+    const pendingJobs = await this.creationJobs.find({ status: OrderCreationJobStatus.PENDING })
+      .sort({ createdAt: 1 }).limit(100).exec();
+    for (const job of pendingJobs) {
+      try {
+        await this.resumeCreationJob(job);
+      } catch (error: any) {
+        this.logger.warn('Order creation recovery is pending for ' + job.orderCode + ': ' + (error?.message ?? 'unknown error'));
+      }
+    }
+
+    const pendingEvents = await this.meta.find({
+      recordType: OrderMetaRecordType.EVENT,
+      processingStatus: OrderMetaProcessingStatus.PENDING,
+    }).sort({ occurredAt: 1 }).limit(500).exec();
+    for (const event of pendingEvents) {
+      try {
+        await this.processMetaEvent(event);
+      } catch (error: any) {
+        this.logger.warn('Order meta event recovery is pending for ' + event.orderCode + ': ' + (error?.message ?? 'unknown error'));
+      }
+    }
+  }
+
+  async createOrder(dto: CreateOrderDto) {
+    this.validateSource(dto);
+    const requestFingerprint = fingerprint(dto);
+    let job = await this.creationJobs.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+
+    if (job && job.requestFingerprint !== requestFingerprint) {
+      throw new ConflictException('This order idempotencyKey has already been used with a different payload.');
+    }
+
+    if (!job) {
+      const existingOrder = await this.orders.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+      if (existingOrder && existingOrder.requestFingerprint !== requestFingerprint) {
+        throw new ConflictException('This order idempotencyKey has already been used with a different payload.');
+      }
+      const orderCode = existingOrder?.orderCode ?? await this.nextOrderCode();
+      try {
+        job = await this.creationJobs.create({
+          idempotencyKey: dto.idempotencyKey,
+          orderCode,
+          requestFingerprint,
+          payload: dto,
+          status: OrderCreationJobStatus.PENDING,
+          attempts: 0,
+        });
+      } catch (error: any) {
+        if (error?.code !== 11000) throw error;
+        job = await this.creationJobs.findOne({ idempotencyKey: dto.idempotencyKey }).exec();
+        if (!job || job.requestFingerprint !== requestFingerprint) {
+          throw new ConflictException('The order idempotency key or generated order code is already registered.');
+        }
+      }
+    }
+
+    if (!job) throw new ServiceUnavailableException('The order creation job could not be persisted.');
+    if (job.status === OrderCreationJobStatus.COMPLETED) {
+      return this.getOrderDetail(job.orderCode);
+    }
+    await this.resumeCreationJob(job);
+    return this.getOrderDetail(job.orderCode);
+  }
+
+  private async resumeCreationJob(job: any): Promise<void> {
+    const dto = job.payload as CreateOrderDto | null;
+    if (!dto) {
+      if (job.status === OrderCreationJobStatus.COMPLETED) return;
+      throw new ServiceUnavailableException('The pending order creation job has no recovery payload.');
+    }
+    this.validateSource(dto);
+    const totals = this.buildTotals(dto);
+    let order = await this.orders.findOne({ idempotencyKey: job.idempotencyKey }).exec();
+
+    if (!order) {
+      try {
+        order = await this.orders.create({
+          orderCode: job.orderCode,
+          idempotencyKey: job.idempotencyKey,
+          requestFingerprint: job.requestFingerprint,
+          channel: dto.channel,
+          sourceSystem: dto.sourceSystem,
+          sourceOrderId: dto.sourceOrderId ?? null,
+          businessOrderCode: dto.businessOrderCode ?? null,
+          sellerTenantId: objectId(dto.sellerTenantId),
+          sellerOrganizationId: objectId(dto.sellerOrganizationId),
+          buyerType: dto.buyerType,
+          buyerId: objectId(dto.buyerId),
+          buyerSnapshot: dto.buyerSnapshot,
+          sellerSnapshot: dto.sellerSnapshot ?? null,
+          deliverySnapshot: dto.deliverySnapshot ?? null,
+          currencyCode: dto.currencyCode.toUpperCase(),
+          itemsCount: dto.items.length,
+          ...totals,
+          creationStatus: OrderCreationStatus.CREATING,
+          placedAt: dto.placedAt ? new Date(dto.placedAt) : new Date(),
+          actorType: 'service',
+          note: dto.note ?? null,
+        });
+      } catch (error: any) {
+        if (error?.code !== 11000) throw error;
+        order = await this.orders.findOne({ idempotencyKey: job.idempotencyKey }).exec();
+        if (!order || order.orderCode !== job.orderCode) {
+          throw new ConflictException('The source order or generated Dehaat order code is already registered.');
+        }
+      }
+    }
+
+    if (!order || order.requestFingerprint !== job.requestFingerprint || order.orderCode !== job.orderCode) {
+      throw new ConflictException('The persisted order does not match its durable creation job.');
+    }
+
+    await this.persistItems(order, dto);
+    await this.ensureInitialMeta(order, dto.sourceSystem);
+    const itemCount = await this.items.countDocuments({ orderCode: order.orderCode });
+    if (itemCount !== dto.items.length) {
+      throw new ServiceUnavailableException('Order items are incomplete. The durable creation job will be retried.');
+    }
+
+    if (order.creationStatus !== OrderCreationStatus.READY) {
+      await this.orders.updateOne(
+        { _id: order._id, creationStatus: OrderCreationStatus.CREATING },
+        { $set: { creationStatus: OrderCreationStatus.READY, readyAt: new Date() } },
+      ).exec();
+    }
+
+    await this.creationJobs.updateOne(
+      { _id: job._id, status: OrderCreationJobStatus.PENDING },
+      {
+        $set: {
+          status: OrderCreationJobStatus.COMPLETED,
+          payload: null,
+          completedAt: new Date(),
+          lastError: null,
+        },
+        $inc: { attempts: 1 },
+      },
+    ).exec();
+  }
+
+  private async persistItems(order: OrderRecord, dto: CreateOrderDto): Promise<void> {
+    const operations = dto.items.map((item, index) => {
+      const lineSellerSubtotalMinor = multiplyMinorByQuantityMilli(item.sellerUnitPriceMinor, item.quantityMilli);
+      const lineCustomerSubtotalMinor = multiplyMinorByQuantityMilli(item.customerUnitPriceMinor, item.quantityMilli);
+      const lineDiscountMinor = item.lineDiscountMinor ?? 0;
+      const lineTaxMinor = item.lineTaxMinor ?? 0;
+      if (lineDiscountMinor > lineCustomerSubtotalMinor) {
+        throw new BadRequestException('A line discount cannot exceed its customer subtotal.');
+      }
+      const lineTotalMinor = lineCustomerSubtotalMinor - lineDiscountMinor + lineTaxMinor;
+      return {
+        updateOne: {
+          filter: { orderCode: order.orderCode, lineNo: index + 1 },
+          update: {
+            $setOnInsert: {
+              orderId: order._id,
+              orderCode: order.orderCode,
+              lineNo: index + 1,
+              sourceItemId: item.sourceItemId ?? null,
+              sourceProductId: item.sourceProductId ?? null,
+              productId: objectId(item.productId),
+              productSku: item.productSku ?? null,
+              productName: item.productName,
+              brandId: objectId(item.brandId),
+              brandName: item.brandName ?? null,
+              categoryId: objectId(item.categoryId),
+              categoryName: item.categoryName ?? null,
+              variantSnapshot: item.variantSnapshot ?? null,
+              productSnapshot: item.productSnapshot ?? null,
+              sellerTenantId: objectId(item.sellerTenantId ?? dto.sellerTenantId),
+              sellerOrganizationId: objectId(item.sellerOrganizationId ?? dto.sellerOrganizationId),
+              quantityMilli: item.quantityMilli,
+              unitCode: item.unitCode.toUpperCase(),
+              unitName: item.unitName,
+              baseUnitCode: item.baseUnitCode.toUpperCase(),
+              unitConversionNumerator: item.unitConversionNumerator ?? 1,
+              unitConversionDenominator: item.unitConversionDenominator ?? 1,
+              sellerUnitPriceMinor: item.sellerUnitPriceMinor,
+              customerUnitPriceMinor: item.customerUnitPriceMinor,
+              lineSellerSubtotalMinor,
+              lineCustomerSubtotalMinor,
+              lineDiscountMinor,
+              lineTaxMinor,
+              lineTotalMinor,
+              imageUrl: item.imageUrl ?? null,
+              note: item.note ?? null,
+            },
+          },
+          upsert: true,
+        },
+      };
+    });
+    if (operations.length) {
+      await this.items.bulkWrite(operations as any, { ordered: true });
+    }
+  }
+
+  private async ensureInitialMeta(order: OrderRecord, sourceSystem: OrderSourceSystem): Promise<void> {
+    const now = new Date();
+    await this.meta.findOneAndUpdate(
+      { orderCode: order.orderCode, recordType: OrderMetaRecordType.STATE },
+      {
+        $setOnInsert: {
+          recordType: OrderMetaRecordType.STATE,
+          orderId: order._id,
+          orderCode: order.orderCode,
+          orderStatus: OrderStatus.PENDING_ACCEPTANCE,
+          paymentStatus: OrderPaymentStatus.PENDING,
+          fulfillmentStatus: OrderFulfillmentStatus.NOT_STARTED,
+          shipmentStatus: OrderShipmentStatus.NOT_READY,
+          refundStatus: OrderRefundStatus.NOT_REQUESTED,
+          actorType: 'system',
+          sourceSystem,
+          occurredAt: now,
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).exec();
+
+    try {
+      await this.meta.create({
+        recordType: OrderMetaRecordType.EVENT,
+        orderId: order._id,
+        orderCode: order.orderCode,
+        scope: OrderMetaScope.ORDER,
+        eventType: 'order.created',
+        toStatus: OrderStatus.PENDING_ACCEPTANCE,
+        idempotencyKey: 'order:' + order.orderCode + ':created',
+        eventFingerprint: fingerprint({ orderCode: order.orderCode, eventType: 'order.created' }),
+        processingStatus: OrderMetaProcessingStatus.APPLIED,
+        actorType: 'system',
+        sourceSystem,
+        occurredAt: now,
+        appliedAt: now,
+      });
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+    }
+  }
+
+  private assertOrderCode(orderCode: string): void {
+    if (!/^D\d{10}$/.test(orderCode)) {
+      throw new BadRequestException('orderCode must use the Dehaat format DYYMMNNNNNN.');
+    }
+  }
+
+  async getOrderDetail(orderCode: string) {
+    this.assertOrderCode(orderCode);
+    const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).lean().exec();
+    if (!order) throw new NotFoundException('Order not found.');
+    const [items, meta] = await Promise.all([
+      this.items.find({ orderCode }).sort({ lineNo: 1 }).lean().exec(),
+      this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).lean().exec(),
+    ]);
+    return { order, items, meta };
+  }
+
+  async listOrders(query: Record<string, any> = {}) {
+    const limit = Math.min(200, Math.max(1, Number(query.limit) || 50));
+    const skip = Math.min(100000, Math.max(0, Number(query.skip) || 0));
+    const filter: Record<string, any> = { creationStatus: OrderCreationStatus.READY };
+    if (query.channel) {
+      if (!Object.values(OrderChannel).includes(query.channel)) throw new BadRequestException('Invalid order channel.');
+      filter.channel = query.channel;
+    }
+    if (query.orderCode) filter.orderCode = String(query.orderCode).toUpperCase();
+    if (query.sellerTenantId) filter.sellerTenantId = objectId(String(query.sellerTenantId));
+    if (query.from || query.to) {
+      filter.placedAt = {};
+      if (query.from) {
+        const from = new Date(query.from);
+        if (Number.isNaN(from.getTime())) throw new BadRequestException('Invalid from date.');
+        filter.placedAt.$gte = from;
+      }
+      if (query.to) {
+        const to = new Date(query.to);
+        if (Number.isNaN(to.getTime())) throw new BadRequestException('Invalid to date.');
+        filter.placedAt.$lt = to;
+      }
+    }
+
+    if (query.orderStatus || query.paymentStatus || query.shipmentStatus) {
+      const metaFilter: Record<string, any> = { recordType: OrderMetaRecordType.STATE };
+      if (query.orderStatus) metaFilter.orderStatus = query.orderStatus;
+      if (query.paymentStatus) metaFilter.paymentStatus = query.paymentStatus;
+      if (query.shipmentStatus) metaFilter.shipmentStatus = query.shipmentStatus;
+      const states = await this.meta.find(metaFilter).select('orderCode').limit(10000).lean().exec();
+      const codes = states.map((state: any) => state.orderCode);
+      if (!codes.length) return { items: [], total: 0, limit, skip };
+      if (typeof filter.orderCode === 'string') {
+        if (!codes.includes(filter.orderCode)) return { items: [], total: 0, limit, skip };
+      } else {
+        filter.orderCode = { $in: codes };
+      }
+    }
+
+    const [orders, total] = await Promise.all([
+      this.orders.find(filter).sort({ placedAt: -1, _id: -1 }).skip(skip).limit(limit).lean().exec(),
+      this.orders.countDocuments(filter),
+    ]);
+    const states = orders.length
+      ? await this.meta.find({ recordType: OrderMetaRecordType.STATE, orderCode: { $in: orders.map((x: any) => x.orderCode) } }).lean().exec()
+      : [];
+    const stateByCode = new Map(states.map((state: any) => [state.orderCode, state]));
+    return {
+      items: orders.map((order: any) => ({ order, meta: stateByCode.get(order.orderCode) ?? null })),
+      total,
+      limit,
+      skip,
+    };
+  }
+
+  async listOrderItems(orderCode: string) {
+    this.assertOrderCode(orderCode);
+    await this.requireOrder(orderCode);
+    return this.items.find({ orderCode }).sort({ lineNo: 1 }).lean().exec();
+  }
+
+  async getOrderMeta(orderCode: string) {
+    this.assertOrderCode(orderCode);
+    await this.requireOrder(orderCode);
+    return this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).lean().exec();
+  }
+
+  async listOrderEvents(orderCode: string, limit = 100) {
+    this.assertOrderCode(orderCode);
+    await this.requireOrder(orderCode);
+    return this.meta.find({ orderCode, recordType: OrderMetaRecordType.EVENT })
+      .sort({ occurredAt: -1, _id: -1 })
+      .limit(Math.min(500, Math.max(1, Number(limit) || 100)))
+      .lean().exec();
+  }
+
+  private async requireOrder(orderCode: string) {
+    const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).select('_id').lean().exec();
+    if (!order) throw new NotFoundException('Order not found.');
+    return order;
+  }
+
+  async applyMetaEvent(orderCode: string, dto: CreateOrderMetaEventDto, actor: OrderActor) {
+    this.assertOrderCode(orderCode);
+    const order = await this.requireOrder(orderCode);
+    const sourceSystem = dto.sourceSystem ?? OrderSourceSystem.CORE_PANEL;
+    const eventFingerprint = fingerprint({
+      orderCode,
+      scope: dto.scope,
+      eventType: dto.eventType,
+      toStatus: dto.toStatus,
+      reason: dto.reason ?? null,
+      metadata: dto.metadata ?? null,
+      sourceSystem,
+    });
+
+    let event = await this.meta.findOne({
+      recordType: OrderMetaRecordType.EVENT,
+      idempotencyKey: dto.idempotencyKey,
+    }).exec();
+
+    if (event) {
+      if (event.eventFingerprint !== eventFingerprint) {
+        throw new ConflictException('This order event idempotencyKey has already been used with a different payload.');
+      }
+      return this.processMetaEvent(event);
+    }
+
+    const state = await this.meta.findOne({
+      orderCode,
+      recordType: OrderMetaRecordType.STATE,
+    }).lean().exec();
+    if (!state) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
+
+    const field = STATUS_FIELD[dto.scope];
+    const fromStatus = (state as any)[field] as string;
+    if (!fromStatus || !TRANSITIONS[dto.scope][fromStatus]?.includes(dto.toStatus)) {
+      throw new ConflictException('The requested order status transition is not permitted.');
+    }
+
+    try {
+      event = await this.meta.create({
+        recordType: OrderMetaRecordType.EVENT,
+        orderId: order._id,
+        orderCode,
+        scope: dto.scope,
+        eventType: dto.eventType,
+        fromStatus,
+        toStatus: dto.toStatus,
+        idempotencyKey: dto.idempotencyKey,
+        eventFingerprint,
+        processingStatus: OrderMetaProcessingStatus.PENDING,
+        actorType: actor.actorType,
+        actorId: objectId(actor.actorId),
+        sourceSystem,
+        reason: dto.reason ?? null,
+        metadata: dto.metadata ?? null,
+        correlationId: dto.correlationId ?? null,
+        occurredAt: new Date(),
+      });
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      event = await this.meta.findOne({
+        recordType: OrderMetaRecordType.EVENT,
+        idempotencyKey: dto.idempotencyKey,
+      }).exec();
+      if (!event || event.eventFingerprint !== eventFingerprint) {
+        throw new ConflictException('The order event idempotency key is already in use.');
+      }
+    }
+    if (!event) throw new ServiceUnavailableException('The order event could not be recorded.');
+    return this.processMetaEvent(event);
+  }
+
+  private async processMetaEvent(event: any) {
+    if (event.processingStatus === OrderMetaProcessingStatus.APPLIED) {
+      return { event, duplicate: true };
+    }
+    if (event.processingStatus === OrderMetaProcessingStatus.REJECTED) {
+      throw new ConflictException(event.rejectionReason ?? 'The order event was rejected.');
+    }
+    const field = STATUS_FIELD[event.scope as OrderMetaScope];
+    const state = await this.meta.findOne({
+      orderCode: event.orderCode,
+      recordType: OrderMetaRecordType.STATE,
+    }).exec();
+    if (!state) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
+
+    const current = (state as any)[field] as string;
+    if (current === event.toStatus) {
+      const applied = await this.meta.findByIdAndUpdate(
+        event._id,
+        { $set: { processingStatus: OrderMetaProcessingStatus.APPLIED, appliedAt: new Date() } },
+        { new: true },
+      ).exec();
+      return { event: applied, duplicate: true };
+    }
+    if (current !== event.fromStatus) {
+      await this.meta.updateOne(
+        { _id: event._id, processingStatus: OrderMetaProcessingStatus.PENDING },
+        {
+          $set: {
+            processingStatus: OrderMetaProcessingStatus.REJECTED,
+            rejectionReason: 'The order status changed before this event could be applied.',
+          },
+        },
+      ).exec();
+      throw new ConflictException('The order status changed before this event could be applied.');
+    }
+
+    const updatedState = await this.meta.findOneAndUpdate(
+      { _id: state._id, [field]: event.fromStatus },
+      { $set: { [field]: event.toStatus, updatedAt: new Date() } },
+      { new: true },
+    ).exec();
+
+    if (!updatedState) {
+      const latest = await this.meta.findById(state._id).lean().exec();
+      if ((latest as any)?.[field] !== event.toStatus) {
+        throw new ConflictException('A concurrent order status transition won. Retry with a new event key.');
+      }
+    }
+
+    const applied = await this.meta.findByIdAndUpdate(
+      event._id,
+      { $set: { processingStatus: OrderMetaProcessingStatus.APPLIED, appliedAt: new Date() } },
+      { new: true },
+    ).exec();
+    return { event: applied, duplicate: false };
+  }
+
+  async financialDocuments(orderCode: string) {
+    this.assertOrderCode(orderCode);
+    await this.requireOrder(orderCode);
+    const [current, legacy] = await Promise.all([
+      this.wallet.listDocuments({ referenceType: 'marketplace_order', referenceId: orderCode, limit: 200 }),
+      this.wallet.listDocuments({ referenceType: 'order', referenceId: orderCode, limit: 200 }),
+    ]);
+    return {
+      orderCode,
+      referenceType: 'marketplace_order',
+      documents: [...current, ...legacy],
+    };
+  }
+}

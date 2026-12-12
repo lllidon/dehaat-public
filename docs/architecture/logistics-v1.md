@@ -6,13 +6,17 @@ The order/commerce service remains the source of truth for orders, customer frei
 
 ## Lifecycle
 
-1. Commerce posts an idempotent `orderId` to `POST /api/integration/logistics/ready-orders` after the customer freight has been collected.
+1. Commerce posts both its source-system `orderId` and the canonical Dehaat `orderCode` to `POST /api/integration/logistics/ready-orders` after the customer freight has been collected. The canonical orderCode is the cross-service reference; orderId is retained only for source compatibility.
 2. Core stores a transport request and returns a one-time six-digit delivery code. The trusted commerce/notification service must deliver that code to the customer; only a bcrypt hash is persisted.
 3. Operations registers drivers and vehicles, then creates a consolidated trip from compatible ready requests.
 4. Core validates driver qualification and license expiry, vehicle shipment-class support, refrigeration needs, weight and volume capacity, and that every customer freight amount is already paid.
 5. The trip carrier quote is split across shipments proportionally to each order's originally quoted customer freight (the default allocation basis). Weight or volume can be selected explicitly for special carrier contracts. Integer rounding remainder is assigned to the final allocation so allocations sum exactly to the carrier quote.
 6. Customer freight remains the amount collected per order before consolidation. Platform transport margin is `sum(customerFreightKarsas) - carrierCostKarsas`. A trip cannot be created with a negative margin.
 7. Trip transitions are guarded. Once in transit, the trusted integration verifies each customer's delivery code. The trip is completed when all its shipments are delivered.
+
+## Marketplace order metadata
+
+The canonical order lifecycle and shipment projection are owned by the Orders module. Logistics integrations should append idempotent `shipment` scope events to `POST /api/integration/orders/:orderCode/meta/events` for ready, assigned, picked-up, in-transit, delivered, failed and cancelled transitions. The event source is `dehaat-logistics`; stable event idempotency keys must include the orderCode and transition. Logistics request/trip collections remain operational records and are not a replacement for the cross-channel orderMeta history.
 
 ## Important financial boundary
 

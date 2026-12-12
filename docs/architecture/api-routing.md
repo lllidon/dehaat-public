@@ -21,7 +21,14 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 - POST /api/integration/logistics/ready-orders
 - POST /api/integration/analytics/sales-events
 - POST /api/integration/wallets/:walletId/deposits
+- GET /api/panel/orders
+- GET /api/panel/orders/:orderCode
+- GET /api/panel/orders/:orderCode/meta/events
+- GET /api/panel/orders/:orderCode/financial
+- POST /api/panel/orders/:orderCode/meta/events
 - POST /api/integration/organizations/applications
+- POST /api/integration/orders
+- POST /api/integration/orders/:orderCode/meta/events
 
 نمونه /api/web/cart صرفاً الگوی نام‌گذاری است. مالکیت Cart مصرف‌کننده با dehaat-b2c است و endpoint آن در Core پیاده نمی‌شود.
 
@@ -38,6 +45,14 @@ API route بر اساس audience و سطح دسترسی جدا می‌شود؛ r
 - endpoint محافظت‌شده باید Bearer scheme و نقش‌های مجاز را مستند کند.
 - DTOها باید نمونه و محدودیت فیلدها داشته باشند.
 - endpointهای internal در مستند جداگانه و محدودشده منتشر خواهند شد؛ نباید در Swagger عمومی قابل مشاهده باشند.
+
+## Marketplace Orders
+
+- شماره تجاری دهات مستقل از MongoDB ObjectId است: `DYYMMNNNNNN`.
+- Business باید شماره داخلی tenant خود را در `businessOrderCode` بفرستد؛ Core شماره سراسری `orderCode` را تولید می‌کند.
+- هر ردیف در `order_items` سند جداگانه است و با `orderCode` به سفارش متصل می‌شود.
+- وضعیت‌های سفارش و تاریخچه در `orderMeta` نگهداری می‌شوند؛ رویدادهای status باید idempotent و مطابق transition map باشند.
+- اسناد مالی Wallet با `referenceType=marketplace_order` و `referenceId=orderCode` به سفارش مرتبط می‌شوند.
 
 ## قواعد نام‌گذاری
 

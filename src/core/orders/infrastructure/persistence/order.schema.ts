@@ -1,0 +1,417 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Schema as MongoSchema, Types } from 'mongoose';
+import {
+  OrderBuyerType,
+  OrderChannel,
+  OrderCreationStatus,
+  OrderCreationJobStatus,
+  OrderFulfillmentStatus,
+  OrderMetaProcessingStatus,
+  OrderMetaRecordType,
+  OrderMetaScope,
+  OrderPaymentStatus,
+  OrderRefundStatus,
+  OrderShipmentStatus,
+  OrderSourceSystem,
+  OrderStatus,
+} from '../../domain/order.enums';
+
+@Schema({ _id: false, strict: 'throw' })
+export class OrderQuantityTotal {
+  @Prop({ required: true, trim: true, uppercase: true, maxlength: 30 })
+  unitCode!: string;
+
+  @Prop({ required: true, min: 1, max: Number.MAX_SAFE_INTEGER })
+  quantityMilli!: number;
+}
+const orderQuantityTotalSchema = SchemaFactory.createForClass(OrderQuantityTotal);
+
+@Schema({
+  collection: 'orders',
+  timestamps: true,
+  versionKey: 'revision',
+  optimisticConcurrency: true,
+  strict: 'throw',
+})
+export class OrderRecord {
+  @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
+  orderCode!: string;
+
+  @Prop({ required: true, trim: true, immutable: true, maxlength: 160 })
+  idempotencyKey!: string;
+
+  @Prop({ required: true, trim: true, immutable: true, match: /^[a-f0-9]{64}$/ })
+  requestFingerprint!: string;
+
+  @Prop({ required: true, enum: Object.values(OrderChannel) })
+  channel!: OrderChannel;
+
+  @Prop({ required: true, enum: Object.values(OrderSourceSystem) })
+  sourceSystem!: OrderSourceSystem;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  sourceOrderId?: string;
+
+  @Prop({ trim: true, maxlength: 80, immutable: true })
+  businessOrderCode?: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  sellerTenantId?: Types.ObjectId | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  sellerOrganizationId?: Types.ObjectId | null;
+
+  @Prop({ required: true, enum: Object.values(OrderBuyerType), immutable: true })
+  buyerType!: OrderBuyerType;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  buyerId?: Types.ObjectId | null;
+
+  @Prop({ type: MongoSchema.Types.Mixed, required: true, immutable: true })
+  buyerSnapshot!: Record<string, unknown>;
+
+  @Prop({ type: MongoSchema.Types.Mixed, default: null, immutable: true })
+  sellerSnapshot?: Record<string, unknown> | null;
+
+  @Prop({ type: MongoSchema.Types.Mixed, default: null, immutable: true })
+  deliverySnapshot?: Record<string, unknown> | null;
+
+  @Prop({ required: true, uppercase: true, trim: true, match: /^[A-Z][A-Z0-9]{1,11}$/ })
+  currencyCode!: string;
+
+  @Prop({ required: true, min: 1, max: 500 })
+  itemsCount!: number;
+
+  @Prop({ type: [orderQuantityTotalSchema], default: [] })
+  quantityTotals!: OrderQuantityTotal[];
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER })
+  sellerSubtotalMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER })
+  customerSubtotalMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  discountMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  taxMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  shippingMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0 })
+  platformFeeMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER })
+  grandTotalMinor!: number;
+
+  @Prop({ required: true, enum: Object.values(OrderCreationStatus), default: OrderCreationStatus.CREATING })
+  creationStatus!: OrderCreationStatus;
+
+  @Prop({ type: Date, required: true, immutable: true })
+  placedAt!: Date;
+
+  @Prop({ type: Date, default: null })
+  readyAt?: Date | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  createdBy?: Types.ObjectId | null;
+
+  @Prop({ required: true, enum: ['user', 'service', 'system'], default: 'service' })
+  actorType!: 'user' | 'service' | 'system';
+
+  @Prop({ trim: true, maxlength: 1000 })
+  note?: string;
+
+  createdAt: Date;
+  updatedAt: Date;
+  revision?: number;
+}
+export const OrderSchema = SchemaFactory.createForClass(OrderRecord);
+OrderSchema.index({ orderCode: 1 }, { unique: true, name: 'uniq_dehaat_order_code' });
+OrderSchema.index({ idempotencyKey: 1 }, { unique: true, name: 'uniq_order_idempotency_key' });
+OrderSchema.index(
+  { sellerTenantId: 1, businessOrderCode: 1 },
+  {
+    unique: true,
+    name: 'uniq_business_order_code_per_tenant',
+    partialFilterExpression: { businessOrderCode: { $type: 'string' } },
+  },
+);
+OrderSchema.index(
+  { sourceSystem: 1, sourceOrderId: 1 },
+  {
+    unique: true,
+    name: 'uniq_source_order_per_system',
+    partialFilterExpression: { sourceOrderId: { $type: 'string' } },
+  },
+);
+OrderSchema.index({ channel: 1, creationStatus: 1, placedAt: -1 });
+OrderSchema.index({ sellerTenantId: 1, placedAt: -1 });
+OrderSchema.index({ buyerId: 1, placedAt: -1 });
+
+@Schema({
+  collection: 'order_items',
+  timestamps: true,
+  versionKey: false,
+  strict: 'throw',
+})
+export class OrderItemRecord {
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true, immutable: true })
+  orderId!: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
+  orderCode!: string;
+
+  @Prop({ required: true, min: 1, max: 500 })
+  lineNo!: number;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  sourceItemId?: string;
+
+  @Prop({ trim: true, maxlength: 120, immutable: true })
+  sourceProductId?: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  productId?: Types.ObjectId | null;
+
+  @Prop({ trim: true, maxlength: 80, immutable: true })
+  productSku?: string;
+
+  @Prop({ required: true, trim: true, maxlength: 240, immutable: true })
+  productName!: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  brandId?: Types.ObjectId | null;
+
+  @Prop({ trim: true, maxlength: 160, immutable: true })
+  brandName?: string;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  categoryId?: Types.ObjectId | null;
+
+  @Prop({ trim: true, maxlength: 160, immutable: true })
+  categoryName?: string;
+
+  @Prop({ type: MongoSchema.Types.Mixed, default: null, immutable: true })
+  variantSnapshot?: Record<string, unknown> | null;
+
+  @Prop({ type: MongoSchema.Types.Mixed, default: null, immutable: true })
+  productSnapshot?: Record<string, unknown> | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  sellerTenantId?: Types.ObjectId | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, immutable: true })
+  sellerOrganizationId?: Types.ObjectId | null;
+
+  @Prop({ required: true, min: 1, max: Number.MAX_SAFE_INTEGER, immutable: true })
+  quantityMilli!: number;
+
+  @Prop({ required: true, trim: true, uppercase: true, maxlength: 30, immutable: true })
+  unitCode!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 80, immutable: true })
+  unitName!: string;
+
+  @Prop({ required: true, trim: true, uppercase: true, maxlength: 30, immutable: true })
+  baseUnitCode!: string;
+
+  @Prop({ required: true, min: 1, max: Number.MAX_SAFE_INTEGER, default: 1, immutable: true })
+  unitConversionNumerator!: number;
+
+  @Prop({ required: true, min: 1, max: Number.MAX_SAFE_INTEGER, default: 1, immutable: true })
+  unitConversionDenominator!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, immutable: true })
+  sellerUnitPriceMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, immutable: true })
+  customerUnitPriceMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, immutable: true })
+  lineSellerSubtotalMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, immutable: true })
+  lineCustomerSubtotalMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0, immutable: true })
+  lineDiscountMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, default: 0, immutable: true })
+  lineTaxMinor!: number;
+
+  @Prop({ required: true, min: 0, max: Number.MAX_SAFE_INTEGER, immutable: true })
+  lineTotalMinor!: number;
+
+  @Prop({ trim: true, maxlength: 600, immutable: true })
+  imageUrl?: string;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  note?: string;
+
+  createdAt: Date;
+  updatedAt: Date;
+}
+export const OrderItemSchema = SchemaFactory.createForClass(OrderItemRecord);
+OrderItemSchema.index({ orderCode: 1, lineNo: 1 }, { unique: true, name: 'uniq_order_line_number' });
+OrderItemSchema.index({ orderId: 1, lineNo: 1 });
+OrderItemSchema.index({ productId: 1, createdAt: -1 });
+OrderItemSchema.index({ sellerTenantId: 1, createdAt: -1 });
+
+@Schema({ collection: 'order_counters', timestamps: false, versionKey: false, strict: 'throw' })
+export class OrderCounterRecord {
+  @Prop({ required: true, trim: true })
+  key!: string;
+
+  @Prop({ required: true, min: 0, max: 999999 })
+  value!: number;
+
+  @Prop({ required: true, min: 1300, max: 1599 })
+  jalaliYear!: number;
+
+  @Prop({ required: true, min: 1, max: 12 })
+  jalaliMonth!: number;
+
+  @Prop({ required: true, trim: true, uppercase: true, match: /^[A-Z]$/ })
+  prefix!: string;
+}
+export const OrderCounterSchema = SchemaFactory.createForClass(OrderCounterRecord);
+OrderCounterSchema.index({ key: 1 }, { unique: true, name: 'uniq_order_counter_period' });
+
+@Schema({
+  collection: 'order_creation_jobs',
+  timestamps: true,
+  versionKey: false,
+  strict: 'throw',
+})
+export class OrderCreationJobRecord {
+  @Prop({ required: true, trim: true, maxlength: 160 })
+  idempotencyKey!: string;
+
+  @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
+  orderCode!: string;
+
+  @Prop({ required: true, trim: true, immutable: true, match: /^[a-f0-9]{64}$/ })
+  requestFingerprint!: string;
+
+  @Prop({ type: MongoSchema.Types.Mixed, default: null })
+  payload?: Record<string, unknown> | null;
+
+  @Prop({ required: true, enum: Object.values(OrderCreationJobStatus), default: OrderCreationJobStatus.PENDING })
+  status!: OrderCreationJobStatus;
+
+  @Prop({ required: true, min: 0, default: 0 })
+  attempts!: number;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  lastError?: string;
+
+  @Prop({ type: Date, default: null })
+  completedAt?: Date | null;
+}
+export const OrderCreationJobSchema = SchemaFactory.createForClass(OrderCreationJobRecord);
+OrderCreationJobSchema.index({ idempotencyKey: 1 }, { unique: true, name: 'uniq_order_creation_job_idempotency' });
+OrderCreationJobSchema.index({ orderCode: 1 }, { unique: true, name: 'uniq_order_creation_job_code' });
+OrderCreationJobSchema.index({ status: 1, createdAt: 1 });
+
+@Schema({
+  collection: 'orderMeta',
+  timestamps: true,
+  versionKey: false,
+  strict: 'throw',
+})
+export class OrderMetaRecord {
+  @Prop({ required: true, enum: Object.values(OrderMetaRecordType) })
+  recordType!: OrderMetaRecordType;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true, immutable: true })
+  orderId!: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
+  orderCode!: string;
+
+  // State snapshot fields; populated only on recordType=state.
+  @Prop({ type: String, enum: Object.values(OrderStatus) })
+  orderStatus?: OrderStatus;
+
+  @Prop({ type: String, enum: Object.values(OrderPaymentStatus) })
+  paymentStatus?: OrderPaymentStatus;
+
+  @Prop({ type: String, enum: Object.values(OrderFulfillmentStatus) })
+  fulfillmentStatus?: OrderFulfillmentStatus;
+
+  @Prop({ type: String, enum: Object.values(OrderShipmentStatus) })
+  shipmentStatus?: OrderShipmentStatus;
+
+  @Prop({ type: String, enum: Object.values(OrderRefundStatus) })
+  refundStatus?: OrderRefundStatus;
+
+  @Prop({ type: String, enum: Object.values(OrderMetaScope) })
+  scope?: OrderMetaScope;
+
+  @Prop({ trim: true, maxlength: 100 })
+  eventType?: string;
+
+  @Prop({ trim: true, maxlength: 80 })
+  fromStatus?: string;
+
+  @Prop({ trim: true, maxlength: 80 })
+  toStatus?: string;
+
+  @Prop({ trim: true, maxlength: 160 })
+  idempotencyKey?: string;
+
+  @Prop({ trim: true, maxlength: 64 })
+  eventFingerprint?: string;
+
+  @Prop({ type: String, enum: Object.values(OrderMetaProcessingStatus) })
+  processingStatus?: OrderMetaProcessingStatus;
+
+  @Prop({ required: true, enum: ['user', 'service', 'system'], default: 'service' })
+  actorType!: 'user' | 'service' | 'system';
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  actorId?: Types.ObjectId | null;
+
+  @Prop({ type: String, enum: Object.values(OrderSourceSystem), default: OrderSourceSystem.CORE_PANEL })
+  sourceSystem!: OrderSourceSystem;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  reason?: string;
+
+  @Prop({ type: MongoSchema.Types.Mixed, default: null })
+  metadata?: Record<string, unknown> | null;
+
+  @Prop({ trim: true, maxlength: 120 })
+  correlationId?: string;
+
+  @Prop({ type: Date, required: true })
+  occurredAt!: Date;
+
+  @Prop({ type: Date, default: null })
+  appliedAt?: Date | null;
+
+  @Prop({ trim: true, maxlength: 500 })
+  rejectionReason?: string;
+}
+export const OrderMetaSchema = SchemaFactory.createForClass(OrderMetaRecord);
+OrderMetaSchema.index(
+  { orderCode: 1 },
+  {
+    unique: true,
+    name: 'uniq_order_meta_state',
+    partialFilterExpression: { recordType: OrderMetaRecordType.STATE },
+  },
+);
+OrderMetaSchema.index(
+  { idempotencyKey: 1 },
+  {
+    unique: true,
+    name: 'uniq_order_meta_event_idempotency',
+    partialFilterExpression: { recordType: OrderMetaRecordType.EVENT },
+  },
+);
+OrderMetaSchema.index({ orderCode: 1, recordType: 1, occurredAt: -1 });
+OrderMetaSchema.index({ scope: 1, toStatus: 1, occurredAt: -1 });

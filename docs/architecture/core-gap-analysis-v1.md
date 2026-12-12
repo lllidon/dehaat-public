@@ -28,7 +28,7 @@ The status is a source review, not a claim that adjacent B2C/Business/Trade repo
 | Logistics | Implemented first slice | Ready-order intake, driver/vehicle registry, compatibility checks, consolidated trips, fare allocation, delivery-code verification | Driver identity/ownership, rate-limited code verification, robust idempotency/recovery, GPS, routing and carrier settlement |
 | Sales Analytics | Implemented first slice | Idempotent event ingestion and sales summary/seller/category/trend endpoints | Event schema versioning, payload conflict detection, source validation, richer reconciliation and privacy controls |
 | Wallet & Finance | Implemented first slice | Multi-unit wallets, integer minor amounts, available/reserved/credit balances, double-entry documents, transfers, FX, deposits, withdrawals, adjustments, reconciliation and trial balance | Payment-provider settlement, refunds/reversals, accounting periods, formal chart policy, stronger operational recovery and end-to-end tests |
-| Marketplace Orders | Not implemented in Core | Target entities appear in architecture documents only | Order aggregate, line snapshots, lifecycle/state machine, idempotency, cancellation/refund facts and integration contract |
+| Marketplace Orders | Implemented first slice | Canonical order header, separate order_items, Jalali monthly orderCode, Business local code mapping, orderMeta state/event records, idempotent create/event APIs and standalone-safe recovery jobs | Source repository adapters, service principals, split/partial fulfilment, return/refund rules, Logistics event wiring, Wallet orchestration and durable outbox |
 | Inspections | Not implemented in Core | Seeded permission names only | Inspection policies, assignments, evidence, decisions and audit |
 | Payment gateway / payout provider | Not implemented in Core | Wallet posting endpoints expect upstream payment/payout confirmation | Provider adapters, verified webhooks, reconciliation, dispute/refund flow |
 | Notifications | Not implemented in Core | Logistics returns a delivery code for an upstream notifier | Notification contracts, delivery status and retry policy |
@@ -43,7 +43,7 @@ The status is a source review, not a claim that adjacent B2C/Business/Trade repo
 5. The IAM seed creates role_permissions, but panel login currently issues the access claim from platform_users.access. Effective permissions are not calculated from the role-permission relation. Customer scoped-role assignments are also not evaluated by the panel guard.
 6. audit_logs has a schema but no shared audit writer/interceptor was found. Wallet currently writes to its own wallet_audit_events; other domain mutations are not covered by a common audit pipeline.
 7. visitor-tracking, directory and geography are registered modules but currently expose schemas rather than operational controllers/services.
-8. The knowledge graph is a target-domain model. Marketplace orders, inspection, tenant resolution and offer projection must be marked planned until their operational implementations exist.
+8. Marketplace Orders now has an operational first slice in Core. Inspection, tenant resolution and offer projection remain target/planned until their operational implementations exist.
 
 ## Critical cross-cutting gaps
 
@@ -55,11 +55,13 @@ The status is a source review, not a claim that adjacent B2C/Business/Trade repo
 - Resolve effective panel permissions consistently from direct grants and role grants. Add explicit scope evaluation for organization, tenant, region and resource.
 - Prevent privilege escalation through self-assignment, wildcard grants and changes to the final active platform administrator.
 
-**B. Marketplace order lifecycle**
-- Implement the Core-owned marketplace order aggregate in line with the ownership decision: order, line snapshots, buyer/seller references, accepted/preparing/ready/dispatch/delivered/cancelled/refunded transitions, state transition guards and idempotent commands.
-- Preserve immutable product, unit, quantity, seller price, buyer quote, fee and freight snapshots at order creation.
-- Keep B2C cart persistence in B2C and Business invoices/stock/customer ledgers in Business. Core owns the cross-channel marketplace order and orchestration contract, not the private operational ledgers of each tenant.
-- Define cancellation, partial fulfilment, partial delivery, return and refund facts before wiring wallet settlement.
+**B. Marketplace order lifecycle — first slice implemented; integration hardening remains**
+- Core now has canonical orders, separately stored order_items, Jalali monthly orderCode, Business local code mapping, immutable product/price/unit snapshots, idempotent create commands, orderMeta state/event history and startup recovery for standalone MongoDB.
+- Integrate B2C, Business and Trade source repositories through the create-order API and publish versioned shared DTOs.
+- Bind the real source actor to a service principal and signed user/customer assertion; do not trust a caller-supplied buyerId alone.
+- Connect Business acceptance/preparation, B2C payment/fulfilment and Logistics shipment events to orderMeta.
+- Define split orders, line-level partial fulfilment, partial cancellation, returns and refund caps before enabling automated wallet settlement.
+- Keep B2C cart persistence in B2C and Business invoices/stock/customer ledgers in Business. Core owns the cross-channel marketplace order and orchestration contract, not private tenant ledgers.
 
 **C. Tenant and catalog integration contracts**
 - Implement tenant resolve/active/suspend endpoints and tenant lifecycle service; the registry schema alone is insufficient for Business onboarding.

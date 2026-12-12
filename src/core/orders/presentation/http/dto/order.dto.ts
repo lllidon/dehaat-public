@@ -1,0 +1,328 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsMongoId,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  OrderBuyerType,
+  OrderChannel,
+  OrderMetaScope,
+  OrderSourceSystem,
+} from '../../../domain/order.enums';
+
+export class CreateOrderItemDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  productId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sourceItemId?: string;
+
+  @ApiPropertyOptional({ description: 'Original product identifier in the source channel.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sourceProductId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  productSku?: string;
+
+  @ApiProperty()
+  @IsString()
+  @MaxLength(240)
+  productName!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  brandId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  brandName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  categoryId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  categoryName?: string;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  variantSnapshot?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  productSnapshot?: Record<string, unknown>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  sellerTenantId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  sellerOrganizationId?: string;
+
+  @ApiProperty({ description: 'Quantity multiplied by 1000. Example: 1.250 units = 1250.' })
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  quantityMilli!: number;
+
+  @ApiProperty({ example: 'KG' })
+  @IsString()
+  @Matches(/^[A-Za-z][A-Za-z0-9_-]{0,29}$/)
+  unitCode!: string;
+
+  @ApiProperty({ example: 'کیلوگرم' })
+  @IsString()
+  @MaxLength(80)
+  unitName!: string;
+
+  @ApiProperty({ example: 'G' })
+  @IsString()
+  @Matches(/^[A-Za-z][A-Za-z0-9_-]{0,29}$/)
+  baseUnitCode!: string;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  unitConversionNumerator?: number;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  unitConversionDenominator?: number;
+
+  @ApiProperty({ description: 'Seller unit price in integer minor units.' })
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  sellerUnitPriceMinor!: number;
+
+  @ApiProperty({ description: 'Customer-facing unit price in integer minor units.' })
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  customerUnitPriceMinor!: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  lineDiscountMinor?: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  lineTaxMinor?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(600)
+  imageUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+export class CreateOrderDto {
+  @ApiProperty({ enum: OrderChannel })
+  @IsEnum(OrderChannel)
+  channel!: OrderChannel;
+
+  @ApiProperty({ enum: OrderSourceSystem })
+  @IsEnum(OrderSourceSystem)
+  sourceSystem!: OrderSourceSystem;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sourceOrderId?: string;
+
+  @ApiProperty({ example: 'dehaat-b2c:checkout:unique-request-id' })
+  @IsString()
+  @MaxLength(160)
+  @Matches(/^[A-Za-z0-9:_-]{12,160}$/)
+  idempotencyKey!: string;
+
+  @ApiPropertyOptional({ description: 'Original order number in the Business tenant.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  businessOrderCode?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  sellerTenantId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  sellerOrganizationId?: string;
+
+  @ApiProperty({ enum: OrderBuyerType })
+  @IsEnum(OrderBuyerType)
+  buyerType!: OrderBuyerType;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsMongoId()
+  buyerId?: string;
+
+  @ApiProperty({ type: Object })
+  @IsObject()
+  buyerSnapshot!: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  sellerSnapshot?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  deliverySnapshot?: Record<string, unknown>;
+
+  @ApiProperty({ example: 'KARSA' })
+  @IsString()
+  @Matches(/^[A-Za-z][A-Za-z0-9]{1,11}$/)
+  currencyCode!: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  discountMinor?: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  taxMinor?: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  shippingMinor?: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  platformFeeMinor?: number;
+
+  @ApiProperty({ type: [CreateOrderItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => CreateOrderItemDto)
+  items!: CreateOrderItemDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  placedAt?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+export class CreateOrderMetaEventDto {
+  @ApiProperty({ enum: OrderMetaScope })
+  @IsEnum(OrderMetaScope)
+  scope!: OrderMetaScope;
+
+  @ApiProperty({ example: 'status_changed' })
+  @IsString()
+  @MaxLength(100)
+  eventType!: string;
+
+  @ApiProperty({ example: 'paid' })
+  @IsString()
+  @MaxLength(80)
+  toStatus!: string;
+
+  @ApiProperty({ example: 'dehaat-business:order:D0509000001:payment:paid' })
+  @IsString()
+  @MaxLength(160)
+  @Matches(/^[A-Za-z0-9:_-]{12,160}$/)
+  idempotencyKey!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  correlationId?: string;
+
+  @ApiPropertyOptional({ enum: OrderSourceSystem })
+  @IsOptional()
+  @IsEnum(OrderSourceSystem)
+  sourceSystem?: OrderSourceSystem;
+}

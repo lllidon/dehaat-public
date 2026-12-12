@@ -31,7 +31,7 @@ const permissions = [
  ['logistics.driver.read','مشاهده رانندگان'],['logistics.driver.manage','مدیریت رانندگان'],['logistics.vehicle.read','مشاهده ناوگان'],['logistics.vehicle.manage','مدیریت ناوگان'],['logistics.request.read','مشاهده درخواست‌های حمل'],['logistics.trip.read','مشاهده سفرهای حمل'],['logistics.trip.create','ایجاد حمل تجمیعی'],['logistics.trip.update','مدیریت وضعیت سفر'],
  ['analytics.sales.read','مشاهده تحلیل فروش'],['customer.address.create','ایجاد آدرس'],['customer.address.update','ویرایش آدرس'],['customer.address.delete','حذف آدرس'],
  ['catalog.product.read','مشاهده محصول'],['catalog.product.create','ایجاد محصول'],['catalog.product.update','ویرایش محصول'],['catalog.product.publish','انتشار محصول'],
- ['order.read','مشاهده سفارش'],['order.accept','پذیرش سفارش'],['order.deliver','تحویل سفارش'],
+ ['order.read','مشاهده سفارش'],['order.accept','پذیرش سفارش'],['order.deliver','تحویل سفارش'],['order.manage','مدیریت وضعیت سفارش'],['order.financial.read','مشاهده تراکنش‌های مالی سفارش'],
  ['inspection.create','ثبت بازرسی'],['inspection.approve','تأیید بازرسی'],
  ['wallet.read','مشاهده کیف پول'],['wallet.manage','مدیریت کیف پول'],['wallet.settle','تسویه مالی'],['wallet.currency.manage','مدیریت واحدهای مالی و نرخ تبدیل'],['wallet.document.read','مشاهده اسناد مالی'],['wallet.reconcile','تطبیق و کنترل دفتر کل'],['wallet.adjust','ثبت اصلاحیه مالی'],['wallet.credit.manage','مدیریت اعتبار کیف پول'],['wallet.transfer','انتقال بین کیف پول‌ها'],
  ['role.assign','تخصیص نقش'],['role.revoke','لغو نقش'],
@@ -55,7 +55,7 @@ const mappings = {
  business_owner:['catalog.product.read','catalog.product.create','catalog.product.update','order.read','order.accept'],
  business_staff:['catalog.product.read','order.read'],
  support:['customer.address.read','order.read'],
- finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read'],
+ finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read','order.financial.read'],
  regional_manager:['inspection.create','inspection.approve','order.read'],
 };
 for (const [roleCode,codes] of Object.entries(mappings)) for (const code of codes) {

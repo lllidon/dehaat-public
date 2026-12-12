@@ -30,6 +30,11 @@ All cross-service references are identifiers and versioned API contracts. Other 
 | visitor_sessions | Visitor Tracking | Anonymous visitor/session lifecycle and consent scope |
 | visitor_events | Visitor Tracking | Minimal, time-bounded behavioral events |
 | public_directory_entries | Directory | Public supplier/producer/service-provider directory projection |
+| orders | Marketplace Orders | Canonical cross-channel order header, public Dehaat order code and monetary snapshots |
+| order_items | Marketplace Orders | One immutable product/unit/price snapshot per order line, linked by orderCode and orderId |
+| orderMeta | Marketplace Orders | Current order/payment/fulfillment/shipment/refund states and append-only event records |
+| order_counters | Marketplace Orders | Atomic monthly Jalali sequence counters |
+| order_creation_jobs | Marketplace Orders | Durable idempotent multi-collection order creation and standalone MongoDB recovery |
 
 ## Field groups
 
@@ -102,6 +107,17 @@ Audit events capture actor type/id, action, resource type/id, organization/tenan
 - Schemas use strict: 'throw' where records have a controlled field contract, timestamps and optimistic concurrency for mutable aggregate records.
 - Soft lifecycle states are preferred over destructive deletes for business and reference records.
 - Reference-data seeders use $setOnInsert; operators' corrections are not overwritten on every deployment.
+
+### Marketplace Orders
+
+- The public identifier is `DYYMMNNNNNN`: D + two-digit Jalali year + two-digit Jalali month + six-digit monthly sequence, resolved using Asia/Tehran.
+- Business-originated orders preserve the tenant-local `businessOrderCode` alongside the globally unique `orderCode`.
+- Order headers and line items are separate collections. `order_items.orderCode` is the canonical cross-service relation; `orderId` is the internal ObjectId relation.
+- Product, brand, category, seller/customer prices, units, quantity conversion, buyer and delivery details are snapshotted at order creation.
+- All money fields are safe integer minor units. Quantity is stored as integer milli-units; aggregate quantities are grouped by unitCode rather than incorrectly summing kilograms, pieces and other incompatible units; conversion factors are rational numerator/denominator values.
+- `orderMeta` stores one current state record plus independent event records. State changes use explicit transition maps and idempotency keys.
+- Multi-collection order creation is recoverable on standalone MongoDB through `order_creation_jobs`; no multi-document transaction or replica set is required.
+- Wallet documents are referenced by `referenceType=marketplace_order` and `referenceId=orderCode`; financial journal lines are not copied into orderMeta.
 
 ## Deliberately outside this foundation
 

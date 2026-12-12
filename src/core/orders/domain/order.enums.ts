@@ -1,0 +1,107 @@
+export enum OrderChannel {
+  B2C = 'b2c',
+  BUSINESS = 'business',
+  TRADE = 'trade',
+}
+
+export enum OrderSourceSystem {
+  B2C = 'dehaat-b2c',
+  BUSINESS = 'dehaat-business',
+  TRADE = 'dehaat-trade',
+  CORE_PANEL = 'core-panel',
+  LOGISTICS = 'dehaat-logistics',
+}
+
+export enum OrderBuyerType {
+  CUSTOMER = 'customer',
+  ORGANIZATION = 'organization',
+  GUEST = 'guest',
+}
+
+export enum OrderCreationStatus {
+  CREATING = 'creating',
+  READY = 'ready',
+  FAILED = 'failed',
+}
+
+export enum OrderCreationJobStatus {
+  PENDING = 'pending',
+  COMPLETED = 'completed',
+}
+
+export enum OrderMetaRecordType {
+  STATE = 'state',
+  EVENT = 'event',
+}
+
+export enum OrderMetaScope {
+  ORDER = 'order',
+  PAYMENT = 'payment',
+  FULFILLMENT = 'fulfillment',
+  SHIPMENT = 'shipment',
+  REFUND = 'refund',
+}
+
+export enum OrderMetaProcessingStatus {
+  PENDING = 'pending',
+  APPLIED = 'applied',
+  REJECTED = 'rejected',
+}
+
+export enum OrderStatus {
+  PENDING_ACCEPTANCE = 'pending_acceptance',
+  ACCEPTED = 'accepted',
+  REJECTED = 'rejected',
+  PREPARING = 'preparing',
+  READY_FOR_DISPATCH = 'ready_for_dispatch',
+  IN_FULFILLMENT = 'in_fulfillment',
+  PARTIALLY_DELIVERED = 'partially_delivered',
+  DELIVERED = 'delivered',
+  CANCELLED = 'cancelled',
+  RETURN_REQUESTED = 'return_requested',
+  RETURNED = 'returned',
+  CLOSED = 'closed',
+}
+
+export enum OrderPaymentStatus {
+  PENDING = 'pending',
+  AUTHORIZED = 'authorized',
+  PAID = 'paid',
+  FAILED = 'failed',
+  CANCELLED = 'cancelled',
+  PARTIALLY_REFUNDED = 'partially_refunded',
+  REFUNDED = 'refunded',
+}
+
+export enum OrderFulfillmentStatus {
+  NOT_STARTED = 'not_started',
+  ACCEPTED = 'accepted',
+  PREPARING = 'preparing',
+  READY = 'ready',
+  PARTIALLY_FULFILLED = 'partially_fulfilled',
+  FULFILLED = 'fulfilled',
+}
+
+export enum OrderShipmentStatus {
+  NOT_READY = 'not_ready',
+  READY = 'ready',
+  ASSIGNED = 'assigned',
+  PICKED_UP = 'picked_up',
+  IN_TRANSIT = 'in_transit',
+  PARTIALLY_DELIVERED = 'partially_delivered',
+  DELIVERED = 'delivered',
+  FAILED = 'failed',
+  CANCELLED = 'cancelled',
+  RETURNED = 'returned',
+}
+
+export enum OrderRefundStatus {
+  NOT_REQUESTED = 'not_requested',
+  REQUESTED = 'requested',
+  APPROVED = 'approved',
+  REJECTED = 'rejected',
+  PROCESSING = 'processing',
+  PARTIALLY_REFUNDED = 'partially_refunded',
+  REFUNDED = 'refunded',
+  FAILED = 'failed',
+}

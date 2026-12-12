@@ -50,6 +50,7 @@
 - Identity: platform_users
 - Customer: customers
 - Organization: organizations، organization_memberships، organization_reviews، tenant_registry
+- Orders: orders، order_items، orderMeta، order_counters، order_creation_jobs
 - Catalog: categories، brands، products، tags، units، unit_conversions
 - Geography: provinces، cities
 - Audit: audit_logs
@@ -68,11 +69,11 @@
 
 ## موارد خارج از نسخه اول
 
-Cart، سفارش بازار، پرداخت، حسابداری، انبار Business، Trade، Visitor Analytics و سرویس مستقل Logistics.
+Cart پایدار B2C، درگاه پرداخت و تسویه بیرونی، حسابداری/انبار Business، فرصت‌ها و کمیسیون‌های Trade، Visitor Analytics پیشرفته و سرویس مستقل Logistics. هسته سفارش بازار نسخه اول در ماژول Orders پیاده‌سازی شده است.
 
 ## وضعیت توسعه پس از Foundation — 2026-12-12
 
-این سند در ابتدا فقط Foundation، Identity پنل و Customer را پوشش می‌داد. در سورس فعلی دامنه‌های Organization Review، Catalog Admin، Logistics v1، Sales Analytics v1 و Wallet & Finance v1 نیز اضافه شده‌اند. ماژول‌های Audit، Visitor Tracking، Directory و Geography فعلاً عمدتاً persistence/seed هستند؛ وجود schema به معنی تکمیل API نیست.
+این سند در ابتدا فقط Foundation، Identity پنل و Customer را پوشش می‌داد. در سورس فعلی دامنه‌های Organization Review، Catalog Admin، Logistics v1، Sales Analytics v1، Wallet & Finance v1 و Marketplace Orders v1 نیز اضافه شده‌اند. ماژول‌های Audit، Visitor Tracking، Directory و Geography فعلاً عمدتاً persistence/seed هستند؛ وجود schema به معنی تکمیل API نیست.
 
 مسیرهای واقعی:
 - Panel: /api/panel/*
