@@ -20,7 +20,7 @@ export class CustomerRecord {
   @Prop({ required: true, trim: true, set: normalizeMobile })
   mobile: string;
 
-  @Prop({ trim: true, match: /^\\d{10}$/ })
+  @Prop({ trim: true, match: /^\d{10}$/ })
   nationalId?: string;
 
   @Prop({ type: String, trim: true, lowercase: true, default: null })
