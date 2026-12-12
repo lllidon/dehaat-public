@@ -212,14 +212,14 @@ export class CatalogAdminController {
           if (range.min !== undefined) comparisons.push({ $gte: [{ $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, Number(range.min)] });
           if (range.max !== undefined) comparisons.push({ $lte: [{ $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, Number(range.max)] });
           if (comparisons.length) clauses.push({
-            $expr: { $anyElementTrue: { $map: {
+            $expr: { $anyElementTrue: [{ $map: {
               input: { $filter: { input: { $ifNull: ['$attributes', []] }, as: 'attribute', cond: { $eq: ['$$attribute.key', key] } } },
               as: 'attribute', in: { $and: comparisons.map((comparison) => {
                 const operator = Object.keys(comparison)[0];
                 const pair = (comparison as any)[operator] as unknown[];
                 return { [operator]: [ { $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, pair[1] ] };
               }) },
-            } } },
+            } } }] },
           });
         } else if (Array.isArray(value)) {
           clauses.push({ attributes: { $elemMatch: { key, value: JSON.stringify(value) } } });
