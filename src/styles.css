@@ -126,3 +126,58 @@
   .app[dir="rtl"] .topbar{direction:rtl}
   .app[dir="rtl"] .top-start,.app[dir="rtl"] .top-end{direction:rtl}
 }
+
+/* Keep floating menus and hover surfaces inside the viewport. */
+.pop-menu,.search-menu{width:min(260px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100vh - 104px);overflow:auto;overflow-wrap:anywhere}
+.app[dir="rtl"] .pop-menu{left:0;right:auto}
+.app[dir="ltr"] .pop-menu{right:0;left:auto}
+.pop-menu p,.pop-menu button{overflow-wrap:anywhere}
+.pop-menu button{max-width:100%}
+
+/* Icon-only global search with a centered, viewport-safe dialog. */
+.search-trigger{flex:0 0 43px}
+.search-overlay{position:fixed;inset:0;z-index:120;display:flex;justify-content:center;align-items:flex-start;padding:112px 14px 20px;background:rgba(7,15,28,.32);backdrop-filter:blur(3px)}
+.search-dialog{width:min(560px,calc(100vw - 28px));max-height:calc(100vh - 135px);overflow:hidden;background:#fff;color:#29364b;border:1px solid #e4eaf3;border-radius:16px;box-shadow:0 24px 80px rgba(13,29,53,.28)}
+.search-dialog-field{height:60px;display:flex;align-items:center;gap:12px;padding:0 17px;border-bottom:1px solid #e8edf4;color:#8392a7}
+.search-dialog-field input{flex:1;min-width:0;height:100%;border:0;outline:0;background:transparent;color:inherit;font-size:13px;direction:inherit;text-align:start}
+.search-dialog-field kbd{font-size:9px;border:1px solid #dfe6f0;border-radius:5px;padding:4px 6px;color:#8795a8;white-space:nowrap}
+.search-dialog-field button{width:30px;height:30px;border:0;border-radius:7px;background:transparent;color:#8996a8;display:grid;place-items:center}
+.search-dialog-field button:hover{background:#edf3ff;color:#3978ed}
+.search-dialog-results{max-height:min(420px,calc(100vh - 220px));overflow:auto;padding:8px}
+.search-dialog-results button{width:100%;min-height:43px;display:flex;align-items:center;gap:11px;padding:9px 11px;border:0;border-radius:8px;background:transparent;color:#52637c;text-align:start;font-size:12px}
+.search-dialog-results button span{flex:1;min-width:0}
+.search-dialog-results button:hover{background:#edf3ff;color:#3978ed}
+.search-dialog-results p{margin:0;padding:16px 12px;color:#91a0b3;font-size:11px;text-align:center}
+
+/* Give KPI cards enough room and prevent labels, values and sparklines escaping. */
+.metric,.card,.dash-grid>*{min-width:0}
+.metric{overflow:hidden}
+.metric-head{min-width:0}
+.metric-head b{min-width:0;line-height:1.6;overflow-wrap:anywhere}
+.metric-foot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px;min-width:0;overflow:hidden}
+.metric-foot>div{min-width:0;max-width:100%}
+.metric-foot>div:last-child{width:100%;overflow:hidden}
+.metric-foot strong{font-size:clamp(16px,1.35vw,20px);white-space:nowrap}
+.metric-foot small{line-height:1.55;overflow-wrap:anywhere}
+.bars{width:100%;max-width:100%;min-width:0;justify-content:flex-end;gap:clamp(1px,.25vw,4px);overflow:hidden}
+.bars i{flex:1 1 3px;min-width:2px;max-width:7px}
+.metric-foot em{max-width:100%;white-space:nowrap;font-size:clamp(8px,.65vw,9px)}
+@media(min-width:851px) and (max-width:1350px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.metric{min-height:160px}}
+@media(max-width:480px){.metrics{grid-template-columns:minmax(0,1fr)}}
+
+/* Persisted dark theme: keep popups, search and interactive states legible. */
+.dark .pop-menu,.dark .search-menu,.dark .search-dialog{background:#1b2a40;color:#e3eaf5;border-color:#344760;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.dark .pop-menu p{border-color:#344760;color:#b8c6d9}
+.dark .pop-menu button{color:#c0cde0}
+.dark .pop-menu button:hover,.dark .search-dialog-results button:hover{background:#2a4160;color:#dce9ff}
+.dark .search-dialog-field{border-color:#344760;color:#b5c5dc}
+.dark .search-dialog-field input{color:#e3eaf5}
+.dark .search-dialog-field kbd{border-color:#40536d;color:#a8b8ce}
+.dark .search-dialog-field button{color:#b5c5dc}
+.dark .search-dialog-field button:hover{background:#2a4160;color:#fff}
+.dark .search-dialog-results p{color:#a7b6ca}
+.dark .metric-foot{background:#17263a}
+.dark .metric-foot small{color:#aebbd0}
+.dark .metric-foot strong{color:#e6edf8}
+.dark tbody tr:hover{background:#2a3e59}
+@media(max-width:620px){.search-overlay{padding-top:86px}.search-dialog{max-height:calc(100vh - 104px)}.search-dialog-results{max-height:calc(100vh - 180px)}}
