@@ -229,7 +229,7 @@ const zoneResponse = await fetch(baseUrl + '/panel/structure/zones', {
   method: 'POST', headers: authorization,
   body: JSON.stringify({ code: 'SMOKE-MAZ', name: 'زون تست مازندران', provinceCode: '29' }),
 });
-assert.equal(zoneResponse.status, 201, 'Platform admin must be able to create a province zone.');
+assert.equal(zoneResponse.status, 201, 'Platform admin must be able to create a province zone. HTTP ' + zoneResponse.status + ': ' + await zoneResponse.clone().text());
 const zone = await readJson(zoneResponse);
 
 const branchResponse = await fetch(baseUrl + '/panel/structure/zones/' + zone._id + '/branches', {
