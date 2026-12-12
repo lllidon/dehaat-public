@@ -33,7 +33,7 @@ const permissions = [
  ['catalog.product.read','مشاهده محصول'],['catalog.product.create','ایجاد محصول'],['catalog.product.update','ویرایش محصول'],['catalog.product.publish','انتشار محصول'],
  ['order.read','مشاهده سفارش'],['order.accept','پذیرش سفارش'],['order.deliver','تحویل سفارش'],
  ['inspection.create','ثبت بازرسی'],['inspection.approve','تأیید بازرسی'],
- ['wallet.read','مشاهده کیف پول'],['wallet.settle','تسویه مالی'],
+ ['wallet.read','مشاهده کیف پول'],['wallet.manage','مدیریت کیف پول'],['wallet.settle','تسویه مالی'],['wallet.currency.manage','مدیریت واحدهای مالی و نرخ تبدیل'],['wallet.document.read','مشاهده اسناد مالی'],['wallet.reconcile','تطبیق و کنترل دفتر کل'],['wallet.adjust','ثبت اصلاحیه مالی'],['wallet.credit.manage','مدیریت اعتبار کیف پول'],['wallet.transfer','انتقال بین کیف پول‌ها'],
  ['role.assign','تخصیص نقش'],['role.revoke','لغو نقش'],
 ];
 const roleIds = new Map();
@@ -55,13 +55,24 @@ const mappings = {
  business_owner:['catalog.product.read','catalog.product.create','catalog.product.update','order.read','order.accept'],
  business_staff:['catalog.product.read','order.read'],
  support:['customer.address.read','order.read'],
- finance:['wallet.read','wallet.settle','order.read'],
+ finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read'],
  regional_manager:['inspection.create','inspection.approve','order.read'],
 };
 for (const [roleCode,codes] of Object.entries(mappings)) for (const code of codes) {
  const roleId=roleIds.get(roleCode), permissionId=permissionIds.get(code);
  if(roleId&&permissionId) await db.collection('role_permissions').updateOne({roleId,permissionId},{$setOnInsert:{roleId,permissionId,createdAt:new Date(),updatedAt:new Date()}},{upsert:true});
 }
+const currencies = [
+ {code:'KARSA',name:'کارسا',symbol:'کارسا',decimals:0,isBase:true,isActive:true,description:'واحد اعتباری داخلی پلتفرم دهات.'},
+ {code:'IRR',name:'ریال',symbol:'ریال',decimals:0,isBase:false,isActive:true,description:'واحد پول رسمی ریال.'},
+ {code:'TOMAN',name:'تومان',symbol:'تومان',decimals:0,isBase:false,isActive:true,description:'واحد نمایش و محاسبه تومان؛ هر تومان برابر ده ریال.'},
+];
+for (const currency of currencies) await db.collection('wallet_currencies').updateOne({code:currency.code},{$setOnInsert:{...currency,createdAt:new Date(),updatedAt:new Date()}},{upsert:true});
+const irrToToman=await db.collection('wallet_exchange_rates').findOne({sourceCurrencyCode:'IRR',targetCurrencyCode:'TOMAN',note:'seed:fixed-rial-toman-unit-conversion'});
+if(!irrToToman) await db.collection('wallet_exchange_rates').insertOne({sourceCurrencyCode:'IRR',targetCurrencyCode:'TOMAN',numerator:1,denominator:10,validFrom:new Date('2020-01-01T00:00:00.000Z'),validUntil:null,isActive:true,note:'seed:fixed-rial-toman-unit-conversion',createdAt:new Date(),updatedAt:new Date()});
+const tomanToIrr=await db.collection('wallet_exchange_rates').findOne({sourceCurrencyCode:'TOMAN',targetCurrencyCode:'IRR',note:'seed:fixed-rial-toman-unit-conversion'});
+if(!tomanToIrr) await db.collection('wallet_exchange_rates').insertOne({sourceCurrencyCode:'TOMAN',targetCurrencyCode:'IRR',numerator:10,denominator:1,validFrom:new Date('2020-01-01T00:00:00.000Z'),validUntil:null,isActive:true,note:'seed:fixed-rial-toman-unit-conversion',createdAt:new Date(),updatedAt:new Date()});
+
 let migrated=0;
 const customers = db.collection('customers');
 const addresses = db.collection('addresses');
@@ -79,5 +90,5 @@ for await (const customer of cursor) {
  });
  migrated++;
 }
-console.log(JSON.stringify({seededRoles:roles.length,seededPermissions:permissions.length,migratedLegacyAddresses:migrated}));
+console.log(JSON.stringify({seededRoles:roles.length,seededPermissions:permissions.length,seededCurrencies:currencies.length,migratedLegacyAddresses:migrated}));
 await mongoose.disconnect();
