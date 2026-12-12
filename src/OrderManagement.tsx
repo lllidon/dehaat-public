@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeftRight, Building2, CalendarDays, Check, RefreshCw, Search, ShoppingCart, X } from 'lucide-react';
+import { AlertCircle, Building2, Check, RefreshCw, Search, X } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 type Zone={_id:string;name:string;provinceName:string};
@@ -12,7 +12,7 @@ const date=(value?:string)=>value?new Date(value).toLocaleString('fa-IR'):'—';
 const money=(value?:number)=>typeof value==='number'?(value/100).toLocaleString('fa-IR'):'—';
 export default function OrderManagement({session,language}:{session:AuthSession;language:Language}){
  const[rows,Rows]=useState<OrderRow[]>([]);const[zones,Zones]=useState<Zone[]>([]);const[branches,Branches]=useState<Branch[]>([]);const[query,Query]=useState('');const[loading,Loading]=useState(true);const[error,ErrorText]=useState('');const[notice,Notice]=useState('');const[targets,Targets]=useState<Record<string,string>>({});const[busyCode,BusyCode]=useState('');
- const isGlobal=session.user.roles.some(role=>['platform_admin','customer_manager'].includes(role));const canAssign=session.user.roles.includes('platform_admin')||session.user.roles.includes('zone_manager');const tx=(fa:string,en:string)=>tr(language,fa,en);
+const canAssign=session.user.roles.includes('platform_admin')||session.user.roles.includes('zone_manager');const tx=(fa:string,en:string)=>tr(language,fa,en);
  const load=useCallback(async()=>{Loading(true);ErrorText('');try{const [orders,zonesData]=await Promise.all([request('/panel/orders?limit=100',session.accessToken),request('/panel/structure/zones',session.accessToken)]);Rows(Array.isArray(orders?.items)?orders.items:[]);const zoneList=Array.isArray(zonesData)?zonesData:[];Zones(zoneList);const branchLists=await Promise.all(zoneList.map((zone:Zone)=>request('/panel/structure/zones/'+zone._id+'/branches',session.accessToken).catch(()=>[])));Branches(branchLists.flat());}catch(e){ErrorText(e instanceof Error?e.message:'دریافت سفارش‌ها ناموفق بود.');}finally{Loading(false);}},[session.accessToken]);
  useEffect(()=>{load();},[load]);
  const branchNames=useMemo(()=>new Map(branches.map(branch=>[branch._id,branch.name])),[branches]);
