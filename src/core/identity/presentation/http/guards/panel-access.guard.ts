@@ -8,6 +8,9 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { StaffAssignmentRecord } from '../../../infrastructure/persistence/iam.schema';
 import {
   PANEL_TOKEN_VERIFIER,
   PanelTokenPayload,
@@ -21,6 +24,7 @@ export interface PanelPrincipal {
   userId: string;
   roles: PlatformRole[];
   access: string[];
+  assignments: Array<{ id: string; zoneId: string; branchId: string | null; roleCode: string; permissions: string[] }>;
 }
 
 export interface PanelRequest extends Request {
@@ -33,6 +37,7 @@ export class PanelAccessGuard implements CanActivate {
     @Inject(PANEL_TOKEN_VERIFIER)
     private readonly tokenVerifier: PanelTokenVerifier,
     private readonly reflector: Reflector,
+    @InjectModel(StaffAssignmentRecord.name) private readonly assignments: Model<StaffAssignmentRecord>,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -64,10 +69,27 @@ export class PanelAccessGuard implements CanActivate {
       throw new UnauthorizedException('The panel access token is invalid.');
     }
 
+    const now = new Date();
+    const staffAssignments = Types.ObjectId.isValid(payload.sub)
+      ? await this.assignments.find({
+          userId: new Types.ObjectId(payload.sub),
+          status: 'active',
+          effectiveFrom: { $lte: now },
+          $or: [{ effectiveUntil: null }, { effectiveUntil: { $gt: now } }],
+        }).lean().exec()
+      : [];
+    const scopedPermissions = staffAssignments.flatMap((assignment: any) => assignment.permissions ?? []);
     request.user = {
       userId: payload.sub,
       roles: payload.roles,
-      access: payload.access ?? [],
+      access: [...new Set([...(payload.access ?? []), ...scopedPermissions])],
+      assignments: staffAssignments.map((assignment: any) => ({
+        id: String(assignment._id),
+        zoneId: String(assignment.zoneId),
+        branchId: assignment.branchId ? String(assignment.branchId) : null,
+        roleCode: assignment.roleCode,
+        permissions: assignment.permissions ?? [],
+      })),
     };
 
     const requiredRoles =
