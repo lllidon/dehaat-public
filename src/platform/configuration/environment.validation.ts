@@ -51,6 +51,9 @@ export function validateEnvironment(
     throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain 12 to 128 characters.');
   }
 
+  const integrationKey = typeof environment.CORE_INTEGRATION_API_KEY === 'string' ? environment.CORE_INTEGRATION_API_KEY.trim() : '';
+  if (integrationKey && Buffer.byteLength(integrationKey, 'utf8') < 32) throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes when configured.');
+
   return {
     ...environment,
     NODE_ENV: environment.NODE_ENV ?? 'development',
@@ -58,6 +61,7 @@ export function validateEnvironment(
     MONGODB_URI: mongoUri,
     MONGODB_DATABASE: databaseName,
     PORT: port,
+    CORE_INTEGRATION_API_KEY: integrationKey,
     BOOTSTRAP_ADMIN_EMAIL: adminEmail,
     BOOTSTRAP_ADMIN_PASSWORD: adminPassword,
   };
