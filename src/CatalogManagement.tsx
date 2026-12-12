@@ -129,8 +129,19 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       if(publishFilter)params.set('isPublished',publishFilter);
       if(productKind)params.set('kind',productKind);
       if(categoryFilter){
-        const selected=Object.fromEntries(Object.entries(filterValues).filter(([,v])=>v!=='' ));
-        if(Object.keys(selected).length)params.set('filters',JSON.stringify(Object.fromEntries(Object.entries(selected).map(([k,v])=>[k,v.startsWith('{')||v.startsWith('[')?JSON.parse(v):v]))));
+        const selectedEntries=Object.entries(filterValues).flatMap(([key,value])=>{
+          if(value==='')return [];
+          if(value.startsWith('{')||value.startsWith('[')){
+            try{
+              const parsed=JSON.parse(value);
+              if(Array.isArray(parsed)&&parsed.length===0)return [];
+              if(!Array.isArray(parsed)&&Object.keys(parsed).length===0)return [];
+              return [[key,parsed] as [string,unknown]];
+            }catch{return [[key,value] as [string,unknown]];}
+          }
+          return [[key,value] as [string,unknown]];
+        });
+        if(selectedEntries.length)params.set('filters',JSON.stringify(Object.fromEntries(selectedEntries)));
       }
       const result=await api('/panel/catalog/products?'+params.toString(),session.accessToken);
       Products({items:Array.isArray(result?.items)?result.items:[],total:Number(result?.total||0),page:Number(result?.page||pageNo),limit:Number(result?.limit||20),pages:Number(result?.pages||0)});
@@ -145,7 +156,22 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   const categoryName=(id:string)=>categories.find(c=>idOf(c)===id)?.name||'—';
   const brandName=(id?:string|null)=>brands.find(b=>idOf(b)===String(id||''))?.name||'—';
   const unitName=(code:string)=>{const u=units.find(x=>x.code===code);return u?u.nameFa+' ('+u.symbol+')':code||'—'};
-  const categoryOptions=useMemo(()=>categories.filter(c=>c.isActive!==false).sort((a,b)=>a.level-b.level||a.sortOrder-b.sortOrder||a.name.localeCompare(b.name)),[categories]);
+  const categoryOptions=useMemo(()=>{
+    const active=categories.filter(c=>c.isActive!==false);
+    const children=new Map<string,Category[]>();
+    for(const category of active){
+      const parent=category.parentId?String(category.parentId):'';
+      const siblings=children.get(parent)||[];
+      siblings.push(category);children.set(parent,siblings);
+    }
+    const ordered:Category[]=[];
+    const visit=(parentId:string)=>{
+      const siblings=(children.get(parentId)||[]).sort((a,b)=>a.sortOrder-b.sortOrder||a.name.localeCompare(b.name));
+      for(const category of siblings){ordered.push(category);visit(idOf(category));}
+    };
+    visit('');
+    return ordered;
+  },[categories]);
   const baseUnits=useMemo(()=>units.filter(u=>u.isBase&&u.isActive),[units]);
   const availableAltUnits=useMemo(()=>units.filter(u=>u.isActive&&!u.isBase&&u.baseUnitCode===productDraft.baseUnitCode),[units,productDraft.baseUnitCode]);
   const filterDefinitions=useMemo(()=>definitions.filter(d=>d.isActive&&d.isFilterable),[definitions]);
