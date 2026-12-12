@@ -314,7 +314,6 @@ export class OrderService implements OnModuleInit {
           sourceSystem: job.sourceSystem,
           requestFingerprint: job.requestFingerprint,
           channel: dto.channel,
-          sourceSystem: dto.sourceSystem,
           sourceOrderId: dto.sourceOrderId ?? undefined,
           businessOrderCode: dto.businessOrderCode ?? undefined,
           sellerTenantId: objectId(dto.sellerTenantId),
