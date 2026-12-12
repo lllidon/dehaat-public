@@ -3,7 +3,6 @@ import { PartialType, ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEnum, IsInt, IsMongoId,
   IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
-  IsUrl,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ProductAttributeType, UnitDimension } from '../../../domain/catalog.enums';
