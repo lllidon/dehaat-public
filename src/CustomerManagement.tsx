@@ -64,7 +64,8 @@ export default function CustomerManagement({ session, language }: { session: Aut
   const submit = async (event: FormEvent) => {
     event.preventDefault(); if (!editor) return;
     Saving(true); ErrorText('');
-    const { status: _displayOnlyStatus, ...editableFields } = draft;\n    const body = Object.fromEntries(Object.entries(editableFields).filter(([, value]) => value !== '' && value !== undefined));
+    const { status: _displayOnlyStatus, ...editableFields } = draft;
+    const body = Object.fromEntries(Object.entries(editableFields).filter(([, value]) => value !== '' && value !== undefined));
     try {
       if (editor.mode === 'create') await request('/panel/customer', session.accessToken, { method: 'POST', body: JSON.stringify(body) });
       else if (editor.mode === 'edit' && editor.customer) await request('/panel/customer/' + editor.customer.id, session.accessToken, { method: 'PATCH', body: JSON.stringify(body) });
