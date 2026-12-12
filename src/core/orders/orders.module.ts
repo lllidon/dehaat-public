@@ -15,20 +15,27 @@ import {
   OrderMetaSchema,
   OrderRecord,
   OrderSchema,
+  OrderBranchAssignmentRecord,
+  OrderBranchAssignmentSchema,
 } from './infrastructure/persistence/order.schema';
 import { OrderService } from './order.service';
 import { OrderIntegrationController, PanelOrderController } from './presentation/http/order.controller';
+import { BranchNetworkModule } from '../branch-network/branch-network.module';
+import { CustomerRecord, CustomerSchema } from '../customer/infrastructure/persistence/customer.schema';
 
 @Module({
   imports: [
     IdentityModule,
     WalletModule,
+    BranchNetworkModule,
     MongooseModule.forFeature([
       { name: OrderRecord.name, schema: OrderSchema },
       { name: OrderItemRecord.name, schema: OrderItemSchema },
       { name: OrderCounterRecord.name, schema: OrderCounterSchema },
       { name: OrderCreationJobRecord.name, schema: OrderCreationJobSchema },
       { name: OrderMetaRecord.name, schema: OrderMetaSchema },
+      { name: OrderBranchAssignmentRecord.name, schema: OrderBranchAssignmentSchema },
+      { name: CustomerRecord.name, schema: CustomerSchema },
     ]),
   ],
   controllers: [OrderIntegrationController, PanelOrderController],
