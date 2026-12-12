@@ -106,7 +106,7 @@ export default function ZoneManagement({ session, language }: { session: AuthSes
     catch(e){ErrorText(e instanceof Error?e.message:'به‌روزرسانی دسترسی ناموفق بود.');}
   };
   const toggleStaff=async(item:Assignment)=>{
-    try{await request('/panel/structure/staff/'+item._id,session.accessToken,{method:'PATCH',body:JSON.stringify({isActive:item.status!=='active'})});await loadStaff();Notice(tx('وضعیت کاربر تغییر کرد.','Staff status updated.'));}
+    try{await request('/panel/structure/staff/'+item._id,session.accessToken,{method:'PATCH',body:JSON.stringify({isActive:item.status!=='active'})});await loadStaff();await loadZones();await loadBranches();Notice(tx('وضعیت کاربر تغییر کرد.','Staff status updated.'));}
     catch(e){ErrorText(e instanceof Error?e.message:'تغییر وضعیت ناموفق بود.');}
   };
   const canCreateBranch=isAdmin||isZoneManager;
