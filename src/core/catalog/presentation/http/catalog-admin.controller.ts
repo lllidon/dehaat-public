@@ -13,7 +13,7 @@ import { RequireRoles } from '../../../identity/presentation/http/decorators/req
 import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
-import { ProductKind } from '../../domain/catalog.enums';
+import { ProductAttributeType, ProductKind } from '../../domain/catalog.enums';
 import {
   CategoryRecord, ProductRecord, BrandRecord, CategoryAttributeDefinitionRecord, UnitRecord,
 } from '../../infrastructure/persistence/catalog.schema';
@@ -25,7 +25,7 @@ import {
 } from './dto/catalog-admin.dto';
 
 type ProductAttributeInput = {
-  key: string; label: string; value: string; valueType?: string; unitCode?: string;
+  key: string; label: string; value: string; valueType?: ProductAttributeType; unitCode?: string;
 };
 type FilterValue = string | number | boolean | string[] | { min?: number; max?: number };
 
@@ -570,7 +570,7 @@ export class CatalogAdminController {
         key: definition.key,
         label: definition.label,
         value,
-        valueType: definition.type,
+        valueType: definition.type as ProductAttributeType,
         ...(definition.unitCode ? { unitCode: definition.unitCode } : {}),
       });
     }
