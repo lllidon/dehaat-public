@@ -2,12 +2,12 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectModel } from '@nestjs/mongoose';
 import { Inject } from '@nestjs/common';
 import { Model, Types } from 'mongoose';
-import { PlatformRole } from '../identity/domain/platform-role';
-import { PlatformUserRecord } from '../identity/infrastructure/persistence/platform-user.schema';
-import { PermissionRecord, StaffAssignmentRecord } from '../identity/infrastructure/persistence/iam.schema';
-import { PASSWORD_HASHER, PasswordHasher } from '../identity/application/ports/password-hasher';
-import { ProvinceRecord, CityRecord } from '../geography/infrastructure/persistence/geography.schema';
-import { PanelPrincipal } from '../identity/presentation/http/guards/panel-access.guard';
+import { PlatformRole } from '../../identity/domain/platform-role';
+import { PlatformUserRecord } from '../../identity/infrastructure/persistence/platform-user.schema';
+import { PermissionRecord, StaffAssignmentRecord } from '../../identity/infrastructure/persistence/iam.schema';
+import { PASSWORD_HASHER, PasswordHasher } from '../../identity/application/ports/password-hasher';
+import { ProvinceRecord, CityRecord } from '../../geography/infrastructure/persistence/geography.schema';
+import { PanelPrincipal } from '../../identity/presentation/http/guards/panel-access.guard';
 import { ZoneRecord, BranchRecord } from './infrastructure/persistence/branch-network.schema';
 import { CreateBranchDto, CreateStaffDto, CreateZoneDto, UpdateBranchDto, UpdateStaffDto, UpdateZoneDto } from './presentation/http/dto/branch-network.dto';
 
@@ -27,7 +27,7 @@ const PLATFORM_ROLE: Record<string, PlatformRole> = {
   finance: PlatformRole.BRANCH_STAFF,
   branch_staff: PlatformRole.BRANCH_STAFF,
 };
-const GLOBAL_ROLES = [PlatformRole.PLATFORM_ADMIN, PlatformRole.CUSTOMER_MANAGER];
+const GLOBAL_ROLES = [PlatformRole.PLATFORM_ADMIN];
 
 @Injectable()
 export class BranchDirectory {
@@ -75,6 +75,7 @@ export class BranchNetworkService {
     if (manage && !assignments.some(item => item.roleCode === 'zone_manager')) throw new ForbiddenException('Only the zone manager can manage branches in this zone.');
   }
   private async assertBranchAccess(actor: PanelPrincipal, branchId: string, manage = false) {
+    if (!Types.ObjectId.isValid(branchId)) throw new BadRequestException('Invalid branch identifier.');
     const branch = await this.branches.findById(branchId).lean().exec();
     if (!branch) throw new NotFoundException('Branch not found.');
     await this.assertZoneAccess(actor, String(branch.zoneId), manage);
@@ -105,7 +106,10 @@ export class BranchNetworkService {
     if (!actor.roles.includes(PlatformRole.PLATFORM_ADMIN)) throw new ForbiddenException('Only the platform administrator can update zones.');
     const zone = await this.zones.findByIdAndUpdate(zoneId, { $set: input }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
     if (!zone) throw new NotFoundException('Zone not found.');
-    if (input.isActive === false) await this.branches.updateMany({ zoneId: zone._id }, { $set: { isActive: false } }).exec();
+    if (input.isActive === false) {
+      await this.branches.updateMany({ zoneId: zone._id }, { $set: { isActive: false } }).exec();
+      await this.assignments.updateMany({ zoneId: zone._id, status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+    }
     return zone;
   }
   async listBranches(zoneId: string, actor: PanelPrincipal) {
@@ -118,6 +122,7 @@ export class BranchNetworkService {
   }
   async createBranch(zoneId: string, input: CreateBranchDto, actor: PanelPrincipal) {
     await this.assertZoneAccess(actor, zoneId, true);
+    if (!this.isGlobal(actor) && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === zoneId)) throw new ForbiddenException('Only a zone manager or platform administrator can create branches.');
     const zone = await this.zones.findOne({ _id: zoneId, isActive: true }).lean().exec();
     if (!zone) throw new NotFoundException('Active zone not found.');
     if (input.cityCode) {
@@ -141,6 +146,8 @@ export class BranchNetworkService {
 
   async listStaff(actor: PanelPrincipal, zoneId?: string, branchId?: string) {
     const filter: Record<string, any> = { status: 'active' };
+    if (zoneId && !Types.ObjectId.isValid(zoneId)) throw new BadRequestException('Invalid zone identifier.');
+    if (branchId && !Types.ObjectId.isValid(branchId)) throw new BadRequestException('Invalid branch identifier.');
     if (branchId) {
       await this.assertBranchAccess(actor, branchId);
       filter.branchId = new Types.ObjectId(branchId);
@@ -193,13 +200,18 @@ export class BranchNetworkService {
     const platformRole = PLATFORM_ROLE[roleCode];
     const user = await this.users.create({ email, username, passwordHash, firstName: input.firstName, lastName: input.lastName, phone: input.phone, roles: [platformRole], access: [], isActive: true });
     try {
-      if (isZoneManager) await this.assignments.updateMany({ zoneId: new Types.ObjectId(input.zoneId), roleCode: 'zone_manager', status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
-      if (roleCode === 'branch_manager' && branch) await this.assignments.updateMany({ branchId: branch._id, roleCode: 'branch_manager', status: 'active' }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
       const assignment = await this.assignments.create({ userId: user._id, zoneId: new Types.ObjectId(input.zoneId), branchId: branch?._id ?? null, roleCode, permissions: [...new Set(requestedPermissions)], status: 'active', assignedBy: new Types.ObjectId(actor.userId), effectiveFrom: new Date() });
-      if (isZoneManager) await this.zones.updateOne({ _id: input.zoneId }, { $set: { managerUserId: user._id } }).exec();
-      if (roleCode === 'branch_manager' && branch) await this.branches.updateOne({ _id: branch._id }, { $set: { managerUserId: user._id } }).exec();
+      if (isZoneManager) {
+        await this.assignments.updateMany({ zoneId: new Types.ObjectId(input.zoneId), roleCode: 'zone_manager', status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+        await this.zones.updateOne({ _id: input.zoneId }, { $set: { managerUserId: user._id } }).exec();
+      }
+      if (roleCode === 'branch_manager' && branch) {
+        await this.assignments.updateMany({ branchId: branch._id, roleCode: 'branch_manager', status: 'active', _id: { $ne: assignment._id } }, { $set: { status: 'inactive', effectiveUntil: new Date() } }).exec();
+        await this.branches.updateOne({ _id: branch._id }, { $set: { managerUserId: user._id } }).exec();
+      }
       return { user: { id: String(user._id), email: user.email, username: user.username, firstName: user.firstName, lastName: user.lastName, phone: user.phone, roles: user.roles }, assignment };
     } catch (error) {
+      await this.assignments.deleteMany({ userId: user._id }).exec();
       await this.users.deleteOne({ _id: user._id }).exec();
       throw error;
     }
