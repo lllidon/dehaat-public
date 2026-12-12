@@ -278,6 +278,12 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       if(value!=='')attributes.push({key:definition.key,label:definition.label,value,valueType:definition.type,unitCode:definition.unitCode});
       else if(definition.required){ErrorText(tx('تکمیل مشخصه الزامی «'+definition.label+'» ضروری است.','Required attribute "'+definition.label+'" is missing.'));Saving(false);return;}
     }
+    const hasTempMin=physical.temperatureMinC!==''&&physical.temperatureMinC!==undefined;
+    const hasTempMax=physical.temperatureMaxC!==''&&physical.temperatureMaxC!==undefined;
+    if(hasTempMin!==hasTempMax){ErrorText(tx('برای دمای حمل باید حداقل و حداکثر هر دو وارد شوند.','Both minimum and maximum transport temperatures are required together.'));Saving(false);return;}
+    if(hasTempMin&&Number(physical.temperatureMinC)>Number(physical.temperatureMaxC)){ErrorText(tx('حداقل دما نمی‌تواند از حداکثر دما بیشتر باشد.','Minimum temperature cannot exceed maximum temperature.'));Saving(false);return;}
+    const dimensionValues=[physical.lengthMm,physical.widthMm,physical.heightMm];
+    if(dimensionValues.some(Boolean)&&!dimensionValues.every(Boolean)){ErrorText(tx('برای ابعاد بسته‌بندی، طول و عرض و ارتفاع را کامل وارد کنید.','Enter length, width and height together for package dimensions.'));Saving(false);return;}
     const physicalBody:any={
       ...(physical.standardDensityKgM3?{standardDensityKgM3:Number(physical.standardDensityKgM3)}:{}),
       ...(physical.shippingWeightG?{shippingWeightG:Number(physical.shippingWeightG)}:{}),
