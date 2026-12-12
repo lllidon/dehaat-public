@@ -14,6 +14,7 @@ export interface CreateCustomerInput {
   email?: string | null;
   organization?: string;
   provinceCode?: string;
+  zoneId?: string | null;
   cityCode?: string;
   province?: string;
   city?: string;
@@ -41,6 +42,7 @@ export class CreateCustomerUseCase {
       email: normalizeEmail(input.email),
       ...(input.organization !== undefined && { organization: input.organization.trim() }),
       ...(input.provinceCode !== undefined && { provinceCode: input.provinceCode.trim() }),
+      ...(input.zoneId !== undefined && { zoneId: input.zoneId }),
       ...(input.cityCode !== undefined && { cityCode: input.cityCode.trim() }),
       ...(input.province !== undefined && { province: input.province.trim() }),
       ...(input.city !== undefined && { city: input.city.trim() }),
