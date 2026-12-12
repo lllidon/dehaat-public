@@ -199,6 +199,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
         const created = await request('/panel/customer', session.accessToken, { method: 'POST', body: JSON.stringify(body) });
         const customerId = String(created?.id || created?._id || '');
         if (!customerId) throw new Error(tx('مشتری ایجاد شد اما شناسه آن از هسته دریافت نشد.','Customer was created but Core did not return its identifier.'));
+        Editor({ mode: 'edit', customer: { ...body, ...created, id: customerId, status: created.status || 'active' } as Customer });
         await saveAddresses(customerId);
       } else if (editor.mode === 'edit' && editor.customer) {
         await request('/panel/customer/' + editor.customer.id, session.accessToken, { method: 'PATCH', body: JSON.stringify(body) });
