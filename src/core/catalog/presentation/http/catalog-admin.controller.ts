@@ -1,26 +1,624 @@
-import {BadRequestException,Body,ConflictException,Controller,Delete,Get,NotFoundException,Param,Patch,Post,Query,Req,UseGuards} from '@nestjs/common';import {InjectModel} from '@nestjs/mongoose';import {ApiBearerAuth,ApiCreatedResponse,ApiOkResponse,ApiOperation,ApiQuery,ApiTags} from '@nestjs/swagger';import {Model,Types} from 'mongoose';import {PanelAccessGuard,PanelRequest} from '../../../identity/presentation/http/guards/panel-access.guard';import {RequireRoles} from '../../../identity/presentation/http/decorators/require-roles.decorator';import {RequireAccess} from '../../../identity/presentation/http/guards/require-access.decorator';import {PlatformRole} from '../../../identity/domain/platform-role';import {ParseObjectIdPipe} from '../../../../platform/http/pipes/parse-object-id.pipe';import {CategoryRecord,ProductRecord,BrandRecord,CategoryAttributeDefinitionRecord,UnitRecord} from '../../infrastructure/persistence/catalog.schema';import {CreateCategoryDto,UpdateCategoryDto,CreateBrandDto,UpdateBrandDto,CreateProductDto,UpdateProductDto,CreateAttributeDefinitionDto,UpdateAttributeDefinitionDto,CreateUnitDto} from './dto/catalog-admin.dto';
-@ApiTags('Panel / Catalog')@ApiBearerAuth('panel-access-token')@UseGuards(PanelAccessGuard)@RequireRoles(PlatformRole.PLATFORM_ADMIN)@Controller('panel/catalog')
-export class CatalogAdminController{
-constructor(@InjectModel(CategoryRecord.name)private categories:Model<CategoryRecord>,@InjectModel(ProductRecord.name)private products:Model<ProductRecord>,@InjectModel(BrandRecord.name)private brands:Model<BrandRecord>,@InjectModel(CategoryAttributeDefinitionRecord.name)private definitions:Model<CategoryAttributeDefinitionRecord>,@InjectModel(UnitRecord.name)private units:Model<UnitRecord>){}
-@Get('categories')@RequireAccess('catalog.category.read')@ApiOperation({summary:'List active categories as a flat tree-ready collection.'})@ApiOkResponse({description:'Categories include parentId, level and ancestorIds for tree rendering.'})categoriesList(){return this.categories.find({archivedAt:null}).sort({level:1,sortOrder:1,name:1}).lean().exec();}
-@Post('categories')@RequireAccess('catalog.category.create')@ApiOperation({summary:'Create a category; level and ancestor chain are derived from parent.'})@ApiCreatedResponse({description:'Created category.'})async createCategory(@Body()b:CreateCategoryDto,@Req()r:PanelRequest){let parent=null;let level=1;let ancestorIds:Types.ObjectId[]=[];if(b.parentId){parent=await this.categories.findById(b.parentId).exec();if(!parent||parent.level>=3)throw new BadRequestException('Parent category not found or maximum depth reached.');level=parent.level+1;ancestorIds=[...parent.ancestorIds,parent._id];}return this.categories.create({...b,parentId:parent?._id??null,level,ancestorIds,createdBy:new Types.ObjectId(r.user.userId),updatedBy:new Types.ObjectId(r.user.userId)});}
-@Patch('categories/:id')@RequireAccess('catalog.category.update')@ApiOperation({summary:'Update category metadata. Parent changes are deliberately separate to preserve tree integrity.'})async updateCategory(@Param('id',ParseObjectIdPipe)id:string,@Body()b:UpdateCategoryDto,@Req()r:PanelRequest){const d=await this.categories.findByIdAndUpdate(id,{$set:{...b,updatedBy:new Types.ObjectId(r.user.userId)}},{new:true,runValidators:true}).exec();if(!d)throw new NotFoundException('Category not found.');return d;}
-@Delete('categories/:id')@RequireAccess('catalog.category.archive')@ApiOperation({summary:'Archive category only when it has no active child categories or active products.'})async archiveCategory(@Param('id',ParseObjectIdPipe)id:string){if(await this.categories.exists({parentId:id,archivedAt:null}))throw new ConflictException('Category has child categories.');if(await this.products.exists({categoryId:id,isActive:true,archivedAt:null}))throw new ConflictException('Category contains active products.');const d=await this.categories.findByIdAndUpdate(id,{$set:{isActive:false,archivedAt:new Date()}},{new:true}).exec();if(!d)throw new NotFoundException('Category not found.');return{success:true,id};}
-@Get('brands')@RequireAccess('catalog.brand.read')@ApiOperation({summary:'List brands.'})brandsList(){return this.brands.find().sort({name:1}).lean().exec();}
-@Post('brands')@RequireAccess('catalog.brand.create')@ApiOperation({summary:'Create brand.'})async createBrand(@Body()b:CreateBrandDto,@Req()r:PanelRequest){return this.brands.create({...b,createdBy:new Types.ObjectId(r.user.userId),updatedBy:new Types.ObjectId(r.user.userId)});}
-@Patch('brands/:id')@RequireAccess('catalog.brand.update')async updateBrand(@Param('id',ParseObjectIdPipe)id:string,@Body()b:UpdateBrandDto,@Req()r:PanelRequest){const d=await this.brands.findByIdAndUpdate(id,{$set:{...b,updatedBy:new Types.ObjectId(r.user.userId)}},{new:true,runValidators:true}).exec();if(!d)throw new NotFoundException('Brand not found.');return d;}
-@Get('products')@RequireAccess('catalog.product.read')@ApiOperation({summary:'Search and filter products with pagination.'})@ApiQuery({name:'page',required:false,type:Number})@ApiQuery({name:'limit',required:false,type:Number})@ApiQuery({name:'categoryId',required:false})@ApiQuery({name:'search',required:false})@ApiQuery({name:'isPublished',required:false,type:Boolean})async productsList(@Query('page')page='1',@Query('limit')limit='20',@Query('categoryId')categoryId?:string,@Query('search')search?:string,@Query('isPublished')published?:string){const p=Math.max(1,Number(page)||1),l=Math.min(100,Math.max(1,Number(limit)||20));const q:Record<string,any>={archivedAt:null};if(categoryId){if(!Types.ObjectId.isValid(categoryId))throw new BadRequestException('Invalid categoryId.');q.categoryId=new Types.ObjectId(categoryId);}if(published!==undefined)q.isPublished=published==='true';if(search?.trim())q.$text={$search:search.trim()};const [items,total]=await Promise.all([this.products.find(q).sort({updatedAt:-1}).skip((p-1)*l).limit(l).lean().exec(),this.products.countDocuments(q)]);return{items,total,page:p,limit:l,pages:Math.ceil(total/l)};}
-@Post('products')@RequireAccess('catalog.product.create')@ApiOperation({summary:'Create product master metadata. Prices and inventory are owned by producer/business offers.'})@ApiCreatedResponse({description:'Created product master.'})async createProduct(@Body()b:CreateProductDto,@Req()r:PanelRequest){await this.validateProductAttributes(b.categoryId,b.attributes??[]);if(!await this.categories.exists({_id:b.categoryId,archivedAt:null}))throw new NotFoundException('Category not found.');if(b.brandId&&!await this.brands.exists({_id:b.brandId}))throw new NotFoundException('Brand not found.');if(!await this.units.exists({code:b.baseUnitCode,isActive:true}))throw new BadRequestException('Active base unit not found.');return this.products.create({...b,categoryId:new Types.ObjectId(b.categoryId),brandId:b.brandId?new Types.ObjectId(b.brandId):null,masterProductId:b.masterProductId?new Types.ObjectId(b.masterProductId):null,createdBy:new Types.ObjectId(r.user.userId),updatedBy:new Types.ObjectId(r.user.userId)});}
-@Get('products/:id')@RequireAccess('catalog.product.read')async getProduct(@Param('id',ParseObjectIdPipe)id:string){const d=await this.products.findById(id).lean().exec();if(!d)throw new NotFoundException('Product not found.');return d;}
-@Patch('products/:id')@RequireAccess('catalog.product.update')@ApiOperation({summary:'Update product master metadata only; does not alter producer prices or inventory.'})async updateProduct(@Param('id',ParseObjectIdPipe)id:string,@Body()b:UpdateProductDto,@Req()r:PanelRequest){const old=await this.products.findById(id).exec();if(!old)throw new NotFoundException('Product not found.');const categoryId=b.categoryId??old.categoryId.toString();if(b.attributes)await this.validateProductAttributes(categoryId,b.attributes);if(b.categoryId&&!await this.categories.exists({_id:b.categoryId,archivedAt:null}))throw new NotFoundException('Category not found.');if(b.brandId&&!await this.brands.exists({_id:b.brandId}))throw new NotFoundException('Brand not found.');const changes:any={...b,updatedBy:new Types.ObjectId(r.user.userId)};if(b.categoryId)changes.categoryId=new Types.ObjectId(b.categoryId);if(b.brandId)changes.brandId=new Types.ObjectId(b.brandId);const d=await this.products.findByIdAndUpdate(id,{$set:changes},{new:true,runValidators:true}).exec();return d;}
-@Post('products/:id/publish')@RequireAccess('catalog.product.publish')@ApiOperation({summary:'Publish a product in the master catalog.'})async publishProduct(@Param('id',ParseObjectIdPipe)id:string){const d=await this.products.findByIdAndUpdate(id,{$set:{isPublished:true,publishedAt:new Date(),isActive:true,archivedAt:null}},{new:true,runValidators:true}).exec();if(!d)throw new NotFoundException('Product not found.');return d;}
-@Post('products/:id/unpublish')@RequireAccess('catalog.product.publish')@ApiOperation({summary:'Unpublish a product without deleting its master record.'})async unpublishProduct(@Param('id',ParseObjectIdPipe)id:string){const d=await this.products.findByIdAndUpdate(id,{$set:{isPublished:false,publishedAt:null}},{new:true}).exec();if(!d)throw new NotFoundException('Product not found.');return d;}
-@Delete('products/:id')@RequireAccess('catalog.product.archive')@ApiOperation({summary:'Archive product master. No offer or inventory data is touched.'})async archiveProduct(@Param('id',ParseObjectIdPipe)id:string){const d=await this.products.findByIdAndUpdate(id,{$set:{isActive:false,isPublished:false,archivedAt:new Date()}},{new:true}).exec();if(!d)throw new NotFoundException('Product not found.');return{success:true,id};}
-@Get('categories/:categoryId/attributes')@RequireAccess('catalog.attribute.read')@ApiOperation({summary:'List category-specific attribute and filter definitions.'})attributes(@Param('categoryId',ParseObjectIdPipe)id:string){return this.definitions.find({categoryId:id}).sort({sortOrder:1,label:1}).lean().exec();}
-@Post('categories/:categoryId/attributes')@RequireAccess('catalog.attribute.create')@ApiOperation({summary:'Define a filter/attribute for one category.'})async createAttribute(@Param('categoryId',ParseObjectIdPipe)id:string,@Body()b:CreateAttributeDefinitionDto){if(!await this.categories.exists({_id:id,archivedAt:null}))throw new NotFoundException('Category not found.');if(['select','multiselect'].includes(b.type)&&(!b.options||b.options.length===0))throw new BadRequestException('Select attributes require at least one option.');return this.definitions.create({...b,categoryId:new Types.ObjectId(id)});}
-@Patch('category-attributes/:id')@RequireAccess('catalog.attribute.update')async updateAttribute(@Param('id',ParseObjectIdPipe)id:string,@Body()b:UpdateAttributeDefinitionDto){if(b.type&&['select','multiselect'].includes(b.type)&&(!b.options||!b.options.length))throw new BadRequestException('Select attributes require options.');const d=await this.definitions.findByIdAndUpdate(id,{$set:b},{new:true,runValidators:true}).exec();if(!d)throw new NotFoundException('Attribute definition not found.');return d;}
-@Delete('category-attributes/:id')@RequireAccess('catalog.attribute.update')async archiveAttribute(@Param('id',ParseObjectIdPipe)id:string){const d=await this.definitions.findByIdAndUpdate(id,{$set:{isActive:false}},{new:true}).exec();if(!d)throw new NotFoundException('Attribute definition not found.');return d;}
-@Get('units')@RequireAccess('catalog.unit.read')unitsList(){return this.units.find({isActive:true}).sort({dimension:1,nameFa:1}).lean().exec();}
-@Post('units')@RequireAccess('catalog.unit.create')async createUnit(@Body()b:CreateUnitDto){return this.units.create({...b,factorToBase:b.factorToBase??1,isBase:b.isBase??false});}
-private async validateProductAttributes(categoryId:string,attrs:Array<{key:string;value:string}>){if(!Types.ObjectId.isValid(categoryId))throw new BadRequestException('A valid categoryId is required.');const defs=await this.definitions.find({categoryId,isActive:true}).lean().exec();const byKey=new Map(defs.map(d=>[d.key,d]));const seen=new Set<string>();for(const a of attrs){const def=byKey.get(a.key);if(!def||seen.has(a.key))throw new BadRequestException('Unknown or duplicate category attribute: '+a.key);seen.add(a.key);if(def.type==='select'&&def.options.length&&!def.options.includes(String(a.value)))throw new BadRequestException('Invalid option for '+a.key);if(def.type==='multiselect'){let values:any;try{values=Array.isArray(a.value)?a.value:JSON.parse(String(a.value));}catch{throw new BadRequestException('Multiselect value must be an array.');}if(!Array.isArray(values)||values.some((v:string)=>typeof v!=='string'||(def.options.length&&!def.options.includes(v))))throw new BadRequestException('Invalid multiselect values for '+a.key);}if(def.type==='number'&&!Number.isFinite(Number(a.value)))throw new BadRequestException('Numeric value required for '+a.key);if(def.type==='boolean'&&!['true','false'].includes(String(a.value)))throw new BadRequestException('Boolean value required for '+a.key);}for(const d of defs)if(d.required&&!seen.has(d.key))throw new BadRequestException('Required product attribute missing: '+d.key);}
+
+import {
+  BadRequestException, Body, ConflictException, Controller, Delete, Get,
+  NotFoundException, Param, Patch, Post, Query, Req, UseGuards,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import {
+  ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags,
+} from '@nestjs/swagger';
+import { Model, Types } from 'mongoose';
+import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
+import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
+import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
+import { PlatformRole } from '../../../identity/domain/platform-role';
+import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
+import { ProductAttributeType, ProductKind } from '../../domain/catalog.enums';
+import {
+  CategoryRecord, ProductRecord, BrandRecord, CategoryAttributeDefinitionRecord, UnitRecord,
+} from '../../infrastructure/persistence/catalog.schema';
+import {
+  CreateCategoryDto, UpdateCategoryDto, CreateBrandDto, UpdateBrandDto,
+  CreateProductDto, UpdateProductDto, CreateProductVariantDto,
+  CreateAttributeDefinitionDto, UpdateAttributeDefinitionDto,
+  CreateUnitDto, UpdateUnitDto,
+} from './dto/catalog-admin.dto';
+
+type ProductAttributeInput = {
+  key: string; label: string; value: string; valueType?: ProductAttributeType; unitCode?: string;
+};
+type FilterValue = string | number | boolean | string[] | { min?: number; max?: number };
+
+@ApiTags('Panel / Catalog')
+@ApiBearerAuth('panel-access-token')
+@UseGuards(PanelAccessGuard)
+@RequireRoles(PlatformRole.PLATFORM_ADMIN)
+@Controller('panel/catalog')
+export class CatalogAdminController {
+  constructor(
+    @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
+    @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
+    @InjectModel(BrandRecord.name) private readonly brands: Model<BrandRecord>,
+    @InjectModel(CategoryAttributeDefinitionRecord.name) private readonly definitions: Model<CategoryAttributeDefinitionRecord>,
+    @InjectModel(UnitRecord.name) private readonly units: Model<UnitRecord>,
+  ) {}
+
+  @Get('categories')
+  @RequireAccess('catalog.category.read')
+  @ApiOperation({ summary: 'List active categories as a flat tree-ready collection.' })
+  @ApiOkResponse({ description: 'Categories include parentId, level and ancestorIds for tree rendering.' })
+  categoriesList() {
+    return this.categories.find({ archivedAt: null, isActive: true })
+      .sort({ level: 1, sortOrder: 1, name: 1 }).lean().exec();
+  }
+
+  @Post('categories')
+  @RequireAccess('catalog.category.create')
+  @ApiOperation({ summary: 'Create a category; level and ancestor chain are derived from parent.' })
+  @ApiCreatedResponse({ description: 'Created category.' })
+  async createCategory(@Body() body: CreateCategoryDto, @Req() request: PanelRequest) {
+    let parent: any = null;
+    let level = 1;
+    let ancestorIds: Types.ObjectId[] = [];
+    if (body.parentId) {
+      parent = await this.categories.findOne({ _id: body.parentId, archivedAt: null, isActive: true }).exec();
+      if (!parent || parent.level >= 3) {
+        throw new BadRequestException('Parent category not found, inactive, or maximum depth reached.');
+      }
+      level = parent.level + 1;
+      ancestorIds = [...parent.ancestorIds, parent._id];
+    }
+    const actorId = new Types.ObjectId(request.user.userId);
+    return this.categories.create({
+      ...body,
+      code: body.code.toUpperCase(),
+      slug: body.slug.toLowerCase(),
+      parentId: parent?._id ?? null,
+      level,
+      ancestorIds,
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+  }
+
+  @Patch('categories/:id')
+  @RequireAccess('catalog.category.update')
+  @ApiOperation({ summary: 'Update category metadata. Parent changes are deliberately separate to preserve tree integrity.' })
+  async updateCategory(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() body: UpdateCategoryDto,
+    @Req() request: PanelRequest,
+  ) {
+    const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
+    if (body.slug) changes.slug = body.slug.toLowerCase();
+    const document = await this.categories.findOneAndUpdate(
+      { _id: id, archivedAt: null },
+      { $set: changes },
+      { new: true, runValidators: true },
+    ).exec();
+    if (!document) throw new NotFoundException('Category not found.');
+    return document;
+  }
+
+  @Delete('categories/:id')
+  @RequireAccess('catalog.category.archive')
+  @ApiOperation({ summary: 'Archive a category only when it has no active child categories or active products.' })
+  async archiveCategory(@Param('id', ParseObjectIdPipe) id: string) {
+    if (await this.categories.exists({ parentId: id, archivedAt: null })) {
+      throw new ConflictException('Category has child categories.');
+    }
+    if (await this.products.exists({ categoryId: id, isActive: true, archivedAt: null })) {
+      throw new ConflictException('Category contains active products.');
+    }
+    const document = await this.categories.findByIdAndUpdate(
+      id, { $set: { isActive: false, archivedAt: new Date() } }, { new: true },
+    ).exec();
+    if (!document) throw new NotFoundException('Category not found.');
+    return { success: true, id };
+  }
+
+  @Get('brands')
+  @RequireAccess('catalog.brand.read')
+  @ApiOperation({ summary: 'List active brands.' })
+  brandsList() {
+    return this.brands.find({ isActive: true }).sort({ name: 1 }).lean().exec();
+  }
+
+  @Post('brands')
+  @RequireAccess('catalog.brand.create')
+  @ApiOperation({ summary: 'Create a brand.' })
+  async createBrand(@Body() body: CreateBrandDto, @Req() request: PanelRequest) {
+    const actorId = new Types.ObjectId(request.user.userId);
+    return this.brands.create({ ...body, code: body.code.toUpperCase(), slug: body.slug.toLowerCase(), createdBy: actorId, updatedBy: actorId });
+  }
+
+  @Patch('brands/:id')
+  @RequireAccess('catalog.brand.update')
+  @ApiOperation({ summary: 'Update brand metadata.' })
+  async updateBrand(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() body: UpdateBrandDto,
+    @Req() request: PanelRequest,
+  ) {
+    const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
+    if (body.slug) changes.slug = body.slug.toLowerCase();
+    if (body.code) changes.code = body.code.toUpperCase();
+    const document = await this.brands.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
+    if (!document) throw new NotFoundException('Brand not found.');
+    return document;
+  }
+
+  @Get('products')
+  @RequireAccess('catalog.product.read')
+  @ApiOperation({ summary: 'Search and filter product masters and variants with pagination.' })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiQuery({ name: 'categoryId', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'isPublished', required: false, type: Boolean })
+  @ApiQuery({ name: 'filters', required: false, description: 'JSON object of category attribute filters.' })
+  async productsList(
+    @Query('page') page = '1',
+    @Query('limit') limit = '20',
+    @Query('categoryId') categoryId?: string,
+    @Query('search') search?: string,
+    @Query('isPublished') published?: string,
+    @Query('kind') kind?: string,
+    @Query('brandId') brandId?: string,
+    @Query('masterProductId') masterProductId?: string,
+    @Query('filters') filtersJson?: string,
+  ) {
+    const currentPage = Math.max(1, Number(page) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(limit) || 20));
+    const query: Record<string, any> = { archivedAt: null, isActive: true };
+
+    if (categoryId) {
+      if (!Types.ObjectId.isValid(categoryId)) throw new BadRequestException('Invalid categoryId.');
+      query.categoryId = new Types.ObjectId(categoryId);
+    }
+    if (brandId) {
+      if (!Types.ObjectId.isValid(brandId)) throw new BadRequestException('Invalid brandId.');
+      query.brandId = new Types.ObjectId(brandId);
+    }
+    if (masterProductId) {
+      if (!Types.ObjectId.isValid(masterProductId)) throw new BadRequestException('Invalid masterProductId.');
+      query.masterProductId = new Types.ObjectId(masterProductId);
+    }
+    if (published !== undefined) query.isPublished = published === 'true';
+    if (kind) {
+      if (!Object.values(ProductKind).includes(kind as ProductKind)) throw new BadRequestException('Invalid product kind.');
+      query.kind = kind;
+    }
+    if (search?.trim()) {
+      const exactCode = search.trim().toUpperCase();
+      query.$or = [
+        { $text: { $search: search.trim() } },
+        { sku: exactCode },
+        { barcode: exactCode },
+      ];
+    }
+
+    if (filtersJson) {
+      if (!categoryId) throw new BadRequestException('Category must be selected before applying category filters.');
+      let filters: Record<string, FilterValue>;
+      try { filters = JSON.parse(filtersJson); } catch { throw new BadRequestException('Filters must be valid JSON.'); }
+      if (!filters || typeof filters !== 'object' || Array.isArray(filters)) throw new BadRequestException('Filters must be a JSON object.');
+      const definitions = await this.definitions.find({ categoryId, isActive: true, isFilterable: true }).lean().exec();
+      const byKey = new Map(definitions.map((definition) => [definition.key, definition]));
+      const clauses: Record<string, unknown>[] = [];
+      for (const [key, value] of Object.entries(filters)) {
+        const definition = byKey.get(key);
+        if (!definition) throw new BadRequestException('Unknown or non-filterable category attribute: ' + key);
+        if (value === '' || value === null || value === undefined) continue;
+        if (definition.type === 'range') {
+          if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Range filter requires min/max values.');
+          const range = value as { min?: number; max?: number };
+          if ((range.min !== undefined && !Number.isFinite(Number(range.min))) || (range.max !== undefined && !Number.isFinite(Number(range.max)))) {
+            throw new BadRequestException('Invalid numeric range for ' + key);
+          }
+          if (range.min !== undefined && range.max !== undefined && Number(range.min) > Number(range.max)) {
+            throw new BadRequestException('Minimum filter value cannot exceed maximum for ' + key);
+          }
+          const comparisons: Record<string, unknown>[] = [];
+          if (range.min !== undefined) comparisons.push({ $gte: [null, Number(range.min)] });
+          if (range.max !== undefined) comparisons.push({ $lte: [null, Number(range.max)] });
+          if (comparisons.length) clauses.push({
+            $expr: { $anyElementTrue: [{ $map: {
+              input: { $filter: { input: { $ifNull: ['$attributes', []] }, as: 'attribute', cond: { $eq: ['$$attribute.key', key] } } },
+              as: 'attribute', in: { $and: comparisons.map((comparison) => {
+                const operator = Object.keys(comparison)[0];
+                const pair = (comparison as any)[operator] as unknown[];
+                return { [operator]: [{ $convert: { input: '$$attribute.value', to: 'double', onError: null, onNull: null } }, pair[1]] };
+              }) },
+            } }] },
+          });
+        } else if (definition.type === 'multiselect' && Array.isArray(value)) {
+          if (value.some((item) => typeof item !== 'string' || (definition.options.length && !definition.options.includes(item)))) {
+            throw new BadRequestException('Invalid filter option for ' + key);
+          }
+          clauses.push({ attributes: { $elemMatch: { key, value: JSON.stringify(value) } } });
+        } else {
+          if (typeof value === 'object' || Array.isArray(value)) throw new BadRequestException('Invalid filter value for ' + key);
+          const normalized = String(value);
+          if (definition.type === 'select' && !definition.options.includes(normalized)) throw new BadRequestException('Invalid filter option for ' + key);
+          if (definition.type === 'boolean' && !['true', 'false'].includes(normalized)) throw new BadRequestException('Invalid boolean filter for ' + key);
+          if (definition.type === 'number' && !Number.isFinite(Number(normalized))) throw new BadRequestException('Invalid numeric filter for ' + key);
+          clauses.push({ attributes: { $elemMatch: { key, value: normalized } } });
+        }
+      }
+      if (clauses.length) query.$and = clauses;
+    }
+
+    const [items, total] = await Promise.all([
+      this.products.find(query).sort({ updatedAt: -1 }).skip((currentPage - 1) * pageSize).limit(pageSize).lean().exec(),
+      this.products.countDocuments(query),
+    ]);
+    return { items, total, page: currentPage, limit: pageSize, pages: Math.ceil(total / pageSize) };
+  }
+
+  @Post('products')
+  @RequireAccess('catalog.product.create')
+  @ApiOperation({ summary: 'Create a master product. Prices and inventory belong to producer/business offers.' })
+  @ApiCreatedResponse({ description: 'Created product master.' })
+  async createProduct(@Body() body: CreateProductDto, @Req() request: PanelRequest) {
+    const category = await this.findCategory(body.categoryId);
+    if (body.brandId && !await this.brands.exists({ _id: body.brandId, isActive: true })) throw new NotFoundException('Brand not found.');
+    const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
+    const attributes = await this.validateProductAttributes(body.categoryId, body.attributes ?? [], true, false, true);
+    const actorId = new Types.ObjectId(request.user.userId);
+    return this.products.create({
+      ...body,
+      kind: ProductKind.MASTER,
+      masterProductId: null,
+      categoryId: category._id,
+      brandId: body.brandId ? new Types.ObjectId(body.brandId) : null,
+      baseUnitCode: unitCodes.baseUnitCode,
+      alternativeUnitCodes: unitCodes.alternativeUnitCodes,
+      attributes,
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+  }
+
+  @Get('products/:id/variants')
+  @RequireAccess('catalog.product.read')
+  @ApiOperation({ summary: 'List variants of a master product.' })
+  async variants(@Param('id', ParseObjectIdPipe) id: string) {
+    const master = await this.products.findOne({ _id: id, kind: ProductKind.MASTER, archivedAt: null }).select('_id').lean().exec();
+    if (!master) throw new NotFoundException('Master product not found.');
+    return this.products.find({ masterProductId: id, kind: ProductKind.VARIANT, archivedAt: null, isActive: true })
+      .sort({ updatedAt: -1 }).lean().exec();
+  }
+
+  @Post('products/:id/variants')
+  @RequireAccess('catalog.product.create')
+  @ApiOperation({ summary: 'Create a product variant such as quality, pack size or sale unit.' })
+  @ApiCreatedResponse({ description: 'Created product variant.' })
+  async createVariant(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() body: CreateProductVariantDto,
+    @Req() request: PanelRequest,
+  ) {
+    const master = await this.products.findOne({ _id: id, kind: ProductKind.MASTER, archivedAt: null, isActive: true }).exec();
+    if (!master) throw new NotFoundException('Active master product not found.');
+    const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
+    const variantAttributes = await this.validateProductAttributes(master.categoryId.toString(), body.attributes ?? [], true, true);
+    const definitions = await this.definitions.find({ categoryId: master.categoryId, isActive: true }).lean().exec();
+    const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
+    const inheritedAttributes = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
+    const attributes = [...inheritedAttributes, ...variantAttributes];
+    const actorId = new Types.ObjectId(request.user.userId);
+    return this.products.create({
+      ...body,
+      title: body.title ?? master.title,
+      shortDescription: body.shortDescription ?? master.shortDescription,
+      description: body.description ?? master.description,
+      imageUrl: body.imageUrl ?? master.imageUrl,
+      thumbnailUrl: body.thumbnailUrl ?? master.thumbnailUrl,
+      imageAlt: body.imageAlt ?? master.imageAlt,
+      gallery: body.gallery ?? master.gallery,
+      physical: body.physical ?? master.physical,
+      originCountryCode: body.originCountryCode ?? master.originCountryCode,
+      tagIds: body.tagIds ?? master.tagIds,
+      kind: ProductKind.VARIANT,
+      masterProductId: master._id,
+      categoryId: master.categoryId,
+      brandId: master.brandId ?? null,
+      baseUnitCode: unitCodes.baseUnitCode,
+      alternativeUnitCodes: unitCodes.alternativeUnitCodes,
+      attributes,
+      isPublished: false,
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+  }
+
+  @Get('products/:id')
+  @RequireAccess('catalog.product.read')
+  @ApiOperation({ summary: 'Get one product or variant by identifier.' })
+  async getProduct(@Param('id', ParseObjectIdPipe) id: string) {
+    const document = await this.products.findOne({ _id: id, archivedAt: null }).lean().exec();
+    if (!document) throw new NotFoundException('Product not found.');
+    return document;
+  }
+
+  @Patch('products/:id')
+  @RequireAccess('catalog.product.update')
+  @ApiOperation({ summary: 'Update product master or variant metadata; never alters producer prices or inventory.' })
+  async updateProduct(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() body: UpdateProductDto,
+    @Req() request: PanelRequest,
+  ) {
+    const old = await this.products.findOne({ _id: id, archivedAt: null }).exec();
+    if (!old) throw new NotFoundException('Product not found.');
+    if (old.kind === ProductKind.VARIANT && body.categoryId && body.categoryId !== old.categoryId.toString()) throw new BadRequestException('A variant must remain in its master product category.');
+    const categoryId = body.categoryId ?? old.categoryId.toString();
+    if (body.categoryId) await this.findCategory(body.categoryId);
+    if (body.brandId && !await this.brands.exists({ _id: body.brandId, isActive: true })) throw new NotFoundException('Brand not found.');
+    const unitCodes = body.baseUnitCode || body.alternativeUnitCodes
+      ? await this.validateUnitSelection(body.baseUnitCode ?? old.baseUnitCode, body.alternativeUnitCodes ?? old.alternativeUnitCodes)
+      : { baseUnitCode: old.baseUnitCode, alternativeUnitCodes: old.alternativeUnitCodes };
+    let attributes = old.attributes as unknown as ProductAttributeInput[];
+    if (body.attributes) {
+      if (old.kind === ProductKind.VARIANT) {
+        const master = old.masterProductId ? await this.products.findById(old.masterProductId).lean().exec() : null;
+        if (!master) throw new NotFoundException('Master product not found for variant.');
+        const variantAttributes = await this.validateProductAttributes(categoryId, body.attributes, true, true);
+        const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+        const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
+        const inherited = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
+        attributes = [...inherited, ...variantAttributes] as unknown as ProductAttributeInput[];
+      } else {
+        attributes = await this.validateProductAttributes(categoryId, body.attributes, true, false, true);
+      }
+    } else if (body.categoryId && body.categoryId !== old.categoryId.toString()) {
+      attributes = await this.validateProductAttributes(categoryId, [], true, old.kind === ProductKind.VARIANT, old.kind === ProductKind.MASTER);
+    }
+    const changes: Record<string, unknown> = {
+      ...body,
+      categoryId: new Types.ObjectId(categoryId),
+      baseUnitCode: unitCodes.baseUnitCode,
+      alternativeUnitCodes: unitCodes.alternativeUnitCodes,
+      attributes,
+      updatedBy: new Types.ObjectId(request.user.userId),
+    };
+    if (body.brandId) changes.brandId = new Types.ObjectId(body.brandId);
+    if (body.slug) changes.slug = body.slug.toLowerCase();
+    const document = await this.products.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
+    if (old.kind === ProductKind.MASTER && body.attributes) {
+      const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+      const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
+      const childVariants = await this.products.find({ masterProductId: old._id, kind: ProductKind.VARIANT, archivedAt: null }).exec();
+      for (const variant of childVariants) {
+        const axisAttributes = (variant.attributes ?? []).filter((attribute) => variantKeys.has(attribute.key));
+        variant.attributes = [...attributes, ...axisAttributes] as any;
+        await variant.save();
+      }
+    }
+    return document;
+  }
+
+  @Post('products/:id/publish')
+  @RequireAccess('catalog.product.publish')
+  @ApiOperation({ summary: 'Publish a product or variant in the master catalog.' })
+  async publishProduct(@Param('id', ParseObjectIdPipe) id: string) {
+    const document = await this.products.findByIdAndUpdate(
+      id, { $set: { isPublished: true, publishedAt: new Date(), isActive: true, archivedAt: null } }, { new: true, runValidators: true },
+    ).exec();
+    if (!document) throw new NotFoundException('Product not found.');
+    return document;
+  }
+
+  @Post('products/:id/unpublish')
+  @RequireAccess('catalog.product.publish')
+  @ApiOperation({ summary: 'Unpublish a product without deleting its master record.' })
+  async unpublishProduct(@Param('id', ParseObjectIdPipe) id: string) {
+    const document = await this.products.findByIdAndUpdate(id, { $set: { isPublished: false, publishedAt: null } }, { new: true }).exec();
+    if (!document) throw new NotFoundException('Product not found.');
+    return document;
+  }
+
+  @Delete('products/:id')
+  @RequireAccess('catalog.product.archive')
+  @ApiOperation({ summary: 'Archive product master and its variants without touching offers or inventory.' })
+  async archiveProduct(@Param('id', ParseObjectIdPipe) id: string) {
+    const product = await this.products.findOne({ _id: id, archivedAt: null }).exec();
+    if (!product) throw new NotFoundException('Product not found.');
+    const archivedAt = new Date();
+    if (product.kind === ProductKind.MASTER) {
+      await this.products.updateMany(
+        { masterProductId: product._id, archivedAt: null },
+        { $set: { isActive: false, isPublished: false, archivedAt } },
+      ).exec();
+    }
+    await this.products.updateOne(
+      { _id: product._id },
+      { $set: { isActive: false, isPublished: false, archivedAt } },
+    ).exec();
+    return { success: true, id };
+  }
+
+  @Get('categories/:categoryId/attributes')
+  @RequireAccess('catalog.attribute.read')
+  @ApiOperation({ summary: 'List all category-specific attribute definitions.' })
+  async attributes(@Param('categoryId', ParseObjectIdPipe) id: string) {
+    await this.findCategory(id);
+    return this.definitions.find({ categoryId: id, isActive: true }).sort({ sortOrder: 1, label: 1 }).lean().exec();
+  }
+
+  @Get('categories/:categoryId/filters')
+  @RequireAccess('catalog.attribute.read')
+  @ApiOperation({ summary: 'List active, filterable attributes for a category storefront filter panel.' })
+  async filters(@Param('categoryId', ParseObjectIdPipe) id: string) {
+    await this.findCategory(id);
+    return this.definitions.find({ categoryId: id, isActive: true, isFilterable: true })
+      .sort({ sortOrder: 1, label: 1 }).lean().exec();
+  }
+
+  @Post('categories/:categoryId/attributes')
+  @RequireAccess('catalog.attribute.create')
+  @ApiOperation({ summary: 'Define a technical attribute, filter or product variant axis for one category.' })
+  async createAttribute(
+    @Param('categoryId', ParseObjectIdPipe) id: string,
+    @Body() body: CreateAttributeDefinitionDto,
+  ) {
+    await this.findCategory(id);
+    this.validateAttributeDefinition(body);
+    if (body.unitCode && !await this.units.exists({ code: body.unitCode, isActive: true })) throw new BadRequestException('Attribute unit not found.');
+    return this.definitions.create({ ...body, categoryId: new Types.ObjectId(id) });
+  }
+
+  @Patch('category-attributes/:id')
+  @RequireAccess('catalog.attribute.update')
+  @ApiOperation({ summary: 'Update a category attribute or filter definition.' })
+  async updateAttribute(
+    @Param('id', ParseObjectIdPipe) id: string,
+    @Body() body: UpdateAttributeDefinitionDto,
+  ) {
+    this.validateAttributeDefinition(body);
+    if (body.unitCode && !await this.units.exists({ code: body.unitCode, isActive: true })) throw new BadRequestException('Attribute unit not found.');
+    const document = await this.definitions.findByIdAndUpdate(id, { $set: body }, { new: true, runValidators: true }).exec();
+    if (!document) throw new NotFoundException('Attribute definition not found.');
+    return document;
+  }
+
+  @Delete('category-attributes/:id')
+  @RequireAccess('catalog.attribute.update')
+  @ApiOperation({ summary: 'Deactivate an attribute definition without deleting historical product data.' })
+  async archiveAttribute(@Param('id', ParseObjectIdPipe) id: string) {
+    const document = await this.definitions.findByIdAndUpdate(id, { $set: { isActive: false } }, { new: true }).exec();
+    if (!document) throw new NotFoundException('Attribute definition not found.');
+    return document;
+  }
+
+  @Get('units')
+  @RequireAccess('catalog.unit.read')
+  @ApiOperation({ summary: 'List active standard measurement units.' })
+  unitsList() {
+    return this.units.find({ isActive: true }).sort({ dimension: 1, nameFa: 1 }).lean().exec();
+  }
+
+  @Post('units')
+  @RequireAccess('catalog.unit.create')
+  @ApiOperation({ summary: 'Create a measurement unit with a conversion factor to its dimension base unit.' })
+  async createUnit(@Body() body: CreateUnitDto) {
+    const isBase = body.isBase ?? false;
+    const baseCode = body.baseUnitCode.toLowerCase();
+    if (isBase) {
+      if (baseCode !== body.code || (body.factorToBase ?? 1) !== 1) throw new BadRequestException('A base unit must reference itself with factor 1.');
+    } else {
+      const base = await this.units.findOne({ code: baseCode, isActive: true, isBase: true }).lean().exec();
+      if (!base || base.dimension !== body.dimension) throw new BadRequestException('The selected base unit must be active and have the same dimension.');
+    }
+    return this.units.create({ ...body, code: body.code.toLowerCase(), baseUnitCode: baseCode, factorToBase: body.factorToBase ?? 1, isBase });
+  }
+
+  @Patch('units/:code')
+  @RequireAccess('catalog.unit.update')
+  @ApiOperation({ summary: 'Update unit labels, precision, conversion factor or active status.' })
+  async updateUnit(@Param('code') code: string, @Body() body: UpdateUnitDto) {
+    const unit = await this.units.findOne({ code: code.toLowerCase() }).exec();
+    if (!unit) throw new NotFoundException('Unit not found.');
+    if (unit.isBase && body.factorToBase !== undefined && body.factorToBase !== 1) throw new BadRequestException('A base unit factor must remain 1.');
+    const changesConversion = body.factorToBase !== undefined && body.factorToBase !== unit.factorToBase;
+    if (body.isActive === false || changesConversion) {
+      const [productUse, attributeUse, dependentUnits] = await Promise.all([
+        this.products.exists({ archivedAt: null, $or: [{ baseUnitCode: unit.code }, { alternativeUnitCodes: unit.code }] }),
+        this.definitions.exists({ unitCode: unit.code, isActive: true }),
+        unit.isBase ? this.units.exists({ code: { $ne: unit.code }, baseUnitCode: unit.code, isActive: true }) : Promise.resolve(false),
+      ]);
+      if (productUse || attributeUse || (body.isActive === false && dependentUnits)) {
+        throw new ConflictException('This unit is referenced by products, category attributes or derived units. Remove those references before deactivating it or changing its conversion factor.');
+      }
+    }
+    const document = await this.units.findOneAndUpdate({ code: unit.code }, { $set: body }, { new: true, runValidators: true }).exec();
+    return document;
+  }
+
+  private async findCategory(id: string) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('A valid categoryId is required.');
+    const category = await this.categories.findOne({ _id: id, archivedAt: null, isActive: true }).exec();
+    if (!category) throw new NotFoundException('Category not found or inactive.');
+    return category;
+  }
+
+  private async validateUnitSelection(baseUnitCode: string, alternativeUnitCodes: string[]) {
+    const base = await this.units.findOne({ code: baseUnitCode.toLowerCase(), isActive: true, isBase: true }).lean().exec();
+    if (!base) throw new BadRequestException('Select an active base measurement unit.');
+    const alternatives = [...new Set(alternativeUnitCodes.map((code) => code.toLowerCase()))];
+    if (alternatives.includes(base.code)) throw new BadRequestException('The base unit cannot also be listed as an alternative unit.');
+    if (alternatives.length) {
+      const units = await this.units.find({ code: { $in: alternatives }, isActive: true }).lean().exec();
+      if (units.length !== alternatives.length || units.some((unit) => unit.baseUnitCode !== base.code || unit.dimension !== base.dimension)) {
+        throw new BadRequestException('Alternative units must be active and convertible to the selected base unit.');
+      }
+    }
+    return { baseUnitCode: base.code, alternativeUnitCodes: alternatives };
+  }
+
+  private validateAttributeDefinition(body: Partial<CreateAttributeDefinitionDto>) {
+    if (body.type && ['select', 'multiselect'].includes(body.type) && (!body.options || body.options.length === 0)) {
+      throw new BadRequestException('Select and multiselect attributes require at least one option.');
+    }
+    if (body.validation?.min !== undefined && body.validation?.max !== undefined && body.validation.min > body.validation.max) {
+      throw new BadRequestException('Attribute minimum cannot exceed maximum.');
+    }
+    if (body.options && new Set(body.options).size !== body.options.length) {
+      throw new BadRequestException('Attribute options must be unique.');
+    }
+  }
+
+  private async validateProductAttributes(
+    categoryId: string,
+    attributes: ProductAttributeInput[],
+    enforceRequired = true,
+    variantOnly = false,
+    masterOnly = false,
+  ) {
+    if (!Types.ObjectId.isValid(categoryId)) throw new BadRequestException('A valid categoryId is required.');
+    const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+    const byKey = new Map(definitions.map((definition) => [definition.key, definition]));
+    const seen = new Set<string>();
+    const normalized: ProductAttributeInput[] = [];
+    for (const attribute of attributes) {
+      const definition = byKey.get(attribute.key);
+      if (!definition || seen.has(attribute.key)) throw new BadRequestException('Unknown or duplicate category attribute: ' + attribute.key);
+      if (variantOnly && !definition.isVariantAxis) throw new BadRequestException('Attribute is not configured as a product variant axis: ' + attribute.key);
+      if (masterOnly && definition.isVariantAxis) throw new BadRequestException('Variant-axis attributes must be assigned to a product variant: ' + attribute.key);
+      seen.add(attribute.key);
+      const value = String(attribute.value);
+      if (!value.trim()) throw new BadRequestException('Empty product attribute value: ' + attribute.key);
+      if (definition.type === 'select' && !definition.options.includes(value)) throw new BadRequestException('Invalid option for ' + attribute.key);
+      if (definition.type === 'multiselect') {
+        let values: unknown;
+        try { values = JSON.parse(value); } catch { throw new BadRequestException('Multiselect value must be a JSON string array.'); }
+        if (!Array.isArray(values) || values.length === 0 || values.some((item) => typeof item !== 'string' || (definition.options.length && !definition.options.includes(item)))) {
+          throw new BadRequestException('Invalid multiselect values for ' + attribute.key);
+        }
+      }
+      if (definition.type === 'number' || definition.type === 'range') {
+        const number = Number(value);
+        if (!Number.isFinite(number)) throw new BadRequestException('Numeric value required for ' + attribute.key);
+        const validation = definition.validation as { min?: number; max?: number } | undefined;
+        if (validation?.min !== undefined && number < validation.min) throw new BadRequestException('Value is below minimum for ' + attribute.key);
+        if (validation?.max !== undefined && number > validation.max) throw new BadRequestException('Value exceeds maximum for ' + attribute.key);
+      }
+      if (definition.type === 'boolean' && !['true', 'false'].includes(value)) throw new BadRequestException('Boolean value required for ' + attribute.key);
+      if (definition.unitCode && attribute.unitCode && definition.unitCode !== attribute.unitCode) throw new BadRequestException('Invalid unit for ' + attribute.key);
+      normalized.push({
+        key: definition.key,
+        label: definition.label,
+        value,
+        valueType: definition.type as ProductAttributeType,
+        ...(definition.unitCode ? { unitCode: definition.unitCode } : {}),
+      });
+    }
+    if (enforceRequired) {
+      for (const definition of definitions) {
+        if (definition.required && (!variantOnly || definition.isVariantAxis) && (!masterOnly || !definition.isVariantAxis) && !seen.has(definition.key)) throw new BadRequestException('Required product attribute missing: ' + definition.key);
+      }
+    }
+    return normalized;
+  }
 }

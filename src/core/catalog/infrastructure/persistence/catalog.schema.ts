@@ -220,7 +220,7 @@ export class CategoryAttributeDefinitionRecord {
  @Prop({ type: [String], default: [] }) options!: string[];
  @Prop({ type: Boolean, default: false }) required!: boolean;
  @Prop({ type: Boolean, default: true }) isFilterable!: boolean;
- @Prop({ type: Boolean, default: true }) isVariantAxis!: boolean;
+ @Prop({ type: Boolean, default: false }) isVariantAxis!: boolean;
  @Prop({ type: Number, default: 0, min: 0, max: 10000 }) sortOrder!: number;
  @Prop({ trim: true, maxlength: 30 }) unitCode?: string;
  @Prop({ type: MongoSchema.Types.Mixed, default: null }) validation?: Record<string, unknown> | null;

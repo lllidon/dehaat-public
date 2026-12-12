@@ -25,7 +25,7 @@ const permissions = [
  ['catalog.category.read','مشاهده دسته‌بندی'],['catalog.category.create','ایجاد دسته‌بندی'],['catalog.category.update','ویرایش دسته‌بندی'],['catalog.category.archive','بایگانی دسته‌بندی'],
  ['catalog.brand.read','مشاهده برند'],['catalog.brand.create','ایجاد برند'],['catalog.brand.update','ویرایش برند'],
  ['catalog.attribute.read','مشاهده فیلترهای دسته‌بندی'],['catalog.attribute.create','ایجاد فیلتر دسته‌بندی'],['catalog.attribute.update','ویرایش فیلتر دسته‌بندی'],
- ['catalog.unit.read','مشاهده واحدها'],['catalog.unit.create','ایجاد واحد'],['catalog.product.archive','بایگانی محصول'],
+ ['catalog.unit.read','مشاهده واحدها'],['catalog.unit.create','ایجاد واحد'],['catalog.unit.update','ویرایش واحد'],['catalog.product.archive','بایگانی محصول'],
  ['customer.address.read','مشاهده آدرس'],
  ['organization.review.read','مشاهده درخواست ارتقای حساب'],['organization.review.submit','ارسال درخواست ارتقای حساب'],['organization.review.decide','بررسی درخواست ارتقای حساب'],
  ['logistics.driver.read','مشاهده رانندگان'],['logistics.driver.manage','مدیریت رانندگان'],['logistics.vehicle.read','مشاهده ناوگان'],['logistics.vehicle.manage','مدیریت ناوگان'],['logistics.request.read','مشاهده درخواست‌های حمل'],['logistics.trip.read','مشاهده سفرهای حمل'],['logistics.trip.create','ایجاد حمل تجمیعی'],['logistics.trip.update','مدیریت وضعیت سفر'],
