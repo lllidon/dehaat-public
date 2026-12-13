@@ -5,11 +5,15 @@
   "engines": { "node": ">=22" },
   "workspaces": ["apps/api", "apps/panel"],
   "scripts": {
+    "dev": "concurrently -k -n API,PANEL \"npm run dev:api\" \"npm run dev:panel\"",
     "build": "npm run build:api && npm run build:panel",
     "build:api": "npm --workspace @dehaat/service-api run build",
     "build:panel": "npm --workspace @dehaat/service-panel run build",
     "typecheck:api": "npm --workspace @dehaat/service-api run typecheck",
     "dev:api": "npm --workspace @dehaat/service-api run start:dev",
     "dev:panel": "npm --workspace @dehaat/service-panel run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
   }
 }
