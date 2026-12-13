@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { IsString, Length, MaxLength } from 'class-validator';
@@ -63,7 +63,7 @@ export class MemberIdentityController {
     @Query('scope') scope?: string,
   ) {
     const token = readCookie(request, COOKIE_NAME);
-    if (!token) throw new (await import('@nestjs/common')).UnauthorizedException('ابتدا وارد حساب مرکزی دهات شوید.');
+    if (!token) throw new UnauthorizedException('ابتدا وارد حساب مرکزی دهات شوید.');
     const result = await this.identity.authorizeBrowserSession(token, { clientId, redirectUri, codeChallenge, state, scope });
     const target = new URL(result.redirectUri);
     target.searchParams.set('code', result.code);
