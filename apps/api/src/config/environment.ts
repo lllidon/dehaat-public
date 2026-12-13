@@ -44,6 +44,10 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     throw new Error('MARKETPLACE_SYNC_ENABLED must be true or false.');
   }
 
+  if (coreIntegrationEnabled === 'true' && (!coreApiUrl || (!(typeof env.CORE_SERVICE_TOKEN === 'string' && env.CORE_SERVICE_TOKEN.length >= 32) && !(typeof integrationKey === 'string' && integrationKey.length >= 32)))) {
+    throw new Error('CORE_API_URL and a valid CORE_SERVICE_TOKEN or CORE_INTEGRATION_API_KEY are required when Core integration is enabled.');
+  }
+
   const provisioningToken = env.CORE_PROVISIONING_TOKEN;
   if (provisioningToken !== undefined && provisioningToken !== '' &&
       (typeof provisioningToken !== 'string' || Buffer.byteLength(provisioningToken) < 32)) {

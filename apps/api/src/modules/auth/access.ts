@@ -1,6 +1,6 @@
 import { SetMetadata } from '@nestjs/common';
 
-export const businessRoles = ['owner', 'management', 'sales', 'inventory', 'finance', 'procurement', 'cashier'] as const;
+export const businessRoles = ['owner', 'management', 'sales', 'inventory', 'finance', 'procurement', 'cashier', 'viewer'] as const;
 export type BusinessRole = typeof businessRoles[number];
 export const businessPermissionKey = 'businessPermissions';
 
