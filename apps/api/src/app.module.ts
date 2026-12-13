@@ -21,6 +21,7 @@ import { SettingsModule } from './modules/settings/settings.module';
 import { SuppliersModule } from './modules/suppliers/suppliers.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
 import { UnitsModule } from './modules/units/units.module';
+import { WarehousesModule } from './modules/warehouses/warehouses.module';
 
 @Module({
   imports: [
