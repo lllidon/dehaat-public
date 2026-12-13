@@ -30,6 +30,18 @@ export class ProducerProfileService {
     return this.profiles.findOne({ organizationId }).lean().exec();
   }
 
+  async getForIntegration(organizationId: string, subjectId: string) {
+    return this.get(organizationId, { sub: subjectId } as MemberPrincipal);
+  }
+
+  async saveForIntegration(organizationId: string, subjectId: string, input: UpdateProducerProfileDto) {
+    return this.save(organizationId, input, { sub: subjectId } as MemberPrincipal);
+  }
+
+  async submitForIntegration(organizationId: string, subjectId: string) {
+    return this.submit(organizationId, { sub: subjectId } as MemberPrincipal);
+  }
+
   async save(organizationId: string, input: UpdateProducerProfileDto, member: MemberPrincipal) {
     await this.assertManager(organizationId, member);
     const existing = await this.profiles.findOne({ organizationId }).exec();

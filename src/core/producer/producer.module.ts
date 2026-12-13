@@ -7,6 +7,8 @@ import { ProducerProfileRecord, ProducerProfileSchema } from './infrastructure/p
 import { ProducerProfileService } from './application/producer-profile.service';
 import { MemberProducerProfileController, PanelProducerReviewController } from './presentation/http/producer.controller';
 import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
+import { CoreIntegrationGuard } from '../../platform/http/guards/core-integration.guard';
+import { IntegrationProducerProfileController } from './presentation/http/integration-producer-profile.controller';
 
 @Module({
   imports: [
@@ -17,7 +19,7 @@ import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-acc
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
     ]),
   ],
-  controllers: [MemberProducerProfileController, PanelProducerReviewController],
-  providers: [ProducerProfileService, PanelAccessGuard],
+  controllers: [MemberProducerProfileController, PanelProducerReviewController, IntegrationProducerProfileController],
+  providers: [ProducerProfileService, PanelAccessGuard, CoreIntegrationGuard],
 })
 export class ProducerModule {}
