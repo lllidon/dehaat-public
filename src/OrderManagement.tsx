@@ -1,6 +1,7 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
 import {
-  AlertCircle, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Building2, Check, CheckCircle2,
+  AlertCircle, ArrowDownLeft, ArrowUpRight, Building2, Check, CheckCircle2,
   Clock, CreditCard, ExternalLink, FileText, History, MapPin, Package,
   Plus, Printer, RefreshCw, Search, ShieldCheck, Truck, User, Wallet, X,
   XCircle, Eye,
@@ -264,7 +265,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                 <div className="order-section-heading finance-doc-heading"><div><b>اسناد حسابداری و گردش دفترکل</b><small>اسناد ثبت‌شده و غیرقابل‌ویرایش مرتبط با کد سفارش</small></div></div>
                 {(financial.documents||[]).length===0&&(financial.transactions||[]).length===0?<div className="order-finance-empty"><Wallet size={19}/><b>سند مالی ثبت‌شده‌ای برای این سفارش یافت نشد.</b><small>تأیید رسید پرداخت، به‌تنهایی سند دفترکل ایجاد نمی‌کند. اسناد این بخش فقط پس از ثبت واقعی عملیات در سرویس مالی نمایش داده می‌شوند.</small></div>:<>
                   {(financial.documents||[]).map((doc:any,index:number)=><article className="order-ledger-document" key={doc._id||index}><div><FileText size={16}/><b>{doc.documentNo||doc.documentType||'سند مالی'}</b><small>{doc.description||doc.referenceType||'—'} · {date(doc.postedAt,language)}</small></div><span className="order-event-state good">ثبت‌شده</span><div className="order-ledger-lines">{(doc.lines||[]).map((line:any,lineIndex:number)=><span key={lineIndex}>{line.accountName||line.accountCode}: بدهکار {money(line.debitMinor,line.currencyCode)} / بستانکار {money(line.creditMinor,line.currencyCode)}</span>)}</div></article>)}
-                  {(financial.transactions||[]).map((transaction:any,index:number)=><article className="order-ledger-transaction" key={transaction._id||index}><span>{transaction.direction==='credit'?<ArrowDownLeft size={15}/>:transaction.direction==='debit'?<ArrowUpRight size={15}/>:<ArrowLeftRight size={15}/>}</span><div><b>{transaction.transactionType||'تراکنش'} · {money(transaction.amountMinor,transaction.currencyCode)}</b><small>{transaction.description||'—'} · {date(transaction.occurredAt,language)}</small></div></article>)}
+                  {(financial.transactions||[]).map((transaction:any,index:number)=><article className="order-ledger-transaction" key={transaction._id||index}><span>{transaction.direction==='credit'?<ArrowDownLeft size={15}/>:transaction.direction==='debit'?<ArrowUpRight size={15}/>:<ArrowDownLeft size={15}/>}</span><div><b>{transaction.transactionType||'تراکنش'} · {money(transaction.amountMinor,transaction.currencyCode)}</b><small>{transaction.description||'—'} · {date(transaction.occurredAt,language)}</small></div></article>)}
                 </>}
               </>}
             </div>}
