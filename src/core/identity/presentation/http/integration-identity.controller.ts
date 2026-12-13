@@ -7,6 +7,7 @@ import { MemberIdentityService } from '../../application/member-identity.service
 import { CapabilityGrantRecord } from '../../infrastructure/persistence/member-identity.schema';
 import { IntegrationIntrospectDto, CapabilityCheckDto } from './dto/member-identity.dto';
 import { OrganizationMembershipRecord, OrganizationRecord } from '../../../organization/infrastructure/persistence/organization.schema';
+import { MembershipStatus, OrganizationStatus } from '../../../organization/domain/organization-status';
 
 @ApiTags('Integration / Member Identity')
 @Controller('integration/identity')
@@ -29,8 +30,8 @@ export class IntegrationIdentityController {
     const now = new Date();
     if (input.organizationId) {
       const [membership, organization] = await Promise.all([
-        this.memberships.findOne({ userId: input.subjectId, organizationId: input.organizationId, status: 'active' }).lean().exec(),
-        this.organizations.findOne({ _id: input.organizationId, status: 'approved', archivedAt: null }).lean().exec(),
+        this.memberships.findOne({ userId: input.subjectId, organizationId: input.organizationId, status: MembershipStatus.ACTIVE }).lean().exec(),
+        this.organizations.findOne({ _id: input.organizationId, status: OrganizationStatus.APPROVED, archivedAt: null }).lean().exec(),
       ]);
       if (!membership || !organization) return { allowed: false };
     }

@@ -6,6 +6,7 @@ import { Model, Types } from 'mongoose';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { OrganizationRecord, OrganizationMembershipRecord, TenantRegistryRecord } from '../../infrastructure/persistence/organization.schema';
+import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, TenantStatus } from '../../domain/organization-status';
 import { IsMongoId, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { CapabilityGrantRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
 
@@ -42,7 +43,7 @@ export class BusinessTenantIntegrationController {
     const query = input.businessId ? { _id: input.businessId }
       : input.businessCode ? { code: input.businessCode.toLowerCase() }
       : { name: input.businessName };
-    const organization = await this.organizations.findOne({ ...query, status: 'approved', archivedAt: null }).lean().exec();
+    const organization = await this.organizations.findOne({ ...query, status: OrganizationStatus.APPROVED, archivedAt: null } as any).lean().exec();
     if (!organization) throw new ForbiddenException('سازمان تأییدشده‌ای با این مشخصات پیدا نشد.');
     if (!['company', 'sole_proprietor', 'cooperative', 'producer'].includes(organization.type)) {
       throw new ForbiddenException('این نوع سازمان فضای کاری Business ندارد.');
@@ -52,17 +53,18 @@ export class BusinessTenantIntegrationController {
       const databaseAlias = 'dehaat_' + String(organization.code).toLowerCase();
       if (!/^[a-zA-Z0-9_-]{1,63}$/.test(databaseAlias)) throw new ForbiddenException('شناسه دیتابیس سازمان معتبر نیست.');
       try {
-        tenant = await this.tenants.create({
+        const createdTenant = await this.tenants.create({
           organizationId: organization._id, tenantKey: String(organization.slug).toLowerCase(),
-          region: 'default', databaseAlias, schemaVersion: '1', status: 'active',
+          region: 'default', databaseAlias, schemaVersion: '1', status: TenantStatus.ACTIVE,
           provisionedAt: new Date(), createdBy: organization.ownerUserId,
-        }).then(document => document.toObject());
+        });
+        tenant = createdTenant.toObject() as any;
       } catch (error: any) {
         if (error?.code !== 11000) throw error;
         tenant = await this.tenants.findOne({ organizationId: organization._id }).lean().exec();
       }
     }
-    if (!tenant || tenant.status !== 'active') throw new ForbiddenException('فضای کاری این سازمان فعال نیست.');
+    if (!tenant || tenant.status !== TenantStatus.ACTIVE) throw new ForbiddenException('فضای کاری این سازمان فعال نیست.');
     return {
       tenantId: String(organization._id), businessId: String(organization._id),
       businessCode: String(organization.code).toUpperCase(),
@@ -77,8 +79,8 @@ export class BusinessTenantIntegrationController {
     if (Boolean(input.organizationId) === Boolean(input.organizationCode)) throw new ForbiddenException('یک شناسه یا کد سازمان ارسال کنید.');
     const member = await this.identity.verifyMemberToken(input.token, 'dehaat-business-api');
     const organizationQuery = input.organizationId ? { _id: input.organizationId } : { code: input.organizationCode!.toLowerCase() };
-    const organization = await this.organizations.findOne({ ...organizationQuery, status: 'approved', archivedAt: null }).lean().exec();
-    const membership = organization ? await this.memberships.findOne({ organizationId: organization._id, userId: member.sub, status: 'active' }).lean().exec() : null;
+    const organization = await this.organizations.findOne({ ...organizationQuery, status: OrganizationStatus.APPROVED, archivedAt: null } as any).lean().exec();
+    const membership = organization ? await this.memberships.findOne({ organizationId: organization._id, userId: member.sub, status: MembershipStatus.ACTIVE }).lean().exec() : null;
     if (!organization || !membership) throw new ForbiddenException('عضویت فعال در کسب‌وکار تأییدشده وجود ندارد.');
     if (!['company', 'sole_proprietor', 'cooperative', 'producer'].includes(organization.type)) {
       throw new ForbiddenException('این نوع سازمان فضای کاری Business ندارد.');
@@ -90,20 +92,21 @@ export class BusinessTenantIntegrationController {
       const databaseAlias = 'dehaat_' + String(organization.code).toLowerCase();
       if (!/^[a-zA-Z0-9_-]{1,63}$/.test(databaseAlias)) throw new ForbiddenException('شناسه دیتابیس سازمان معتبر نیست.');
       try {
-        tenant = await this.tenants.create({
+        const createdTenant = await this.tenants.create({
           organizationId: organization._id, tenantKey, region: 'default', databaseAlias,
           schemaVersion: '1', status: 'active', provisionedAt: new Date(), createdBy: organization.ownerUserId,
-        }).then(document => document.toObject());
+        });
+        tenant = createdTenant.toObject() as any;
       } catch (error: any) {
         if (error?.code !== 11000) throw error;
         tenant = await this.tenants.findOne({ organizationId: organization._id }).lean().exec();
       }
     }
-    if (!tenant || tenant.status !== 'active') throw new ForbiddenException('فضای کاری این سازمان فعال نیست.');
+    if (!tenant || tenant.status !== TenantStatus.ACTIVE) throw new ForbiddenException('فضای کاری این سازمان فعال نیست.');
 
-    const role = membership.roles?.includes('owner') ? 'owner'
-      : membership.roles?.some((value: string) => ['admin', 'manager'].includes(value)) ? 'management'
-      : membership.roles?.includes('viewer') ? 'viewer' : 'sales';
+    const role = membership.roles?.includes(OrganizationMemberRole.OWNER) ? 'owner'
+      : membership.roles?.some((value: string) => [OrganizationMemberRole.ADMIN, OrganizationMemberRole.MANAGER].includes(value)) ? 'management'
+      : membership.roles?.includes(OrganizationMemberRole.VIEWER) ? 'viewer' : 'sales';
 
     const now = new Date();
     const grants = await this.grants.find({ subjectId: new Types.ObjectId(member.sub), organizationId: organization._id, status: 'active', validFrom: { $lte: now }, $or: [{ validUntil: null }, { validUntil: { $gt: now } }] }).select('capability').lean().exec();

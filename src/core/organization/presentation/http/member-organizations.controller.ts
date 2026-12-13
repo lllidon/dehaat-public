@@ -4,6 +4,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MemberAccessGuard, MemberRequest } from '../../../identity/presentation/http/guards/member-access.guard';
 import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord } from '../../infrastructure/persistence/organization.schema';
+import { MembershipStatus, OrganizationMemberRole, OrganizationStatus } from '../../domain/organization-status';
 import { CreateOrganizationApplicationDto } from './dto/organization-application.dto';
 
 class CreateMemberOrganizationDto extends OmitType(CreateOrganizationApplicationDto, ['ownerUserId'] as const) {}
@@ -21,7 +22,7 @@ export class MemberOrganizationsController {
 
   @Get()
   async list(@Req() request: MemberRequest) {
-    const memberships = await this.memberships.find({ userId: request.member.sub, status: 'active' }).lean().exec();
+    const memberships = await this.memberships.find({ userId: request.member.sub, status: MembershipStatus.ACTIVE }).lean().exec();
     const ids = memberships.map(item => item.organizationId);
     const organizations = await this.organizations.find({ _id: { $in: ids }, archivedAt: null })
       .select('name code slug type status contact logoStorageKey').sort({ name: 1 }).lean().exec();
@@ -39,7 +40,7 @@ export class MemberOrganizationsController {
     if (duplicate) throw new ConflictException('کد، نامک یا شناسه ملی سازمان قبلاً ثبت شده است.');
     const organization = await this.organizations.create({
       ...input, ownerUserId: ownerId, createdBy: ownerId, updatedBy: ownerId,
-      status: 'draft', documents: (input.documents ?? []).map(document => ({ ...document, uploadedBy: ownerId, uploadedAt: new Date() })),
+      status: OrganizationStatus.DRAFT, documents: (input.documents ?? []).map(document => ({ ...document, uploadedBy: ownerId, uploadedAt: new Date() })),
     });
     await this.memberships.create({
       organizationId: organization._id, userId: ownerId, roles: ['owner'], status: 'active',
@@ -52,11 +53,11 @@ export class MemberOrganizationsController {
   async submit(@Param('id') id: string, @Req() request: MemberRequest) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('شناسه سازمان معتبر نیست.');
     const ownerId = new Types.ObjectId(request.member.sub);
-    const membership = await this.memberships.findOne({ organizationId: id, userId: ownerId, status: 'active', roles: { $in: ['owner', 'admin'] } }).lean().exec();
+    const membership = await this.memberships.findOne({ organizationId: id, userId: ownerId, status: 'active', roles: { $in: [OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN] } }).lean().exec();
     if (!membership) throw new ForbiddenException('فقط مالک یا مدیر سازمان می‌تواند درخواست را ارسال کند.');
     const organization = await this.organizations.findOneAndUpdate(
-      { _id: id, ownerUserId: ownerId, status: { $in: ['draft', 'rejected'] }, archivedAt: null },
-      { $set: { status: 'pending_review', submittedAt: new Date(), updatedBy: ownerId, rejectionReason: null, rejectedAt: null, rejectedBy: null } },
+      { _id: id, ownerUserId: ownerId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.REJECTED] }, archivedAt: null },
+      { $set: { status: OrganizationStatus.PENDING_REVIEW, submittedAt: new Date(), updatedBy: ownerId, rejectionReason: null, rejectedAt: null, rejectedBy: null } },
       { new: true },
     ).exec();
     if (!organization) throw new ConflictException('سازمان در وضعیت قابل ارسال نیست.');

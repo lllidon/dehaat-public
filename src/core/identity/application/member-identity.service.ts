@@ -82,7 +82,7 @@ export class MemberIdentityService {
     return { accessToken, tokenType: 'Bearer', expiresIn: 600, scope: record.scope, audience: client.audience };
   }
 
-  async verifyMemberToken(token: string, audience: string | string[]): Promise<MemberPrincipal> {
+  async verifyMemberToken(token: string, audience: string): Promise<MemberPrincipal> {
     let payload: any;
     try {
       payload = await this.jwt.verifyAsync(token, {

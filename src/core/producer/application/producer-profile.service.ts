@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { OrganizationRecord, OrganizationMembershipRecord } from '../../organization/infrastructure/persistence/organization.schema';
+import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../../organization/domain/organization-status';
 import { MemberPrincipal } from '../../identity/application/member-identity.service';
 import { ProducerProfileRecord } from '../infrastructure/persistence/producer-profile.schema';
 import { UpdateProducerProfileDto, ReviewProducerProfileDto } from '../presentation/http/producer.dto';
@@ -17,8 +18,8 @@ export class ProducerProfileService {
   private async assertManager(organizationId: string, member: MemberPrincipal) {
     if (!Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان معتبر نیست.');
     const [organization, membership] = await Promise.all([
-      this.organizations.findOne({ _id: organizationId, type: 'producer', archivedAt: null }).lean().exec(),
-      this.memberships.findOne({ organizationId, userId: member.sub, status: 'active', roles: { $in: ['owner', 'admin', 'manager'] } }).lean().exec(),
+      this.organizations.findOne({ _id: organizationId, type: OrganizationType.PRODUCER, archivedAt: null }).lean().exec(),
+      this.memberships.findOne({ organizationId, userId: member.sub, status: MembershipStatus.ACTIVE, roles: { $in: [OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN, OrganizationMemberRole.MANAGER] } }).lean().exec(),
     ]);
     if (!organization) throw new NotFoundException('سازمان تولیدکننده پیدا نشد.');
     if (!membership) throw new ForbiddenException('فقط مالک یا مدیر سازمان تولیدکننده می‌تواند پروفایل را مدیریت کند.');
@@ -55,7 +56,7 @@ export class ProducerProfileService {
       submittedAt: null,
       reviewedAt: null,
       reviewedBy: null,
-      reviewNote: null,
+      reviewNote: '',
     };
     if (existing) { existing.set(payload); return existing.save(); }
     return this.profiles.create(payload);

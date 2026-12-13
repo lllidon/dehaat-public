@@ -1,9 +1,9 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { PanelAccessGuard, PanelRequest } from '../../identity/presentation/http/guards/panel-access.guard';
+import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { MemberAccessGuard, MemberRequest } from '../../identity/presentation/http/guards/member-access.guard';
-import { RequireRoles } from '../../identity/presentation/http/decorators/require-roles.decorator';
-import { PlatformRole } from '../../identity/domain/platform-role';
+import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
+import { PlatformRole } from '../../../identity/domain/platform-role';
 import { ProducerProfileService } from '../application/producer-profile.service';
 import { ReviewProducerProfileDto, UpdateProducerProfileDto } from './producer.dto';
 
