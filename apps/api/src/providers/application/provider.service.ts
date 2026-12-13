@@ -54,6 +54,23 @@ export class ProviderService {
     return this.listings.create({ ...input, providerProfileId: profile._id, isActive: true });
   }
 
+  async listForIntegration(status = 'pending_review') {
+    if (!['draft', 'pending_review', 'approved', 'rejected', 'suspended'].includes(status)) throw new BadRequestException('وضعیت بررسی معتبر نیست.');
+    return this.profiles.find({ status }).sort({ submittedAt: 1, createdAt: -1 }).limit(200).lean().exec();
+  }
+
+  async reviewFromPlatform(profileId: string, input: ReviewProviderProfileDto) {
+    if (!Types.ObjectId.isValid(profileId)) throw new BadRequestException('شناسه پروفایل معتبر نیست.');
+    const profile = await this.profiles.findOne({ _id: profileId, status: 'pending_review' }).exec();
+    if (!profile) throw new NotFoundException('پروفایل در صف بررسی پیدا نشد.');
+    if (input.decision === 'rejected' && !input.note?.trim()) throw new BadRequestException('برای رد پروفایل درج توضیح الزامی است.');
+    profile.status = input.decision;
+    profile.reviewedAt = new Date();
+    profile.reviewedBy = 'core-panel';
+    profile.reviewNote = input.note?.trim() ?? '';
+    return profile.save();
+  }
+
   async listForReview(member: CoreMemberPrincipal, status = 'pending_review') {
     await this.identity.assertCapability(member.sub, 'service.provider.review');
     if (!['draft', 'pending_review', 'approved', 'rejected', 'suspended'].includes(status)) throw new BadRequestException('وضعیت بررسی معتبر نیست.');

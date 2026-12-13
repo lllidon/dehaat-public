@@ -4,6 +4,8 @@ import { CoreIdentityModule } from '../core-identity/core-identity.module';
 import { ProviderProfileRecord, ProviderProfileSchema, ServiceListingRecord, ServiceListingSchema } from './infrastructure/provider.schema';
 import { ProviderService } from './application/provider.service';
 import { MemberProviderController, ProviderAdminController } from './presentation/provider.controller';
+import { ServiceProviderIntegrationController } from './presentation/service-provider-integration.controller';
+import { ServiceIntegrationGuard } from '../integrations/service-integration.guard';
 
 @Module({
   imports: [
@@ -13,8 +15,8 @@ import { MemberProviderController, ProviderAdminController } from './presentatio
       { name: ServiceListingRecord.name, schema: ServiceListingSchema },
     ]),
   ],
-  controllers: [MemberProviderController, ProviderAdminController],
-  providers: [ProviderService],
+  controllers: [MemberProviderController, ProviderAdminController, ServiceProviderIntegrationController],
+  providers: [ProviderService, ServiceIntegrationGuard],
   exports: [ProviderService, MongooseModule],
 })
 export class ProvidersModule {}
