@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
 import { api, coreApi } from '../lib/api';
-const emptyProfile = { displayName: '', providerKind: 'person', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', capacity: 1 };
+const emptyProfile = { displayName: '', providerKind: 'person', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', latitude: '', longitude: '', radiusKm: 50, capacity: 1 };
 
 export default function Workspace({ token, onLogout }) {
   const [profiles, setProfiles] = useState([]);
@@ -42,7 +42,7 @@ export default function Workspace({ token, onLogout }) {
         serviceTypes: profileForm.serviceTypes.split(',').map(value => value.trim()).filter(Boolean),
         skills: profileForm.skills.split(',').map(value => value.trim()).filter(Boolean),
         biography: profileForm.biography, capacity: Number(profileForm.capacity),
-        serviceAreas: [{ provinceCode: profileForm.provinceCode || undefined, cityCode: profileForm.cityCode || undefined }],
+        serviceAreas: [{ provinceCode: profileForm.provinceCode || undefined, cityCode: profileForm.cityCode || undefined, ...(profileForm.latitude !== '' && profileForm.longitude !== '' ? { latitude: Number(profileForm.latitude), longitude: Number(profileForm.longitude), radiusKm: Number(profileForm.radiusKm) } : {}) }],
       }});
       setSelectedProfile(result); setProfiles(current => [result, ...current.filter(item => item._id !== result._id)]);
       setMessage('پیش‌نویس پروفایل ذخیره شد.');
@@ -97,6 +97,9 @@ export default function Workspace({ token, onLogout }) {
           <label className="wide">مهارت‌ها<input placeholder="حمل محصول، کنترل کیفیت..." value={profileForm.skills} onChange={e=>setProfileForm({...profileForm,skills:e.target.value})}/></label>
           <label>کد استان<input value={profileForm.provinceCode} onChange={e=>setProfileForm({...profileForm,provinceCode:e.target.value})}/></label>
           <label>کد شهر<input value={profileForm.cityCode} onChange={e=>setProfileForm({...profileForm,cityCode:e.target.value})}/></label>
+          <label>عرض جغرافیایی<input type="number" step="any" min="-90" max="90" value={profileForm.latitude} onChange={e=>setProfileForm({...profileForm,latitude:e.target.value})}/></label>
+          <label>طول جغرافیایی<input type="number" step="any" min="-180" max="180" value={profileForm.longitude} onChange={e=>setProfileForm({...profileForm,longitude:e.target.value})}/></label>
+          <label>شعاع پوشش (کیلومتر)<input type="number" min="1" max="1000" value={profileForm.radiusKm} onChange={e=>setProfileForm({...profileForm,radiusKm:e.target.value})}/></label>
           <label className="wide">معرفی و سوابق<textarea rows="3" value={profileForm.biography} onChange={e=>setProfileForm({...profileForm,biography:e.target.value})}/></label>
           <div className="form-actions wide"><button className="primary" disabled={busy}>ذخیره پیش‌نویس</button><button type="button" className="secondary" disabled={busy || !selectedProfile?._id || selectedProfile.status !== 'draft'} onClick={submitProfile}>ارسال برای بررسی</button></div>
         </form>
