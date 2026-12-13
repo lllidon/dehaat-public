@@ -29,7 +29,7 @@ const groups = [
     links: [
       { to: '/users', label: 'کاربران', icon: UserRoundCog, permission: 'users.manage' },
       { to: '/roles', label: 'نقش‌ها و دسترسی‌ها', icon: ShieldCheck, permission: 'roles.manage' },
-      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permission: 'settings.manage' },
+      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permissionAny: ['settings.manage','users.manage'] },
     ],
   },
 ];

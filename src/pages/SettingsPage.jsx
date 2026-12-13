@@ -10,7 +10,7 @@ import { ErrorBanner, SuccessBanner } from '../components/Feedback';
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { logout } = useAuth();
+  const { logout, can } = useAuth();
   const { theme, setTheme } = useTheme();
   const yearCode = new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn', { year:'2-digit', timeZone:'Asia/Tehran' }).formatToParts(new Date()).find(part=>part.type==='year')?.value || 'YY';
   const [businessName,setBusinessName] = useState('');
@@ -24,6 +24,7 @@ export default function SettingsPage() {
 
   useEffect(() => {
     let active = true;
+    if (!can('users.manage')) { setLoading(false); return () => { active = false; }; }
     api.get('/business-profile')
       .then(profile => {
         if (!active) return;
@@ -33,7 +34,7 @@ export default function SettingsPage() {
       .catch(err => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [can]);
 
   async function saveProfile(event) {
     event.preventDefault();
@@ -81,7 +82,7 @@ export default function SettingsPage() {
     <PageHeader eyebrow="مدیریت کسب‌وکار" title="تنظیمات کسب‌وکار" description="مشخصات پایه، امنیت حساب و ترجیحات نمایش پنل را مدیریت کنید."/>
     <SuccessBanner>{success}</SuccessBanner><ErrorBanner>{error}</ErrorBanner>
     <div className="settings-grid">
-      <section className="settings-panel">
+      {can('users.manage')&&<section className="settings-panel">
         <div className="settings-panel-heading">
           <span className="settings-panel-icon"><Building2 size={20}/></span>
           <div><strong>شناسه و شماره‌گذاری فروشگاه</strong><small>{businessName || 'کسب‌وکار'}</small></div>
@@ -95,7 +96,7 @@ export default function SettingsPage() {
           </div>
           <div className="settings-form-actions"><button className="button button-primary" disabled={saving || !storeCode.trim()}><Save size={16}/>{saving?'در حال ذخیره...':'ذخیره تنظیمات'}</button></div>
         </form>}
-      </section>
+      </section>}
       <section className="settings-panel">
         <div className="settings-panel-heading"><span className="settings-panel-icon"><KeyRound size={20}/></span><div><strong>امنیت حساب</strong><small>تغییر رمز عبور کاربر جاری</small></div></div>
         <form className="settings-form" onSubmit={changePassword}>
