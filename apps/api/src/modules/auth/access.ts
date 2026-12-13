@@ -34,6 +34,10 @@ export const businessPermissionGroups: BusinessPermissionGroup[] = [
     { key: 'procurement.manage', label: 'مدیریت تدارکات' }, { key: 'suppliers.read', label: 'مشاهده تأمین‌کنندگان' },
     { key: 'suppliers.write', label: 'مدیریت تأمین‌کنندگان' },
   ] },
+  { key: 'producer', label: 'پروفایل تولیدکننده', permissions: [
+    { key: 'producer.profile.read', label: 'مشاهده پروفایل تولیدکننده' },
+    { key: 'producer.profile.manage', label: 'مدیریت پروفایل تولیدکننده' },
+  ] },
   { key: 'services', label: 'درخواست خدمات', permissions: [
     { key: 'service.requests.read', label: 'مشاهده درخواست‌های خدمت' },
     { key: 'service.requests.create', label: 'ثبت درخواست خدمت' },

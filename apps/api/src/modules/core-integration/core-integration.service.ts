@@ -490,4 +490,36 @@ export class CoreIntegrationService {
     if (result.allowed !== true) throw new ForbiddenException('برای این عملیات مجوز پلتفرمی معتبر ندارید.');
   }
 
+  private async producerProfileRequest(method: 'GET' | 'PUT' | 'POST', organizationId: string, subjectId: string, body?: unknown) {
+    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? this.config.get<string>('CORE_SERVICE_TOKEN');
+    if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال پروفایل تولیدکننده به هسته مرکزی پیکربندی نشده است.');
+    const suffix = method === 'GET' ? '?subjectId=' + encodeURIComponent(subjectId) : method === 'POST' ? '/submit' : '';
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + '/integration/producer-profiles/' + encodeURIComponent(organizationId) + suffix, {
+        method, headers: { 'content-type': 'application/json', 'x-core-integration-key': integrationKey },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(7000), cache: 'no-store',
+      });
+    } catch { throw new ServiceUnavailableException('هسته مرکزی برای پروفایل تولیدکننده در دسترس نیست.'); }
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 403) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'عضویت مجاز در سازمان تولیدکننده ندارید.');
+    if (response.status === 404) return null;
+    if (!response.ok) throw new ServiceUnavailableException('عملیات پروفایل تولیدکننده ناموفق بود.');
+    return payload;
+  }
+
+  getProducerProfile(subjectId: string, organizationId: string) {
+    return this.producerProfileRequest('GET', organizationId, subjectId);
+  }
+
+  saveProducerProfile(subjectId: string, organizationId: string, input: Record<string, unknown>) {
+    return this.producerProfileRequest('PUT', organizationId, subjectId, { ...input, subjectId });
+  }
+
+  submitProducerProfile(subjectId: string, organizationId: string) {
+    return this.producerProfileRequest('POST', organizationId, subjectId, { subjectId });
+  }
+
 }
