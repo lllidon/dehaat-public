@@ -487,3 +487,75 @@ export class AssignOrderBranchDto {
   @MaxLength(500)
   note?: string;
 }
+
+ 
+export class CreateOrderPaymentTransactionDto {
+  @ApiProperty({ enum: OrderPaymentMethod })
+  @IsEnum(OrderPaymentMethod)
+  paymentMethod!: OrderPaymentMethod;
+
+  @ApiProperty({ description: 'Payment amount in the order currency minor unit.' })
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  amountMinor!: number;
+
+  @ApiProperty({ example: 'KARSA' })
+  @IsString()
+  @Matches(/^[A-Za-z][A-Za-z0-9]{1,11}$/)
+  currencyCode!: string;
+
+  @ApiProperty({ example: 'BANK-REF-1405-000123' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  transactionReference!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  bankName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  payerName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsDateString()
+  occurredAt?: string;
+
+  @ApiPropertyOptional({ description: 'HTTPS/HTTP URL of the uploaded receipt, if available.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  @Matches(/^https?:\/\/.+/i)
+  evidenceUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+
+  @ApiProperty({ example: 'D0509000001:payment:unique-reference' })
+  @IsString()
+  @MaxLength(160)
+  @Matches(/^[A-Za-z0-9:_-]{12,160}$/)
+  idempotencyKey!: string;
+}
+
+export class ReviewOrderPaymentTransactionDto {
+  @ApiProperty({ enum: ['approved', 'rejected'] })
+  @IsIn(['approved', 'rejected'])
+  decision!: 'approved' | 'rejected';
+
+  @ApiProperty({ description: 'Mandatory audit note explaining the review decision.' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  reviewNote!: string;
+}
