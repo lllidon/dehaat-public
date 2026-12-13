@@ -1023,11 +1023,15 @@ export class OrderService implements OnModuleInit {
       if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
         throw new ConflictException('Payment evidence cannot be registered for a cancelled, rejected or closed order.');
       }
-      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID].includes(state.paymentStatus as OrderPaymentStatus)) {
+      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.PARTIALLY_PAID].includes(state.paymentStatus as OrderPaymentStatus)) {
         throw new ConflictException('This order is not accepting additional manual payment evidence.');
       }
-      const reservedPayments = await this.paymentTransactions.find({ orderCode, status: { $in: ['approved', 'pending'] } }).select('amountMinor').lean().exec();
-      const reservedAmountMinor = reservedPayments.reduce((sum, item) => sum + item.amountMinor, 0);
+      const approvedPayments = await this.paymentTransactions.find({ orderCode, status: 'approved' }).select('amountMinor').lean().exec();
+      if (state.paymentStatus === OrderPaymentStatus.PARTIALLY_PAID && approvedPayments.length === 0) {
+        throw new ConflictException('An externally partially-paid order must be reconciled before manual receipts can be added.');
+      }
+      const pendingPayments = await this.paymentTransactions.find({ orderCode, status: 'pending' }).select('amountMinor').lean().exec();
+      const reservedAmountMinor = [...approvedPayments, ...pendingPayments].reduce((sum, item) => sum + item.amountMinor, 0);
       if (reservedAmountMinor + dto.amountMinor > order.grandTotalMinor) {
         throw new ConflictException('The submitted payment exceeds the remaining order balance after approved and pending receipts.');
       }
@@ -1150,10 +1154,13 @@ export class OrderService implements OnModuleInit {
       if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
         throw new ConflictException('Payment cannot be approved for a cancelled, rejected or closed order.');
       }
-      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID].includes(currentStatus as OrderPaymentStatus)) {
+      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.PARTIALLY_PAID].includes(currentStatus as OrderPaymentStatus)) {
         throw new ConflictException('This order is not in a state that accepts manual payment approval.');
       }
       const approved = await this.paymentTransactions.find({ orderCode, status: 'approved', _id: { $ne: paymentObjectId } }).select('amountMinor').lean().exec();
+      if (currentStatus === OrderPaymentStatus.PARTIALLY_PAID && approved.length === 0) {
+        throw new ConflictException('An externally partially-paid order must be reconciled before this manual transaction can be approved.');
+      }
       const approvedAmountMinor = approved.reduce((sum, item) => sum + item.amountMinor, 0);
       const nextPaidAmount = approvedAmountMinor + payment.amountMinor;
       if (nextPaidAmount > order.grandTotalMinor) throw new ConflictException('Approving this transaction would overpay the order.');
