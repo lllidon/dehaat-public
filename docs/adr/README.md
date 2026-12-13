@@ -1,11 +1,11 @@
 # Architecture Decision Records
 
-تغییر تصمیم‌های Accepted فقط با ADR جایگزین‌کننده انجام می‌شود.
+تصمیم‌های Accepted فقط با ADR جایگزین‌کننده و توضیح پیامدها تغییر می‌کنند.
 
 ## تصمیم‌های پایه
 
-- ADR-0001: اصول معماری اکوسیستم
-- ADR-0002: مالکیت دامنه و داده
+- ADR-0001: اصول اولیه اکوسیستم — Superseded by ADR-0005
+- ADR-0002: مالکیت دامنه و داده — Superseded in part by ADR-0005
 - ADR-0003: مالکیت سبد B2C — Superseded by ADR-0005
 - ADR-0004: شروع Greenfield و استاندارد پیاده‌سازی Core
 - [ADR-0005: هویت یکپارچه اعضا و محدوده فعال پلتفرم](0005-unified-member-identity-and-platform-scope.md)
