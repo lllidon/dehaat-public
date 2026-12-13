@@ -119,6 +119,13 @@ export class MemberIdentityService {
     });
   }
 
+  async revokeSessions(memberId: string) {
+    const member = await this.members.findByIdAndUpdate(memberId, { $inc: { tokenVersion: 1 } }, { new: true })
+      .select('_id name email phone username status tokenVersion').lean().exec();
+    if (!member) throw new NotFoundException('Member account not found.');
+    return member;
+  }
+
   async revokeMember(memberId: string, status: 'active' | 'pending' | 'suspended') {
     const member = await this.members.findByIdAndUpdate(memberId, { $set: { status }, $inc: { tokenVersion: 1 } }, { new: true })
       .select('-passwordHash').lean().exec();

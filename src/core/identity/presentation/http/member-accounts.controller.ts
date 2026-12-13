@@ -49,7 +49,7 @@ export class MemberAccountsController {
   @Post(':id/revoke-sessions')
   @RequireAccess('member.account.update')
   async revoke(@Param('id') id: string) {
-    const member = await this.identity.revokeMember(id, 'suspended');
+    const member = await this.identity.revokeSessions(id);
     return { success: Boolean(member), memberId: id };
   }
 }
