@@ -46,7 +46,10 @@ async function fillMissingCoordinates(collection, rows, chunkSize = 500) {
         updateOne: {
           filter: {
             code: row.code,
-            $or: [{ latitude: { $exists: false } }, { longitude: { $exists: false } }],
+            $or: [
+              { latitude: { $exists: false } }, { latitude: null },
+              { longitude: { $exists: false } }, { longitude: null },
+            ],
           },
           update: { $set: { latitude: row.latitude, longitude: row.longitude } },
         },
