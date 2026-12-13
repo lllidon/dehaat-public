@@ -11,6 +11,9 @@ export interface TenantDatabaseDescriptor {
   databaseName: string;
   schemaVersion?: number;
   business: { coreMemberId: string; name: string; phone?: string; email?: string; code?: string };
+  member?: { id: string; name?: string; email?: string; phone?: string };
+  membership?: { id: string; roles: string[]; businessRole: string };
+  capabilities?: string[];
 }
 
 @Injectable()
@@ -25,12 +28,24 @@ export class CoreIntegrationService {
     return Boolean(baseUrl && serviceToken);
   }
 
+  isCoreIntegrationEnabled(): boolean {
+    const configured = this.config.get<string>('CORE_INTEGRATION_ENABLED');
+    if (configured !== undefined) return configured === 'true';
+    return Boolean(this.config.get<string>('CORE_API_URL') && this.config.get<string>('CORE_SERVICE_TOKEN'));
+  }
+
   /** Background marketplace synchronization is opt-in until Core credentials are verified. */
   isMarketplaceSyncEnabled(): boolean {
     return this.config.get<string>('MARKETPLACE_SYNC_ENABLED', 'false') === 'true' && this.isConfigured();
   }
 
   async resolveTenant(input: { businessId?: string; businessCode?: string; businessName?: string; coreAccessToken?: string } = {}): Promise<TenantDatabaseDescriptor> {
+    if (!this.isCoreIntegrationEnabled()) {
+      const standaloneId = this.config.get<string>('BUSINESS_STANDALONE_ID', '000000000000000000000001');
+      if (input.businessId && input.businessId !== standaloneId) throw new ForbiddenException('این نمونه Business به‌صورت مستقل پیکربندی شده است.');
+      if (input.businessCode || input.businessName) throw new BadRequestException('در حالت مستقل نیازی به انتخاب کسب‌وکار نیست.');
+      return { tenantId: standaloneId, businessId: standaloneId, clusterId: this.config.get<string>('TENANT_DEFAULT_CLUSTER_ID', 'default'), databaseName: this.config.get<string>('BUSINESS_STANDALONE_DATABASE', 'dehaat_business_standalone'), business: { coreMemberId: 'standalone', name: this.config.get<string>('BUSINESS_STANDALONE_NAME', 'کسب‌وکار مستقل'), code: 'LOCAL' } };
+    }
     const { businessId, businessName, coreAccessToken } = input;
     const businessCode = input.businessCode?.trim().toUpperCase();
     const selectors = [businessId, businessCode, businessName].filter(Boolean);
@@ -48,11 +63,11 @@ export class CoreIntegrationService {
 
     let response: Response;
     try {
-      response = await fetch(baseUrl + '/internal/business-tenants/resolve', {
+      response = await fetch(baseUrl + '/integration/business-tenants/resolve', {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          'x-internal-service-token': serviceToken,
+          'x-core-integration-key': this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? serviceToken,
           ...(coreAccessToken ? { authorization: 'Bearer ' + coreAccessToken } : {}),
         },
         body: JSON.stringify({
@@ -78,13 +93,12 @@ export class CoreIntegrationService {
     catch { throw new ServiceUnavailableException('پاسخ هسته دهات معتبر نیست.'); }
 
     const validBusinessId = /^[a-f\d]{24}$/i.test(descriptor.businessId ?? '');
-    const legacyDatabase = descriptor.databaseName === 'business_' + descriptor.businessId;
-    const codedDatabase = /^[A-Z]{3}$/.test(descriptor.businessCode ?? '') && descriptor.databaseName === 'dehaat_' + descriptor.businessCode;
-    if (!validBusinessId || descriptor.tenantId !== descriptor.businessId || (!legacyDatabase && !codedDatabase) || !descriptor.clusterId) {
+    const validDatabase = /^[a-zA-Z0-9_-]{1,63}$/.test(descriptor.databaseName ?? '');
+    if (!validBusinessId || descriptor.tenantId !== descriptor.businessId || !validDatabase || !descriptor.clusterId) {
       throw new ServiceUnavailableException('مشخصات دیتابیس کسب‌وکار معتبر نیست.');
     }
     if (businessId && descriptor.businessId !== businessId) throw new ForbiddenException('شناسه کسب‌وکار با دسترسی تأییدشده مطابقت ندارد.');
-    if (businessCode && descriptor.businessCode !== businessCode) throw new ForbiddenException('کد کسب‌وکار با دسترسی تأییدشده مطابقت ندارد.');
+    if (businessCode && String(descriptor.businessCode ?? '').toUpperCase() !== businessCode) throw new ForbiddenException('کد کسب‌وکار با دسترسی تأییدشده مطابقت ندارد.');
 
     if (cacheKey && !coreAccessToken) this.tenantCache.set(cacheKey, { expiresAt: Date.now() + 15_000, value: descriptor });
     return descriptor;
@@ -432,4 +446,48 @@ export class CoreIntegrationService {
     if (!response.ok) throw new ServiceUnavailableException('کاتالوگ دهات در دسترس نیست.');
     return response.json();
   }
+  async resolveTenantForMember(memberAccessToken: string, organizationCode: string): Promise<TenantDatabaseDescriptor> {
+    if (!this.isCoreIntegrationEnabled()) throw new ServiceUnavailableException('ورود یکپارچه در حالت مستقل Business فعال نیست.');
+    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? this.config.get<string>('CORE_SERVICE_TOKEN');
+    if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال هویت مرکزی Business پیکربندی نشده است.');
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + '/integration/business-tenants/resolve-for-member', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-core-integration-key': integrationKey },
+        body: JSON.stringify({ token: memberAccessToken, organizationCode: organizationCode.trim().toLowerCase() }),
+        signal: AbortSignal.timeout(7000),
+      });
+    } catch { throw new ServiceUnavailableException('تأیید عضویت در هسته دهات ناموفق بود.'); }
+    let payload: any = {};
+    try { payload = await response.json(); } catch { payload = {}; }
+    if (response.status === 401) throw new UnauthorizedException('نشست مرکزی معتبر نیست یا منقضی شده است.');
+    if (response.status === 403) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'عضویت فعال در این کسب‌وکار ندارید.');
+    if (response.status === 404) throw new NotFoundException('کسب‌وکار پیدا نشد.');
+    if (!response.ok) throw new ServiceUnavailableException('دریافت فضای کاری از هسته دهات ناموفق بود.');
+    const descriptor = payload as TenantDatabaseDescriptor;
+    if (!/^[a-f\d]{24}$/i.test(descriptor.businessId ?? '') || descriptor.tenantId !== descriptor.businessId ||
+        !/^[a-zA-Z0-9_-]{1,63}$/.test(descriptor.databaseName ?? '') || !descriptor.clusterId ||
+        !descriptor.member?.id || !descriptor.membership?.businessRole) {
+      throw new ServiceUnavailableException('پاسخ فضای کاری از هسته دهات معتبر نیست.');
+    }
+    return descriptor;
+  }
+
+  async assertCapability(subjectId: string, organizationId: string, capability: string): Promise<void> {
+    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? this.config.get<string>('CORE_SERVICE_TOKEN');
+    if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال بررسی مجوز مرکزی پیکربندی نشده است.');
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + '/integration/identity/capabilities/check', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-core-integration-key': integrationKey },
+        body: JSON.stringify({ subjectId, organizationId, capability }), signal: AbortSignal.timeout(7000),
+      });
+    } catch { throw new ServiceUnavailableException('بررسی مجوز مرکزی در دسترس نیست.'); }
+    if (!response.ok) throw new ServiceUnavailableException('بررسی مجوز مرکزی ناموفق بود.');
+    const result = await response.json() as { allowed?: boolean };
+    if (result.allowed !== true) throw new ForbiddenException('برای این عملیات مجوز پلتفرمی معتبر ندارید.');
+  }
+
 }

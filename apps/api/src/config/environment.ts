@@ -30,6 +30,15 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     throw new Error('SWAGGER_ENABLED must be true or false.');
   }
 
+  const coreIntegrationEnabled = String(env.CORE_INTEGRATION_ENABLED ?? (env.CORE_API_URL && env.CORE_SERVICE_TOKEN ? 'true' : 'false')).toLowerCase();
+  if (!['true', 'false'].includes(coreIntegrationEnabled)) throw new Error('CORE_INTEGRATION_ENABLED must be true or false.');
+  const integrationKey = env.CORE_INTEGRATION_API_KEY;
+  if (integrationKey !== undefined && integrationKey !== '' && (typeof integrationKey !== 'string' || Buffer.byteLength(integrationKey) < 32)) throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes.');
+  const standaloneId = String(env.BUSINESS_STANDALONE_ID ?? '000000000000000000000001');
+  if (!/^[a-f\\d]{24}$/i.test(standaloneId)) throw new Error('BUSINESS_STANDALONE_ID must be a 24-character ObjectId.');
+  const standaloneDatabase = String(env.BUSINESS_STANDALONE_DATABASE ?? 'dehaat_business_standalone');
+  if (!/^[a-zA-Z0-9_-]{1,63}$/.test(standaloneDatabase)) throw new Error('BUSINESS_STANDALONE_DATABASE is invalid.');
+
   const syncEnabled = String(env.MARKETPLACE_SYNC_ENABLED ?? 'false').toLowerCase();
   if (!['true', 'false'].includes(syncEnabled)) {
     throw new Error('MARKETPLACE_SYNC_ENABLED must be true or false.');
@@ -48,6 +57,11 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     HOST: String(env.HOST ?? '0.0.0.0'),
     SWAGGER_ENABLED: swaggerEnabled,
     TENANT_DEFAULT_CLUSTER_ID: String(env.TENANT_DEFAULT_CLUSTER_ID ?? 'default'),
+    CORE_INTEGRATION_ENABLED: coreIntegrationEnabled,
+    CORE_INTEGRATION_API_KEY: integrationKey ?? '',
+    BUSINESS_STANDALONE_ID: standaloneId,
+    BUSINESS_STANDALONE_DATABASE: standaloneDatabase,
+    BUSINESS_STANDALONE_NAME: String(env.BUSINESS_STANDALONE_NAME ?? 'کسب‌وکار مستقل'),
     MARKETPLACE_SYNC_ENABLED: syncEnabled,
   };
 }

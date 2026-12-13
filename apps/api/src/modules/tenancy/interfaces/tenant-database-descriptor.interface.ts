@@ -10,4 +10,7 @@ export interface TenantDatabaseDescriptor {
   databaseName: string;
   schemaVersion?: number;
   business?: { coreMemberId: string; name?: string; phone?: string; email?: string; code?: string };
+  member?: { id: string; name?: string; email?: string; phone?: string };
+  membership?: { id: string; roles: string[]; businessRole: string };
+  capabilities?: string[];
 }
