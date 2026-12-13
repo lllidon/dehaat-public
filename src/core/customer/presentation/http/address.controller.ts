@@ -69,11 +69,18 @@ export class AddressController {
     await this.ensureCustomer(customerId, request.user);
     const existing = await this.addresses.findOne({
       _id: id, customerId, isActive: true, deletedAt: null,
-    }).select('location').lean().exec();
+    }).select('location provinceCode cityCode').lean().exec();
     if (!existing) throw new NotFoundException('Address not found.');
+    const nextProvinceCode = body.provinceCode ?? existing.provinceCode;
+    const nextCityCode = body.cityCode ?? existing.cityCode;
+    const geographyChanged =
+      nextProvinceCode !== existing.provinceCode || nextCityCode !== existing.cityCode;
+    if (geographyChanged && !body.location) {
+      throw new BadRequestException('Select a new map location after changing the province or city.');
+    }
     const location = body.location ?? existing.location;
     if (!location) throw new BadRequestException('Select the address location on the map before saving.');
-    const addressInput = await this.validateGeography({ ...body, location });
+    const addressInput = await this.validateGeography({ ...body, provinceCode: nextProvinceCode, cityCode: nextCityCode, location });
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }

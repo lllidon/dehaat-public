@@ -52,6 +52,8 @@ export interface CustomerListFilter {
   search?: string;
   status?: CustomerStatus;
   zoneIds?: string[];
+  zoneId?: string;
+  customerIds?: string[];
 }
 
 export interface PaginatedCustomers {

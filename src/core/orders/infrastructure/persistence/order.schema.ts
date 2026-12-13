@@ -214,6 +214,7 @@ OrderSchema.index(
 OrderSchema.index({ buyerId: 1, placedAt: -1 });
 OrderSchema.index({ zoneId: 1, placedAt: -1 }, { name: 'order_zone_placed' });
 OrderSchema.index({ branchId: 1, placedAt: -1 }, { name: 'order_branch_placed' });
+OrderSchema.index({ branchId: 1, buyerId: 1 }, { name: 'order_branch_buyer' });
 
 @Schema({
   collection: 'order_items',
