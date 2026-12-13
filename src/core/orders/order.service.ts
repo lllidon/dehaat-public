@@ -1158,7 +1158,10 @@ export class OrderService implements OnModuleInit {
         throw new ConflictException('This order is not in a state that accepts manual payment approval.');
       }
       const approved = await this.paymentTransactions.find({ orderCode, status: 'approved', _id: { $ne: paymentObjectId } }).select('amountMinor').lean().exec();
-      if (currentStatus === OrderPaymentStatus.PARTIALLY_PAID && approved.length === 0) {
+      const priorApprovalEvent = currentStatus === OrderPaymentStatus.PARTIALLY_PAID
+        ? await this.meta.findOne({ recordType: OrderMetaRecordType.EVENT, sourceSystem: OrderSourceSystem.CORE_PANEL, idempotencyKey: 'payment:' + String(payment._id) + ':approved' }).select('_id').lean().exec()
+        : null;
+      if (currentStatus === OrderPaymentStatus.PARTIALLY_PAID && approved.length === 0 && !priorApprovalEvent) {
         throw new ConflictException('An externally partially-paid order must be reconciled before this manual transaction can be approved.');
       }
       const approvedAmountMinor = approved.reduce((sum, item) => sum + item.amountMinor, 0);
