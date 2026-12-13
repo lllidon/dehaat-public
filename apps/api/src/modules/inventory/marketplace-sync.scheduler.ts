@@ -19,10 +19,7 @@ export class MarketplaceSyncScheduler implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    if (!this.core.isConfigured()) {
-      this.logger.warn('Marketplace inventory synchronization is disabled: configure CORE_API_URL and CORE_SERVICE_TOKEN to enable Core integration.');
-      return;
-    }
+    if (!this.core.isMarketplaceSyncEnabled()) return;
     this.scheduleNextRun();
   }
 
@@ -78,7 +75,7 @@ export class MarketplaceSyncScheduler implements OnModuleInit, OnModuleDestroy {
       } while (afterId);
       this.logger.log('Hourly marketplace sync checked ' + processed + ' active tenant(s).');
     } catch (error) {
-      this.logger.error(
+      this.logger.warn(
         'Hourly marketplace sync failed: ' +
         (error instanceof Error ? error.message : 'Unknown error'),
       );

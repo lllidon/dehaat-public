@@ -5,7 +5,7 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { logger: ['error'] });
   app.enableShutdownHooks();
   app.setGlobalPrefix('api');
 
@@ -43,10 +43,9 @@ async function bootstrap(): Promise<void> {
     );
   }
 
-  await app.listen(
-    config.getOrThrow<number>('PORT'),
-    config.get<string>('HOST', '0.0.0.0'),
-  );
+  const port = config.getOrThrow<number>('PORT');
+  await app.listen(port, config.get<string>('HOST', '0.0.0.0'));
+  console.log(`Dehaat Business API is running on port ${port}.`);
 }
 
 void bootstrap();

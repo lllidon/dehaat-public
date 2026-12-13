@@ -20,10 +20,7 @@ export class MarketplaceOrderSyncScheduler implements OnModuleInit, OnModuleDest
   ) {}
 
   onModuleInit() {
-    if (!this.core.isConfigured()) {
-      this.logger.warn('Marketplace order synchronization is disabled: configure CORE_API_URL and CORE_SERVICE_TOKEN to enable Core integration.');
-      return;
-    }
+    if (!this.core.isMarketplaceSyncEnabled()) return;
     void this.run().finally(() => this.scheduleNextRun());
   }
 
@@ -225,7 +222,7 @@ export class MarketplaceOrderSyncScheduler implements OnModuleInit, OnModuleDest
       } while (afterId);
       if (processed) this.logger.log('Synchronized ' + processed + ' active marketplace order(s).');
     } catch (error) {
-      this.logger.error(
+      this.logger.warn(
         'Marketplace order synchronization failed: ' +
         (error instanceof Error ? error.message : 'Unknown error'),
       );

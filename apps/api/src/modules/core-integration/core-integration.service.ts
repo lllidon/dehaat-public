@@ -25,6 +25,11 @@ export class CoreIntegrationService {
     return Boolean(baseUrl && serviceToken);
   }
 
+  /** Background marketplace synchronization is opt-in until Core credentials are verified. */
+  isMarketplaceSyncEnabled(): boolean {
+    return this.config.get<string>('MARKETPLACE_SYNC_ENABLED', 'false') === 'true' && this.isConfigured();
+  }
+
   async resolveTenant(input: { businessId?: string; businessCode?: string; businessName?: string; coreAccessToken?: string } = {}): Promise<TenantDatabaseDescriptor> {
     const { businessId, businessName, coreAccessToken } = input;
     const businessCode = input.businessCode?.trim().toUpperCase();
@@ -107,7 +112,7 @@ export class CoreIntegrationService {
       throw new ServiceUnavailableException('دریافت فهرست کسب‌وکارهای فعال از دهات ناموفق بود.');
     }
     if (!response.ok) {
-      throw new ServiceUnavailableException('فهرست کسب‌وکارهای فعال دهات در دسترس نیست.');
+      throw new ServiceUnavailableException('فهرست کسب‌وکارهای فعال دهات در دسترس نیست (HTTP ' + response.status + ').');
     }
     let payload: { items?: TenantDatabaseDescriptor[]; nextCursor?: string | null };
     try {
