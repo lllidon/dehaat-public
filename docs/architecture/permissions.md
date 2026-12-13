@@ -1,43 +1,43 @@
 # مدل دسترسی پنل Business
 
-## اصل امنیت
+## اصل
 
-مجوز نهایی در Backend اعمال می‌شود. پنل permissionهای موثر actor را از `GET /api/auth/me` دریافت می‌کند و صرفاً برای نمایش منو، route guard و کنترل affordance استفاده می‌کند. مخفی‌کردن دکمه جایگزین guard سمت سرور نیست.
+Business API مرجع نهایی مجوز است. پنل permissionهای موثر را برای navigation، route guard و کنترل affordance مصرف می‌کند؛ مخفی‌کردن دکمه جایگزین guard سمت سرور نیست.
 
-## Permission catalog فعلی
+## دو لایه دسترسی
 
-| حوزه | Permission key |
-|---|---|
-| داشبورد | `dashboard.read` |
-| مشتریان | `customers.read`, `customers.write` |
-| کاتالوگ | `catalog.read`, `products.read`, `catalog.write` |
-| قیمت | `pricing.read`, `pricing.manage` |
-| فروش | `carts.manage`, `invoices.read`, `invoices.create`, `invoices.issue`, `payments.create` |
-| انبار | `warehouses.read`, `warehouses.manage`, `inventory.read`, `inventory.write` |
-| حسابداری | `accounting.read`, `accounting.write`, `reports.read` |
-| تدارکات | `procurement.manage`, `suppliers.read`, `suppliers.write` |
-| مدیریت | `users.manage`, `roles.manage`, `settings.manage` |
+### مجوزهای داخلی Business
+- dashboard.read
+- customers.read / customers.write
+- catalog.read / catalog.write
+- products.read
+- pricing.read / pricing.manage
+- carts.manage
+- invoices.read / invoices.create / invoices.issue
+- payments.create
+- warehouses.read / warehouses.manage
+- inventory.read / inventory.write
+- accounting.read / accounting.write
+- procurement.manage
+- suppliers.read / suppliers.write
+- users.manage / roles.manage / settings.manage
 
-منبع قطعی: `apps/api/src/modules/auth/access.ts` در مخزن Business.
+منبع قطعی permissionهای فعلی، access catalog در Business API است.
 
-## نقش‌های سیستمی فعلی
+### Capabilityهای پلتفرمی در حالت اتصال
+نمونه‌های پیشنهادی:
+- catalog.product.propose: پیشنهاد محصول مرجع به Core.
+- marketplace.offer.publish: انتشار عرضه در کانال پلتفرمی، در صورت فعال بودن.
+- service.workspace.access: ورود به Service Workspace.
+- service.assignment.accept: پذیرش مأموریت خدمت در scope مجاز.
 
-- owner
-- management
-- sales
-- inventory
-- finance
-- procurement
-- cashier
+این capabilityها تا زمان انتشار قرارداد و پیاده‌سازی در Core نباید به‌عنوان permission موجود فرض شوند.
 
-مجوزهای هر نقش از API خوانده می‌شوند؛ پنل نباید دسترسی‌ها را فقط بر اساس نام نقش حدس بزند.
+## قواعد نمایش
 
-## راهنمای نمایش
-
-- صفحه‌ای که read permission ندارد نباید در navigation نمایش داده شود و route آن باید به صفحه عدم دسترسی برود.
-- عملیات نوشتن مستقل از read permission کنترل شود.
-- `catalog.write` برای mutationهای کاتالوگ و `pricing.manage` برای مدیریت قیمت اعمال شود.
-- `warehouses.manage` از `inventory.write` مستقل است.
-- نقش‌های سفارشی از `GET /roles` با permission list پشتیبانی می‌شوند.
-- owner را نمی‌توان از فرم ساخت کاربر معمولی ایجاد یا به کاربر دیگر اعطا کرد.
-- تغییر نقش و permission باید پس از موفقیت، داده actor/roles را refresh کند.
+- صفحه و عملیات فقط با permission مربوط نمایش داده شوند.
+- capabilityهای Core و permissionهای محلی Business از هم تفکیک شوند.
+- داشتن service.workspace.access فقط ورود به Service را مجاز می‌کند و مجوز محصول نمی‌دهد.
+- داشتن catalog.write محصول محلی Business را مجاز می‌کند؛ انتشار عرضه پلتفرمی نیازمند مجوز جداست.
+- سازمان/عضویت فعال و scope باید در هر درخواست سمت سرور بررسی شود.
+- نقش owner از فرم ساخت کاربر عادی قابل اعطا نیست.

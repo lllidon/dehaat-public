@@ -1,64 +1,42 @@
 # Dehaat Business Panel
 
-پنل مستقل مدیریت و عملیات کسب‌وکارهای دهات؛ ساخته‌شده با React و Vite و متصل به Business API.
+رابط کاربری نرم‌افزار مدیریت و حسابداری کسب‌وکارهای دهات؛ متصل به Dehaat Business API.
 
-## مستندات
+Business Panel برای فروشگاه‌ها، بنکداران، عمده‌فروشان، تولیدکنندگان و سایر کسب‌وکارهاست. این پنل فروشگاه مشتری نهایی یا پنل مدیریت سرویس‌دهندگان نیست.
 
-- [نیازمندی‌های محصول](docs/requirements/business-panel-requirements.md)
-- [راهنمای توسعه و اجرا](docs/development/implementation-guide.md)
-- [گراف دانش](docs/architecture/knowledge-graph.md)
-- [مرزهای معماری](docs/architecture/boundaries.md)
-- [مدل نقش‌ها و دسترسی‌ها](docs/architecture/permissions.md)
-- [قرارداد Business API](docs/api/integration-contract.md)
-- [نقشه مهاجرت](docs/architecture/migration-plan.md)
+## ورود و تجربه عضو
 
-## پیش‌نیاز
-
-- Node.js 22+
-- npm
-- Business API فعال از مخزن [dehaat-business](https://github.com/lllidon/dehaat-business)
-
-## اجرای محلی
-
-```bash
-npm install
-cp .env.example .env
-npm run dev
-```
-
-پنل به‌صورت پیش‌فرض روی `http://localhost:3002` اجرا می‌شود.
-
-## Environment
-
-```env
-VITE_PORT=3002
-VITE_API_URL=http://localhost:3101/api
-```
-
-در Business API، origin پنل باید در `CORS_ORIGINS` مجاز شده باشد؛ برای اجرای محلی:
-`http://localhost:3002`.
-
-هیچ secret، JWT secret، password، Core service token یا اطلاعات اتصال MongoDB را در متغیرهای `VITE_*` قرار ندهید؛ این متغیرها در bundle مرورگر قابل مشاهده‌اند.
-
-## اسکریپت‌ها
-
-```bash
-npm run dev
-npm run build
-npm run preview
-```
+- در حالت Core-connected، کاربر با هویت مرکزی دهات وارد می‌شود و می‌تواند بدون ثبت‌نام مجدد به Service Workspace برود.
+- هر برنامه نشست و مجوز audience-specific خودش را دارد؛ SSO به معنی اشتراک مستقیم token یا permission بین برنامه‌ها نیست.
+- یک شخص می‌تواند هم‌زمان عضو یک کسب‌وکار و ارائه‌دهنده خدمت باشد.
+- ماژول‌ها بر اساس capabilityهای موثر و عضویت فعال نمایش داده می‌شوند.
+- در حالت Business standalone، ورود محلی Business حفظ می‌شود و عملیات حسابداری/فروش مستقل است.
 
 ## قابلیت‌ها
 
-- ورود کسب‌وکار و نشست امن با refresh token چرخشی
 - داشبورد و مشتریان
 - کاتالوگ، محصولات، قیمت‌ها، ویژگی‌ها و واحدها
 - فروش، سبد خرید، فاکتور و دریافت وجه
 - تدارکات و فاکتور خرید
 - انبار، موقعیت جغرافیایی، رسید، اصلاح و انتقال موجودی
-- سفارش‌های بازارگاه در محدوده قرارداد Business API
+- سفارش‌های پلتفرمی در محدوده قرارداد فعال
 - حسابداری و گزارش‌های read-only
-- کاربران، نقش‌های سیستمی و نقش‌های سفارشی
+- کاربران، نقش‌های سیستمی و سفارشی
 - تنظیمات پروفایل، تغییر رمز و تم روشن/تیره
+- ماژول عرضه محصول فقط برای اعضای دارای مجوز مربوط
 
-پنل فقط از Business API استفاده می‌کند. کنترل نهایی مجوز، اعتبارسنجی، محاسبات مالی و عملیات Tenant در Backend انجام می‌شود.
+## مرزهای امنیت
+
+- پنل فقط Business API را فراخوانی می‌کند.
+- Core API و service token هرگز در bundle مرورگر قرار نمی‌گیرند.
+- permissionهای UI فقط navigation و affordance را کنترل می‌کنند؛ Backend مرجع نهایی است.
+- داشتن نقش service_provider یا driver به‌تنهایی مجوز افزودن محصول نیست.
+- در حالت متصل، capability افزودن محصول و انتشار عرضه باید از API معتبر دریافت و سمت سرور بررسی شود.
+
+## مستندات
+
+- docs/architecture/knowledge-graph.md
+- docs/architecture/boundaries.md
+- docs/architecture/permissions.md
+- docs/architecture/member-access.md
+- docs/adr/README.md

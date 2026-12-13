@@ -1,36 +1,32 @@
-# مرزهای معماری و مالکیت داده
+# مرزهای معماری پنل Business
 
 ## مخازن و مسئولیت‌ها
 
 | مخزن | مسئولیت | مصرف‌کننده |
 |---|---|---|
-| `dehaat-business-panel` | رابط کاربری Business، session client، navigation و فرم‌ها | Browser |
-| `dehaat-business` | Business API، قواعد دامنه، permission، Tenant context و دیتابیس کسب‌وکار | Panel |
-| Dehaat Core | هویت مرکزی، registry کسب‌وکار، کاتالوگ مرجع و marketplace | Business API از سمت سرور |
-| Sarichain Business Panel | منبع مهاجرت UI؛ پس از انتقال مرجع انتشار نیست | فقط migration source |
+| dehaat-business-panel | رابط Business، navigation، فرم‌ها و session client | Browser |
+| dehaat-business | منطق دامنه، auth محلی/adapter SSO، permission، Tenant و دیتابیس | Panel |
+| dehaat-core | هویت مرکزی، سازمان و capability برای حالت connected | Business API و SSO redirect |
+| dehaat-service | سامانه مستقل سرویس‌دهندگان | از طریق SSO و لینک workspace |
+| dehaat-website | ویترین عمومی دهات | بازدیدکننده |
+| dehaat-trade / trade-panel | مناقصات و تأمین آینده | Deferred |
 
 ## قوانین مرزی
 
-1. پنل فقط به `VITE_API_URL` متصل می‌شود که باید Business API باشد.
-2. Core API، endpointهای داخلی provisioning و Core service token هرگز در bundle فرانت‌اند قرار نمی‌گیرند.
-3. انتخاب Tenant و اتصال database کاملاً سمت سرور انجام می‌شود.
-4. مدل‌های DTO و status از OpenAPI Business API استخراج می‌شوند؛ UI schema مستقلی که با Backend تعارض داشته باشد ممنوع است.
-5. permissionها در UI برای navigation و نمایش عملیات هستند؛ Nest guards مرجع امنیت‌اند.
-6. قیمت، موجودی، تبدیل واحد، شماره‌گذاری اسناد، مالیات و مانده حساب در Backend authoritative هستند.
-7. localStorage فقط برای theme/language و ترجیحات غیرحساس مجاز است.
-8. refresh token و access token در sessionStorage و حافظه نگهداری می‌شوند؛ log یا URL ممنوع.
-9. خطاها و پیام‌های UI نباید اسرار یا stack trace را نمایش دهند.
+1. پنل فقط Business API را صدا می‌زند؛ اتصال مستقیم به Core یا MongoDB ممنوع است.
+2. در حالت Core-connected، ورود یکپارچه از مسیر Identity مرکزی انجام می‌شود؛ پنل نباید اعتبارنامه یا token Service را دریافت یا نگهداری کند.
+3. در حالت standalone، Business local auth کار می‌کند و UI نباید اتصال Core را شرط ورود قرار دهد.
+4. عضویت و capabilityهای پلتفرمی برای Business از API معتبر خوانده می‌شوند؛ نقش‌ها و permissionهای داخلی Tenant در Business باقی می‌مانند.
+5. لینک به Service Workspace با همان حساب SSO انجام می‌شود؛ ساخت حساب دوم یا ارسال token در URL ممنوع است.
+6. permissionها در UI فقط برای نمایش منو و route guard هستند؛ Business API مرجع امنیت است.
+7. localStorage فقط برای theme/language و preference غیرحساس مجاز است.
+8. tokenهای مرکزی یا refresh token در localStorage ذخیره نشوند؛ callback، session و cookie باید مطابق ADR امنیتی پیاده شوند.
+9. tenant، organization، databaseName یا scope از query/body مرورگر برای انتخاب دیتابیس پذیرفته نمی‌شود.
+10. خطاها و پیام‌های UI نباید secret یا stack trace را نمایش دهند.
 
-## مرزهای قابلیت در نسخه فعلی API
+## ماژول عرضه محصول
 
-- مشتری: CRUD کامل؛ جغرافیای نقطه‌ای در DTO فعلی نیست.
-- کاتالوگ: محصول، دسته، برند، ویژگی، واحد؛ قیمت‌ها در آرایه tier-based.
-- انبار: CRUD انبار، موجودی، movement، receipt، adjustment و transfer.
-- فروش: cart، invoice، issue، payment، void.
-- بازارگاه: diagnostics و fulfillment تا وضعیت ready.
-- خرید: purchase invoice و receive؛ تأمین‌کننده فعلاً snapshot نام در فاکتور خرید است.
-- حسابداری: summary، accounts، journals، trial balance و customer balances؛ عملیات نوشتن دستی سند در دسترس نیست.
-- کاربران و نقش‌ها: CRUD و custom role.
-- شعب: مدل و DTO تخصیص کاربر وجود دارد، اما endpoint عمومی مدیریت شعب در OpenAPI فعلی نیست.
-
-هر قابلیت جدید باید پس از افزودن endpoint و permission معتبر به این جدول اضافه شود.
+- محصول محلی در کاتالوگ Business و با permission مربوط مدیریت می‌شود.
+- پیشنهاد محصول مرجع و انتشار عرضه پلتفرمی دو عملیات مجزا هستند.
+- ماژول فقط در صورت داشتن capability و scope معتبر نمایش داده می‌شود.
+- عضویت سرویس‌دهنده به‌تنهایی مجوز ساخت یا انتشار محصول نیست.
