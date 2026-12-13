@@ -983,13 +983,6 @@ export class OrderService implements OnModuleInit {
     if (order.paymentMethod && order.paymentMethod !== OrderPaymentMethod.MIXED && order.paymentMethod !== dto.paymentMethod) {
       throw new BadRequestException('The submitted payment method does not match the order payment method.');
     }
-    const state = await this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).select('orderStatus paymentStatus').lean().exec();
-    if (!state || [OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
-      throw new ConflictException('Payment evidence cannot be registered for a cancelled, rejected or closed order.');
-    }
-    if ([OrderPaymentStatus.PAID, OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED].includes(state.paymentStatus as OrderPaymentStatus)) {
-      throw new ConflictException('This order is already paid or refunded.');
-    }
     const currencyCode = dto.currencyCode.trim().toUpperCase();
     if (currencyCode !== order.currencyCode) throw new BadRequestException('Payment currency must match the order currency.');
     if (!Number.isSafeInteger(dto.amountMinor) || dto.amountMinor <= 0) throw new BadRequestException('Payment amount must be a positive safe integer.');
@@ -1012,36 +1005,63 @@ export class OrderService implements OnModuleInit {
       return { payment: existing, duplicate: true };
     }
 
-    const reservedPayments = await this.paymentTransactions.find({ orderCode, status: { $in: ['approved', 'pending'] } }).select('amountMinor').lean().exec();
-    const reservedAmountMinor = reservedPayments.reduce((sum, item) => sum + item.amountMinor, 0);
-    if (reservedAmountMinor + dto.amountMinor > order.grandTotalMinor) {
-      throw new ConflictException('The submitted payment exceeds the remaining order balance after approved and pending receipts.');
-    }
+    // Serialize receipt registration with reviews so pending reservations cannot overbook the order balance.
+    const lockId = new Types.ObjectId();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
+    const state = await this.meta.findOneAndUpdate(
+      {
+        orderCode,
+        recordType: OrderMetaRecordType.STATE,
+        $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
+      },
+      { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
+      { new: true },
+    ).exec();
+    if (!state) throw new ConflictException('Another payment registration or review is in progress for this order. Retry shortly.');
 
     try {
-      const payment = await this.paymentTransactions.create({
-        orderId: order._id,
-        orderCode,
-        paymentMethod: dto.paymentMethod,
-        amountMinor: dto.amountMinor,
-        currencyCode,
-        transactionReference: dto.transactionReference.trim(),
-        bankName: dto.bankName?.trim() || undefined,
-        payerName: dto.payerName?.trim() || undefined,
-        occurredAt: dto.occurredAt ? new Date(dto.occurredAt) : new Date(),
-        evidenceUrl: dto.evidenceUrl?.trim() || undefined,
-        note: dto.note?.trim() || undefined,
-        idempotencyKey: dto.idempotencyKey,
-        requestFingerprint,
-        status: 'pending',
-        submittedBy: objectId(actor.actorId),
-      });
-      return { payment: payment.toObject(), duplicate: false };
-    } catch (error: any) {
-      if (error?.code !== 11000) throw error;
-      const duplicate = await this.paymentTransactions.findOne({ idempotencyKey: dto.idempotencyKey }).lean().exec();
-      if (duplicate?.requestFingerprint === requestFingerprint) return { payment: duplicate, duplicate: true };
-      throw new ConflictException('This transaction reference or idempotency key has already been registered.');
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('Payment evidence cannot be registered for a cancelled, rejected or closed order.');
+      }
+      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID].includes(state.paymentStatus as OrderPaymentStatus)) {
+        throw new ConflictException('This order is not accepting additional manual payment evidence.');
+      }
+      const reservedPayments = await this.paymentTransactions.find({ orderCode, status: { $in: ['approved', 'pending'] } }).select('amountMinor').lean().exec();
+      const reservedAmountMinor = reservedPayments.reduce((sum, item) => sum + item.amountMinor, 0);
+      if (reservedAmountMinor + dto.amountMinor > order.grandTotalMinor) {
+        throw new ConflictException('The submitted payment exceeds the remaining order balance after approved and pending receipts.');
+      }
+
+      try {
+        const payment = await this.paymentTransactions.create({
+          orderId: order._id,
+          orderCode,
+          paymentMethod: dto.paymentMethod,
+          amountMinor: dto.amountMinor,
+          currencyCode,
+          transactionReference: dto.transactionReference.trim(),
+          bankName: dto.bankName?.trim() || undefined,
+          payerName: dto.payerName?.trim() || undefined,
+          occurredAt: dto.occurredAt ? new Date(dto.occurredAt) : new Date(),
+          evidenceUrl: dto.evidenceUrl?.trim() || undefined,
+          note: dto.note?.trim() || undefined,
+          idempotencyKey: dto.idempotencyKey,
+          requestFingerprint,
+          status: 'pending',
+          submittedBy: objectId(actor.actorId),
+        });
+        return { payment: payment.toObject(), duplicate: false };
+      } catch (error: any) {
+        if (error?.code !== 11000) throw error;
+        const duplicate = await this.paymentTransactions.findOne({ idempotencyKey: dto.idempotencyKey }).lean().exec();
+        if (duplicate?.requestFingerprint === requestFingerprint) return { payment: duplicate, duplicate: true };
+        throw new ConflictException('This transaction reference or idempotency key has already been registered.');
+      }
+    } finally {
+      await this.meta.updateOne(
+        { orderCode, recordType: OrderMetaRecordType.STATE, paymentReviewLockId: lockId },
+        { $set: { paymentReviewLockId: null, paymentReviewLockAt: null } },
+      ).exec();
     }
   }
 
