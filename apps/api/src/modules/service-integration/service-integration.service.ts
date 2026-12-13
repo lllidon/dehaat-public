@@ -1,4 +1,5 @@
 import { Injectable, ServiceUnavailableException, UnauthorizedException, NotFoundException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { TenantDatabaseDescriptor } from '../tenancy/interfaces/tenant-database-descriptor.interface';
 import { CreateBusinessServiceRequestDto } from './service-request.dto';
@@ -26,7 +27,7 @@ export class ServiceIntegrationService {
           requesterOrganizationId: tenant.businessId,
           sourceSystem: 'business',
           sourceReference: input.sourceReference,
-          idempotencyKey: tenant.businessId + ':' + input.idempotencyKey,
+          idempotencyKey: createHash('sha256').update(tenant.businessId + ':' + input.idempotencyKey).digest('hex'),
         }),
         signal: AbortSignal.timeout(8000),
       });

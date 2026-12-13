@@ -48,9 +48,9 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     throw new Error('CORE_API_URL and a valid CORE_SERVICE_TOKEN or CORE_INTEGRATION_API_KEY are required when Core integration is enabled.');
   }
 
-  const serviceApiUrl = env.SERVICE_API_URL ? String(env.SERVICE_API_URL).replace(/\\/+$/, '') : '';
+  const serviceApiUrl = env.SERVICE_API_URL ? String(env.SERVICE_API_URL).replace(/\/+$/, '') : '';
   const serviceIntegrationKey = String(env.SERVICE_INTEGRATION_API_KEY ?? '');
-  if (serviceApiUrl && (!/^https?:\\/\\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey) < 32)) throw new Error('SERVICE_API_URL requires a valid URL and SERVICE_INTEGRATION_API_KEY with at least 32 bytes.');
+  if (serviceApiUrl && (!/^https?:\/\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey) < 32)) throw new Error('SERVICE_API_URL requires a valid URL and SERVICE_INTEGRATION_API_KEY with at least 32 bytes.');
   if (!serviceApiUrl && serviceIntegrationKey) throw new Error('SERVICE_API_URL is required when SERVICE_INTEGRATION_API_KEY is configured.');
 
   const provisioningToken = env.CORE_PROVISIONING_TOKEN;
