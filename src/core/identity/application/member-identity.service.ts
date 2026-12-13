@@ -61,6 +61,56 @@ export class MemberIdentityService {
     return { code, state: input.state, expiresIn: 90 };
   }
 
+  async createBrowserSession(identifierInput: string, password: string) {
+    const identifier = identifierInput.trim().toLowerCase();
+    const user = await this.members.findOne({ $or: [{ email: identifier }, { username: identifier }, { phone: identifierInput.trim() }] })
+      .select('+passwordHash').exec();
+    const passwordValid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
+    if (!user || user.status !== 'active' || !passwordValid) throw new UnauthorizedException('نام کاربری یا رمز عبور صحیح نیست یا حساب فعال نیست.');
+    user.lastLoginAt = new Date();
+    await user.save();
+    const sessionToken = await this.jwt.signAsync({
+      sub: String(user._id), ver: Number(user.tokenVersion ?? 0),
+    }, {
+      secret: this.config.getOrThrow<string>('MEMBER_ACCESS_TOKEN_SECRET'),
+      issuer: 'dehaat-core', audience: 'dehaat-core-session', expiresIn: 28800, algorithm: 'HS256',
+    });
+    return { sessionToken, member: { id: String(user._id), name: user.name, email: user.email, phone: user.phone } };
+  }
+
+  async getBrowserSession(sessionToken: string) {
+    let payload: any;
+    try {
+      payload = await this.jwt.verifyAsync(sessionToken, {
+        secret: this.config.getOrThrow<string>('MEMBER_ACCESS_TOKEN_SECRET'),
+        issuer: 'dehaat-core', audience: 'dehaat-core-session', algorithms: ['HS256'],
+      });
+    } catch { throw new UnauthorizedException('نشست مرکزی معتبر نیست یا منقضی شده است.'); }
+    if (!Types.ObjectId.isValid(payload.sub) || typeof payload.ver !== 'number') throw new UnauthorizedException('نشست مرکزی معتبر نیست.');
+    const user = await this.members.findOne({ _id: payload.sub, status: 'active' }).select('_id name email phone tokenVersion').lean().exec();
+    if (!user || Number(user.tokenVersion ?? 0) !== payload.ver) throw new UnauthorizedException('نشست مرکزی لغو شده است.');
+    return { id: String(user._id), name: user.name, email: user.email, phone: user.phone };
+  }
+
+  async authorizeBrowserSession(sessionToken: string, input: { clientId: string; redirectUri: string; codeChallenge: string; state: string; scope?: string }) {
+    const member = await this.getBrowserSession(sessionToken);
+    const client = this.client(input.clientId, input.redirectUri);
+    if (!/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge) || input.state.length < 16 || input.state.length > 128) {
+      throw new UnauthorizedException('پارامترهای PKCE یا state معتبر نیستند.');
+    }
+    const requestedScopes = (input.scope ?? 'openid profile organizations capabilities').split(/\s+/).filter(Boolean);
+    const scope = [...new Set(requestedScopes.filter(item => client.scopes.includes(item)))];
+    if (!scope.includes('openid')) throw new UnauthorizedException('The openid scope is required.');
+    const code = randomBytes(32).toString('base64url');
+    await this.codes.create({
+      codeHash: this.hashCode(code), clientId: client.clientId, audience: client.audience,
+      redirectUri: input.redirectUri, codeChallenge: input.codeChallenge,
+      memberId: new Types.ObjectId(member.id), scope: scope.join(' '),
+      expiresAt: new Date(Date.now() + 90_000), consumedAt: null,
+    });
+    return { code, state: input.state, redirectUri: input.redirectUri };
+  }
+
   async exchange(input: { code: string; clientId: string; redirectUri: string; codeVerifier: string }) {
     const client = this.client(input.clientId, input.redirectUri);
     const expectedChallenge = this.sha256(input.codeVerifier);
