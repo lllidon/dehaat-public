@@ -12,7 +12,7 @@ import type { Language } from './i18n';
 type Zone={_id:string;name:string;provinceName:string};
 type Branch={_id:string;zoneId:string;name:string;code:string};
 type OrderRow={order:any;meta:any};
-type Payment={_id:string;paymentMethod:string;amountMinor:number;currencyCode:string;transactionReference:string;bankName?:string;payerName?:string;occurredAt:string;evidenceUrl?:string;note?:string;status:'pending'|'approved'|'rejected';reviewNote?:string;reviewedAt?:string;createdAt:string};
+type Payment={_id:string;paymentMethod:string;amountMinor:number;currencyCode:string;transactionReference:string;bankName?:string;payerName?:string;occurredAt:string;evidenceUrl?:string;note?:string;status:'pending'|'approved'|'rejected';reviewNote?:string;reviewedBy?:string;reviewedAt?:string;createdAt:string};
 type Detail={order:any;items:any[];meta:any};
 type Tab='overview'|'items'|'history'|'finance';
 const API_BASE=(import.meta.env.VITE_API_BASE_URL||'/api').replace(/\/+$/,'');
