@@ -65,6 +65,9 @@ npm run dev:api
 - docs/architecture/permissions.md
 - docs/architecture/migration-map.md
 - docs/architecture/migration-status.md
+- docs/api/README.md
+- docs/api/endpoints.md
+- docs/api/openapi.json (generated OpenAPI snapshot; refreshed by GitHub Actions)
 - docs/adr/README.md
 
 ## قواعد حیاتی

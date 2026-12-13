@@ -12,6 +12,7 @@
     "dev:api": "npm run start:dev --workspace @dehaat/business-api",
     "build:api": "npm run build --workspace @dehaat/business-api",
     "start:api": "npm run start:prod --workspace @dehaat/business-api",
-    "typecheck:api": "npm run typecheck --workspace @dehaat/business-api"
+    "typecheck:api": "npm run typecheck --workspace @dehaat/business-api",
+    "openapi:export": "npm run openapi:export --workspace @dehaat/business-api"
   }
 }

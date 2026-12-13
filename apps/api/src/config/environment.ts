@@ -25,6 +25,11 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     throw new Error('BUSINESS_JWT_SECRET is required in production and must contain at least 32 bytes.');
   }
 
+  const swaggerEnabled = String(env.SWAGGER_ENABLED ?? (nodeEnv === 'development' ? 'true' : 'false')).toLowerCase();
+  if (!['true', 'false'].includes(swaggerEnabled)) {
+    throw new Error('SWAGGER_ENABLED must be true or false.');
+  }
+
   const syncEnabled = String(env.MARKETPLACE_SYNC_ENABLED ?? 'false').toLowerCase();
   if (!['true', 'false'].includes(syncEnabled)) {
     throw new Error('MARKETPLACE_SYNC_ENABLED must be true or false.');
@@ -41,7 +46,7 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     NODE_ENV: nodeEnv,
     PORT: port,
     HOST: String(env.HOST ?? '0.0.0.0'),
-    SWAGGER_ENABLED: String(env.SWAGGER_ENABLED ?? 'true'),
+    SWAGGER_ENABLED: swaggerEnabled,
     TENANT_DEFAULT_CLUSTER_ID: String(env.TENANT_DEFAULT_CLUSTER_ID ?? 'default'),
     MARKETPLACE_SYNC_ENABLED: syncEnabled,
   };

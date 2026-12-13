@@ -1,10 +1,10 @@
 import { BadRequestException, Body, Controller, Delete, Get, Headers, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { TenantRequest } from '../../common/tenant-request';
 import { RequirePermissions } from '../auth/access';
 import { BusinessPermissionsGuard } from '../auth/business-permissions.guard';
 import { TenantAccessGuard } from '../auth/tenant-access.guard';
-import { CartItemDto, CreateCartDto, InvoicePaymentDto, UpdateCartItemDto } from './sales.dto';
+import { CartItemDto, CreateCartDto, InvoicePaymentDto, UpdateCartItemDto, UpdateMarketplaceFulfillmentDto } from './sales.dto';
 import { SalesService } from './sales.service';
 
 @ApiTags('sales')
@@ -45,6 +45,8 @@ export class SalesController {
   }
 
   @Post('carts/:id/convert')
+  @ApiOperation({ summary: 'تبدیل سبد خرید به پیش‌فاکتور/فاکتور' })
+  @ApiHeader({ name: 'Idempotency-Key', required: true, description: 'کلید یکتای ۸ تا ۱۸۰ کاراکتری برای جلوگیری از تبدیل تکراری سبد خرید' })
   @RequirePermissions('invoices.create')
   convertCart(@Req() request: TenantRequest, @Param('id') id: string, @Headers('idempotency-key') key?: string) {
     return this.sales.convertCart(request, id, key ?? '');
@@ -61,29 +63,21 @@ export class SalesController {
   }
 
   @Patch('marketplace-orders/:orderId/fulfillment')
+  @ApiOperation({ summary: 'به‌روزرسانی مرحله آماده‌سازی سفارش بازارگاه' })
   @RequirePermissions('invoices.issue')
   updateMarketplaceFulfillment(
     @Req() request: TenantRequest,
     @Param('orderId') orderId: string,
-    @Body() input: { status?: 'accepted' | 'preparing' | 'ready'; loadingDate?: string; loadingSlot?: string },
+    @Body() input: UpdateMarketplaceFulfillmentDto,
   ) {
-    const status = input?.status;
-    if (!['accepted', 'preparing', 'ready'].includes(String(status))) {
-      throw new BadRequestException('مرحله پردازش سفارش معتبر نیست.');
-    }
-    const loadingDate = String(input?.loadingDate ?? '').trim();
-    const loadingSlot = String(input?.loadingSlot ?? '').trim();
-    if (status === 'accepted') {
-      const parsedDate = new Date(loadingDate + 'T00:00:00Z');
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(loadingDate) ||
-          Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== loadingDate) {
-        throw new BadRequestException('تاریخ بارگیری معتبر نیست.');
-      }
-      if (!['morning', 'afternoon', 'evening'].includes(loadingSlot)) {
-        throw new BadRequestException('بازه زمانی بارگیری معتبر نیست.');
-      }
-    }
-    return this.sales.updateMarketplaceFulfillment(request, orderId, status!, status === 'accepted' ? { loadingDate, loadingSlot } : undefined);
+    return this.sales.updateMarketplaceFulfillment(
+      request,
+      orderId,
+      input.status,
+      input.status === 'accepted'
+        ? { loadingDate: input.loadingDate!, loadingSlot: input.loadingSlot! }
+        : undefined,
+    );
   }
 
   @Get('invoices')

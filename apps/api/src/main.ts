@@ -1,7 +1,8 @@
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
+import { businessSwaggerDocumentOptions, businessSwaggerUiOptions, createBusinessSwaggerConfig } from './config/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
@@ -29,18 +30,16 @@ async function bootstrap(): Promise<void> {
   });
 
   if (config.get<string>('SWAGGER_ENABLED', 'true') === 'true') {
-    const swaggerConfig = new DocumentBuilder()
-      .setTitle('Dehaat Business API')
-      .setDescription('Private operational API for Dehaat business tenants')
-      .setVersion('0.1.0')
-      .addBearerAuth()
-      .build();
-
-    SwaggerModule.setup(
-      'docs',
+    const document = SwaggerModule.createDocument(
       app,
-      SwaggerModule.createDocument(app, swaggerConfig),
+      createBusinessSwaggerConfig(),
+      businessSwaggerDocumentOptions,
     );
+
+    SwaggerModule.setup('docs', app, document, {
+      jsonDocumentUrl: 'docs/openapi.json',
+      swaggerOptions: businessSwaggerUiOptions,
+    });
   }
 
   const port = config.getOrThrow<number>('PORT');

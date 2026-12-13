@@ -5,7 +5,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 @Controller('health')
 export class HealthController {
   @Get()
-  @ApiOperation({ summary: 'Check Business API process health' })
+  @ApiOperation({ summary: 'بررسی سلامت فرایند API کسب‌وکار' })
   getHealth(): {
     status: 'ok';
     service: string;
@@ -13,7 +13,7 @@ export class HealthController {
   } {
     return {
       status: 'ok',
-      service: 'sarichain-back-business',
+      service: 'dehaat-business-api',
       timestamp: new Date().toISOString(),
     };
   }

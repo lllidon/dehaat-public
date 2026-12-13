@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Length, Max, Min } from 'class-validator';
+import { IsIn, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf } from 'class-validator';
 
 export class CreateCartDto {
   @ApiProperty()
@@ -95,4 +95,22 @@ export class InvoicePaymentDto {
   @IsString()
   @Length(1, 120)
   reference?: string;
+}
+
+
+export class UpdateMarketplaceFulfillmentDto {
+  @ApiProperty({ enum: ['accepted', 'preparing', 'ready'], description: 'مرحله پردازش سفارش بازارگاه' })
+  @IsIn(['accepted', 'preparing', 'ready'])
+  status!: 'accepted' | 'preparing' | 'ready';
+
+  @ApiPropertyOptional({ format: 'date', example: '2026-12-20', description: 'برای مرحله accepted الزامی است.' })
+  @ValidateIf((input: UpdateMarketplaceFulfillmentDto) => input.status === 'accepted')
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  loadingDate?: string;
+
+  @ApiPropertyOptional({ enum: ['morning', 'afternoon', 'evening'], description: 'برای مرحله accepted الزامی است.' })
+  @ValidateIf((input: UpdateMarketplaceFulfillmentDto) => input.status === 'accepted')
+  @IsIn(['morning', 'afternoon', 'evening'])
+  loadingSlot?: 'morning' | 'afternoon' | 'evening';
 }
