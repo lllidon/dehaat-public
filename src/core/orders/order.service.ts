@@ -20,6 +20,7 @@ import {
   OrderMetaRecordType,
   OrderMetaScope,
   OrderPaymentMethod,
+  OrderPaymentTerms,
   OrderPaymentStatus,
   OrderRefundStatus,
   OrderShipmentStatus,
@@ -1026,6 +1027,10 @@ export class OrderService implements OnModuleInit {
       if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.PARTIALLY_PAID].includes(state.paymentStatus as OrderPaymentStatus)) {
         throw new ConflictException('This order is not accepting additional manual payment evidence.');
       }
+      const deliveryComplete = [OrderStatus.DELIVERED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus);
+      if ((dto.paymentMethod === OrderPaymentMethod.PAY_ON_DELIVERY || order.paymentTerms === OrderPaymentTerms.AFTER_DELIVERY) && !deliveryComplete) {
+        throw new ConflictException('Payment evidence for pay-on-delivery or after-delivery terms can only be registered after delivery.');
+      }
       const approvedPayments = await this.paymentTransactions.find({ orderCode, status: 'approved' }).select('amountMinor').lean().exec();
       if (state.paymentStatus === OrderPaymentStatus.PARTIALLY_PAID && approvedPayments.length === 0) {
         throw new ConflictException('An externally partially-paid order must be reconciled before manual receipts can be added.');
@@ -1153,6 +1158,10 @@ export class OrderService implements OnModuleInit {
       const currentStatus = state.paymentStatus;
       if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
         throw new ConflictException('Payment cannot be approved for a cancelled, rejected or closed order.');
+      }
+      const deliveryComplete = [OrderStatus.DELIVERED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus);
+      if ((payment.paymentMethod === OrderPaymentMethod.PAY_ON_DELIVERY || order.paymentTerms === OrderPaymentTerms.AFTER_DELIVERY) && !deliveryComplete) {
+        throw new ConflictException('Pay-on-delivery or after-delivery payment cannot be approved before delivery.');
       }
       const approvalEventKey = 'payment:' + String(payment._id) + ':approved';
       const priorApprovalEvent = await this.meta.findOne({
