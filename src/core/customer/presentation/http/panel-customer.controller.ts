@@ -29,8 +29,9 @@ import { ListCustomersUseCase } from '../../application/use-cases/list-customers
 import { UpdateCustomerUseCase } from '../../application/use-cases/update-customer.use-case';
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { CustomerRecord } from '../../infrastructure/persistence/customer.schema';
+import { OrderRecord } from '../../../orders/infrastructure/persistence/order.schema';
 import { BranchDirectory } from '../../../branch-network/application/branch-network.service';
 import {
   PanelRequest,
@@ -56,6 +57,7 @@ export class PanelCustomerController {
     private readonly updateCustomer: UpdateCustomerUseCase,
     private readonly archiveCustomer: ArchiveCustomerUseCase,
     @InjectModel(CustomerRecord.name) private readonly customerModel: Model<CustomerRecord>,
+    @InjectModel(OrderRecord.name) private readonly orderModel: Model<OrderRecord>,
     private readonly branchDirectory: BranchDirectory,
   ) {}
 
@@ -98,10 +100,47 @@ export class PanelCustomerController {
   @RequireAccess('customer.read')
   @ApiOperation({ summary: 'List customers with pagination and search.' })
   @ApiOkResponse({ description: 'Paginated customer list.' })
-  list(@Query() query: ListCustomersQueryDto, @Req() request: PanelRequest) {
-    const zoneIds = this.isGlobal(request.user) ? undefined : this.zoneIds(request.user);
-    if (!this.isGlobal(request.user) && !zoneIds?.length) throw new ForbiddenException('No active zone assignment is available for this account.');
-    return this.listCustomers.execute({ ...query, zoneIds });
+  async list(@Query() query: ListCustomersQueryDto, @Req() request: PanelRequest) {
+    const global = this.isGlobal(request.user);
+    const zoneIds = global ? undefined : this.zoneIds(request.user);
+    if (!global && !zoneIds?.length) throw new ForbiddenException('No active zone assignment is available for this account.');
+
+    let selectedZoneId = query.zoneId;
+    if (selectedZoneId) {
+      if (!global && !zoneIds?.includes(selectedZoneId)) {
+        throw new ForbiddenException('The selected zone is outside your customer management scope.');
+      }
+      await this.branchDirectory.getActiveZone(selectedZoneId);
+    }
+
+    let customerIds: string[] | undefined;
+    if (query.branchId) {
+      const branch = await this.branchDirectory.getActiveBranch(query.branchId);
+      const branchZoneId = String(branch.zoneId);
+      if (selectedZoneId && selectedZoneId !== branchZoneId) {
+        throw new BadRequestException('The selected branch does not belong to the selected zone.');
+      }
+      if (!global) {
+        const hasBranchScope = request.user.assignments.some(item =>
+          item.branchId === query.branchId ||
+          (item.roleCode === 'zone_manager' && item.zoneId === branchZoneId),
+        );
+        if (!hasBranchScope) throw new ForbiddenException('The selected branch is outside your customer management scope.');
+      }
+      selectedZoneId = branchZoneId;
+      const buyers = await this.orderModel.distinct('buyerId', {
+        branchId: new Types.ObjectId(query.branchId),
+        buyerId: { $ne: null },
+      }).exec();
+      customerIds = buyers.map(id => String(id));
+    }
+
+    return this.listCustomers.execute({
+      ...query,
+      zoneIds,
+      ...(selectedZoneId ? { zoneId: selectedZoneId } : {}),
+      ...(customerIds ? { customerIds } : {}),
+    });
   }
 
   @Get(':id')
