@@ -348,4 +348,66 @@ assert.ok(babolSharedCustomers.items.some((item) => item.id === zonedCustomer.id
 const scopedOrdersResponse = await fetch(baseUrl + '/panel/orders', { headers: sariManagerAuthorization });
 assert.equal(scopedOrdersResponse.status, 200, 'Branch manager must have access to the branch-scoped order board.');
 
+
+const orderResponse = await fetch(baseUrl + '/integration/orders', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'x-core-integration-key': 'ci-core-integration-key' },
+  body: JSON.stringify({
+    channel: 'b2c', sourceSystem: 'dehaat-b2c', idempotencyKey: 'ci:smoke:payment:order',
+    buyerType: 'customer', buyerId: zonedCustomer.id, branchId: sariBranch._id,
+    buyerSnapshot: { name: 'Zone Customer', mobile: '+989121234567' },
+    paymentMethod: 'bank_transfer', paymentTerms: 'prepaid', currencyCode: 'KARSA',
+    items: [{ productName: 'Smoke Product', quantityMilli: 1000, unitCode: 'EA', unitName: 'عدد', baseUnitCode: 'EA', sellerUnitPriceMinor: 100, customerUnitPriceMinor: 100 }],
+  }),
+});
+assert.equal(orderResponse.status, 201, 'Trusted integration must create an order.');
+const paymentOrder = await readJson(orderResponse);
+const paymentOrderCode = paymentOrder.order.orderCode;
+
+const branchOrderResponse = await fetch(baseUrl + '/panel/orders', { headers: sariManagerAuthorization });
+assert.equal(branchOrderResponse.status, 200);
+assert.ok((await readJson(branchOrderResponse)).items.some(item => item.order.orderCode === paymentOrderCode));
+
+const deniedPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
+  method: 'POST', headers: sariManagerAuthorization,
+  body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 40, currencyCode: 'KARSA', transactionReference: 'CI-UNAUTHORIZED-01', idempotencyKey: paymentOrderCode + ':payment:denied' }),
+});
+assert.equal(deniedPaymentResponse.status, 403, 'A branch manager without finance permission cannot register payment evidence.');
+
+const firstPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 40, currencyCode: 'KARSA', transactionReference: 'CI-BANK-001', idempotencyKey: paymentOrderCode + ':payment:first' }),
+});
+assert.equal(firstPaymentResponse.status, 201);
+const firstPayment = await readJson(firstPaymentResponse);
+const firstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + firstPayment.payment._id + '/review', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'CI receipt and amount verified.' }),
+});
+assert.equal(firstReviewResponse.status, 201);
+assert.equal((await readJson(firstReviewResponse)).paymentStatus, 'partially_paid');
+
+const secondPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 60, currencyCode: 'KARSA', transactionReference: 'CI-BANK-002', idempotencyKey: paymentOrderCode + ':payment:second' }),
+});
+assert.equal(secondPaymentResponse.status, 201);
+const secondPayment = await readJson(secondPaymentResponse);
+const secondReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + secondPayment.payment._id + '/review', {
+  method: 'POST', headers: authorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'Remaining CI receipt verified.' }),
+});
+assert.equal(secondReviewResponse.status, 201);
+const secondReview = await readJson(secondReviewResponse);
+assert.equal(secondReview.paymentStatus, 'paid');
+assert.equal(secondReview.outstandingMinor, 0);
+
+const paymentSummaryResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', { headers: authorization });
+assert.equal(paymentSummaryResponse.status, 200);
+const paymentSummary = await readJson(paymentSummaryResponse);
+assert.equal(paymentSummary.totals.approvedAmountMinor, 100);
+assert.equal(paymentSummary.totals.outstandingMinor, 0);
+const paymentMetaResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/meta', { headers: authorization });
+assert.equal((await readJson(paymentMetaResponse)).paymentStatus, 'paid');
+
 console.log('Core landing, Swagger, HTTP and MongoDB smoke tests passed.');
