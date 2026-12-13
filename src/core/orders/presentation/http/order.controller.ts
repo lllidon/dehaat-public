@@ -10,7 +10,7 @@ import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-inte
 import { OrderService } from '../../order.service';
 import { OrderRecord } from '../../infrastructure/persistence/order.schema';
 import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
-import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './dto/order.dto';
+import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto, CreateOrderPaymentTransactionDto, ReviewOrderPaymentTransactionDto } from './dto/order.dto';
 import { OrderSourceSystem } from '../../domain/order.enums';
 
 @ApiTags('Integration / Marketplace Orders')
@@ -125,6 +125,40 @@ export class PanelOrderController {
     return this.service.financialDocuments(orderCode);
   }
 
+
+
+  @Get(':orderCode/payments')
+  @RequireAccess('order.financial.read')
+  @ApiOperation({ summary: 'List submitted payment transactions and the approved, pending and outstanding order balances.' })
+  async payments(@Param('orderCode') orderCode: string, @Req() request: PanelRequest) {
+    await this.assertOrderScope(orderCode, request.user);
+    return this.service.listPaymentTransactions(orderCode);
+  }
+
+  @Post(':orderCode/payments')
+  @RequireAccess('order.payment.review')
+  @ApiOperation({ summary: 'Register a manual payment transaction for finance review.' })
+  async createPayment(
+    @Param('orderCode') orderCode: string,
+    @Body() body: CreateOrderPaymentTransactionDto,
+    @Req() request: PanelRequest,
+  ) {
+    await this.assertOrderScope(orderCode, request.user);
+    return this.service.createPaymentTransaction(orderCode, body, { actorType: 'user', actorId: request.user.userId });
+  }
+
+  @Post(':orderCode/payments/:paymentId/review')
+  @RequireAccess('order.payment.review')
+  @ApiOperation({ summary: 'Approve or reject a submitted payment transaction with an audit note.' })
+  async reviewPayment(
+    @Param('orderCode') orderCode: string,
+    @Param('paymentId') paymentId: string,
+    @Body() body: ReviewOrderPaymentTransactionDto,
+    @Req() request: PanelRequest,
+  ) {
+    await this.assertOrderScope(orderCode, request.user);
+    return this.service.reviewPaymentTransaction(orderCode, paymentId, body, { actorType: 'user', actorId: request.user.userId });
+  }
 
   @Post(':orderCode/assign-branch')
   @RequireAccess('order.assign')
