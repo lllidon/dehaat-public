@@ -41,7 +41,7 @@ const proofSchema = SchemaFactory.createForClass(ServiceProofRecord);
 
 @Schema({ collection: 'service_assignments', timestamps: true, versionKey: false, strict: 'throw' })
 export class ServiceAssignmentRecord {
-  @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) requestId!: Types.ObjectId;
+  @Prop({ type: MongoSchema.Types.ObjectId, ref: 'ServiceRequestRecord', required: true, index: true }) requestId!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) providerProfileId!: Types.ObjectId;
   @Prop({ type: String, enum: ['offered', 'accepted', 'declined', 'in_progress', 'completed', 'cancelled'], default: 'offered', index: true }) status!: string;
   @Prop({ type: Date, default: null }) respondedAt?: Date | null;

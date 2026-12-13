@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsMongoId, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsMongoId, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class ServiceRequestLocationDto {
   @ApiProperty() @IsString() @Length(2, 160) label!: string;
@@ -22,8 +22,12 @@ export class CreateServiceRequestIntegrationDto {
   @ApiPropertyOptional() @IsOptional() @IsDateString() scheduledFrom?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() scheduledTo?: string;
 }
+export class ServiceProofDto {
+  @ApiProperty() @IsString() @Length(10, 300) storageKey!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
+}
 export class UpdateServiceJobDto {
   @ApiProperty({ enum: ['in_progress', 'completed'] }) @IsIn(['in_progress', 'completed']) status!: string;
-  @ApiPropertyOptional({ type: [Object] }) @IsOptional() proofs?: Array<{ storageKey: string; note?: string }>;
+  @ApiPropertyOptional({ type: [ServiceProofDto] }) @IsOptional() @IsArray() @ArrayMaxSize(20) @ValidateNested({ each: true }) @Type(() => ServiceProofDto) proofs?: ServiceProofDto[];
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(1000) providerNote?: string;
 }

@@ -71,20 +71,20 @@ export class JobsService {
 
   async respond(member: CoreMemberPrincipal, assignmentId: string, decision: 'accepted' | 'declined') {
     await this.identity.assertCapability(member.sub, 'service.assignment.accept');
-    const assignment = await this.ownedAssignment(member, assignmentId);
-    if (assignment.status !== 'offered') throw new ConflictException('این پیشنهاد قبلاً پاسخ داده شده یا دیگر فعال نیست.');
-    assignment.status = decision;
-    assignment.respondedAt = new Date();
-    await assignment.save();
+    if (!Types.ObjectId.isValid(assignmentId)) throw new BadRequestException('شناسه مأموریت معتبر نیست.');
+    const profiles = await this.profiles.find({ subjectId: member.sub }).select('_id').lean().exec();
+    const assignment = await this.assignments.findOneAndUpdate(
+      { _id: assignmentId, providerProfileId: { $in: profiles.map(profile => profile._id) }, status: 'offered' },
+      { $set: { status: decision, respondedAt: new Date() } }, { new: true },
+    ).exec();
+    if (!assignment) throw new ConflictException('این پیشنهاد قبلاً پاسخ داده شده یا متعلق به شما نیست.');
     if (decision === 'accepted') await this.requests.updateOne({ _id: assignment.requestId, status: 'open' }, { $set: { status: 'assigned' } });
     return assignment;
   }
 
   async updateStatus(member: CoreMemberPrincipal, assignmentId: string, input: UpdateServiceJobDto) {
     await this.identity.assertCapability(member.sub, 'service.job.update');
-    const assignment = await this.ownedAssignment(member, assignmentId);
-    if (input.status === 'in_progress' && assignment.status !== 'accepted') throw new ConflictException('شروع مأموریت فقط پس از پذیرش امکان‌پذیر است.');
-    if (input.status === 'completed' && assignment.status !== 'in_progress') throw new ConflictException('تکمیل مأموریت فقط پس از شروع امکان‌پذیر است.');
+    if (!Types.ObjectId.isValid(assignmentId)) throw new BadRequestException('شناسه مأموریت معتبر نیست.');
     if (input.status === 'completed' && !input.proofs?.length) throw new BadRequestException('برای تکمیل مأموریت حداقل یک مدرک انجام لازم است.');
     const proofs = (input.proofs ?? []).map(proof => {
       if (!proof.storageKey || proof.storageKey.length > 300 || proof.storageKey.includes('..') || !proof.storageKey.startsWith('service-proofs/' + member.sub + '/')) {
@@ -92,16 +92,22 @@ export class JobsService {
       }
       return { storageKey: proof.storageKey, note: proof.note?.slice(0, 500), uploadedAt: new Date() };
     });
-    assignment.status = input.status;
-    assignment.providerNote = input.providerNote?.trim();
-    if (input.status === 'in_progress') assignment.startedAt = new Date();
-    if (input.status === 'completed') { assignment.completedAt = new Date(); assignment.proofs.push(...proofs); }
-    return assignment.save();
+    const profiles = await this.profiles.find({ subjectId: member.sub }).select('_id').lean().exec();
+    const expectedStatus = input.status === 'in_progress' ? 'accepted' : 'in_progress';
+    const set: any = { status: input.status, providerNote: input.providerNote?.trim() };
+    if (input.status === 'in_progress') set.startedAt = new Date();
+    if (input.status === 'completed') set.completedAt = new Date();
+    const updated = await this.assignments.findOneAndUpdate(
+      { _id: assignmentId, providerProfileId: { $in: profiles.map(profile => profile._id) }, status: expectedStatus },
+      { $set: set, ...(proofs.length ? { $push: { proofs: { $each: proofs } } } : {}) }, { new: true },
+    ).exec();
+    if (!updated) throw new ConflictException('وضعیت مأموریت تغییر کرده است؛ اطلاعات را تازه‌سازی کنید.');
+    return updated;
   }
 
-  async getRequest(id: string) {
-    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('شناسه درخواست معتبر نیست.');
-    const request = await this.requests.findById(id).lean().exec();
+  async getRequest(id: string, requesterOrganizationId: string) {
+    if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(requesterOrganizationId)) throw new BadRequestException('شناسه درخواست یا سازمان معتبر نیست.');
+    const request = await this.requests.findOne({ _id: id, requesterOrganizationId }).lean().exec();
     if (!request) throw new NotFoundException('درخواست خدمت پیدا نشد.');
     return request;
   }

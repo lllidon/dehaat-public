@@ -31,10 +31,10 @@ export class ProviderService {
   }
 
   async submitProfile(member: CoreMemberPrincipal, profileId: string) {
-    await this.identity.assertCapability(member.sub, 'service.profile.manage');
     if (!Types.ObjectId.isValid(profileId)) throw new BadRequestException('شناسه پروفایل معتبر نیست.');
     const profile = await this.profiles.findOne({ _id: profileId, subjectId: member.sub, status: 'draft' }).exec();
     if (!profile) throw new NotFoundException('پیش‌نویس پروفایل پیدا نشد.');
+    await this.identity.assertCapability(member.sub, 'service.profile.manage', profile.organizationId ?? undefined);
     if (!profile.serviceTypes.length || !profile.serviceAreas.length) throw new BadRequestException('حداقل یک نوع خدمت و یک محدوده ارائه خدمت الزامی است.');
     profile.status = 'pending_review';
     profile.submittedAt = new Date();
@@ -54,7 +54,8 @@ export class ProviderService {
     return this.listings.create({ ...input, providerProfileId: profile._id, isActive: true });
   }
 
-  async listForReview(status = 'pending_review') {
+  async listForReview(member: CoreMemberPrincipal, status = 'pending_review') {
+    await this.identity.assertCapability(member.sub, 'service.provider.review');
     if (!['draft', 'pending_review', 'approved', 'rejected', 'suspended'].includes(status)) throw new BadRequestException('وضعیت بررسی معتبر نیست.');
     return this.profiles.find({ status }).sort({ submittedAt: 1, createdAt: -1 }).limit(200).lean().exec();
   }
