@@ -1,27 +1,22 @@
 import { useState } from 'react';
-import { ArrowLeft, Leaf, LockKeyhole, UserRound } from 'lucide-react';
-import { authenticateMember } from '../lib/sso';
+import { ArrowLeft, Leaf, ShieldCheck } from 'lucide-react';
+import { startCoreMemberLogin } from '../lib/sso';
+
 export default function Login({ onLogin }) {
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  async function submit(event) {
-    event.preventDefault(); setBusy(true); setError('');
-    try { await onLogin(await authenticateMember(identifier.trim(), password)); }
-    catch (reason) { setError(reason.message || 'ورود انجام نشد.'); }
-    finally { setBusy(false); }
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function submit() {
+    setBusy(true);setError('');
+    try { await startCoreMemberLogin(); }
+    catch(reason) { setError(reason.message || 'شروع ورود مرکزی ناموفق بود.'); setBusy(false); }
   }
   return <main className="login-page"><section className="login-card">
     <div className="brand"><span className="brand-icon"><Leaf size={22}/></span><div><strong>دهات</strong><small>فضای کاری ارائه‌دهندگان خدمات</small></div></div>
     <span className="eyebrow">SERVICE WORKSPACE</span><h1>ورود به سامانه خدمات</h1>
-    <p className="muted">با همان حساب مرکزی دهات وارد شوید. حساب جداگانه‌ای برای سرویس لازم نیست.</p>
-    <form onSubmit={submit}>
-      <label>ایمیل، شماره همراه یا نام کاربری<span className="input-wrap"><UserRound size={17}/><input value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required minLength={3}/></span></label>
-      <label>رمز عبور<span className="input-wrap"><LockKeyhole size={17}/><input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required/></span></label>
-      {error && <div className="alert">{error}</div>}
-      <button className="primary full" disabled={busy}>{busy ? 'در حال ورود...' : 'ورود امن'} <ArrowLeft size={17}/></button>
-    </form>
-    <div className="login-foot">احراز هویت و مجوزها توسط هسته مرکزی دهات بررسی می‌شود.</div>
+    <p className="muted">با همان حساب مرکزی دهات وارد شوید. اگر در Business یا سامانه دیگری وارد شده باشید، بدون ورود مجدد ادامه می‌دهید.</p>
+    <div className="login-hint"><ShieldCheck size={18}/><span>احراز هویت در صفحه مرکزی انجام می‌شود و این سامانه فقط توکن اختصاصی خودش را دریافت می‌کند.</span></div>
+    {error&&<div className="alert">{error}</div>}
+    <button className="primary full" disabled={busy} onClick={submit}>{busy?'در حال انتقال به احراز هویت مرکزی...':'ورود امن با حساب دهات'} <ArrowLeft size={17}/></button>
+    <div className="login-foot">یک حساب مرکزی برای Business و Service؛ مجوزها در هر سامانه جداگانه بررسی می‌شوند.</div>
   </section></main>;
 }
