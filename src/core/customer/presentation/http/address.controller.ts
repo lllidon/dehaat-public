@@ -45,6 +45,7 @@ export class AddressController {
     @Req() request: PanelRequest,
   ) {
     await this.ensureCustomer(customerId, request.user);
+    if (!body.location) throw new BadRequestException('Select the address location on the map before saving.');
     const addressInput = await this.validateGeography(body);
     const currentDefault = await this.addresses.findOne({
       customerId, isDefault: true, isActive: true, deletedAt: null,
@@ -68,9 +69,11 @@ export class AddressController {
     await this.ensureCustomer(customerId, request.user);
     const existing = await this.addresses.findOne({
       _id: id, customerId, isActive: true, deletedAt: null,
-    }).select('_id').lean().exec();
+    }).select('location').lean().exec();
     if (!existing) throw new NotFoundException('Address not found.');
-    const addressInput = await this.validateGeography(body);
+    const location = body.location ?? existing.location;
+    if (!location) throw new BadRequestException('Select the address location on the map before saving.');
+    const addressInput = await this.validateGeography({ ...body, location });
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }
