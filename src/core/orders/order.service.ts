@@ -1154,13 +1154,31 @@ export class OrderService implements OnModuleInit {
       if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
         throw new ConflictException('Payment cannot be approved for a cancelled, rejected or closed order.');
       }
+      const approvalEventKey = 'payment:' + String(payment._id) + ':approved';
+      const priorApprovalEvent = await this.meta.findOne({
+        recordType: OrderMetaRecordType.EVENT,
+        sourceSystem: OrderSourceSystem.CORE_PANEL,
+        idempotencyKey: approvalEventKey,
+      }).lean().exec();
+      if (currentStatus === OrderPaymentStatus.PAID && priorApprovalEvent?.toStatus === OrderPaymentStatus.PAID && priorApprovalEvent.processingStatus !== OrderMetaProcessingStatus.REJECTED) {
+        const previousApproved = await this.paymentTransactions.find({ orderCode, status: 'approved', _id: { $ne: paymentObjectId } }).select('amountMinor').lean().exec();
+        const recoveredAmount = previousApproved.reduce((sum, item) => sum + item.amountMinor, 0) + payment.amountMinor;
+        if (recoveredAmount !== order.grandTotalMinor) throw new ConflictException('The payment approval recovery does not reconcile to the order total.');
+        if (priorApprovalEvent.processingStatus === OrderMetaProcessingStatus.PENDING) {
+          await this.meta.updateOne({ _id: priorApprovalEvent._id, processingStatus: OrderMetaProcessingStatus.PENDING }, { $set: { processingStatus: OrderMetaProcessingStatus.APPLIED, appliedAt: new Date() } }).exec();
+        }
+        const recoveredPayment = await this.paymentTransactions.findOneAndUpdate(
+          { _id: paymentObjectId, orderCode, status: 'pending' },
+          { $set: { status: 'approved', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
+          { new: true },
+        ).lean().exec();
+        if (!recoveredPayment) throw new ConflictException('The interrupted payment approval could not be recovered.');
+        return { payment: recoveredPayment, paymentStatus: OrderPaymentStatus.PAID, approvedAmountMinor: recoveredAmount, outstandingMinor: 0, duplicate: true };
+      }
       if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.PARTIALLY_PAID].includes(currentStatus as OrderPaymentStatus)) {
         throw new ConflictException('This order is not in a state that accepts manual payment approval.');
       }
       const approved = await this.paymentTransactions.find({ orderCode, status: 'approved', _id: { $ne: paymentObjectId } }).select('amountMinor').lean().exec();
-      const priorApprovalEvent = currentStatus === OrderPaymentStatus.PARTIALLY_PAID
-        ? await this.meta.findOne({ recordType: OrderMetaRecordType.EVENT, sourceSystem: OrderSourceSystem.CORE_PANEL, idempotencyKey: 'payment:' + String(payment._id) + ':approved' }).select('_id').lean().exec()
-        : null;
       if (currentStatus === OrderPaymentStatus.PARTIALLY_PAID && approved.length === 0 && !priorApprovalEvent) {
         throw new ConflictException('An externally partially-paid order must be reconciled before this manual transaction can be approved.');
       }
