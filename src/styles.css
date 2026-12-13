@@ -605,3 +605,35 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .customer-map-required{color:#b45309}
 .customer-map-help{display:block;color:#a16207}
 @media(max-width:700px){.customer-map-canvas{height:260px}.customer-map-field{padding:9px}}
+
+
+/* Customer directory: compact responsive rows */
+.customer-table-wrap{width:100%;max-width:100%;overflow-x:hidden}
+.customer-panel .customer-table{width:100%;min-width:0;table-layout:fixed;white-space:normal}
+.customer-table th,.customer-table td{padding:10px 14px}
+.customer-table th:first-child,.customer-table td:first-child{width:55%}
+.customer-table th.customer-national-col,.customer-table td.customer-national-col{width:17%;text-align:center}
+.customer-table th.customer-status-col,.customer-table td.customer-status-col{width:13%;text-align:center}
+.customer-table th.customer-actions-col,.customer-table td.customer-actions-col{width:15%;text-align:center}
+.customer-table .customer-person{min-width:0;gap:11px}
+.customer-table .customer-person>i{flex:0 0 38px;width:38px;height:38px;border-radius:12px}
+.customer-person-details{min-width:0;display:grid;gap:4px}
+.customer-table .customer-person b{font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.customer-table .customer-person .customer-mobile{font-size:10px;direction:ltr;text-align:right;color:var(--muted)}
+.customer-table .customer-person .customer-city{font-size:10px;line-height:1.6;color:var(--muted);white-space:normal;overflow-wrap:anywhere}
+.customer-table .customer-actions-col .iam-row-actions{justify-content:center;gap:5px}
+.customer-table .customer-actions-col .iam-row-actions button{width:31px;height:31px}
+@media(max-width:680px){
+  .customer-table-wrap{overflow-x:hidden}
+  .customer-panel .customer-table{min-width:0;width:100%;table-layout:fixed}
+  .customer-table th,.customer-table td{padding:9px 7px}
+  .customer-table th:first-child,.customer-table td:first-child{width:70%}
+  .customer-table th.customer-actions-col,.customer-table td.customer-actions-col{width:30%}
+  .customer-table .customer-national-col,.customer-table .customer-status-col{display:none}
+  .customer-table .customer-person{gap:8px;align-items:flex-start}
+  .customer-table .customer-person>i{flex-basis:34px;width:34px;height:34px;border-radius:10px}
+  .customer-table .customer-person b{font-size:11px}
+  .customer-table .customer-person .customer-mobile,.customer-table .customer-person .customer-city{font-size:9px}
+  .customer-table .customer-actions-col .iam-row-actions{gap:1px;flex-wrap:nowrap}
+  .customer-table .customer-actions-col .iam-row-actions button{width:27px;height:29px;flex:0 0 27px}
+}
