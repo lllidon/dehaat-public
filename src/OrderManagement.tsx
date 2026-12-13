@@ -102,7 +102,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
       canReadFinance?request(base+'/financial',session.accessToken).catch(()=>({documents:[],transactions:[]})):Promise.resolve({documents:[],transactions:[]}),
       canReadFinance?request(base+'/payments',session.accessToken).catch(()=>({items:[],totals:null})):Promise.resolve({items:[],totals:null}),
     ]);
-    Detail(orderData);Events(Array.isArray(eventData)?eventData:[]);
+    Detail(orderData);PaymentDraft(old=>({...old,paymentMethod:['bank_transfer','pay_on_delivery','other'].includes(orderData?.order?.paymentMethod)?orderData.order.paymentMethod:'bank_transfer'}));Events(Array.isArray(eventData)?eventData:[]);
     Financial(financeData||{documents:[],transactions:[]});Payments(paymentData||{items:[],totals:null});
   };
   const openDetail=async(orderCode:string)=>{
@@ -243,10 +243,10 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                   <article><small>مانده قابل پرداخت</small><b>{money(payments.totals?.outstandingMinor??detail.order.grandTotalMinor,detail.order.currencyCode)}</b></article>
                 </div>
                 <div className="order-section-heading"><div><b>تراکنش‌های پرداخت</b><small>ثبت رسید، بررسی و تأیید مالی با ثبت نام تأییدکننده و علت تصمیم</small></div></div>
-                {canReviewPayments&&<form className="order-payment-form" onSubmit={submitPayment}>
+                {canReviewPayments&&(!detail.order.paymentMethod||['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod))&&<form className="order-payment-form" onSubmit={submitPayment}>
                   <b><Plus size={15}/> ثبت تراکنش جدید</b>
                   <div className="order-payment-form-grid">
-                    <label>روش پرداخت<select value={paymentDraft.paymentMethod} onChange={event=>PaymentDraft(old=>({...old,paymentMethod:event.target.value}))}><option value="bank_transfer">واریز بانکی</option><option value="pay_on_delivery">پرداخت هنگام تحویل</option><option value="other">سایر</option></select></label>
+                    <label>روش پرداخت<select value={paymentDraft.paymentMethod} onChange={event=>PaymentDraft(old=>({...old,paymentMethod:event.target.value}))}>{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='bank_transfer')&&<option value="bank_transfer">واریز بانکی</option>}{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='pay_on_delivery')&&<option value="pay_on_delivery">پرداخت هنگام تحویل</option>}{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='other')&&<option value="other">سایر</option>}</select></label>
                     <label>مبلغ ({detail.order.currencyCode})<input type="number" min="1" step="1" required value={paymentDraft.amountMinor} onChange={event=>PaymentDraft(old=>({...old,amountMinor:event.target.value}))}/></label>
                     <label>شماره پیگیری / مرجع بانکی<input required value={paymentDraft.transactionReference} onChange={event=>PaymentDraft(old=>({...old,transactionReference:event.target.value}))}/></label>
                     <label>نام بانک<input value={paymentDraft.bankName} onChange={event=>PaymentDraft(old=>({...old,bankName:event.target.value}))}/></label>
@@ -257,9 +257,10 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                   </div>
                   <button className="primary" disabled={paymentBusy}>{paymentBusy?'در حال ثبت...':'ثبت برای بررسی مالی'}</button>
                 </form>}
+                {canReviewPayments&&detail.order.paymentMethod&&!['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod)&&<div className="order-finance-empty compact"><ShieldCheck size={17}/><b>تأیید این روش پرداخت از مسیر درگاه یا سرویس کیف پول انجام می‌شود.</b><small>ثبت دستی تراکنش برای روش {methodLabels[detail.order.paymentMethod]||detail.order.paymentMethod} غیرفعال است تا تأیید تکراری یا مغایرت مالی ایجاد نشود.</small></div>}
                 <div className="order-payment-list">{(payments.items||[]).length===0?<div className="branch-empty compact">تراکنشی برای این سفارش ثبت نشده است.</div>:(payments.items as Payment[]).map(payment=><article key={payment._id}>
                   <div className="order-payment-icon"><CreditCard size={16}/></div>
-                  <div className="order-payment-main"><b>{methodLabels[payment.paymentMethod]||payment.paymentMethod} · {money(payment.amountMinor,payment.currencyCode)}</b><small>مرجع: {payment.transactionReference} · {date(payment.occurredAt,language)}</small><small>{[payment.bankName,payment.payerName].filter(Boolean).join(' · ')||'—'} {payment.note?' · '+payment.note:''}</small>{payment.reviewNote&&<p>یادداشت بررسی: {payment.reviewNote}</p>}{payment.evidenceUrl&&<a href={payment.evidenceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> مشاهده رسید</a>}</div>
+                  <div className="order-payment-main"><b>{methodLabels[payment.paymentMethod]||payment.paymentMethod} · {money(payment.amountMinor,payment.currencyCode)}</b><small>مرجع: {payment.transactionReference} · {date(payment.occurredAt,language)}</small><small>{[payment.bankName,payment.payerName].filter(Boolean).join(' · ')||'—'} {payment.note?' · '+payment.note:''}</small>{payment.reviewNote&&<p>یادداشت بررسی: {payment.reviewNote}</p>}{payment.reviewedBy&&<small>بررسی‌کننده: {String(payment.reviewedBy)} · {date(payment.reviewedAt,language)}</small>}{payment.evidenceUrl&&<a href={payment.evidenceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> مشاهده رسید</a>}</div>
                   <div className="order-payment-actions"><span className={'order-payment-status payment-'+payment.status}>{payment.status==='pending'?'در انتظار بررسی':payment.status==='approved'?'تأییدشده':'ردشده'}</span>{canReviewPayments&&payment.status==='pending'&&<><button className="approve" onClick={()=>{ReviewTarget({payment,decision:'approved'});ReviewNote('');}}>تأیید</button><button className="reject" onClick={()=>{ReviewTarget({payment,decision:'rejected'});ReviewNote('');}}>رد</button></>}</div>
                 </article>)}</div>
                 <div className="order-section-heading finance-doc-heading"><div><b>اسناد حسابداری و گردش دفترکل</b><small>اسناد ثبت‌شده و غیرقابل‌ویرایش مرتبط با کد سفارش</small></div></div>
