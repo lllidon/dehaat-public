@@ -33,7 +33,7 @@ After transport assignment or start, cancellation is blocked. Seller, fulfillmen
 
 ## Manual payment evidence and approval
 
-Manual evidence is supported for `bank_transfer`, `pay_on_delivery`, and `other` payment methods. Online gateway and wallet payments are confirmed by their trusted provider/service integration and cannot be manually marked paid from the panel.
+Manual evidence is supported for `bank_transfer`, `pay_on_delivery`, and `other` payment methods. Online gateway and wallet payments are confirmed by their trusted provider/service integration and cannot be manually marked paid from the panel. Pay-on-delivery and after-delivery terms cannot be registered or approved until delivery is recorded.
 
 A payment transaction stores:
 - Order code and immutable order ID
