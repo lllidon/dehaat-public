@@ -188,7 +188,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
       if (!isIranMobile(draft.mobile || '')) { ErrorText(tx('شماره همراه باید با ۰۹ شروع شود و ۱۱ رقم داشته باشد.','Enter a valid Iranian mobile number starting with 09 (11 digits).')); Saving(false); return; }
       if (!isValidNationalId(draft.nationalId || '')) { ErrorText(tx('کد ملی معتبر نیست.','National ID checksum is invalid.')); Saving(false); return; }
       if (!activeAddresses.length) { ErrorText(tx('حداقل یک نشانی باید ثبت شود.','At least one address is required.')); Saving(false); return; }
-      if (activeAddresses.some(a => !a.title.trim() || !a.provinceCode || !a.cityCode || !a.fullAddress.trim() || !isValidGeoPoint(a.location))) { ErrorText(tx('عنوان، استان، شهر و نشانی هر آدرس الزامی است.','Address title, province, city and full address are required.')); Saving(false); return; }
+      if (activeAddresses.some(a => !a.title.trim() || !a.provinceCode || !a.cityCode || !a.fullAddress.trim())) { ErrorText(tx('عنوان، استان، شهر و نشانی هر آدرس الزامی است.','Address title, province, city and full address are required.')); Saving(false); return; }
       if (activeAddresses.some(a => !isValidGeoPoint(a.location))) { ErrorText(tx('برای هر نشانی، انتخاب نقطه روی نقشه الزامی است.','Select a point on the map for every address.')); Saving(false); return; }
       if (activeAddresses.filter(a => a.isDefault).length !== 1) { ErrorText(tx('دقیقاً یک آدرس باید پیش‌فرض باشد.','Exactly one address must be the default.')); Saving(false); return; }
     }
