@@ -23,7 +23,7 @@ import { UnitsModule } from './modules/units/units.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
+    ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'], validate: validateEnvironment }),
     CoreIntegrationModule,
     TenancyModule,
     AuthModule,

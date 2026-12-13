@@ -51,7 +51,7 @@ export class TenantConnectionManager implements OnModuleDestroy {
       maxPoolSize: 20,
       minPoolSize: 0,
       serverSelectionTimeoutMS: 5_000,
-      appName: 'sarichain-back-business',
+      appName: 'dehaat-business-api',
     });
 
     try {
