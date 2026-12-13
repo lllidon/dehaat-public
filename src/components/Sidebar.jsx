@@ -14,6 +14,7 @@ const groups = [
       { to: '/', label: 'نمای کلی', icon: LayoutDashboard, permissionAny: dashboardPermissions },
       { to: '/customers', label: 'مشتریان', icon: Users, permission: 'customers.read' },
       { to: '/products', label: 'کالا و خدمات', icon: Package, permission: 'catalog.read' },
+      { to: '/producer-profile', label: 'پروفایل تولیدکننده', icon: Leaf, permission: 'producer.profile.read', coreProducer: true },
       { to: '/invoices', label: 'فروش و فاکتورها', icon: ReceiptText, permissionAny: ['invoices.read', 'procurement.manage'] },
     ],
   },
@@ -52,7 +53,8 @@ export default function Sidebar({ open, onNavigate }) {
         {groups.map(group => {
           const links = group.links.filter(link =>
             (!link.permission || can(link.permission)) &&
-            (!link.permissionAny || link.permissionAny.some(permission => can(permission)))
+            (!link.permissionAny || link.permissionAny.some(permission => can(permission))) &&
+            (!link.coreProducer || (user?.authMethod === 'sso' && business?.organizationType === 'producer'))
           );
           if (!links.length) return null;
           return <div className="nav-group" key={group.label}>

@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import CustomersPage from './pages/CustomersPage';
 import ProductsPage from './pages/ProductsPage';
+import ProducerProfilePage from './pages/ProducerProfilePage';
 import InvoicesPage from './pages/InvoicesPage';
 import InventoryPage from './pages/InventoryPage';
 import AccountingPage from './pages/AccountingPage';
@@ -38,6 +39,7 @@ export default function App() {
         <Route index element={<Protected anyPermission={["dashboard.read","invoices.read","customers.read","catalog.read","inventory.read","accounting.read","procurement.manage","users.manage","roles.manage","settings.manage"]}><DashboardPage /></Protected>} />
         <Route path="customers" element={<Protected permission="customers.read"><CustomersPage /></Protected>} />
         <Route path="products" element={<Protected permission="catalog.read"><ProductsPage /></Protected>} />
+        <Route path="producer-profile" element={<Protected permission="producer.profile.read"><ProducerProfilePage /></Protected>} />
         <Route path="invoices" element={<Protected anyPermission={["invoices.read","procurement.manage"]}><InvoicesPage /></Protected>} />
         <Route path="inventory" element={<Protected permission="inventory.read"><InventoryPage /></Protected>} />
         <Route path="accounting" element={<Protected permission="accounting.read"><AccountingPage /></Protected>} />
