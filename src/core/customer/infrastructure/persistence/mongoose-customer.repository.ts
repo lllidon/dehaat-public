@@ -44,7 +44,9 @@ export class MongooseCustomerRepository implements CustomerRepository {
       query.status = { $ne: CustomerStatus.ARCHIVED };
     }
 
-    if (filter.zoneIds) query.zoneId = { $in: filter.zoneIds };
+    if (filter.zoneId) query.zoneId = filter.zoneId;
+    else if (filter.zoneIds) query.zoneId = { $in: filter.zoneIds };
+    if (filter.customerIds) query._id = { $in: filter.customerIds };
 
     if (filter.search?.trim()) {
       const escapedSearch = filter.search.trim().replace(/[.*+?^$()|[\]\\]/g, '\\$&');
