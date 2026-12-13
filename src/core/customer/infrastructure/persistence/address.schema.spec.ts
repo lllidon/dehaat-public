@@ -11,11 +11,11 @@ describe('AddressSchema GeoJSON location', () => {
     fullAddress: 'Sari, Farahabad Boulevard',
   };
 
-  it('does not synthesize an empty or malformed location when an address has no coordinates', () => {
+  it('requires a valid map-selected GeoJSON Point', () => {
     const address = new Address(baseAddress);
 
     expect(address.get('location')).toBeUndefined();
-    expect(address.validateSync()).toBeUndefined();
+    expect(address.validateSync()?.errors.location).toBeDefined();
   });
 
   it('stores a supplied GeoJSON Point without adding a nested type wrapper', () => {
@@ -29,5 +29,13 @@ describe('AddressSchema GeoJSON location', () => {
       type: 'Point',
       coordinates: [53.0588, 36.5633],
     });
+  });
+
+  it('rejects empty and out-of-range coordinates', () => {
+    const empty = new Address({ ...baseAddress, location: { type: 'Point', coordinates: [] } });
+    const invalid = new Address({ ...baseAddress, location: { type: 'Point', coordinates: [200, 95] } });
+
+    expect(empty.validateSync()?.errors['location.coordinates']).toBeDefined();
+    expect(invalid.validateSync()?.errors['location.coordinates']).toBeDefined();
   });
 });
