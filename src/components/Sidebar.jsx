@@ -15,6 +15,7 @@ const groups = [
       { to: '/customers', label: 'مشتریان', icon: Users, permission: 'customers.read' },
       { to: '/products', label: 'کالا و خدمات', icon: Package, permission: 'catalog.read' },
       { to: '/producer-profile', label: 'پروفایل تولیدکننده', icon: Leaf, permission: 'producer.profile.read', coreProducer: true },
+      { to: '/service-requests', label: 'درخواست خدمات', icon: Truck, permission: 'service.requests.create' },
       { to: '/invoices', label: 'فروش و فاکتورها', icon: ReceiptText, permissionAny: ['invoices.read', 'procurement.manage'] },
     ],
   },
