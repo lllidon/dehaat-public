@@ -442,6 +442,13 @@ export class OrderMetaRecord {
   @Prop({ type: String, enum: Object.values(OrderPaymentStatus) })
   paymentStatus?: OrderPaymentStatus;
 
+  // Short-lived lock serializes payment reviews for one order without requiring MongoDB transactions.
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  paymentReviewLockId?: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  paymentReviewLockAt?: Date | null;
+
   @Prop({ type: String, enum: Object.values(OrderFulfillmentStatus) })
   fulfillmentStatus?: OrderFulfillmentStatus;
 
@@ -519,6 +526,67 @@ OrderMetaSchema.index(
 OrderMetaSchema.index({ orderCode: 1, recordType: 1, occurredAt: -1 });
 OrderMetaSchema.index({ scope: 1, toStatus: 1, occurredAt: -1 });
 
+
+
+@Schema({ collection: 'order_payment_transactions', timestamps: true, versionKey: false, strict: 'throw' })
+export class OrderPaymentTransactionRecord {
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true })
+  orderId!: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, maxlength: 20, index: true })
+  orderCode!: string;
+
+  @Prop({ required: true, enum: Object.values(OrderPaymentMethod) })
+  paymentMethod!: OrderPaymentMethod;
+
+  @Prop({ required: true, min: 1, max: Number.MAX_SAFE_INTEGER })
+  amountMinor!: number;
+
+  @Prop({ required: true, uppercase: true, trim: true, match: /^[A-Z][A-Z0-9]{1,11}$/ })
+  currencyCode!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 160 })
+  transactionReference!: string;
+
+  @Prop({ trim: true, maxlength: 120 })
+  bankName?: string;
+
+  @Prop({ trim: true, maxlength: 160 })
+  payerName?: string;
+
+  @Prop({ type: Date, default: Date.now })
+  occurredAt!: Date;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  evidenceUrl?: string;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  note?: string;
+
+  @Prop({ required: true, trim: true, unique: true, maxlength: 160 })
+  idempotencyKey!: string;
+
+  @Prop({ required: true, trim: true, match: /^[a-f0-9]{64}$/ })
+  requestFingerprint!: string;
+
+  @Prop({ required: true, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true })
+  status!: 'pending' | 'approved' | 'rejected';
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  submittedBy?: Types.ObjectId | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  reviewedBy?: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  reviewedAt?: Date | null;
+
+  @Prop({ trim: true, maxlength: 1000 })
+  reviewNote?: string;
+}
+export const OrderPaymentTransactionSchema = SchemaFactory.createForClass(OrderPaymentTransactionRecord);
+OrderPaymentTransactionSchema.index({ orderCode: 1, createdAt: -1 }, { name: 'order_payment_transactions_timeline' });
+OrderPaymentTransactionSchema.index({ paymentMethod: 1, transactionReference: 1 }, { unique: true, name: 'uniq_payment_method_reference' });
 
 @Schema({ collection: 'order_branch_assignments', timestamps: true, versionKey: false, strict: 'throw' })
 export class OrderBranchAssignmentRecord {
