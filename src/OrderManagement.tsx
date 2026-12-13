@@ -69,6 +69,8 @@ export default function OrderManagement({session,language}:{session:AuthSession;
   const canSubmitPayments=hasPermission('order.payment.submit');
   const canReviewPayments=hasPermission('order.payment.review');
   const canReadFinance=hasPermission('order.financial.read');
+  const paymentAfterDelivery=detail?.order?.paymentMethod==='pay_on_delivery'||detail?.order?.paymentTerms==='after_delivery';
+  const paymentCollectionReady=['delivered','closed'].includes(detail?.meta?.orderStatus||'');
 
   const load=useCallback(async()=>{
     Loading(true);ErrorText('');
@@ -246,7 +248,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                   <article><small>مانده قابل پرداخت</small><b>{money(payments.totals?.outstandingMinor??detail.order.grandTotalMinor,detail.order.currencyCode)}</b></article>
                 </div>
                 <div className="order-section-heading"><div><b>تراکنش‌های پرداخت</b><small>ثبت رسید، بررسی و تأیید مالی با ثبت نام تأییدکننده و علت تصمیم</small></div></div>
-                {canSubmitPayments&&(!detail.order.paymentMethod||['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod))&&<form className="order-payment-form" onSubmit={submitPayment}>
+                {canSubmitPayments&&(!paymentAfterDelivery||paymentCollectionReady)&&(!detail.order.paymentMethod||['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod))&&<form className="order-payment-form" onSubmit={submitPayment}>
                   <b><Plus size={15}/> ثبت تراکنش جدید</b>
                   <div className="order-payment-form-grid">
                     <label>روش پرداخت<select value={paymentDraft.paymentMethod} onChange={event=>PaymentDraft(old=>({...old,paymentMethod:event.target.value}))}>{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='bank_transfer')&&<option value="bank_transfer">واریز بانکی</option>}{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='pay_on_delivery')&&<option value="pay_on_delivery">پرداخت هنگام تحویل</option>}{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='other')&&<option value="other">سایر</option>}</select></label>
@@ -260,6 +262,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                   </div>
                   <button className="primary" disabled={paymentBusy}>{paymentBusy?'در حال ثبت...':'ثبت برای بررسی مالی'}</button>
                 </form>}
+                {canSubmitPayments&&paymentAfterDelivery&&!paymentCollectionReady&&<div className="order-finance-empty compact"><Clock size={17}/><b>ثبت و تأیید پرداخت پس از تحویل سفارش فعال می‌شود.</b><small>طبق شرایط پرداخت این سفارش، دریافت وجه تا ثبت تحویل نهایی مجاز نیست.</small></div>}
                 {canSubmitPayments&&detail.order.paymentMethod&&!['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod)&&<div className="order-finance-empty compact"><CheckCircle2 size={17}/><b>تأیید این روش پرداخت از مسیر درگاه یا سرویس کیف پول انجام می‌شود.</b><small>ثبت دستی تراکنش برای روش {methodLabels[detail.order.paymentMethod]||detail.order.paymentMethod} غیرفعال است تا تأیید تکراری یا مغایرت مالی ایجاد نشود.</small></div>}
                 <div className="order-payment-list">{(payments.items||[]).length===0?<div className="branch-empty compact">تراکنشی برای این سفارش ثبت نشده است.</div>:(payments.items as Payment[]).map(payment=><article key={payment._id}>
                   <div className="order-payment-icon"><CreditCard size={16}/></div>
