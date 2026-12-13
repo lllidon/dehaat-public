@@ -1113,6 +1113,9 @@ export class OrderService implements OnModuleInit {
     if (!payment) throw new NotFoundException('Payment transaction not found.');
     if (payment.status === dto.decision) return { payment: payment.toObject(), duplicate: true };
     if (payment.status !== 'pending') throw new ConflictException('This payment transaction has already been reviewed.');
+    if (actor.actorId && payment.submittedBy && String(payment.submittedBy) === actor.actorId) {
+      throw new ConflictException('The user who submitted payment evidence cannot approve or reject the same transaction. A separate finance reviewer is required.');
+    }
     if (!dto.reviewNote?.trim()) throw new BadRequestException('A review note is required.');
 
     const reviewerId = objectId(actor.actorId);
