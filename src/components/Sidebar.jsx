@@ -1,7 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Package, ReceiptText, Warehouse,
-  BookOpen, UserRoundCog, Leaf, ChevronLeft, Settings, ShieldCheck,
+  BookOpen, UserRoundCog, Leaf, ChevronLeft, Settings, ShieldCheck, Truck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { roleLabel } from '../lib/format';
