@@ -1012,10 +1012,10 @@ export class OrderService implements OnModuleInit {
       return { payment: existing, duplicate: true };
     }
 
-    const approved = await this.paymentTransactions.find({ orderCode, status: 'approved' }).select('amountMinor').lean().exec();
-    const approvedAmountMinor = approved.reduce((sum, item) => sum + item.amountMinor, 0);
-    if (approvedAmountMinor + dto.amountMinor > order.grandTotalMinor) {
-      throw new ConflictException('The submitted payment exceeds the outstanding order balance.');
+    const reservedPayments = await this.paymentTransactions.find({ orderCode, status: { $in: ['approved', 'pending'] } }).select('amountMinor').lean().exec();
+    const reservedAmountMinor = reservedPayments.reduce((sum, item) => sum + item.amountMinor, 0);
+    if (reservedAmountMinor + dto.amountMinor > order.grandTotalMinor) {
+      throw new ConflictException('The submitted payment exceeds the remaining order balance after approved and pending receipts.');
     }
 
     try {
