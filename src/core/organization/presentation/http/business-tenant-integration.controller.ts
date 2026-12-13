@@ -105,7 +105,7 @@ export class BusinessTenantIntegrationController {
     if (!tenant || tenant.status !== TenantStatus.ACTIVE) throw new ForbiddenException('فضای کاری این سازمان فعال نیست.');
 
     const role = membership.roles?.includes(OrganizationMemberRole.OWNER) ? 'owner'
-      : membership.roles?.some((value: string) => [OrganizationMemberRole.ADMIN, OrganizationMemberRole.MANAGER].includes(value)) ? 'management'
+      : membership.roles?.some(value => [OrganizationMemberRole.ADMIN, OrganizationMemberRole.MANAGER].includes(value)) ? 'management'
       : membership.roles?.includes(OrganizationMemberRole.VIEWER) ? 'viewer' : 'sales';
 
     const now = new Date();
