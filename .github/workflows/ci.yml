@@ -28,7 +28,7 @@ jobs:
       CORS_ORIGINS: http://localhost:3000
       BOOTSTRAP_ADMIN_EMAIL: ci-admin@dehaat.test
       BOOTSTRAP_ADMIN_PASSWORD: Ci-Test-Password-12345
-      CORE_INTEGRATION_API_KEY: ci-core-integration-key
+      CORE_INTEGRATION_API_KEY: ci-core-integration-key-for-smoke-tests-2026
     steps:
       - name: Checkout
         uses: actions/checkout@v4
