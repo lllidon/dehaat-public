@@ -68,6 +68,7 @@ export class BranchNetworkService {
   ) {}
 
   private isGlobal(actor: PanelPrincipal) { return actor.roles.some(role => GLOBAL_ROLES.includes(role)); }
+  private canReadAllStructure(actor: PanelPrincipal) { return this.isGlobal(actor) || actor.roles.includes(PlatformRole.CUSTOMER_MANAGER); }
   private zoneIds(actor: PanelPrincipal) { return [...new Set(actor.assignments.map(item => item.zoneId))]; }
   private branchIds(actor: PanelPrincipal) { return [...new Set(actor.assignments.map(item => item.branchId).filter((id): id is string => Boolean(id)))]; }
   private async assertZoneAccess(actor: PanelPrincipal, zoneId: string, manage = false) {
@@ -91,7 +92,7 @@ export class BranchNetworkService {
 
   async listZones(actor: PanelPrincipal) {
     const filter: Record<string, any> = {};
-    if (!this.isGlobal(actor)) filter._id = { $in: this.zoneIds(actor).map(id => new Types.ObjectId(id)) };
+    if (!this.canReadAllStructure(actor)) filter._id = { $in: this.zoneIds(actor).map(id => new Types.ObjectId(id)) };
     return this.zones.find(filter).populate('managerUserId','firstName lastName email phone username').sort({name:1}).lean().exec();
   }
   async createZone(input: CreateZoneDto, actor: PanelPrincipal) {
@@ -125,9 +126,9 @@ export class BranchNetworkService {
     return zone;
   }
   async listBranches(zoneId: string, actor: PanelPrincipal) {
-    await this.assertZoneAccess(actor, zoneId);
+    if (!this.canReadAllStructure(actor)) await this.assertZoneAccess(actor, zoneId);
     const filter: Record<string, any> = { zoneId };
-    if (!this.isGlobal(actor) && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === zoneId)) {
+    if (!this.canReadAllStructure(actor) && !actor.assignments.some(item => item.roleCode === 'zone_manager' && item.zoneId === zoneId)) {
       filter._id = { $in: this.branchIds(actor).map(id => new Types.ObjectId(id)) };
     }
     return this.branches.find(filter).populate('managerUserId','firstName lastName email phone username').sort({name:1}).lean().exec();
