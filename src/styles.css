@@ -637,3 +637,21 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
   .customer-table .customer-actions-col .iam-row-actions{gap:1px;flex-wrap:nowrap}
   .customer-table .customer-actions-col .iam-row-actions button{width:27px;height:29px;flex:0 0 27px}
 }
+
+
+/* Desktop customer table: customer, address, national ID, status, actions */
+@media(min-width:681px){
+  .customer-table th:first-child,.customer-table td:first-child{width:28%}
+  .customer-table th.customer-address-col,.customer-table td.customer-address-col{width:34%;text-align:start}
+  .customer-table th.customer-national-col,.customer-table td.customer-national-col{width:14%;text-align:center}
+  .customer-table th.customer-status-col,.customer-table td.customer-status-col{width:10%;text-align:center}
+  .customer-table th.customer-actions-col,.customer-table td.customer-actions-col{width:14%;text-align:center}
+  .customer-table .customer-person .customer-city{display:none}
+  .customer-table .customer-address-text{display:block;white-space:normal;overflow-wrap:anywhere;line-height:1.8;color:var(--muted);font-size:10px;max-width:100%}
+}
+@media(max-width:680px){
+  .customer-table .customer-address-col{display:none}
+  .customer-table th:first-child,.customer-table td:first-child{width:70%}
+  .customer-table th.customer-actions-col,.customer-table td.customer-actions-col{width:30%}
+  .customer-table .customer-person .customer-city{display:block}
+}
