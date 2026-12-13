@@ -30,8 +30,8 @@ async function bootstrap(): Promise<void> {
 
   if (config.get<string>('SWAGGER_ENABLED', 'true') === 'true') {
     const swaggerConfig = new DocumentBuilder()
-      .setTitle('Sarichain Business API')
-      .setDescription('Private operational API for Sarichain business tenants')
+      .setTitle('Dehaat Business API')
+      .setDescription('Private operational API for Dehaat business tenants')
       .setVersion('0.1.0')
       .addBearerAuth()
       .build();

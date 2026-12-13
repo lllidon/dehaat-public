@@ -16,6 +16,15 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     catch { throw new Error('CORE_API_URL must be a valid absolute URL.'); }
   }
 
+  const jwtSecret = env.BUSINESS_JWT_SECRET;
+  if (jwtSecret !== undefined && jwtSecret !== '' &&
+      (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32)) {
+    throw new Error('BUSINESS_JWT_SECRET must contain at least 32 bytes when configured.');
+  }
+  if (nodeEnv === 'production' && (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32)) {
+    throw new Error('BUSINESS_JWT_SECRET is required in production and must contain at least 32 bytes.');
+  }
+
   const provisioningToken = env.CORE_PROVISIONING_TOKEN;
   if (provisioningToken !== undefined && provisioningToken !== '' &&
       (typeof provisioningToken !== 'string' || Buffer.byteLength(provisioningToken) < 32)) {
