@@ -586,7 +586,7 @@ export class OrderPaymentTransactionRecord {
 }
 export const OrderPaymentTransactionSchema = SchemaFactory.createForClass(OrderPaymentTransactionRecord);
 OrderPaymentTransactionSchema.index({ orderCode: 1, createdAt: -1 }, { name: 'order_payment_transactions_timeline' });
-OrderPaymentTransactionSchema.index({ paymentMethod: 1, transactionReference: 1 }, { unique: true, name: 'uniq_payment_method_reference' });
+OrderPaymentTransactionSchema.index({ paymentMethod: 1, bankName: 1, transactionReference: 1 }, { unique: true, name: 'uniq_payment_method_bank_reference' });
 
 @Schema({ collection: 'order_branch_assignments', timestamps: true, versionKey: false, strict: 'throw' })
 export class OrderBranchAssignmentRecord {
