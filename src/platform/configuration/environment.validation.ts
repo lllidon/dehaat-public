@@ -1,68 +1,49 @@
-export function validateEnvironment(
-  environment: Record<string, unknown>,
-): Record<string, unknown> {
-  const jwtSecret =
-    typeof environment.JWT_SECRET === 'string' ? environment.JWT_SECRET.trim() : '';
+export function validateEnvironment(environment: Record<string, unknown>): Record<string, unknown> {
+  const jwtSecret = typeof environment.JWT_SECRET === 'string' ? environment.JWT_SECRET.trim() : '';
+  if (Buffer.byteLength(jwtSecret, 'utf8') < 32) throw new Error('JWT_SECRET must contain at least 32 bytes.');
 
-  if (Buffer.byteLength(jwtSecret, 'utf8') < 32) {
-    throw new Error('JWT_SECRET must contain at least 32 bytes.');
-  }
+  const mongoUri = typeof environment.MONGODB_URI === 'string' ? environment.MONGODB_URI.trim() : 'mongodb://127.0.0.1:27017';
+  if (!/^mongodb(?:\+srv)?:\/\//.test(mongoUri)) throw new Error('MONGODB_URI must use mongodb:// or mongodb+srv://.');
 
-  const mongoUri =
-    typeof environment.MONGODB_URI === 'string'
-      ? environment.MONGODB_URI.trim()
-      : 'mongodb://127.0.0.1:27017';
-
-  if (!/^mongodb(?:\+srv)?:\/\//.test(mongoUri)) {
-    throw new Error('MONGODB_URI must use mongodb:// or mongodb+srv://.');
-  }
-
-  const databaseName =
-    typeof environment.MONGODB_DATABASE === 'string'
-      ? environment.MONGODB_DATABASE.trim()
-      : 'dehaat_core';
-
-  if (!/^[a-zA-Z0-9_-]{1,63}$/.test(databaseName)) {
-    throw new Error('MONGODB_DATABASE is not a valid database name.');
-  }
+  const databaseName = typeof environment.MONGODB_DATABASE === 'string' ? environment.MONGODB_DATABASE.trim() : 'dehaat_core';
+  if (!/^[a-zA-Z0-9_-]{1,63}$/.test(databaseName)) throw new Error('MONGODB_DATABASE is not a valid database name.');
 
   const port = Number(environment.PORT ?? 3124);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    throw new Error('PORT must be an integer between 1 and 65535.');
-  }
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535.');
 
-  const adminEmail =
-    typeof environment.BOOTSTRAP_ADMIN_EMAIL === 'string'
-      ? environment.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase()
-      : '';
-  const adminPassword =
-    typeof environment.BOOTSTRAP_ADMIN_PASSWORD === 'string'
-      ? environment.BOOTSTRAP_ADMIN_PASSWORD
-      : '';
-
-  if (Boolean(adminEmail) !== Boolean(adminPassword)) {
-    throw new Error(
-      'BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD must be configured together.',
-    );
-  }
-
+  const adminEmail = typeof environment.BOOTSTRAP_ADMIN_EMAIL === 'string' ? environment.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase() : '';
+  const adminPassword = typeof environment.BOOTSTRAP_ADMIN_PASSWORD === 'string' ? environment.BOOTSTRAP_ADMIN_PASSWORD : '';
+  if (Boolean(adminEmail) !== Boolean(adminPassword)) throw new Error('BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD must be configured together.');
   const localBootstrap = environment.NODE_ENV !== 'production' && environment.ALLOW_INSECURE_LOCAL_BOOTSTRAP === 'true';
-  if (adminPassword && (adminPassword.length < (localBootstrap ? 6 : 12) || adminPassword.length > 128)) {
-    throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain 12 to 128 characters.');
-  }
+  if (adminPassword && (adminPassword.length < (localBootstrap ? 6 : 12) || adminPassword.length > 128)) throw new Error('BOOTSTRAP_ADMIN_PASSWORD must contain 12 to 128 characters.');
 
   const integrationKey = typeof environment.CORE_INTEGRATION_API_KEY === 'string' ? environment.CORE_INTEGRATION_API_KEY.trim() : '';
   if (integrationKey && Buffer.byteLength(integrationKey, 'utf8') < 32) throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes when configured.');
 
-  return {
-    ...environment,
-    NODE_ENV: environment.NODE_ENV ?? 'development',
-    JWT_SECRET: jwtSecret,
-    MONGODB_URI: mongoUri,
-    MONGODB_DATABASE: databaseName,
-    PORT: port,
-    CORE_INTEGRATION_API_KEY: integrationKey,
-    BOOTSTRAP_ADMIN_EMAIL: adminEmail,
-    BOOTSTRAP_ADMIN_PASSWORD: adminPassword,
-  };
+  const serviceApiUrl = typeof environment.SERVICE_API_URL === 'string' ? environment.SERVICE_API_URL.trim().replace(/\/+$/, '') : '';
+  const serviceIntegrationKey = typeof environment.SERVICE_INTEGRATION_API_KEY === 'string' ? environment.SERVICE_INTEGRATION_API_KEY.trim() : '';
+  if (Boolean(serviceApiUrl) !== Boolean(serviceIntegrationKey)) throw new Error('SERVICE_API_URL and SERVICE_INTEGRATION_API_KEY must be configured together.');
+  if (serviceApiUrl && (!/^https?:\/\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey, 'utf8') < 32)) throw new Error('SERVICE_API_URL must be valid and SERVICE_INTEGRATION_API_KEY must contain at least 32 bytes.');
+
+  const memberSecret = typeof environment.MEMBER_ACCESS_TOKEN_SECRET === 'string' ? environment.MEMBER_ACCESS_TOKEN_SECRET.trim() : '';
+  if (memberSecret && Buffer.byteLength(memberSecret, 'utf8') < 32) throw new Error('MEMBER_ACCESS_TOKEN_SECRET must contain at least 32 bytes.');
+  let oidcClients = environment.CORE_OIDC_CLIENTS ?? '[]';
+  if (typeof oidcClients !== 'string') throw new Error('CORE_OIDC_CLIENTS must be a JSON string.');
+  try {
+    const clients = JSON.parse(oidcClients);
+    if (!Array.isArray(clients)) throw new Error();
+    for (const client of clients) {
+      if (!client.clientId || !/^dehaat-(business|service)-api$/.test(client.audience) || !Array.isArray(client.redirectUris) || !Array.isArray(client.scopes)) throw new Error();
+    }
+  } catch { throw new Error('CORE_OIDC_CLIENTS must be a valid JSON array of client registrations.'); }
+  if (environment.NODE_ENV === 'production' && oidcClients !== '[]' && memberSecret.length < 32) {
+    throw new Error('MEMBER_ACCESS_TOKEN_SECRET is required when CORE_OIDC_CLIENTS is configured.');
+  }
+
+  return { ...environment, NODE_ENV: environment.NODE_ENV ?? 'development', JWT_SECRET: jwtSecret, MONGODB_URI: mongoUri,
+    MONGODB_DATABASE: databaseName, PORT: port, CORE_INTEGRATION_API_KEY: integrationKey,
+    MEMBER_ACCESS_TOKEN_SECRET: memberSecret, CORE_OIDC_CLIENTS: oidcClients,
+    CORE_TENANT_CLUSTER_ID: String(environment.CORE_TENANT_CLUSTER_ID ?? 'default'),
+    SERVICE_API_URL: serviceApiUrl, SERVICE_INTEGRATION_API_KEY: serviceIntegrationKey,
+    BOOTSTRAP_ADMIN_EMAIL: adminEmail, BOOTSTRAP_ADMIN_PASSWORD: adminPassword };
 }

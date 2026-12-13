@@ -1,54 +1,49 @@
-# Core Domain Boundaries and Authority
+# مرزهای دامنه و مالکیت Core
 
-## مالکیت
+## مسئولیت Core
 
-Core تنها مالک داده‌ها و invariantهایی است که ماهیت پلتفرمی/مشترک دارند: هویت مرکزی، سازمان و عضویت، تأیید کسب‌وکار، Tenant Registry، کاتالوگ مرجع، APIهای بازار مرکزی، خدمات لجستیک مشترک و قابلیت‌های پلتفرمی.
+Core هسته مشترک اکوسیستم است و مالک هویت مرکزی اعضای متصل، سازمان و عضویت، مجوزهای پلتفرمی، کاتالوگ مرجع، Tenant Registry، کنترل‌های پلتفرمی، لجستیک و سرویس‌های مالی مشترک است.
 
-## ماتریس اختیار
+Core نرم‌افزار حسابداری کسب‌وکار یا سامانه عملیاتی سرویس‌دهنده نیست.
 
-| حوزه | مالک | اختیار Core |
+## ماتریس مالکیت
+
+| حوزه | مالک | مرز Core |
 |---|---|---|
-| هویت و نشست مرکزی | Core | کامل |
-| عضویت و سازمان | Core | کامل |
-| تأیید کسب‌وکار و Tenant Registry | Core | کامل |
-| کاتالوگ مرجع | Core | کامل |
-| قیمت محلی و سطوح قیمت فروشگاه | Business | فقط reference/مصرف API |
-| Marketplace Offer Projection | Core | انتشار/نمایش در بازار بر اساس sync معتبر از Business |
-| Marketplace Order / orderCode | Core | هویت سراسری و lifecycle بین‌کانالی سفارش |
-| Business local order / businessOrderCode / businessSourceOrderId | Business | شماره داخلی و عملیات سفارش tenant؛ Core فقط شماره محلی را به orderCode متصل می‌کند؛ sourceBuyerId نیز برای مشتری محلی tenant حفظ می‌شود |
-| Order Items snapshot | Core | snapshot اقلام معامله در زمان ثبت؛ تغییرات بعدی کاتالوگ نباید سفارش را تغییر دهد |
-| Order payment/shipment state | Core orderMeta | وضعیت تجمیعی و تاریخچه؛ منبع رخداد پرداخت/حمل، سرویس مجاز و provider است |
-| B2C Cart و Cart Persistence | B2C | Core فقط quote/availability و checkout validation ارائه می‌کند |
-| مشتریان خصوصی فروشگاه | Business | بدون مالکیت |
-| موجودی انبار کسب‌وکار | Business | بدون مالکیت |
-| فاکتور و دفتر کل داخلی | Business | بدون مالکیت |
-| فرصت و کمیسیون Trade | Trade | بدون مالکیت |
-| رابط فروشگاه مصرف‌کننده | B2C | بدون مالکیت |
-| محتوای معرفی عمومی | Website | بدون مالکیت |
-| سیاست و رابط مدیریت | Core Panel | سرویس Core مالک داده است |
+| هویت مرکزی و SSO | Core | شناسه پایدار، اعتبارنامه، نشست و توکن audience-specific |
+| سازمان و عضویت | Core | وضعیت، نقش پایه و رابطه شخص/سازمان |
+| Capability Grants | Core | مجوز پلتفرمی با scope، اعتبار زمانی و audit |
+| Tenant Registry | Core | فقط برای Business متصل به Core |
+| کاتالوگ مرجع | Core | محصول مرجع، دسته، برند و ویژگی‌های استاندارد |
+| محصول محلی، قیمت، واحد و موجودی | Business | بدون مالکیت Core |
+| عرضه محصول در بازار پلتفرم | Core projection | فقط پس از فعال‌سازی کانال و قرارداد رسمی؛ منبع قیمت/موجودی در مالک عرضه باقی می‌ماند |
+| مشتریان، فاکتور و دفتر کل داخلی | Business | کاملاً tenant-local |
+| پروفایل و صلاحیت سرویس‌دهنده | Service | Core فقط هویت و عضویت پایه را ارائه می‌کند |
+| درخواست خدمت، مأموریت و مدرک انجام | Service | مالکیت کامل Service |
+| هویت و داده‌های مدیر پلتفرم | Core | از طریق Core Panel |
+| Website | Website | محتوا و SEO؛ Core فقط API عمومی مجاز را ارائه می‌کند |
+| مناقصه و تأمین مواد اولیه | Trade | دامنه آینده و خارج از فاز فعال |
+| فروشگاه B2C | — | در معماری فعال وجود ندارد |
 
 ## قواعد مرزی
 
-1. هیچ فرانت‌اندی به MongoDB Core متصل نمی‌شود.
-2. Business برای resolve کردن Tenant و خواندن کاتالوگ از API داخلی احرازشده استفاده می‌کند.
-3. tenant descriptor از درخواست مرورگر پذیرفته نمی‌شود؛ Core آن را از هویت/عضویت معتبر resolve می‌کند.
-4. Core حق نوشتن در دیتابیس Business را ندارد.
-5. API داخلی فقط برای service identity مجاز است؛ توکن داخلی هرگز به مرورگر ارسال نمی‌شود.
-6. سرویس‌های Core از import مستقیم مدل persistence یکدیگر پرهیز می‌کنند؛ ارتباط از interface یا contract انجام می‌شود.
-7. B2C-specific UI behavior در Core قرار نمی‌گیرد؛ وجود ماژول cart یا web controller در منبع قدیمی به‌تنهایی دلیل مالکیت Core نیست.
-8. ماژول cart فعلی و collection وبی web_carts در Core منبع legacy هستند؛ مالکیت هدف cart به B2C منتقل می‌شود. Core همچنان قیمت/موجودی و شرایط سفارش را سمت سرور اعتبارسنجی می‌کند و سفارش رسمی بازار را ثبت می‌کند.
-9. Core می‌تواند projection عرضه کسب‌وکار را برای بازار نگهداری کند، اما منبع قیمت/موجودی tenant-local در Business باقی می‌ماند.
-10. هیچ workflow مالی Business یا Trade در Core بازسازی نمی‌شود.
-11. Business برای هر سفارش هم businessOrderCode محلی خود را حفظ می‌کند و هم orderCode یکتای دهات را از Core دریافت می‌کند.
-12. تمام ردیف‌های سفارش در order_items به‌صورت سند مستقل و با orderCode متصل می‌شوند؛ orderCode شناسه تجاری بین‌سرویسی است و _id صرفاً شناسه داخلی MongoDB.
-13. وضعیت جاری و event history در orderMeta است؛ Wallet document/transaction با referenceType=marketplace_order و referenceId=orderCode به سفارش وصل می‌شود.
+1. هیچ UI یا سرویس خارجی به MongoDB Core متصل نمی‌شود.
+2. Business برای عملیات محلی به Core وابسته نیست؛ اتصال Core فقط برای هویت مرکزی، Tenant Registry، کاتالوگ مرجع و قابلیت‌های پلتفرمی است.
+3. Service برای هویت و مجوزهای سراسری از Core استفاده می‌کند، اما پروفایل تخصصی و مأموریت‌ها را در دیتابیس خود نگه می‌دارد.
+4. Core حق نوشتن مستقیم در دیتابیس Business یا Service را ندارد.
+5. tenant descriptor و scope سازمانی از درخواست مرورگر پذیرفته نمی‌شود؛ سمت سرور resolve و اعتبارسنجی می‌شود.
+6. توکن داخلی فقط server-to-server است و هرگز به مرورگر ارسال نمی‌شود.
+7. سرویس‌های Core از import مستقیم مدل persistence یکدیگر پرهیز می‌کنند؛ ارتباط از interface و contract است.
+8. نقش سرویس‌دهنده به‌تنهایی مجوز ایجاد محصول یا عرضه نیست؛ این اختیار با capability مستقل و scope سازمان تأییدشده اعطا می‌شود.
+9. Marketplace checkout و B2C-specific cart در فاز فعال نیستند. کد یا داده legacy تا زمان ADR مهاجرت/حذف فیزیکی دست‌نخورده می‌ماند و نباید به‌عنوان قابلیت جاری معرفی شود.
+10. Trade و Trade Panel در فاز فعلی مسیر عملیاتی یا dependency فعال ندارند.
+11. عملیات مالی Business با Wallet/Settlement پلتفرم یکی نیست؛ مالک هر سند باید صریح باشد.
 
-## مرزهای باز برای ADR
+## مرزهای هدف برای تکمیل
 
-- قرارداد نهایی cart API در B2C و مرز آن با Core checkout validation
-- مالکیت و snapshot نشانی‌های تحویل مشتری
-- مرز Offer/Marketplace Listing در برابر Business Product
-- مرز Visitor Tracking خام و Analytics تجمیعی
-- سیاست سرویس پرداخت و تسویه پلتفرمی در برابر دفتر کل Business
-
-تا زمان تصویب ADR، انتقال این موارد باید متوقف یا با adapter موقت و قرارداد صریح انجام شود.
+- OIDC/SSO چندبرنامه‌ای و مدیریت نشست مرکزی
+- API عضویت و capability grant برای Business و Service
+- Tenant lifecycle و resolve امن برای Business متصل
+- قراردادهای کاتالوگ مرجع و پیشنهاد ایجاد محصول
+- اتصال اختیاری Business و انتشار عرضه فقط با مجوز و قرارداد رسمی
+- API عمومی Website با سیاست انتشار و consent
