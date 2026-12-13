@@ -94,7 +94,7 @@ export class BusinessTenantIntegrationController {
       try {
         const createdTenant = await this.tenants.create({
           organizationId: organization._id, tenantKey, region: 'default', databaseAlias,
-          schemaVersion: '1', status: 'active', provisionedAt: new Date(), createdBy: organization.ownerUserId,
+          schemaVersion: '1', status: TenantStatus.ACTIVE, provisionedAt: new Date(), createdBy: organization.ownerUserId,
         });
         tenant = createdTenant.toObject() as any;
       } catch (error: any) {

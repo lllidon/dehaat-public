@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Param, Post, Put, Query, UseGuards, BadRequestException } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { IsMongoId, IsString, Length } from 'class-validator';
-import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
-import { ProducerProfileService } from '../../application/producer-profile.service';
+import { CoreIntegrationGuard } from '../../../../../platform/http/guards/core-integration.guard';
+import { ProducerProfileService } from '../../../application/producer-profile.service';
 import { UpdateProducerProfileDto } from './producer.dto';
 
 class IntegrationProducerProfileDto extends UpdateProducerProfileDto {

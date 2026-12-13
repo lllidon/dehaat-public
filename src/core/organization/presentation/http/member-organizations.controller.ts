@@ -43,7 +43,7 @@ export class MemberOrganizationsController {
       status: OrganizationStatus.DRAFT, documents: (input.documents ?? []).map(document => ({ ...document, uploadedBy: ownerId, uploadedAt: new Date() })),
     });
     await this.memberships.create({
-      organizationId: organization._id, userId: ownerId, roles: ['owner'], status: 'active',
+      organizationId: organization._id, userId: ownerId, roles: [OrganizationMemberRole.OWNER], status: MembershipStatus.ACTIVE,
       acceptedAt: new Date(), isDefault: true, createdBy: ownerId,
     });
     return { id: String(organization._id), name: organization.name, type: organization.type, status: organization.status };
@@ -53,7 +53,7 @@ export class MemberOrganizationsController {
   async submit(@Param('id') id: string, @Req() request: MemberRequest) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('شناسه سازمان معتبر نیست.');
     const ownerId = new Types.ObjectId(request.member.sub);
-    const membership = await this.memberships.findOne({ organizationId: id, userId: ownerId, status: 'active', roles: { $in: [OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN] } }).lean().exec();
+    const membership = await this.memberships.findOne({ organizationId: id, userId: ownerId, status: MembershipStatus.ACTIVE, roles: { $in: [OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN] } }).lean().exec();
     if (!membership) throw new ForbiddenException('فقط مالک یا مدیر سازمان می‌تواند درخواست را ارسال کند.');
     const organization = await this.organizations.findOneAndUpdate(
       { _id: id, ownerUserId: ownerId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.REJECTED] }, archivedAt: null },

@@ -82,12 +82,12 @@ export class MemberIdentityService {
     return { accessToken, tokenType: 'Bearer', expiresIn: 600, scope: record.scope, audience: client.audience };
   }
 
-  async verifyMemberToken(token: string, audience: string): Promise<MemberPrincipal> {
+  async verifyMemberToken(token: string, audience: string | string[]): Promise<MemberPrincipal> {
     let payload: any;
     try {
       payload = await this.jwt.verifyAsync(token, {
         secret: this.config.getOrThrow<string>('MEMBER_ACCESS_TOKEN_SECRET'),
-        issuer: 'dehaat-core', audience, algorithms: ['HS256'],
+        issuer: 'dehaat-core', audience: audience as any, algorithms: ['HS256'],
       });
     } catch { throw new UnauthorizedException('Member access token is invalid or expired.'); }
     if (!Types.ObjectId.isValid(payload.sub) || typeof payload.azp !== 'string' ||
