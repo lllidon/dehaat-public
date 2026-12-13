@@ -47,11 +47,13 @@ export class ProviderService {
   }
 
   async createListing(member: CoreMemberPrincipal, input: CreateServiceListingDto) {
-    await this.identity.assertCapability(member.sub, 'service.listing.manage');
-    const profile = await this.profiles.findOne({ subjectId: member.sub, status: 'approved' }).sort({ createdAt: -1 }).exec();
-    if (!profile) throw new ForbiddenException('پس از تأیید پروفایل ارائه‌دهنده می‌توانید خدمت تعریف کنید.');
+    if (!Types.ObjectId.isValid(input.profileId)) throw new BadRequestException('شناسه پروفایل معتبر نیست.');
+    const profile = await this.profiles.findOne({ _id: input.profileId, subjectId: member.sub, status: 'approved' }).exec();
+    if (!profile) throw new ForbiddenException('پروفایل تأییدشده متعلق به حساب شما پیدا نشد.');
+    await this.identity.assertCapability(member.sub, 'service.listing.manage', profile.organizationId ?? undefined);
     if (input.pricingModel !== 'negotiable' && input.amountMinor == null) throw new BadRequestException('برای این مدل قیمت‌گذاری مبلغ الزامی است.');
-    return this.listings.create({ ...input, providerProfileId: profile._id, isActive: true });
+    const { profileId: _profileId, ...listing } = input;
+    return this.listings.create({ ...listing, providerProfileId: profile._id, isActive: true });
   }
 
   async listForIntegration(status = 'pending_review') {

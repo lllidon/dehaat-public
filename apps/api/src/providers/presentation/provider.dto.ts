@@ -28,6 +28,7 @@ export class UpdateProviderProfileDto {
   @ApiPropertyOptional({ type: [ProviderCredentialDto] }) @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => ProviderCredentialDto) credentials?: ProviderCredentialDto[];
 }
 export class CreateServiceListingDto {
+  @ApiProperty() @IsMongoId() profileId!: string;
   @ApiProperty() @IsString() @Matches(/^[a-z][a-z0-9._-]{1,79}$/) serviceCode!: string;
   @ApiProperty() @IsString() @Length(2, 160) title!: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(4000) description?: string;
