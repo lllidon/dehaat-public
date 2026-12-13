@@ -3,8 +3,8 @@ import type { FormEvent } from 'react';
 import {
   AlertCircle, ArrowDownLeft, ArrowUpRight, Building2, Check, CheckCircle2,
   Clock, CreditCard, ExternalLink, FileText, History, MapPin, Package,
-  Plus, Printer, RefreshCw, Search, ShieldCheck, Truck, User, Wallet, X,
-  XCircle, Eye,
+  Plus, Printer, RefreshCw, Search, User, Wallet, X,
+  Eye,
 } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
