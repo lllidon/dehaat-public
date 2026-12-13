@@ -253,7 +253,7 @@ export default function LoginPage() {
             <>
             <label className="form-field">
               <span>کد کسب‌وکار (در صورت داشتن چند کسب‌وکار)</span>
-              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3))} placeholder="مثلاً DKM" maxLength={3} autoComplete="off" />
+              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3))} placeholder="مثلاً DKM" maxLength={3} autoComplete="off" />
               <small>اگر فقط یک کسب‌وکار دارید، این فیلد را خالی بگذارید.</small>
             </label>
             <div className="login-hint"><ShieldCheck size={17} /><span>با اطلاعات حساب دهات وارد شوید. توکن دسترسی به‌صورت خودکار و امن از سرور دریافت می‌شود.</span></div>

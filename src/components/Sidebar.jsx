@@ -6,7 +6,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { roleLabel } from '../lib/format';
 
-const dashboardPermissions = ['dashboard.read','invoices.read','customers.read','catalog.read','inventory.read','accounting.read','procurement.manage','users.manage'];
+const dashboardPermissions = ['dashboard.read','invoices.read','customers.read','catalog.read','inventory.read','accounting.read','procurement.manage','users.manage','roles.manage','settings.manage'];
 const groups = [
   {
     label: 'مدیریت کسب‌وکار',

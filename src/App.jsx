@@ -35,7 +35,7 @@ export default function App() {
     <Routes>
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/" element={<Protected><AppShell /></Protected>}>
-        <Route index element={<Protected anyPermission={["dashboard.read","invoices.read","customers.read","catalog.read","inventory.read","accounting.read","procurement.manage","users.manage"]}><DashboardPage /></Protected>} />
+        <Route index element={<Protected anyPermission={["dashboard.read","invoices.read","customers.read","catalog.read","inventory.read","accounting.read","procurement.manage","users.manage","roles.manage","settings.manage"]}><DashboardPage /></Protected>} />
         <Route path="customers" element={<Protected permission="customers.read"><CustomersPage /></Protected>} />
         <Route path="products" element={<Protected permission="catalog.read"><ProductsPage /></Protected>} />
         <Route path="invoices" element={<Protected anyPermission={["invoices.read","procurement.manage"]}><InvoicesPage /></Protected>} />

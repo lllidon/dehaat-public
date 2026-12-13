@@ -109,7 +109,7 @@ src/
   styles/               # tokens, global, feature styles
 ```
 
-منطق هر feature باید نزدیک همان feature باشد. API callها از componentهای presentation جدا شوند. هر mutation stateهای loading/error/success و refresh data را مدیریت کند.
+منطق هر feature باید نزدیک همان feature باشد. API callها از componentهای presentation جدا شوند. هر mutation stateهای loading/error/success و refresh data را مدیریت کند. جدول مشترک، نتایج دریافت‌شده را در صفحات ۱۰ ردیفی نمایش می‌دهد؛ endpointهای لیست نیز page/limit/search سمت سرور را پشتیبانی می‌کنند و برای مجموعه‌های بزرگ باید page سمت سرور در feature فعال شود.
 
 ## 10. UI و طراحی
 
