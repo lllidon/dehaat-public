@@ -95,7 +95,7 @@ export class MemberIdentityService {
   async authorizeBrowserSession(sessionToken: string, input: { clientId: string; redirectUri: string; codeChallenge: string; state: string; scope?: string }) {
     const member = await this.getBrowserSession(sessionToken);
     const client = this.client(input.clientId, input.redirectUri);
-    if (!/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge) || input.state.length < 16 || input.state.length > 128) {
+    if (typeof input.codeChallenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(input.codeChallenge) || typeof input.state !== 'string' || input.state.length < 16 || input.state.length > 128) {
       throw new UnauthorizedException('پارامترهای PKCE یا state معتبر نیستند.');
     }
     const requestedScopes = (input.scope ?? 'openid profile organizations capabilities').split(/\s+/).filter(Boolean);
