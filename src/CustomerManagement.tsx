@@ -14,6 +14,8 @@ type Page = { items: Customer[]; page: number; limit: number; total: number; tot
 type Editor = { mode: 'create' | 'edit' | 'view' | 'archive'; customer?: Customer } | null;
 type Draft = Omit<Partial<Customer>, 'status'> & { status: 'active' | 'inactive' };
 type Option = { code: string; name: string; provinceCode?: string; latitude?: number; longitude?: number };
+type ZoneOption = { _id: string; code?: string; name: string; provinceName?: string; isActive?: boolean };
+type BranchOption = { _id: string; zoneId: string; code?: string; name: string; cityCode?: string; cityName?: string; isActive?: boolean };
 type Address = {
   _id?: string; id?: string; localKey: string; title: string; type: string;
   provinceCode: string; cityCode: string; province: string; city: string;
@@ -76,6 +78,10 @@ export default function CustomerManagement({ session, language }: { session: Aut
   const [draft, Draft] = useState<Draft>(emptyDraft);
   const [provinces, Provinces] = useState<Option[]>([]);
   const [cities, Cities] = useState<Record<string, Option[]>>({});
+  const [zones, Zones] = useState<ZoneOption[]>([]);
+  const [branches, Branches] = useState<BranchOption[]>([]);
+  const [zoneFilter, ZoneFilter] = useState('');
+  const [branchFilter, BranchFilter] = useState('');
   const [addresses, Addresses] = useState<Address[]>([]);
   const [addressLoading, AddressLoading] = useState(false);
   const isAllowed = session.user.roles?.some(role => ['platform_admin', 'customer_manager', 'zone_manager', 'branch_manager', 'branch_staff'].includes(role)) === true;
@@ -86,6 +92,25 @@ export default function CustomerManagement({ session, language }: { session: Aut
   const canArchiveCustomer = hasPermission('customer.archive');
   const canManageAddresses = hasPermission('customer.address.create') || hasPermission('customer.address.update');
   const tx = (fa: string, en: string) => tr(language, fa, en);
+
+  useEffect(() => {
+    let alive = true;
+    request('/panel/structure/zones', session.accessToken)
+      .then(result => { if (alive) Zones(Array.isArray(result) ? result : []); })
+      .catch(e => { if (alive) ErrorText(e instanceof Error ? e.message : tx('دریافت زون‌ها ناموفق بود.','Could not load zones.')); });
+    return () => { alive = false; };
+  }, [session.accessToken]);
+
+  useEffect(() => {
+    let alive = true;
+    Branches([]);
+    if (!zoneFilter) return () => { alive = false; };
+    request('/panel/structure/zones/' + encodeURIComponent(zoneFilter) + '/branches', session.accessToken)
+      .then(result => { if (alive) Branches(Array.isArray(result) ? result : []); })
+      .catch(e => { if (alive) ErrorText(e instanceof Error ? e.message : tx('دریافت شعب ناموفق بود.','Could not load branches.')); });
+    return () => { alive = false; };
+  }, [zoneFilter, session.accessToken]);
+
 
   const loadCities = useCallback(async (provinceCode: string) => {
     if (!provinceCode || cities[provinceCode]) return;
@@ -110,11 +135,13 @@ export default function CustomerManagement({ session, language }: { session: Aut
       const params = new URLSearchParams({ page: String(pageNo), limit: '20' });
       if (query.trim()) params.set('search', query.trim());
       if (status) params.set('status', status);
+      if (zoneFilter) params.set('zoneId', zoneFilter);
+      if (branchFilter) params.set('branchId', branchFilter);
       const result = await request('/panel/customer?' + params.toString(), session.accessToken);
       PageState({ items: Array.isArray(result?.items) ? result.items : [], page: Number(result?.page || pageNo), limit: Number(result?.limit || 20), total: Number(result?.total || 0), totalPages: Number(result?.totalPages || 0) });
     } catch (e) { ErrorText(e instanceof Error ? e.message : tx('دریافت مشتریان ناموفق بود.','Could not load customers.')); }
     finally { Loading(false); }
-  }, [isAllowed, pageNo, query, status, session.accessToken, reload, language]);
+  }, [isAllowed, pageNo, query, status, zoneFilter, branchFilter, session.accessToken, reload, language]);
   useEffect(() => { void load(); }, [load]);
 
   const open = async (mode: NonNullable<Editor>['mode'], customer?: Customer) => {
@@ -238,10 +265,15 @@ export default function CustomerManagement({ session, language }: { session: Aut
   return <div className="content list-page">
     <div className="crumb">{tx('خانه','Home')} ‹ {tx('مدیریت پلتفرم','Platform management')} ‹ <b>{tx('مشتریان','Customers')}</b></div>
     <div className="page-title"><div><small>{tx('مدیریت و پایش','Management')}</small><h1>{tx('مدیریت مشتریان','Customer management')}</h1><p>{tx('ایجاد، جستجو، ویرایش و بایگانی پروفایل مشتریان بر اساس اطلاعات هسته مرکزی.','Create, search, update and archive customer profiles using Core records.')}</p></div><span className="iam-admin-chip"><Users size={15}/>{tx('اتصال زنده به هسته','Connected to Core')}</span></div>
+    <div className="customer-scope-filters">
+      <label><span>{tx('زون','Zone')}</span><select value={zoneFilter} onChange={event=>{ZoneFilter(event.target.value);BranchFilter('');PageNo(1);}}><option value="">{tx('همه زون‌های مجاز','All accessible zones')}</option>{zones.map(zone=><option key={zone._id} value={zone._id}>{zone.name}{zone.provinceName?' · '+zone.provinceName:''}</option>)}</select></label>
+      <label><span>{tx('شعبه','Branch')}</span><select value={branchFilter} disabled={!zoneFilter} onChange={event=>{BranchFilter(event.target.value);PageNo(1);}}><option value="">{tx('همه شعب زون','All branches in zone')}</option>{branches.map(branch=><option key={branch._id} value={branch._id}>{branch.name}{branch.cityName?' · '+branch.cityName:''}</option>)}</select></label>
+      {(zoneFilter||branchFilter)&&<button type="button" className="customer-filter-reset" onClick={()=>{ZoneFilter('');BranchFilter('');PageNo(1);}}>{tx('حذف فیلترها','Clear filters')}</button>}
+    </div>
     <div className="metrics customer-metrics">
-      <article className="metric"><div className="metric-head"><span className="metric-icon blue"><Users size={19}/></span><b>{tx('کل مشتریان','Customers')}</b></div><div className="metric-foot"><div><strong>{page.total.toLocaleString('fa-IR')}</strong><small>{tx('نتیجه مطابق فیلترها','Matching records')}</small></div></div></article>
-      <article className="metric"><div className="metric-head"><span className="metric-icon green"><Users size={19}/></span><b>{tx('مشتریان فعال این صفحه','Active on this page')}</b></div><div className="metric-foot"><div><strong>{stats.active.toLocaleString('fa-IR')}</strong><small>{tx('وضعیت فعال','Active status')}</small></div></div></article>
-      <article className="metric"><div className="metric-head"><span className="metric-icon orange"><Users size={19}/></span><b>{tx('مشتریان غیرفعال این صفحه','Inactive on this page')}</b></div><div className="metric-foot"><div><strong>{stats.inactive.toLocaleString('fa-IR')}</strong><small>{tx('وضعیت غیرفعال','Inactive status')}</small></div></div></article>
+      <article className="metric"><div className="metric-head"><span className="metric-icon blue"><Users size={17}/></span><b>{tx('کل مشتریان','Customers')}</b></div><div className="metric-foot"><div><strong>{page.total.toLocaleString('fa-IR')}</strong><small>{tx('نتیجه مطابق فیلترها','Matching records')}</small></div></div></article>
+      <article className="metric"><div className="metric-head"><span className="metric-icon green"><Users size={17}/></span><b>{tx('مشتریان فعال این صفحه','Active on this page')}</b></div><div className="metric-foot"><div><strong>{stats.active.toLocaleString('fa-IR')}</strong><small>{tx('وضعیت فعال','Active status')}</small></div></div></article>
+      <article className="metric"><div className="metric-head"><span className="metric-icon orange"><Users size={17}/></span><b>{tx('مشتریان غیرفعال این صفحه','Inactive on this page')}</b></div><div className="metric-foot"><div><strong>{stats.inactive.toLocaleString('fa-IR')}</strong><small>{tx('وضعیت غیرفعال','Inactive status')}</small></div></div></article>
     </div>
     <section className="card iam-panel customer-panel">
       <div className="iam-toolbar"><div><b>{tx('فهرست مشتریان','Customer directory')}</b><small>{tx('اطلاعات مستقیماً از API مدیریت مشتریان دریافت می‌شود.','Data is loaded directly from the customer management API.')}</small></div><div className="iam-toolbar-actions">
