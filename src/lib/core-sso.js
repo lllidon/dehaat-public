@@ -1,6 +1,6 @@
 const CORE_API = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
 const CLIENT_ID = import.meta.env.VITE_CORE_OIDC_CLIENT_ID || 'business-panel';
-const REDIRECT_URI = import.meta.env.VITE_CORE_OIDC_REDIRECT_URI || 'http://localhost:5173/sso/callback';
+const REDIRECT_URI = import.meta.env.VITE_CORE_OIDC_REDIRECT_URI || 'http://localhost:3002/sso/callback';
 function base64Url(bytes) {
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
