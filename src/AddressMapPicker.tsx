@@ -106,6 +106,7 @@ export default function AddressMapPicker({
     }
     const [longitude, latitude] = location.coordinates;
     if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return;
+    map.setView([latitude, longitude], Math.max(map.getZoom(), 15), { animate: true });
     if (!markerRef.current) {
       markerRef.current = L.marker([latitude, longitude], {
         icon: markerIcon,
