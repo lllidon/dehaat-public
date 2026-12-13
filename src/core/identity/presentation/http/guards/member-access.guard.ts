@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { MemberIdentityService, MemberPrincipal } from '../../../application/member-identity.service';
+import type { Request } from 'express';
 
 export interface MemberRequest extends Request { member: MemberPrincipal; }
 

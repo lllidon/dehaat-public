@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 import { LoginPanelUseCase } from './application/use-cases/login-panel.use-case';
@@ -45,7 +45,7 @@ import { OrganizationMembershipRecord, OrganizationMembershipSchema, Organizatio
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
       { name: OrganizationRecord.name, schema: OrganizationSchema },
     ]),
-    JwtModule.registerAsync({ imports: [ConfigModule], inject: [], useFactory: () => ({}) }),
+    JwtModule.registerAsync({ imports: [ConfigModule], inject: [ConfigService], useFactory: (config: ConfigService) => ({ secret: config.getOrThrow<string>('JWT_SECRET') }) }),
   ],
   controllers: [PanelAuthController, IamController, AdminUsersController, CustomerRoleRequestIntegrationController, MemberIdentityController, MemberAccountsController, CapabilityGrantsController, IntegrationIdentityController],
   providers: [

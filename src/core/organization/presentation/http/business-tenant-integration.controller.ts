@@ -6,11 +6,13 @@ import { Model, Types } from 'mongoose';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { OrganizationRecord, OrganizationMembershipRecord, TenantRegistryRecord } from '../../infrastructure/persistence/organization.schema';
-import { IsMongoId, IsString, Length } from 'class-validator';
+import { IsMongoId, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { CapabilityGrantRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
 
 class ResolveBusinessTenantDto {
   @IsString() @Length(20, 8192) token!: string;
-  @IsMongoId() organizationId!: string;
+  @IsOptional() @IsMongoId() organizationId?: string;
+  @IsOptional() @IsString() @Matches(/^[a-z0-9][a-z0-9-]{1,39}$/i) organizationCode?: string;
 }
 
 @ApiTags('Integration / Business Tenants')
@@ -23,15 +25,16 @@ export class BusinessTenantIntegrationController {
     @InjectModel(OrganizationRecord.name) private readonly organizations: Model<OrganizationRecord>,
     @InjectModel(OrganizationMembershipRecord.name) private readonly memberships: Model<OrganizationMembershipRecord>,
     @InjectModel(TenantRegistryRecord.name) private readonly tenants: Model<TenantRegistryRecord>,
+    @InjectModel(CapabilityGrantRecord.name) private readonly grants: Model<CapabilityGrantRecord>,
   ) {}
 
   @Post('resolve-for-member')
   async resolveForMember(@Body() input: ResolveBusinessTenantDto) {
+    if (Boolean(input.organizationId) === Boolean(input.organizationCode)) throw new ForbiddenException('یک شناسه یا کد سازمان ارسال کنید.');
     const member = await this.identity.verifyMemberToken(input.token, 'dehaat-business-api');
-    const [organization, membership] = await Promise.all([
-      this.organizations.findOne({ _id: input.organizationId, status: 'approved', archivedAt: null }).lean().exec(),
-      this.memberships.findOne({ organizationId: input.organizationId, userId: member.sub, status: 'active' }).lean().exec(),
-    ]);
+    const organizationQuery = input.organizationId ? { _id: input.organizationId } : { code: input.organizationCode!.toLowerCase() };
+    const organization = await this.organizations.findOne({ ...organizationQuery, status: 'approved', archivedAt: null }).lean().exec();
+    const membership = organization ? await this.memberships.findOne({ organizationId: organization._id, userId: member.sub, status: 'active' }).lean().exec() : null;
     if (!organization || !membership) throw new ForbiddenException('عضویت فعال در کسب‌وکار تأییدشده وجود ندارد.');
     if (!['company', 'sole_proprietor', 'cooperative', 'producer'].includes(organization.type)) {
       throw new ForbiddenException('این نوع سازمان فضای کاری Business ندارد.');
@@ -58,6 +61,8 @@ export class BusinessTenantIntegrationController {
       : membership.roles?.some((value: string) => ['admin', 'manager'].includes(value)) ? 'management'
       : membership.roles?.includes('viewer') ? 'viewer' : 'sales';
 
+    const now = new Date();
+    const grants = await this.grants.find({ subjectId: new Types.ObjectId(member.sub), organizationId: organization._id, status: 'active', validFrom: { $lte: now }, $or: [{ validUntil: null }, { validUntil: { $gt: now } }] }).select('capability').lean().exec();
     return {
       tenantId: String(organization._id), businessId: String(organization._id),
       businessCode: String(organization.code).toUpperCase(),
@@ -67,7 +72,7 @@ export class BusinessTenantIntegrationController {
       business: { coreMemberId: member.sub, name: organization.name, phone: organization.contact?.phone, email: organization.contact?.email, code: String(organization.code).toUpperCase() },
       member: { id: member.sub, name: member.name, email: member.email, phone: member.phone },
       membership: { id: String(membership._id), roles: membership.roles, businessRole: role },
-      capabilities: [],
+      capabilities: grants.map(grant => grant.capability),
     };
   }
 }

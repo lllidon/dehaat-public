@@ -2,7 +2,7 @@ import { Injectable, ServiceUnavailableException, UnauthorizedException } from '
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
 import { MemberAccountRecord, MemberAuthorizationCodeRecord } from '../infrastructure/persistence/member-identity.schema';
@@ -111,9 +111,10 @@ export class MemberIdentityService {
   }
 
   async createMember(input: { name: string; email?: string; phone?: string; username?: string; password: string; status?: string }, createdBy: string) {
-    const passwordHash = await bcrypt.hash(input.password, 12);
+    const { password, ...profile } = input;
+    const passwordHash = await bcrypt.hash(password, 12);
     return this.members.create({
-      ...input, email: input.email?.trim().toLowerCase(), username: input.username?.trim().toLowerCase(),
+      ...profile, email: input.email?.trim().toLowerCase(), username: input.username?.trim().toLowerCase(),
       passwordHash, status: input.status ?? 'pending', createdBy: new Types.ObjectId(createdBy),
     });
   }
