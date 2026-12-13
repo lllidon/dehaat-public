@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Post, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
@@ -6,8 +6,14 @@ import { Model, Types } from 'mongoose';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { OrganizationRecord, OrganizationMembershipRecord, TenantRegistryRecord } from '../../infrastructure/persistence/organization.schema';
-import { IsMongoId, IsOptional, IsString, Length, Matches } from 'class-validator';
+import { IsMongoId, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { CapabilityGrantRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
+
+class ResolveBusinessTenantSelectorDto {
+  @IsOptional() @IsMongoId() businessId?: string;
+  @IsOptional() @IsString() @Matches(/^[a-z0-9][a-z0-9-]{1,39}$/i) businessCode?: string;
+  @IsOptional() @IsString() @Length(2, 160) @MaxLength(160) businessName?: string;
+}
 
 class ResolveBusinessTenantDto {
   @IsString() @Length(20, 8192) token!: string;
@@ -27,6 +33,44 @@ export class BusinessTenantIntegrationController {
     @InjectModel(TenantRegistryRecord.name) private readonly tenants: Model<TenantRegistryRecord>,
     @InjectModel(CapabilityGrantRecord.name) private readonly grants: Model<CapabilityGrantRecord>,
   ) {}
+
+
+  @Post('resolve')
+  async resolve(@Body() input: ResolveBusinessTenantSelectorDto) {
+    const selectors = [input.businessId, input.businessCode, input.businessName].filter(Boolean);
+    if (selectors.length !== 1) throw new BadRequestException('فقط یکی از شناسه، کد یا نام سازمان را ارسال کنید.');
+    const query = input.businessId ? { _id: input.businessId }
+      : input.businessCode ? { code: input.businessCode.toLowerCase() }
+      : { name: input.businessName };
+    const organization = await this.organizations.findOne({ ...query, status: 'approved', archivedAt: null }).lean().exec();
+    if (!organization) throw new ForbiddenException('سازمان تأییدشده‌ای با این مشخصات پیدا نشد.');
+    if (!['company', 'sole_proprietor', 'cooperative', 'producer'].includes(organization.type)) {
+      throw new ForbiddenException('این نوع سازمان فضای کاری Business ندارد.');
+    }
+    let tenant = await this.tenants.findOne({ organizationId: organization._id }).lean().exec();
+    if (!tenant) {
+      const databaseAlias = 'dehaat_' + String(organization.code).toLowerCase();
+      if (!/^[a-zA-Z0-9_-]{1,63}$/.test(databaseAlias)) throw new ForbiddenException('شناسه دیتابیس سازمان معتبر نیست.');
+      try {
+        tenant = await this.tenants.create({
+          organizationId: organization._id, tenantKey: String(organization.slug).toLowerCase(),
+          region: 'default', databaseAlias, schemaVersion: '1', status: 'active',
+          provisionedAt: new Date(), createdBy: organization.ownerUserId,
+        }).then(document => document.toObject());
+      } catch (error: any) {
+        if (error?.code !== 11000) throw error;
+        tenant = await this.tenants.findOne({ organizationId: organization._id }).lean().exec();
+      }
+    }
+    if (!tenant || tenant.status !== 'active') throw new ForbiddenException('فضای کاری این سازمان فعال نیست.');
+    return {
+      tenantId: String(organization._id), businessId: String(organization._id),
+      businessCode: String(organization.code).toUpperCase(),
+      clusterId: this.config.get<string>('CORE_TENANT_CLUSTER_ID', 'default'),
+      databaseName: tenant.databaseAlias, schemaVersion: 1,
+      business: { coreMemberId: String(organization.ownerUserId), name: organization.name, phone: organization.contact?.phone, email: organization.contact?.email, code: String(organization.code).toUpperCase() },
+    };
+  }
 
   @Post('resolve-for-member')
   async resolveForMember(@Body() input: ResolveBusinessTenantDto) {
