@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, clearTokens, hasRefreshToken, setTokens } from '../lib/api';
+import { authenticateCoreMember } from '../lib/core-sso';
 
 const AuthContext = createContext(null);
 
@@ -49,9 +50,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = useCallback(async ({ mode, businessId, businessCode, username, password }) => {
-    const session = mode === 'core'
-      ? await api.post('/auth/core-session', { username: username.trim(), password, ...(businessCode?.trim() ? { businessCode: businessCode.trim().toUpperCase() } : {}) }, { auth: false })
-      : await api.post('/auth/login', { businessId: businessId.trim(), username: username.trim(), password }, { auth: false });
+    let session;
+    if (mode === 'core') {
+      if (!businessCode?.trim()) throw new Error('کد سازمان یا کسب‌وکار را وارد کنید.');
+      const memberAccessToken = await authenticateCoreMember({ identifier: username.trim(), password });
+      session = await api.post('/auth/sso-session', { memberAccessToken, organizationCode: businessCode.trim().toLowerCase() }, { auth: false });
+    } else {
+      session = await api.post('/auth/login', { ...(businessId ? { businessId } : {}), username: username.trim(), password }, { auth: false });
+    }
     await acceptSession(session);
     return session;
   }, [acceptSession]);

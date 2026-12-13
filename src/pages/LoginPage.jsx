@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { ErrorBanner } from '../components/Feedback';
 
 const BUSINESS_STORAGE_KEY = 'business.selectedBusinessIdentifier';
+const STANDALONE = import.meta.env.VITE_BUSINESS_STANDALONE === 'true';
 
 function readSavedBusinessIdentifier() {
   try {
@@ -133,7 +134,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       let selectedBusinessId;
-      if (mode === 'password') {
+      if (mode === 'password' && !STANDALONE) {
         const value = businessIdentifier.trim();
         const resolved = businessLookup?.identifier === value
           ? businessLookup
@@ -143,6 +144,7 @@ export default function LoginPage() {
         setIsEditingBusiness(false);
       }
 
+      if (mode === 'core' && !businessCode.trim()) throw new Error('کد سازمان یا کسب‌وکار را وارد کنید.');
       await login({
         mode,
         businessId: selectedBusinessId,
@@ -170,12 +172,12 @@ export default function LoginPage() {
       <div className="login-panel">
         <div className="login-brand"><div className="brand-mark brand-mark-large"><Leaf size={27} /></div><div><strong>دهات</strong><span>مدیریت هوشمند کسب‌وکار</span></div></div>
         <div className="login-heading"><span className="eyebrow">BUSINESS WORKSPACE</span><h1>به پنل کسب‌وکارت خوش آمدید</h1><p>برای مدیریت فروش، مشتریان و حساب‌ها وارد شوید.</p></div>
-        <div className="login-tabs">
+        {!STANDALONE && <div className="login-tabs">
           <button type="button" className={mode === 'password' ? 'selected' : ''} onClick={() => changeMode('password')}>حساب داخلی</button>
-          <button type="button" className={mode === 'core' ? 'selected' : ''} onClick={() => changeMode('core')}>ورود با دهات</button>
-        </div>
+          <button type="button" className={mode === 'core' ? 'selected' : ''} onClick={() => changeMode('core')}>ورود یکپارچه دهات</button>
+        </div>}
         <form className="login-form" onSubmit={handleSubmit}>
-          {mode === 'password' && (
+          {mode === 'password' && !STANDALONE && (
             <div className="form-field business-selector-field">
               <span>شناسه یا نام کسب‌وکار</span>
               {!isEditingBusiness && businessLookup ? (
@@ -252,11 +254,11 @@ export default function LoginPage() {
           {mode === 'core' && (
             <>
             <label className="form-field">
-              <span>کد کسب‌وکار (در صورت داشتن چند کسب‌وکار)</span>
-              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3))} placeholder="مثلاً DKM" maxLength={3} autoComplete="off" />
-              <small>اگر فقط یک کسب‌وکار دارید، این فیلد را خالی بگذارید.</small>
+              <span>کد سازمان یا کسب‌وکار</span>
+              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40))} placeholder="کد سازمان تأییدشده" maxLength={40} autoComplete="off" />
+              <small>کد سازمانی را وارد کنید که عضویت فعال و تأییدشده در آن دارید.</small>
             </label>
-            <div className="login-hint"><ShieldCheck size={17} /><span>با اطلاعات حساب دهات وارد شوید. توکن دسترسی به‌صورت خودکار و امن از سرور دریافت می‌شود.</span></div>
+            <div className="login-hint"><ShieldCheck size={17} /><span>با حساب مرکزی دهات وارد شوید؛ دسترسی شما بر اساس عضویت و مجوزهای همان سازمان بررسی می‌شود.</span></div>
             </>
           )}
           <label className="form-field">
@@ -265,9 +267,9 @@ export default function LoginPage() {
               type="text"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              placeholder={mode === 'core' ? 'شماره موبایل ثبت‌شده در دهات' : 'نام کاربری'}
+              placeholder={mode === 'core' ? 'ایمیل یا شماره همراه حساب دهات' : 'نام کاربری'}
               autoComplete="username"
-              inputMode={mode === 'core' ? 'tel' : 'text'}
+              inputMode={mode === 'core' ? 'text' : 'text'}
               required
             />
           </label>
@@ -276,7 +278,7 @@ export default function LoginPage() {
             <div className="input-with-icon"><LockKeyhole size={17} /><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="رمز عبور" autoComplete="current-password" required /></div>
           </label>
           <ErrorBanner>{error}</ErrorBanner>
-          <button className="button button-primary login-submit" type="submit" disabled={submitting || lookupLoading || (mode === 'password' && !isEditingBusiness && !businessLookup)}>
+          <button className="button button-primary login-submit" type="submit" disabled={submitting || lookupLoading || (mode === 'password' && !STANDALONE && !isEditingBusiness && !businessLookup)}>
             {submitting ? 'در حال ورود...' : 'ورود به پنل'} <ArrowLeft size={17} />
           </button>
         </form>

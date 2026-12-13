@@ -35,7 +35,8 @@ const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
   (secondaryDimension === 'package' && packageConvertibleDimensions.includes(baseDimension));
 
 export default function ProductsPage() {
-  const { can } = useAuth();
+  const { can, user } = useAuth();
+  const canCreateProduct = can('catalog.write') && (user?.authMethod !== 'sso' || user?.platformCapabilities?.includes('catalog.product.create'));
   const [tab, setTab] = useState('products');
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -316,12 +317,12 @@ export default function ProductsPage() {
     {key:'action',label:'عملیات',render:r=>{
       const id=getId(r);
       const imported=coreType==='products'?products.some(item=>String(item.coreProductId)===String(id)):coreType==='categories'?categories.some(item=>String(item.coreId)===String(id)):brands.some(item=>String(item.coreId)===String(id));
-      return imported?<span className="status-pill status-paid">وارد شده</span>:can('catalog.write')?<button className="button button-small button-soft" disabled={saving} onClick={()=>importCoreItem(r)}>{coreType==='products'&&!isMongoId(coreReferenceId(r.categoryId)||coreReferenceId(r.category))?'تعیین دسته و ورود':'واردکردن'}</button>:'—';
+      return imported?<span className="status-pill status-paid">وارد شده</span>:can('catalog.write')&&(coreType!=='products'||canCreateProduct)?<button className="button button-small button-soft" disabled={saving} onClick={()=>importCoreItem(r)}>{coreType==='products'&&!isMongoId(coreReferenceId(r.categoryId)||coreReferenceId(r.category))?'تعیین دسته و ورود':'واردکردن'}</button>:'—';
     }},
   ];
 
   const action = tab==='core'?null:!can('catalog.write') ? null : tab === 'products'
-    ? <button className="button button-primary" onClick={()=>openProduct()}><Plus size={16}/> کالای جدید</button>
+    ? (canCreateProduct ? <button className="button button-primary" onClick={()=>openProduct()}><Plus size={16}/> کالای جدید</button> : null)
     : tab==='attributes'
       ? <button className="button button-primary" onClick={()=>openAttribute()}><Plus size={16}/> ویژگی جدید</button>
       : <button className="button button-primary" onClick={()=>openSimple(({categories:'category',brands:'brand',units:'unit'})[tab])}><Plus size={16}/> {tab==='categories'?'دسته‌بندی جدید':tab==='brands'?'برند جدید':'واحد جدید'}</button>;
