@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { api, clearTokens, hasRefreshToken, setTokens } from '../lib/api';
-import { authenticateCoreMember } from '../lib/core-sso';
+import { completeCoreMemberLogin, startCoreMemberLogin } from '../lib/core-sso';
 
 const AuthContext = createContext(null);
 
@@ -20,6 +20,20 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     async function restore() {
+      if (window.location.pathname === '/sso/callback') {
+        try {
+          const { memberAccessToken, organizationCode } = await completeCoreMemberLogin();
+          const session = await api.post('/auth/sso-session', { memberAccessToken, organizationCode }, { auth: false });
+          if (active) await acceptSession(session);
+          window.history.replaceState({}, '', '/');
+        } catch (error) {
+          clearTokens();
+          if (active) { setUser(null); setBusiness(null); }
+          window.sessionStorage.setItem('dehaat.sso.error', error instanceof Error ? error.message : 'ورود یکپارچه ناموفق بود.');
+          window.history.replaceState({}, '', '/login');
+        } finally { if (active) setLoading(false); }
+        return;
+      }
       if (!hasRefreshToken()) {
         setLoading(false);
         return;
@@ -53,8 +67,7 @@ export function AuthProvider({ children }) {
     let session;
     if (mode === 'core') {
       if (!businessCode?.trim()) throw new Error('کد سازمان یا کسب‌وکار را وارد کنید.');
-      const memberAccessToken = await authenticateCoreMember({ identifier: username.trim(), password });
-      session = await api.post('/auth/sso-session', { memberAccessToken, organizationCode: businessCode.trim().toLowerCase() }, { auth: false });
+      await startCoreMemberLogin(businessCode); return;
     } else {
       session = await api.post('/auth/login', { ...(businessId ? { businessId } : {}), username: username.trim(), password }, { auth: false });
     }

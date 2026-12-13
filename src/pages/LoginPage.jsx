@@ -145,14 +145,8 @@ export default function LoginPage() {
       }
 
       if (mode === 'core' && !businessCode.trim()) throw new Error('کد سازمان یا کسب‌وکار را وارد کنید.');
-      await login({
-        mode,
-        businessId: selectedBusinessId,
-        businessCode,
-        username,
-        password,
-      });
-      navigate('/', { replace: true });
+      await login({ mode, businessId: selectedBusinessId, businessCode, username, password });
+      if (mode !== 'core') navigate('/', { replace: true });
     } catch (err) {
       setError(err.message || 'ورود انجام نشد. تنظیمات اتصال را بررسی کنید.');
     } finally {
@@ -258,11 +252,11 @@ export default function LoginPage() {
               <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40))} placeholder="کد سازمان تأییدشده" maxLength={40} autoComplete="off" />
               <small>کد سازمانی را وارد کنید که عضویت فعال و تأییدشده در آن دارید.</small>
             </label>
-            <div className="login-hint"><ShieldCheck size={17} /><span>با حساب مرکزی دهات وارد شوید؛ دسترسی شما بر اساس عضویت و مجوزهای همان سازمان بررسی می‌شود.</span></div>
+            <div className="login-hint"><ShieldCheck size={17} /><span>در صفحه امن هویت مرکزی دهات احراز هویت کنید. اگر قبلاً وارد شده باشید، بدون درخواست مجدد رمز عبور به این پنل بازمی‌گردید.</span></div>
             </>
           )}
-          <label className="form-field">
-            <span>نام کاربری{mode === 'core' ? ' / شماره موبایل دهات' : ''}</span>
+          {mode !== 'core' && <label className="form-field">
+            <span>نام کاربری</span>
             <input
               type="text"
               value={username}
@@ -272,11 +266,11 @@ export default function LoginPage() {
               inputMode={mode === 'core' ? 'text' : 'text'}
               required
             />
-          </label>
-          <label className="form-field">
+          </label>}
+          {mode !== 'core' && <label className="form-field">
             <span>رمز عبور</span>
             <div className="input-with-icon"><LockKeyhole size={17} /><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="رمز عبور" autoComplete="current-password" required /></div>
-          </label>
+          </label>}
           <ErrorBanner>{error}</ErrorBanner>
           <button className="button button-primary login-submit" type="submit" disabled={submitting || lookupLoading || (mode === 'password' && !STANDALONE && !isEditingBusiness && !businessLookup)}>
             {submitting ? 'در حال ورود...' : 'ورود به پنل'} <ArrowLeft size={17} />
