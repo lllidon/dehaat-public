@@ -1065,6 +1065,46 @@ export class OrderService implements OnModuleInit {
     }
   }
 
+  async cancelOrderFromPanel(orderCode: string, dto: CreateOrderMetaEventDto, actor: OrderActor) {
+    this.assertOrderCode(orderCode);
+    const lockId = new Types.ObjectId();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
+    const state = await this.meta.findOneAndUpdate(
+      {
+        orderCode,
+        recordType: OrderMetaRecordType.STATE,
+        $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
+      },
+      { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
+      { new: true },
+    ).exec();
+    if (!state) throw new ConflictException('A payment registration or review is in progress for this order. Retry shortly.');
+
+    try {
+      if (![OrderStatus.PENDING_ACCEPTANCE, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY_FOR_DISPATCH].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('An order cannot be cancelled after transport has started or the order has been delivered.');
+      }
+      if ([OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID, OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED].includes(state.paymentStatus as OrderPaymentStatus)) {
+        throw new ConflictException('A paid or authorized order requires a verified void/refund workflow before cancellation.');
+      }
+      const paymentEvidence = await this.listPaymentTransactions(orderCode);
+      if (paymentEvidence.items.some(item => item.status === 'pending') || paymentEvidence.totals.approvedAmountMinor > 0) {
+        throw new ConflictException('Review or reverse the recorded payment evidence before cancelling this order.');
+      }
+      return this.applyMetaEvent(orderCode, {
+        ...dto,
+        scope: OrderMetaScope.ORDER,
+        toStatus: OrderStatus.CANCELLED,
+        sourceSystem: OrderSourceSystem.CORE_PANEL,
+      }, actor);
+    } finally {
+      await this.meta.updateOne(
+        { orderCode, recordType: OrderMetaRecordType.STATE, paymentReviewLockId: lockId },
+        { $set: { paymentReviewLockId: null, paymentReviewLockAt: null } },
+      ).exec();
+    }
+  }
+
   async reviewPaymentTransaction(orderCode: string, paymentId: string, dto: ReviewOrderPaymentTransactionDto, actor: OrderActor) {
     this.assertOrderCode(orderCode);
     const paymentObjectId = objectId(paymentId);
