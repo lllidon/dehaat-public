@@ -54,6 +54,12 @@ export default function MemberAccessManagement({ session, language }: { session:
     catch (reason) { setError(reason instanceof Error ? reason.message : 'تغییر وضعیت ناموفق بود.'); }
     finally { setSaving(false); }
   }
+  async function revokeSessions(id: string) {
+    setSaving(true); setError(''); setNotice('');
+    try { await request('/panel/members/' + id + '/revoke-sessions', session.accessToken, { method: 'POST', body: '{}' }); setNotice('تمام نشست‌های قبلی عضو باطل شد؛ وضعیت حساب حفظ شد.'); await load(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'ابطال نشست‌ها ناموفق بود.'); }
+    finally { setSaving(false); }
+  }
   async function createGrant(event: FormEvent) {
     event.preventDefault(); setSaving(true); setError(''); setNotice('');
     try {
@@ -117,7 +123,7 @@ export default function MemberAccessManagement({ session, language }: { session:
       </section>
       <section className="member-card"><header><div><b>حساب‌های اعضا</b><small>{members.length} حساب</small></div></header>
         <div className="member-table-wrap"><table className="member-table"><thead><tr><th>عضو</th><th>راه ارتباطی</th><th>وضعیت</th><th>آخرین ورود</th><th>عملیات</th></tr></thead><tbody>
-          {members.map(row=><tr key={row._id}><td><b>{row.name}</b><small>{row.username || row._id}</small></td><td>{row.email || '—'}<small>{row.phone || ''}</small></td><td><span className={'member-status '+row.status}>{row.status}</span></td><td>{dateLabel(row.lastLoginAt)}</td><td>{row.status==='active'?<button className="small-danger" disabled={saving} onClick={()=>changeMemberStatus(row._id,'suspended')}>تعلیق</button>:<button className="small-success" disabled={saving} onClick={()=>changeMemberStatus(row._id,'active')}>فعال‌سازی</button>}</td></tr>)}
+          {members.map(row=><tr key={row._id}><td><b>{row.name}</b><small>{row.username || row._id}</small></td><td>{row.email || '—'}<small>{row.phone || ''}</small></td><td><span className={'member-status '+row.status}>{row.status}</span></td><td>{dateLabel(row.lastLoginAt)}</td><td className="member-actions">{row.status==='active'?<button className="small-danger" disabled={saving} onClick={()=>changeMemberStatus(row._id,'suspended')}>تعلیق</button>:<button className="small-success" disabled={saving} onClick={()=>changeMemberStatus(row._id,'active')}>فعال‌سازی</button>}<button className="small-neutral" disabled={saving} onClick={()=>revokeSessions(row._id)}>ابطال نشست‌ها</button></td></tr>)}
           {!members.length && <tr><td colSpan={5}>حسابی ثبت نشده است.</td></tr>}
         </tbody></table></div>
       </section>
