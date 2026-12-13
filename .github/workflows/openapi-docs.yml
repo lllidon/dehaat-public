@@ -13,6 +13,25 @@ permissions:
 jobs:
   export-openapi:
     runs-on: ubuntu-latest
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      TENANT_MONGODB_URI: mongodb://127.0.0.1:27017
+      TENANT_DEFAULT_CLUSTER_ID: default
+      BUSINESS_JWT_SECRET: ci-only-business-secret-change-before-deploy-000000000000
+      CORE_INTEGRATION_ENABLED: "false"
+      BUSINESS_STANDALONE_ID: 000000000000000000000001
+      BUSINESS_STANDALONE_DATABASE: dehaat_business_ci
+      SWAGGER_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
         with:
