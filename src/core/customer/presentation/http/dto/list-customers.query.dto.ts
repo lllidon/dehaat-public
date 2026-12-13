@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsEnum, IsInt, IsOptional, IsString, IsMongoId, Max, MaxLength, Min } from 'class-validator';
 import { CustomerStatus } from '../../../domain/customer-status';
 
 export class ListCustomersQueryDto {
@@ -24,6 +24,16 @@ export class ListCustomersQueryDto {
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @ApiPropertyOptional({ description: 'Filter customers by an accessible zone identifier.' })
+  @IsOptional()
+  @IsMongoId()
+  zoneId?: string;
+
+  @ApiPropertyOptional({ description: 'Filter customers with at least one order assigned to this accessible branch.' })
+  @IsOptional()
+  @IsMongoId()
+  branchId?: string;
 
   @ApiPropertyOptional({ enum: CustomerStatus })
   @IsOptional()
