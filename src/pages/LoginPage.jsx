@@ -33,7 +33,7 @@ export default function LoginPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!initialBusinessIdentifier) return undefined;
+    if (STANDALONE || !initialBusinessIdentifier) return undefined;
     let active = true;
 
     async function restoreSavedBusiness() {
