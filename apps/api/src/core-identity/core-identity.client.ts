@@ -1,0 +1,65 @@
+import { ForbiddenException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+export interface CoreMemberPrincipal {
+  sub: string;
+  clientId: string;
+  audience: string;
+  scope: string[];
+  name?: string;
+  email?: string;
+  phone?: string;
+}
+
+@Injectable()
+export class CoreIdentityClient {
+  constructor(private readonly config: ConfigService) {}
+
+  private get baseUrl() { return this.config.getOrThrow<string>('CORE_API_URL').replace(/\/+$/, ''); }
+  private get integrationKey() { return this.config.getOrThrow<string>('CORE_INTEGRATION_API_KEY'); }
+
+  async introspect(token: string): Promise<CoreMemberPrincipal> {
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + '/integration/identity/introspect', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-core-integration-key': this.integrationKey },
+        body: JSON.stringify({ token, audience: 'dehaat-service-api' }),
+        signal: AbortSignal.timeout(6000),
+        cache: 'no-store',
+      });
+    } catch { throw new ServiceUnavailableException('سرویس هویت مرکزی در دسترس نیست.'); }
+    const payload = await response.json().catch(() => ({})) as any;
+    if (response.status === 401) throw new UnauthorizedException('نشست مرکزی معتبر نیست یا منقضی شده است.');
+    if (!response.ok || payload.active !== true || typeof payload.sub !== 'string') {
+      throw new ServiceUnavailableException('اعتبارسنجی هویت مرکزی ناموفق بود.');
+    }
+    return {
+      sub: payload.sub, clientId: payload.clientId, audience: payload.audience,
+      scope: Array.isArray(payload.scope) ? payload.scope : [],
+      name: payload.name, email: payload.email, phone: payload.phone,
+    };
+  }
+
+  async hasCapability(subjectId: string, capability: string, organizationId?: string): Promise<boolean> {
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + '/integration/identity/capabilities/check', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-core-integration-key': this.integrationKey },
+        body: JSON.stringify({ subjectId, capability, ...(organizationId ? { organizationId } : {}) }),
+        signal: AbortSignal.timeout(6000),
+        cache: 'no-store',
+      });
+    } catch { throw new ServiceUnavailableException('بررسی مجوز مرکزی در دسترس نیست.'); }
+    if (!response.ok) throw new ServiceUnavailableException('بررسی مجوز مرکزی ناموفق بود.');
+    const payload = await response.json().catch(() => ({})) as { allowed?: boolean };
+    return payload.allowed === true;
+  }
+
+  async assertCapability(subjectId: string, capability: string, organizationId?: string): Promise<void> {
+    if (!await this.hasCapability(subjectId, capability, organizationId)) {
+      throw new ForbiddenException('برای این عملیات مجوز خدماتی معتبر ندارید.');
+    }
+  }
+}

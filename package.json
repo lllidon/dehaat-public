@@ -1,0 +1,15 @@
+{
+  "name": "dehaat-service",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/api", "apps/panel"],
+  "scripts": {
+    "build": "npm run build:api && npm run build:panel",
+    "build:api": "npm --workspace @dehaat/service-api run build",
+    "build:panel": "npm --workspace @dehaat/service-panel run build",
+    "typecheck:api": "npm --workspace @dehaat/service-api run typecheck",
+    "dev:api": "npm --workspace @dehaat/service-api run start:dev",
+    "dev:panel": "npm --workspace @dehaat/service-panel run dev"
+  }
+}
