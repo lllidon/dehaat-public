@@ -3,7 +3,7 @@ import { Check, KeyRound, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } fro
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 
-type Tab = 'members' | 'grants' | 'producers';
+type Tab = 'members' | 'grants' | 'producers' | 'serviceProviders';
 type Row = Record<string, any>;
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 async function request(path: string, token: string, init: RequestInit = {}) {
@@ -19,6 +19,7 @@ export default function MemberAccessManagement({ session, language }: { session:
   const [members, setMembers] = useState<Row[]>([]);
   const [grants, setGrants] = useState<Row[]>([]);
   const [producers, setProducers] = useState<Row[]>([]);
+  const [serviceProviders, setServiceProviders] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -32,6 +33,7 @@ export default function MemberAccessManagement({ session, language }: { session:
       if (tab === 'members') { const data = await request('/panel/members', session.accessToken); setMembers(Array.isArray(data) ? data : []); }
       if (tab === 'grants') { const data = await request('/panel/capability-grants', session.accessToken); setGrants(Array.isArray(data) ? data : []); }
       if (tab === 'producers') { const data = await request('/panel/producers?status=pending_review', session.accessToken); setProducers(Array.isArray(data) ? data : []); }
+      if (tab === 'serviceProviders') { const data = await request('/panel/service-providers?status=pending_review', session.accessToken); setServiceProviders(Array.isArray(data) ? data : []); }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات ناموفق بود.'); }
     finally { setLoading(false); }
   }, [tab, session.accessToken]);
@@ -70,6 +72,16 @@ export default function MemberAccessManagement({ session, language }: { session:
     catch (reason) { setError(reason instanceof Error ? reason.message : 'لغو مجوز ناموفق بود.'); }
     finally { setSaving(false); }
   }
+  async function reviewServiceProvider(id: string, decision: 'approved' | 'rejected') {
+    const note = decision === 'rejected' ? window.prompt('دلیل رد یا اصلاح موردنیاز را وارد کنید:') : '';
+    if (decision === 'rejected' && !note?.trim()) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await request('/panel/service-providers/' + id + '/review', session.accessToken, { method: 'POST', body: JSON.stringify({ decision, ...(note ? { note } : {}) }) });
+      setNotice(decision === 'approved' ? 'صلاحیت ارائه‌دهنده خدمت تأیید شد.' : 'پرونده ارائه‌دهنده خدمت برای اصلاح رد شد.'); await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'بررسی ارائه‌دهنده خدمت ناموفق بود.'); }
+    finally { setSaving(false); }
+  }
   async function reviewProducer(id: string, decision: 'approved' | 'rejected') {
     const note = decision === 'rejected' ? window.prompt('دلیل رد یا اصلاح موردنیاز را وارد کنید:') : '';
     if (decision === 'rejected' && !note?.trim()) return;
@@ -85,6 +97,7 @@ export default function MemberAccessManagement({ session, language }: { session:
     { id: 'members', label: 'حساب اعضا', Icon: Users },
     { id: 'grants', label: 'مجوزهای پلتفرمی', Icon: KeyRound },
     { id: 'producers', label: 'بررسی تولیدکنندگان', Icon: ShieldCheck },
+    { id: 'serviceProviders', label: 'بررسی سرویس‌دهندگان', Icon: ShieldCheck },
   ];
   return <div className="content member-access-page">
     <div className="page-title"><div><small>مدیریت هویت و صلاحیت</small><h1>اعضای اکوسیستم و مجوزها</h1><p>حساب مرکزی، عضویت سازمانی و قابلیت‌های مستقل هر عضو را مدیریت کنید.</p></div><button className="outline" onClick={load} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button></div>
@@ -129,6 +142,9 @@ export default function MemberAccessManagement({ session, language }: { session:
         </tbody></table></div>
       </section>
     </>}
+    {tab==='serviceProviders' && <section className="member-card"><header><div><b>صف بررسی ارائه‌دهندگان خدمات</b><small>{serviceProviders.length} پرونده در انتظار بررسی</small></div></header>
+      <div className="producer-review-list">{serviceProviders.map(row=><article key={row._id}><div><b>{row.displayName} · {row.providerKind==='person'?'شخص':'سازمان'}</b><small>عضو مرکزی: {row.subjectId}{row.organizationId ? ' · سازمان: '+row.organizationId : ''}</small><p>خدمات: {(row.serviceTypes||[]).join('، ')}</p><small>مهارت‌ها: {(row.skills||[]).join('، ') || 'ثبت نشده'}</small></div><div className="producer-actions"><button className="small-success" disabled={saving} onClick={()=>reviewServiceProvider(row._id,'approved')}><Check size={14}/> تأیید</button><button className="small-danger" disabled={saving} onClick={()=>reviewServiceProvider(row._id,'rejected')}><X size={14}/> رد / اصلاح</button></div></article>)}{!serviceProviders.length&&<p className="member-empty">پرونده‌ای در انتظار بررسی نیست.</p>}</div>
+    </section>}
     {tab==='producers' && <section className="member-card"><header><div><b>صف بررسی تولیدکنندگان</b><small>{producers.length} پرونده در انتظار بررسی</small></div></header>
       <div className="producer-review-list">{producers.map(row=><article key={row._id}><div><b>{row.producerKind}</b><small>سازمان: {String(row.organizationId)}</small><p>{(row.productCategoryCodes||[]).join('، ') || 'دسته محصول ثبت نشده'}</p><small>{row.description || 'بدون توضیحات'}</small></div><div className="producer-actions"><button className="small-success" disabled={saving} onClick={()=>reviewProducer(row._id,'approved')}><Check size={14}/> تأیید</button><button className="small-danger" disabled={saving} onClick={()=>reviewProducer(row._id,'rejected')}><X size={14}/> رد / اصلاح</button></div></article>)}{!producers.length&&<p className="member-empty">پرونده‌ای در انتظار بررسی نیست.</p>}</div>
     </section>}
