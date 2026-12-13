@@ -1,63 +1,49 @@
 # Business Knowledge Graph
 
-## گراف دامنه
+## گراف عملیاتی
 
 ~~~mermaid
-flowchart TD
-  CORE[Core Identity / Tenant / Catalog]
-  CORE --> TEN[Tenant Descriptor]
-  TEN --> BIZ[Business Workspace]
-
-  BIZ --> USERS[Business Users]
-  USERS --> ROLES[Roles / Permissions]
-  BIZ --> CUSTOMER[Customers]
-  BIZ --> SUPPLIER[Suppliers]
-  BIZ --> BRANCH[Branches]
-  BRANCH --> WH[Warehouses]
-
-  BIZ --> CAT[Local Catalog]
-  CAT --> BP[Business Product]
-  BP --> PRICE[Price Tiers]
-  BP --> UNIT[Units / Conversion]
-  BP --> PUB[Published Offer Terms]
-  PUB --> SYNC[Core Marketplace Offer Projection]
-  WH --> STOCK[Stock Balance]
-  STOCK --> MOV[Stock Movement Ledger]
-
-  BIZ --> CART[Sales Cart]
-  CART --> INV[Draft Invoice]
-  INV --> ISSUE[Issued Invoice]
-  ISSUE --> JOURNAL[Double-entry Journal]
-  ISSUE --> PAYMENT[Receipts / Payments]
-  BIZ --> PURCHASE[Procurement]
-  PURCHASE --> RECEIPT[Purchase Receipt]
-  RECEIPT --> MOV
+flowchart TB
+  OWNER[Business Owner / Staff]
+  PANEL[Business Panel]
+  API[Business API]
+  OWNER --> PANEL --> API
+  API --> AUTH[Local Auth or Core SSO Adapter]
+  API --> TENANT[Tenant Context]
+  TENANT --> DB[(Tenant Database)]
+  TENANT --> USERS[Users / Roles / Permissions]
+  TENANT --> CUSTOMER[Customers / Suppliers]
+  TENANT --> PRODUCT[Products / Categories / Brands]
+  PRODUCT --> PRICE[Price Tiers / Units]
+  PRODUCT --> STOCK[Warehouse / Inventory Ledger]
+  CUSTOMER --> SALES[Cart / Invoice / Payments]
+  TENANT --> PURCHASE[Procurement / Purchase Receipts]
+  SALES --> GL[Double-entry Accounting]
+  PURCHASE --> GL
+  API -. Optional integration .-> CORE[Core Identity / Catalog / Platform APIs]
+  API -. Optional service link .-> SERVICE[Service API]
 ~~~
 
-## مالکیت داده
+## مالکیت
 
 | موجودیت | مالک | نکته |
 |---|---|---|
-| User Identity / Approved Business | Core | ورود و تأیید اولیه |
-| Tenant Descriptor | Core | منبع معتبر مسیر Tenant |
-| Business User / Role | Business | کاربر داخلی و دسترسی عملیاتی |
-| Customer / Supplier | Business | دفترچه طرف حساب اختصاصی |
-| Local Product / Price | Business | مستقل یا متصل به محصول Core |
-| Marketplace Offer Source | Business | شرایط، قیمت و موجودی منبع قبل از انتشار؛ Core فقط projection بازار را نگه می‌دارد |
-| Unit / Conversion | Business | نسبت صحیح صورت/مخرج |
-| Warehouse / Stock | Business | tenant-scoped |
-| Cart / Invoice | Business | گردش فروش داخلی |
-| Journal / Receivable | Business | دفتر حسابداری داخلی |
-| Platform Payment / Settlement | سرویس مالی پلتفرم | فقط در صورت ارتباط با معامله پلتفرمی |
+| User identity | Business local auth یا Core identity در حالت connected | نگاشت با stable subject و audit |
+| Tenant / business data | Business | tenant scoped |
+| Customer / Supplier | Business | private |
+| Product / Price / Unit | Business | local catalog |
+| Core product reference | Core | optional import/reference |
+| Warehouse / Stock / Movement | Business | ledger-based |
+| Cart / Invoice / Procurement | Business | standalone capable |
+| Journal / Receivable | Business | tenant-local |
+| Service profile / job | Service | فقط از API رسمی |
 
-## قواعد سازگاری و حسابداری
+## حالت اتصال
 
-- tenant database فقط با descriptor معتبر resolve می‌شود.
-- Business هیچ اتصال مستقیمی به MongoDB Core ندارد.
-- انتشار عرضه در بازار مرکزی از مسیر API قراردادی انجام می‌شود؛ Core projection بازار را نگه می‌دارد و Business منبع داده عملیاتی/قیمت tenant-local باقی می‌ماند.
-- مبلغ به‌صورت integer minor unit با currency code ذخیره می‌شود.
-- تبدیل واحد از numerator/denominator صحیح استفاده می‌کند.
-- موجودی با ledger حرکت append-only و عملیات idempotent کنترل می‌شود.
-- فاکتور صادرشده و سند حسابداری با ویرایش خام تغییر نمی‌کنند؛ اصلاح با reversal/adjustment انجام می‌شود.
-- برای MongoDB standalone، workflow چندمرحله‌ای باید pending/applied، قفل یا optimistic concurrency و reconciliation داشته باشد.
-- دفتر کل Business با کیف پول یا تسویه پلتفرم یکی نیست.
+- Standalone: تمام جریان‌های اصلی در Business و بدون Core اجرا می‌شوند.
+- Core-connected: SSO و قابلیت‌های پلتفرمی فعال می‌شوند؛ مالکیت داده عملیاتی تغییر نمی‌کند.
+- قطع Core: فروش، انبار، فاکتور و حسابداری ادامه می‌یابند؛ فقط قابلیت‌های وابسته به پلتفرم متوقف یا در صف همگام‌سازی می‌مانند.
+
+## مجوز عرضه محصول
+
+محصول محلی در Business با permissionهای catalog ایجاد می‌شود. انتشار عرضه در پلتفرم، در صورت فعال بودن کانال، مجوز جدا و قرارداد جدا می‌خواهد. نقش سرویس‌دهنده مجوز محصول ایجاد نمی‌کند.
