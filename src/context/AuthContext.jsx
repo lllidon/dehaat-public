@@ -48,9 +48,9 @@ export function AuthProvider({ children }) {
     return api.post('/auth/business-lookup', { identifier: identifier.trim() }, { auth: false });
   }, []);
 
-  const login = useCallback(async ({ mode, businessId, username, password }) => {
+  const login = useCallback(async ({ mode, businessId, businessCode, username, password }) => {
     const session = mode === 'core'
-      ? await api.post('/auth/core-session', { username: username.trim(), password }, { auth: false })
+      ? await api.post('/auth/core-session', { username: username.trim(), password, ...(businessCode?.trim() ? { businessCode: businessCode.trim().toUpperCase() } : {}) }, { auth: false })
       : await api.post('/auth/login', { businessId: businessId.trim(), username: username.trim(), password }, { auth: false });
     await acceptSession(session);
     return session;

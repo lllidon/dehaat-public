@@ -1,10 +1,13 @@
-name: business-panel-ci
+name: dehaat-business-panel-ci
 
 on:
   push:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -18,5 +21,5 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
-      - name: Build
+      - name: Production build
         run: npm run build

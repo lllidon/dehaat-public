@@ -26,6 +26,7 @@ export default function LoginPage() {
   const [restoringBusiness, setRestoringBusiness] = useState(Boolean(initialBusinessIdentifier));
   const [lookupLoading, setLookupLoading] = useState(false);
   const [username, setUsername] = useState('');
+  const [businessCode, setBusinessCode] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -145,6 +146,7 @@ export default function LoginPage() {
       await login({
         mode,
         businessId: selectedBusinessId,
+        businessCode,
         username,
         password,
       });
@@ -248,7 +250,14 @@ export default function LoginPage() {
             </div>
           )}
           {mode === 'core' && (
+            <>
+            <label className="form-field">
+              <span>کد کسب‌وکار (در صورت داشتن چند کسب‌وکار)</span>
+              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3))} placeholder="مثلاً DKM" maxLength={3} autoComplete="off" />
+              <small>اگر فقط یک کسب‌وکار دارید، این فیلد را خالی بگذارید.</small>
+            </label>
             <div className="login-hint"><ShieldCheck size={17} /><span>با اطلاعات حساب دهات وارد شوید. توکن دسترسی به‌صورت خودکار و امن از سرور دریافت می‌شود.</span></div>
+            </>
           )}
           <label className="form-field">
             <span>نام کاربری{mode === 'core' ? ' / شماره موبایل دهات' : ''}</span>
@@ -271,7 +280,7 @@ export default function LoginPage() {
             {submitting ? 'در حال ورود...' : 'ورود به پنل'} <ArrowLeft size={17} />
           </button>
         </form>
-        <div className="login-footer"><span>اتصال امن به سامانه دهات</span><span>نسخه آزمایشی پنل کسب‌وکار</span></div>
+        <div className="login-footer"><span>اتصال امن به سامانه دهات</span><span>پنل مدیریت کسب‌وکار دهات</span></div>
       </div>
     </div>
   );

@@ -63,11 +63,12 @@ export default function DashboardPage() {
   return <>
     <PageHeader eyebrow="نمای کلی" title="خلاصه کسب‌وکار" description="نمایی از وضعیت فروش، دریافتی‌ها و عملیات روزانه شما." actions={<span className="date-chip">{new Intl.DateTimeFormat('fa-IR', { dateStyle: 'full' }).format(new Date())}</span>} />
     <ErrorBanner>{error}</ErrorBanner>
+    {can('invoices.read')&&<p className="dashboard-data-note">مبالغ فروش، دریافتی و مطالبات بر اساس حداکثر ۱۰۰ فاکتور اخیر دریافت‌شده محاسبه شده‌اند و آمار تجمعی کل دوره نیستند.</p>}
     <div className="stats-grid">
       {can('invoices.read')&&<>
-        <StatCard label="فروش ثبت‌شده" value={loading ? '...' : formatMoney(summary.sales, currency)} note="مجموع فاکتورهای صادرشده" icon={CircleDollarSign} tone="green" />
-        <StatCard label="وجه دریافت‌شده" value={loading ? '...' : formatMoney(summary.received, currency)} note="مبالغ ثبت‌شده در پرداخت‌ها" icon={Wallet} tone="blue" />
-        <StatCard label="مانده مطالبات" value={loading ? '...' : formatMoney(summary.due, currency)} note="مانده فاکتورهای تسویه‌نشده" icon={FileText} tone="orange" />
+        <StatCard label="فروش ثبت‌شده" value={loading ? '...' : formatMoney(summary.sales, currency)} note="جمع فاکتورهای دریافت‌شده در این صفحه" icon={CircleDollarSign} tone="green" />
+        <StatCard label="وجه دریافت‌شده" value={loading ? '...' : formatMoney(summary.received, currency)} note="دریافتی از فاکتورهای بارگذاری‌شده" icon={Wallet} tone="blue" />
+        <StatCard label="مانده مطالبات" value={loading ? '...' : formatMoney(summary.due, currency)} note="مانده فاکتورهای بارگذاری‌شده" icon={FileText} tone="orange" />
       </>}
       {can('customers.read')&&<StatCard label="مشتریان" value={loading ? '...' : new Intl.NumberFormat('fa-IR').format(data.customers)} note="تعداد مشتریان ثبت‌شده" icon={Users} tone="purple" />}
     </div>

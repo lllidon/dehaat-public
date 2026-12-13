@@ -1,19 +1,20 @@
 import { NavLink } from 'react-router-dom';
 import {
   LayoutDashboard, Users, Package, ReceiptText, Warehouse,
-  BookOpen, UserRoundCog, Leaf, ChevronLeft, Settings,
+  BookOpen, UserRoundCog, Leaf, ChevronLeft, Settings, ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { roleLabel } from '../lib/format';
 
+const dashboardPermissions = ['dashboard.read','invoices.read','customers.read','catalog.read','inventory.read','accounting.read','procurement.manage','users.manage'];
 const groups = [
   {
     label: 'مدیریت کسب‌وکار',
     links: [
-      { to: '/', label: 'نمای کلی', icon: LayoutDashboard },
+      { to: '/', label: 'نمای کلی', icon: LayoutDashboard, permissionAny: dashboardPermissions },
       { to: '/customers', label: 'مشتریان', icon: Users, permission: 'customers.read' },
       { to: '/products', label: 'کالا و خدمات', icon: Package, permission: 'catalog.read' },
-      { to: '/invoices', label: 'فاکتورها', icon: ReceiptText, permissionAny: ['invoices.read', 'procurement.manage'] },
+      { to: '/invoices', label: 'فروش و فاکتورها', icon: ReceiptText, permissionAny: ['invoices.read', 'procurement.manage'] },
     ],
   },
   {
@@ -21,8 +22,14 @@ const groups = [
     links: [
       { to: '/inventory', label: 'انبار و موجودی', icon: Warehouse, permission: 'inventory.read' },
       { to: '/accounting', label: 'حسابداری', icon: BookOpen, permission: 'accounting.read' },
+    ],
+  },
+  {
+    label: 'مدیریت دسترسی',
+    links: [
       { to: '/users', label: 'کاربران', icon: UserRoundCog, permission: 'users.manage' },
-      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permission: 'users.manage' },
+      { to: '/roles', label: 'نقش‌ها و دسترسی‌ها', icon: ShieldCheck, permission: 'roles.manage' },
+      { to: '/settings', label: 'تنظیمات کسب‌وکار', icon: Settings, permission: 'settings.manage' },
     ],
   },
 ];
@@ -38,17 +45,21 @@ export default function Sidebar({ open, onNavigate }) {
       </div>
       <div className="business-switcher">
         <div className="business-avatar">{businessName.slice(0, 1)}</div>
-        <div className="business-meta"><strong>{businessName}</strong><span>{roleLabel(user?.role)}</span></div>
+        <div className="business-meta"><strong>{businessName}</strong><span>{user?.roleName || roleLabel(user?.role)}</span></div>
         <ChevronLeft size={16} className="muted-icon" />
       </div>
       <nav className="side-nav">
-        {groups.map((group) => {
-          const links = group.links.filter((link) => (!link.permission || can(link.permission)) && (!link.permissionAny || link.permissionAny.some(permission => can(permission))));
+        {groups.map(group => {
+          const links = group.links.filter(link =>
+            (!link.permission || can(link.permission)) &&
+            (!link.permissionAny || link.permissionAny.some(permission => can(permission)))
+          );
           if (!links.length) return null;
           return <div className="nav-group" key={group.label}>
             <div className="nav-label">{group.label}</div>
             {links.map(({ to, label, icon: Icon }) => (
-              <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <NavLink key={to} to={to} end={to === '/'} onClick={onNavigate}
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
                 <Icon size={18} strokeWidth={1.8} /><span>{label}</span>
               </NavLink>
             ))}
