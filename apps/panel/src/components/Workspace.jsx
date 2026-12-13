@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
-import { api } from '../lib/api';
-const emptyProfile = { displayName: '', providerKind: 'person', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', capacity: 1 };
+import { api, coreApi } from '../lib/api';
+const emptyProfile = { displayName: '', providerKind: 'person', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', capacity: 1 };
 
 export default function Workspace({ token, onLogout }) {
   const [profiles, setProfiles] = useState([]);
+  const [organizations, setOrganizations] = useState([]);
   const [assignments, setAssignments] = useState([]);
   const [listings, setListings] = useState([]);
   const [profileForm, setProfileForm] = useState(emptyProfile);
@@ -17,10 +18,11 @@ export default function Workspace({ token, onLogout }) {
   const load = useCallback(async () => {
     setBusy(true); setError('');
     try {
-      const [profileData, assignmentData, listingData] = await Promise.all([api('/providers/me', { token }), api('/assignments', { token }), api('/providers/me/listings', { token })]);
+      const [profileData, assignmentData, listingData, organizationData] = await Promise.all([api('/providers/me', { token }), api('/assignments', { token }), api('/providers/me/listings', { token }), coreApi('/identity/member/organizations', token)]);
       setProfiles(Array.isArray(profileData) ? profileData : []);
       setAssignments(Array.isArray(assignmentData) ? assignmentData : []);
       setListings(Array.isArray(listingData) ? listingData : []);
+      setOrganizations(Array.isArray(organizationData) ? organizationData.filter(item => item.status === 'approved') : []);
       const first = Array.isArray(profileData) ? profileData[0] : null;
       if (first) {
         setSelectedProfile(first);
@@ -36,6 +38,7 @@ export default function Workspace({ token, onLogout }) {
     try {
       const result = await api('/providers/me', { token, method: 'PUT', body: {
         displayName: profileForm.displayName, providerKind: profileForm.providerKind,
+        ...(profileForm.organizationId ? { organizationId: profileForm.organizationId } : {}),
         serviceTypes: profileForm.serviceTypes.split(',').map(value => value.trim()).filter(Boolean),
         skills: profileForm.skills.split(',').map(value => value.trim()).filter(Boolean),
         biography: profileForm.biography, capacity: Number(profileForm.capacity),
@@ -56,7 +59,7 @@ export default function Workspace({ token, onLogout }) {
   async function createListing(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
-      await api('/providers/me/listings', { token, method: 'POST', body: { ...listingForm, ...(listingForm.amountMinor !== '' ? { amountMinor: Number(listingForm.amountMinor) } : {}) } });
+      await api('/providers/me/listings', { token, method: 'POST', body: { ...listingForm, profileId: selectedProfile?._id, ...(listingForm.amountMinor !== '' ? { amountMinor: Number(listingForm.amountMinor) } : {}) } });
       setMessage('خدمت جدید ثبت شد.'); setListingForm({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', currencyCode: 'IRR' }); await load();
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
@@ -84,9 +87,11 @@ export default function Workspace({ token, onLogout }) {
     <section className="stats"><div className="stat"><BriefcaseBusiness/><span>پروفایل‌ها</span><strong>{profiles.length}</strong></div><div className="stat"><ClipboardList/><span>مأموریت‌ها</span><strong>{assignments.length}</strong></div><div className="stat"><ShieldCheck/><span>خدمات فعال</span><strong>{listings.length}</strong></div></section>
     <div className="content-grid">
       <section className="panel"><div className="section-title"><div><h2>پروفایل ارائه‌دهنده</h2><p>مشخصات، مهارت‌ها و محدوده فعالیت</p></div><span className={'status ' + (selectedProfile?.status || 'draft')}>{selectedProfile?.status || 'پیش‌نویس'}</span></div>
+        {profiles.length>1&&<label className="profile-switch">انتخاب پروفایل<select value={selectedProfile?._id||''} onChange={event=>{const next=profiles.find(item=>item._id===event.target.value);if(next){setSelectedProfile(next);setProfileForm({displayName:next.displayName||'',providerKind:next.providerKind||'person',organizationId:next.organizationId||'',serviceTypes:(next.serviceTypes||[]).join(', '),skills:(next.skills||[]).join(', '),biography:next.biography||'',provinceCode:next.serviceAreas?.[0]?.provinceCode||'',cityCode:next.serviceAreas?.[0]?.cityCode||'',capacity:next.capacity||1});}}}>{profiles.map(item=><option key={item._id} value={item._id}>{item.displayName} · {item.status}</option>)}</select></label>}
         <form className="form-grid" onSubmit={saveProfile}>
           <label className="wide">نام نمایشی<input required minLength={2} value={profileForm.displayName} onChange={e=>setProfileForm({...profileForm,displayName:e.target.value})}/></label>
           <label>نوع ارائه‌دهنده<select value={profileForm.providerKind} onChange={e=>setProfileForm({...profileForm,providerKind:e.target.value})}><option value="person">شخص حقیقی</option><option value="organization">سازمان</option></select></label>
+          <label>سازمان دارای عضویت فعال<select value={profileForm.organizationId} onChange={e=>setProfileForm({...profileForm,organizationId:e.target.value})}><option value="">پروفایل شخصی</option>{organizations.map(item=><option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}</select></label>
           <label>ظرفیت هم‌زمان<input type="number" min="1" value={profileForm.capacity} onChange={e=>setProfileForm({...profileForm,capacity:e.target.value})}/></label>
           <label className="wide">کد خدمات (با کاما جدا کنید)<input required placeholder="transport, inspection, harvest" value={profileForm.serviceTypes} onChange={e=>setProfileForm({...profileForm,serviceTypes:e.target.value})}/></label>
           <label className="wide">مهارت‌ها<input placeholder="حمل محصول، کنترل کیفیت..." value={profileForm.skills} onChange={e=>setProfileForm({...profileForm,skills:e.target.value})}/></label>
@@ -103,7 +108,7 @@ export default function Workspace({ token, onLogout }) {
           <label>مدل قیمت<select value={listingForm.pricingModel} onChange={e=>setListingForm({...listingForm,pricingModel:e.target.value})}><option value="negotiable">توافقی</option><option value="fixed">ثابت</option><option value="hourly">ساعتی</option><option value="daily">روزانه</option></select></label>
           <label>مبلغ به واحد خرد<input type="number" min="0" value={listingForm.amountMinor} onChange={e=>setListingForm({...listingForm,amountMinor:e.target.value})}/></label>
           <label>ارز<input maxLength="3" value={listingForm.currencyCode} onChange={e=>setListingForm({...listingForm,currencyCode:e.target.value.toUpperCase()})}/></label>
-          <div className="form-actions wide"><button className="primary" disabled={busy}>ثبت خدمت</button></div>
+          <div className="form-actions wide"><button className="primary" disabled={busy || selectedProfile?.status !== 'approved'}>ثبت خدمت</button></div>
         </form>
         <div className="list">{listings.map(item=><div className="list-row" key={item._id}><div><strong>{item.title}</strong><small>{item.serviceCode} · {item.pricingModel}</small></div><span>{item.amountMinor ?? 'توافقی'} {item.amountMinor != null ? item.currencyCode : ''}</span></div>)}{!listings.length && <p className="empty">هنوز خدمتی ثبت نشده است.</p>}</div>
       </section>
