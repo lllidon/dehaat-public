@@ -66,6 +66,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
   const hasPermission=(permission:string)=>session.user.access?.includes('*')===true||session.user.access?.includes(permission)===true||session.user.assignments?.some(item=>item.permissions?.includes(permission))===true;
   const canAssign=hasPermission('order.assign')||session.user.roles.includes('platform_admin')||session.user.roles.includes('zone_manager');
   const canManageStatus=hasPermission('order.manage');
+  const canSubmitPayments=hasPermission('order.payment.submit');
   const canReviewPayments=hasPermission('order.payment.review');
   const canReadFinance=hasPermission('order.financial.read');
 
@@ -245,7 +246,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                   <article><small>مانده قابل پرداخت</small><b>{money(payments.totals?.outstandingMinor??detail.order.grandTotalMinor,detail.order.currencyCode)}</b></article>
                 </div>
                 <div className="order-section-heading"><div><b>تراکنش‌های پرداخت</b><small>ثبت رسید، بررسی و تأیید مالی با ثبت نام تأییدکننده و علت تصمیم</small></div></div>
-                {canReviewPayments&&(!detail.order.paymentMethod||['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod))&&<form className="order-payment-form" onSubmit={submitPayment}>
+                {canSubmitPayments&&(!detail.order.paymentMethod||['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod))&&<form className="order-payment-form" onSubmit={submitPayment}>
                   <b><Plus size={15}/> ثبت تراکنش جدید</b>
                   <div className="order-payment-form-grid">
                     <label>روش پرداخت<select value={paymentDraft.paymentMethod} onChange={event=>PaymentDraft(old=>({...old,paymentMethod:event.target.value}))}>{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='bank_transfer')&&<option value="bank_transfer">واریز بانکی</option>}{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='pay_on_delivery')&&<option value="pay_on_delivery">پرداخت هنگام تحویل</option>}{(!detail.order.paymentMethod||detail.order.paymentMethod==='mixed'||detail.order.paymentMethod==='other')&&<option value="other">سایر</option>}</select></label>
@@ -259,7 +260,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
                   </div>
                   <button className="primary" disabled={paymentBusy}>{paymentBusy?'در حال ثبت...':'ثبت برای بررسی مالی'}</button>
                 </form>}
-                {canReviewPayments&&detail.order.paymentMethod&&!['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod)&&<div className="order-finance-empty compact"><CheckCircle2 size={17}/><b>تأیید این روش پرداخت از مسیر درگاه یا سرویس کیف پول انجام می‌شود.</b><small>ثبت دستی تراکنش برای روش {methodLabels[detail.order.paymentMethod]||detail.order.paymentMethod} غیرفعال است تا تأیید تکراری یا مغایرت مالی ایجاد نشود.</small></div>}
+                {canSubmitPayments&&detail.order.paymentMethod&&!['bank_transfer','pay_on_delivery','other','mixed'].includes(detail.order.paymentMethod)&&<div className="order-finance-empty compact"><CheckCircle2 size={17}/><b>تأیید این روش پرداخت از مسیر درگاه یا سرویس کیف پول انجام می‌شود.</b><small>ثبت دستی تراکنش برای روش {methodLabels[detail.order.paymentMethod]||detail.order.paymentMethod} غیرفعال است تا تأیید تکراری یا مغایرت مالی ایجاد نشود.</small></div>}
                 <div className="order-payment-list">{(payments.items||[]).length===0?<div className="branch-empty compact">تراکنشی برای این سفارش ثبت نشده است.</div>:(payments.items as Payment[]).map(payment=><article key={payment._id}>
                   <div className="order-payment-icon"><CreditCard size={16}/></div>
                   <div className="order-payment-main"><b>{methodLabels[payment.paymentMethod]||payment.paymentMethod} · {money(payment.amountMinor,payment.currencyCode)}</b><small>مرجع: {payment.transactionReference} · {date(payment.occurredAt,language)}</small><small>{[payment.bankName,payment.payerName].filter(Boolean).join(' · ')||'—'} {payment.note?' · '+payment.note:''}</small>{payment.reviewNote&&<p>یادداشت بررسی: {payment.reviewNote}</p>}{payment.reviewedBy&&<small>بررسی‌کننده: {String(payment.reviewedBy)} · {date(payment.reviewedAt,language)}</small>}{payment.evidenceUrl&&<a href={payment.evidenceUrl} target="_blank" rel="noreferrer"><ExternalLink size={12}/> مشاهده رسید</a>}</div>
