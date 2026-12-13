@@ -42,7 +42,7 @@ A payment transaction stores:
 - Bank, payer, payment date, optional receipt URL, and submitter
 - Review status, reviewer, review time, and mandatory review note
 
-Transactions begin as `pending`. Finance users with `order.payment.review` may approve or reject them. Approval is serialized per order using a short-lived lock on the order-meta state record, so concurrent reviews cannot over-collect the order. A stale lock can be reclaimed after two minutes if a process crashes.
+Transactions begin as `pending`. Sales users with `order.payment.submit` may register evidence; finance users with `order.payment.review` may approve or reject it. The submitter cannot review their own transaction, even if they also hold a global administrator permission. Approval is serialized per order using a short-lived lock on the order-meta state record, so concurrent reviews cannot over-collect the order. A stale lock can be reclaimed after two minutes if a process crashes.
 
 Approved payment amounts may be partial, but their cumulative amount cannot exceed the order total. The order's payment projection becomes `partially_paid` until the approved total reaches the order total, then becomes `paid`. Rejected evidence does not alter the payment projection. Every approval that changes the projection is recorded through the existing append-only order-meta event pipeline; each payment record separately preserves its review audit.
 
@@ -67,9 +67,10 @@ A reviewed payment without a posted document remains visible as reviewed evidenc
 - `order.manage`: request pre-dispatch cancellation.
 - `order.assign`: zone manager order-to-branch assignment.
 - `order.financial.read`: view payment records, wallet transactions and posted financial documents.
-- `order.payment.review`: register and approve/reject manual payment evidence; granted by default to the finance staff role.
+- `order.payment.submit`: register manual payment evidence; granted by default to the sales staff role.
+- `order.payment.review`: approve/reject manual payment evidence; granted by default to the finance staff role.
 
-The core seed script creates the permission and adds it to existing active finance staff assignments. Managers can subsequently reduce an assignment's permissions through the staff-management workflow.
+The core seed script creates both permissions, adds `order.payment.submit` and financial read access to existing active sales assignments, and adds `order.payment.review` to existing active finance assignments. Managers can subsequently reduce an assignment's permissions through the staff-management workflow.
 
 ## Printing
 
