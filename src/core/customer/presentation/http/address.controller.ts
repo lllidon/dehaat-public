@@ -80,7 +80,7 @@ export class AddressController {
     }
     const location = body.location ?? existing.location;
     if (!location) throw new BadRequestException('Select the address location on the map before saving.');
-    const addressInput = await this.validateGeography({ ...body, location });
+    const addressInput = await this.validateGeography({ ...body, provinceCode: nextProvinceCode, cityCode: nextCityCode, location });
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }
