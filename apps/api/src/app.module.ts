@@ -11,6 +11,7 @@ import { BusinessRolesModule } from './modules/roles/roles.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
 import { CoreIntegrationModule } from './modules/core-integration/core-integration.module';
 import { ServiceIntegrationModule } from './modules/service-integration/service-integration.module';
+import { ProducerIntegrationModule } from './modules/producer-integration/producer-integration.module';
 import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
@@ -29,6 +30,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'], validate: validateEnvironment }),
     CoreIntegrationModule,
     ServiceIntegrationModule,
+    ProducerIntegrationModule,
     TenancyModule,
     AuthModule,
     HealthModule,
