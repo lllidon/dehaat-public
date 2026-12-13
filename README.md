@@ -6,9 +6,15 @@
 
 تا زمانی که تصمیم جداگانه‌ای تصویب نشده، این مخزن مرز محصول Business را نگه می‌دارد و می‌تواند API و پنل را در دو برنامه مستقل داخل یک مخزن میزبانی کند؛ برای نمونه apps/api و apps/panel. این هم‌مخزنی به معنی ادغام runtime، مجوزها یا منطق دامنه نیست. API و UI باید جداگانه build/deploy و از طریق API ارتباط داشته باشند.
 
-## وضعیت
+## وضعیت پیاده‌سازی
 
-مخزن فعلاً خالی است. مستندات بر اساس بررسی sarichain-back-business و sarichain-panel-business نوشته شده‌اند؛ هنوز کدی منتقل نشده است.
+- [x] ایجاد workspace اولیه NestJS در `apps/api` با پورت مستقل و Swagger.
+- [x] افزودن health endpoint مستقل از دیتابیس و Core.
+- [ ] انتقال و بازطراحی ماژول‌های عملیاتی از `sarichain-back-business`.
+- [ ] انتقال پنل از `sarichain-panel-business` به `apps/panel`.
+- [ ] تست یکپارچگی Core، tenant isolation و workflowهای مالی/انبار.
+
+این مخزن مرجع نهایی پیاده‌سازی Business است؛ مخازن قبلی فقط منابع مهاجرت و استخراج رفتار هستند.
 
 ## سه اصل معماری الزام‌آور
 
@@ -38,6 +44,18 @@ Core مرجع هویت، تأیید کسب‌وکار، Tenant Registry و کا�
 - sarichain-back-business: سرویس NestJS با ماژول‌های auth، tenancy، core-integration، catalog، customers، units، warehouses، inventory، sales، accounting، users، roles، audit و ماژول‌های رزرو/ناتمام.
 - sarichain-panel-business: رابط React/Vite برای داشبورد، مشتریان، کالاها، انبار، فاکتورها، حسابداری، تنظیمات و کاربران.
 - الگوی tenant-per-database و اتصال امن server-to-server از مستندات منبع حفظ شود.
+
+## راه‌اندازی API
+
+```bash
+npm install
+cp .env.example .env
+npm run dev:api
+```
+
+- API: `http://localhost:3101/api`
+- Health: `http://localhost:3101/api/health`
+- Swagger: `http://localhost:3101/docs`
 
 ## مستندات
 

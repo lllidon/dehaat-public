@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": { "node": ">=22" },
-  "workspaces": ["apps/api", "apps/panel"],
+  "workspaces": ["apps/api"],
   "scripts": {
     "dev:api": "npm run start:dev --workspace @dehaat/business-api",
     "build:api": "npm run build --workspace @dehaat/business-api",
