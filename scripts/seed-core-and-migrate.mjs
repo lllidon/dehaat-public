@@ -31,7 +31,7 @@ const permissions = [
  ['logistics.driver.read','مشاهده رانندگان'],['logistics.driver.manage','مدیریت رانندگان'],['logistics.vehicle.read','مشاهده ناوگان'],['logistics.vehicle.manage','مدیریت ناوگان'],['logistics.request.read','مشاهده درخواست‌های حمل'],['logistics.trip.read','مشاهده سفرهای حمل'],['logistics.trip.create','ایجاد حمل تجمیعی'],['logistics.trip.update','مدیریت وضعیت سفر'],
  ['analytics.sales.read','مشاهده تحلیل فروش'],['customer.address.create','ایجاد آدرس'],['customer.address.update','ویرایش آدرس'],['customer.address.delete','حذف آدرس'],
  ['catalog.product.read','مشاهده محصول'],['catalog.product.create','ایجاد محصول'],['catalog.product.update','ویرایش محصول'],['catalog.product.publish','انتشار محصول'],
- ['order.read','مشاهده سفارش'],['order.accept','پذیرش سفارش'],['order.deliver','تحویل سفارش'],['order.manage','مدیریت وضعیت سفارش'],['order.financial.read','مشاهده تراکنش‌های مالی سفارش'],
+ ['order.read','مشاهده سفارش'],['order.accept','پذیرش سفارش'],['order.deliver','تحویل سفارش'],['order.manage','مدیریت وضعیت سفارش'],['order.financial.read','مشاهده تراکنش‌های مالی سفارش'],['order.payment.submit','ثبت رسید پرداخت سفارش'],['order.payment.review','تأیید یا رد تراکنش پرداخت سفارش'],
  ['inspection.create','ثبت بازرسی'],['inspection.approve','تأیید بازرسی'],
  ['wallet.read','مشاهده کیف پول'],['wallet.manage','مدیریت کیف پول'],['wallet.settle','تسویه مالی'],['wallet.currency.manage','مدیریت واحدهای مالی و نرخ تبدیل'],['wallet.document.read','مشاهده اسناد مالی'],['wallet.reconcile','تطبیق و کنترل دفتر کل'],['wallet.adjust','ثبت اصلاحیه مالی'],['wallet.credit.manage','مدیریت اعتبار کیف پول'],['wallet.transfer','انتقال بین کیف پول‌ها'],
  ['role.assign','تخصیص نقش'],['role.revoke','لغو نقش'],
@@ -59,13 +59,15 @@ const mappings = {
  business_owner:['catalog.product.read','catalog.product.create','catalog.product.update','order.read','order.accept'],
  business_staff:['catalog.product.read','order.read'],
  support:['customer.address.read','order.read'],
- finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read','order.financial.read'],
+ finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read','order.financial.read','order.payment.review'],
  regional_manager:['inspection.create','inspection.approve','order.read'],
 };
 for (const [roleCode,codes] of Object.entries(mappings)) for (const code of codes) {
  const roleId=roleIds.get(roleCode), permissionId=permissionIds.get(code);
  if(roleId&&permissionId) await db.collection('role_permissions').updateOne({roleId,permissionId},{$setOnInsert:{roleId,permissionId,createdAt:new Date(),updatedAt:new Date()}},{upsert:true});
 }
+await db.collection('staff_assignments').updateMany({roleCode:'finance',status:'active'},{$addToSet:{permissions:'order.payment.review'},$set:{updatedAt:new Date()}});
+await db.collection('staff_assignments').updateMany({roleCode:'sales',status:'active'},{$addToSet:{permissions:{$each:['order.financial.read','order.payment.submit']}},$set:{updatedAt:new Date()}});
 const currencies = [
  {code:'KARSA',name:'کارسا',symbol:'کارسا',decimals:0,isBase:true,isActive:true,description:'واحد اعتباری داخلی پلتفرم دهات.'},
  {code:'IRR',name:'ریال',symbol:'ریال',decimals:0,isBase:false,isActive:true,description:'واحد پول رسمی ریال.'},

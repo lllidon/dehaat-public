@@ -333,6 +333,26 @@ const salesStaffCreateResponse = await fetch(baseUrl + '/panel/structure/staff',
 });
 assert.equal(salesStaffCreateResponse.status, 201, 'Branch manager must be able to create sales staff in their own branch. HTTP ' + salesStaffCreateResponse.status + ': ' + await salesStaffCreateResponse.clone().text());
 
+
+
+const salesLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'smoke-sari-sales@example.com', password: 'SmokeSales#2026' }),
+});
+assert.equal(salesLoginResponse.status, 200);
+const salesLogin = await readJson(salesLoginResponse);
+const salesAuthorization = { ...authorization, Authorization: 'Bearer ' + salesLogin.accessToken };
+
+const financeStaffCreateResponse = await fetch(baseUrl + '/panel/structure/staff', {
+  method: 'POST', headers: sariManagerAuthorization,
+  body: JSON.stringify({
+    email: 'smoke-sari-finance@example.com', username: 'smoke.sari.finance',
+    password: 'SmokeFinance#2026', firstName: 'Sari', lastName: 'Finance',
+    zoneId: zone._id, branchId: sariBranch._id, roleCode: 'finance',
+  }),
+});
+assert.equal(financeStaffCreateResponse.status, 201, 'Branch manager must be able to create finance staff in their own branch.');
+
 const babolManagerLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ email: 'smoke-babol-manager@example.com', password: 'SmokeBabol#2026' }),
@@ -345,7 +365,83 @@ assert.equal(babolSharedCustomersResponse.status, 200);
 const babolSharedCustomers = await readJson(babolSharedCustomersResponse);
 assert.ok(babolSharedCustomers.items.some((item) => item.id === zonedCustomer.id), 'Babol branch must see the same zone customers as Sari.');
 
+
+const financeLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'smoke-sari-finance@example.com', password: 'SmokeFinance#2026' }),
+});
+assert.equal(financeLoginResponse.status, 200);
+const financeLogin = await readJson(financeLoginResponse);
+const financeAuthorization = { ...authorization, Authorization: 'Bearer ' + financeLogin.accessToken };
+
 const scopedOrdersResponse = await fetch(baseUrl + '/panel/orders', { headers: sariManagerAuthorization });
 assert.equal(scopedOrdersResponse.status, 200, 'Branch manager must have access to the branch-scoped order board.');
+
+
+const orderResponse = await fetch(baseUrl + '/integration/orders', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'x-core-integration-key': 'ci-core-integration-key-for-smoke-tests-2026' },
+  body: JSON.stringify({
+    channel: 'b2c', sourceSystem: 'dehaat-b2c', idempotencyKey: 'ci:smoke:payment:order',
+    buyerType: 'customer', buyerId: zonedCustomer.id, branchId: sariBranch._id,
+    buyerSnapshot: { name: 'Zone Customer', mobile: '+989121234567' },
+    paymentMethod: 'bank_transfer', paymentTerms: 'prepaid', currencyCode: 'KARSA',
+    items: [{ productName: 'Smoke Product', quantityMilli: 1000, unitCode: 'EA', unitName: 'عدد', baseUnitCode: 'EA', sellerUnitPriceMinor: 100, customerUnitPriceMinor: 100 }],
+  }),
+});
+assert.equal(orderResponse.status, 201, 'Trusted integration must create an order.');
+const paymentOrder = await readJson(orderResponse);
+const paymentOrderCode = paymentOrder.order.orderCode;
+
+const branchOrderResponse = await fetch(baseUrl + '/panel/orders', { headers: sariManagerAuthorization });
+assert.equal(branchOrderResponse.status, 200);
+assert.ok((await readJson(branchOrderResponse)).items.some(item => item.order.orderCode === paymentOrderCode));
+
+const deniedPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
+  method: 'POST', headers: sariManagerAuthorization,
+  body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 40, currencyCode: 'KARSA', transactionReference: 'CI-UNAUTHORIZED-01', idempotencyKey: paymentOrderCode + ':payment:denied' }),
+});
+assert.equal(deniedPaymentResponse.status, 403, 'A branch manager without finance permission cannot register payment evidence.');
+
+const firstPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
+  method: 'POST', headers: salesAuthorization,
+  body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 40, currencyCode: 'KARSA', transactionReference: 'CI-BANK-001', idempotencyKey: paymentOrderCode + ':payment:first' }),
+});
+assert.equal(firstPaymentResponse.status, 201);
+const firstPayment = await readJson(firstPaymentResponse);
+const firstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + firstPayment.payment._id + '/review', {
+  method: 'POST', headers: salesAuthorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'The submitter must not approve their own receipt.' }),
+});
+assert.equal(firstReviewResponse.status, 403, 'Sales staff cannot review payment transactions; finance approval is a separate permission.');
+const financeFirstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + firstPayment.payment._id + '/review', {
+  method: 'POST', headers: financeAuthorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'CI finance reviewer verified the receipt and amount.' }),
+});
+assert.equal(financeFirstReviewResponse.status, 201);
+assert.equal((await readJson(financeFirstReviewResponse)).paymentStatus, 'partially_paid');
+
+const secondPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
+  method: 'POST', headers: salesAuthorization,
+  body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 60, currencyCode: 'KARSA', transactionReference: 'CI-BANK-002', idempotencyKey: paymentOrderCode + ':payment:second' }),
+});
+assert.equal(secondPaymentResponse.status, 201);
+const secondPayment = await readJson(secondPaymentResponse);
+const secondReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + secondPayment.payment._id + '/review', {
+  method: 'POST', headers: financeAuthorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'Remaining CI receipt verified.' }),
+});
+assert.equal(secondReviewResponse.status, 201);
+const secondReview = await readJson(secondReviewResponse);
+assert.equal(secondReview.paymentStatus, 'paid');
+assert.equal(secondReview.outstandingMinor, 0);
+
+const paymentSummaryResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', { headers: financeAuthorization });
+assert.equal(paymentSummaryResponse.status, 200);
+const paymentSummary = await readJson(paymentSummaryResponse);
+assert.equal(paymentSummary.totals.approvedAmountMinor, 100);
+assert.equal(paymentSummary.totals.outstandingMinor, 0);
+const paymentMetaResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/meta', { headers: financeAuthorization });
+assert.equal((await readJson(paymentMetaResponse)).paymentStatus, 'paid');
 
 console.log('Core landing, Swagger, HTTP and MongoDB smoke tests passed.');

@@ -19,6 +19,8 @@ import {
   OrderMetaProcessingStatus,
   OrderMetaRecordType,
   OrderMetaScope,
+  OrderPaymentMethod,
+  OrderPaymentTerms,
   OrderPaymentStatus,
   OrderRefundStatus,
   OrderShipmentStatus,
@@ -34,8 +36,9 @@ import {
   OrderMetaRecord,
   OrderRecord,
   OrderBranchAssignmentRecord,
+  OrderPaymentTransactionRecord,
 } from './infrastructure/persistence/order.schema';
-import { AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto } from './presentation/http/dto/order.dto';
+import { AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto, CreateOrderPaymentTransactionDto, ReviewOrderPaymentTransactionDto } from './presentation/http/dto/order.dto';
 import { WalletService } from '../wallet/wallet.service';
 import { BranchDirectory } from '../branch-network/application/branch-network.service';
 import { CustomerRecord } from '../customer/infrastructure/persistence/customer.schema';
@@ -131,6 +134,7 @@ export class OrderService implements OnModuleInit {
     @InjectModel(OrderCreationJobRecord.name) private readonly creationJobs: Model<OrderCreationJobRecord>,
     @InjectModel(OrderMetaRecord.name) private readonly meta: Model<OrderMetaRecord>,
     @InjectModel(OrderBranchAssignmentRecord.name) private readonly branchAssignments: Model<OrderBranchAssignmentRecord>,
+    @InjectModel(OrderPaymentTransactionRecord.name) private readonly paymentTransactions: Model<OrderPaymentTransactionRecord>,
     @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     private readonly branchDirectory: BranchDirectory,
     private readonly wallet: WalletService,
@@ -946,6 +950,295 @@ export class OrderService implements OnModuleInit {
       { new: true },
     ).exec();
     return { event: applied, duplicate: false };
+  }
+
+
+  async listPaymentTransactions(orderCode: string) {
+    this.assertOrderCode(orderCode);
+    const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).select('grandTotalMinor currencyCode').lean().exec();
+    if (!order) throw new NotFoundException('Order not found.');
+    const items = await this.paymentTransactions.find({ orderCode }).sort({ createdAt: -1, _id: -1 }).lean().exec();
+    const approvedAmountMinor = items.filter(item => item.status === 'approved').reduce((sum, item) => sum + item.amountMinor, 0);
+    const pendingAmountMinor = items.filter(item => item.status === 'pending').reduce((sum, item) => sum + item.amountMinor, 0);
+    return {
+      orderCode,
+      items,
+      totals: {
+        currencyCode: order.currencyCode,
+        grandTotalMinor: order.grandTotalMinor,
+        approvedAmountMinor,
+        pendingAmountMinor,
+        outstandingMinor: Math.max(0, order.grandTotalMinor - approvedAmountMinor),
+      },
+    };
+  }
+
+  async createPaymentTransaction(orderCode: string, dto: CreateOrderPaymentTransactionDto, actor: OrderActor) {
+    this.assertOrderCode(orderCode);
+    const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).lean().exec();
+    if (!order) throw new NotFoundException('Order not found.');
+    const manualMethods = [OrderPaymentMethod.BANK_TRANSFER, OrderPaymentMethod.PAY_ON_DELIVERY, OrderPaymentMethod.OTHER];
+    if (!manualMethods.includes(dto.paymentMethod)) {
+      throw new BadRequestException('Only bank transfer, pay-on-delivery and other manually verifiable payments can be reviewed in the panel.');
+    }
+    if (order.paymentMethod && order.paymentMethod !== OrderPaymentMethod.MIXED && order.paymentMethod !== dto.paymentMethod) {
+      throw new BadRequestException('The submitted payment method does not match the order payment method.');
+    }
+    const currencyCode = dto.currencyCode.trim().toUpperCase();
+    if (currencyCode !== order.currencyCode) throw new BadRequestException('Payment currency must match the order currency.');
+    if (!Number.isSafeInteger(dto.amountMinor) || dto.amountMinor <= 0) throw new BadRequestException('Payment amount must be a positive safe integer.');
+
+    const requestFingerprint = fingerprint({
+      orderCode,
+      paymentMethod: dto.paymentMethod,
+      amountMinor: dto.amountMinor,
+      currencyCode,
+      transactionReference: dto.transactionReference.trim(),
+      bankName: dto.bankName?.trim() ?? null,
+      payerName: dto.payerName?.trim() ?? null,
+      occurredAt: dto.occurredAt ?? null,
+      evidenceUrl: dto.evidenceUrl ?? null,
+      note: dto.note?.trim() ?? null,
+    });
+    const existing = await this.paymentTransactions.findOne({ idempotencyKey: dto.idempotencyKey }).lean().exec();
+    if (existing) {
+      if (existing.requestFingerprint !== requestFingerprint) throw new ConflictException('This payment idempotency key was already used with different details.');
+      return { payment: existing, duplicate: true };
+    }
+
+    // Serialize receipt registration with reviews so pending reservations cannot overbook the order balance.
+    const lockId = new Types.ObjectId();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
+    const state = await this.meta.findOneAndUpdate(
+      {
+        orderCode,
+        recordType: OrderMetaRecordType.STATE,
+        $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
+      },
+      { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
+      { new: true },
+    ).exec();
+    if (!state) throw new ConflictException('Another payment registration or review is in progress for this order. Retry shortly.');
+
+    try {
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('Payment evidence cannot be registered for a cancelled, rejected or closed order.');
+      }
+      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.PARTIALLY_PAID].includes(state.paymentStatus as OrderPaymentStatus)) {
+        throw new ConflictException('This order is not accepting additional manual payment evidence.');
+      }
+      const deliveryComplete = [OrderStatus.DELIVERED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus);
+      if ((dto.paymentMethod === OrderPaymentMethod.PAY_ON_DELIVERY || order.paymentTerms === OrderPaymentTerms.AFTER_DELIVERY) && !deliveryComplete) {
+        throw new ConflictException('Payment evidence for pay-on-delivery or after-delivery terms can only be registered after delivery.');
+      }
+      const approvedPayments = await this.paymentTransactions.find({ orderCode, status: 'approved' }).select('amountMinor').lean().exec();
+      if (state.paymentStatus === OrderPaymentStatus.PARTIALLY_PAID && approvedPayments.length === 0) {
+        throw new ConflictException('An externally partially-paid order must be reconciled before manual receipts can be added.');
+      }
+      const pendingPayments = await this.paymentTransactions.find({ orderCode, status: 'pending' }).select('amountMinor').lean().exec();
+      const reservedAmountMinor = [...approvedPayments, ...pendingPayments].reduce((sum, item) => sum + item.amountMinor, 0);
+      if (reservedAmountMinor + dto.amountMinor > order.grandTotalMinor) {
+        throw new ConflictException('The submitted payment exceeds the remaining order balance after approved and pending receipts.');
+      }
+
+      try {
+        const payment = await this.paymentTransactions.create({
+          orderId: order._id,
+          orderCode,
+          paymentMethod: dto.paymentMethod,
+          amountMinor: dto.amountMinor,
+          currencyCode,
+          transactionReference: dto.transactionReference.trim(),
+          bankName: dto.bankName?.trim() || undefined,
+          payerName: dto.payerName?.trim() || undefined,
+          occurredAt: dto.occurredAt ? new Date(dto.occurredAt) : new Date(),
+          evidenceUrl: dto.evidenceUrl?.trim() || undefined,
+          note: dto.note?.trim() || undefined,
+          idempotencyKey: dto.idempotencyKey,
+          requestFingerprint,
+          status: 'pending',
+          submittedBy: objectId(actor.actorId),
+        });
+        return { payment: payment.toObject(), duplicate: false };
+      } catch (error: any) {
+        if (error?.code !== 11000) throw error;
+        const duplicate = await this.paymentTransactions.findOne({ idempotencyKey: dto.idempotencyKey }).lean().exec();
+        if (duplicate?.requestFingerprint === requestFingerprint) return { payment: duplicate, duplicate: true };
+        throw new ConflictException('This transaction reference or idempotency key has already been registered.');
+      }
+    } finally {
+      await this.meta.updateOne(
+        { orderCode, recordType: OrderMetaRecordType.STATE, paymentReviewLockId: lockId },
+        { $set: { paymentReviewLockId: null, paymentReviewLockAt: null } },
+      ).exec();
+    }
+  }
+
+  async cancelOrderFromPanel(orderCode: string, dto: CreateOrderMetaEventDto, actor: OrderActor) {
+    this.assertOrderCode(orderCode);
+    const lockId = new Types.ObjectId();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
+    const state = await this.meta.findOneAndUpdate(
+      {
+        orderCode,
+        recordType: OrderMetaRecordType.STATE,
+        $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
+      },
+      { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
+      { new: true },
+    ).exec();
+    if (!state) throw new ConflictException('A payment registration or review is in progress for this order. Retry shortly.');
+
+    try {
+      if (![OrderStatus.PENDING_ACCEPTANCE, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY_FOR_DISPATCH].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('An order cannot be cancelled after transport has started or the order has been delivered.');
+      }
+      if ([OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID, OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED].includes(state.paymentStatus as OrderPaymentStatus)) {
+        throw new ConflictException('A paid or authorized order requires a verified void/refund workflow before cancellation.');
+      }
+      const paymentEvidence = await this.listPaymentTransactions(orderCode);
+      if (paymentEvidence.items.some(item => item.status === 'pending') || paymentEvidence.totals.approvedAmountMinor > 0) {
+        throw new ConflictException('Review or reverse the recorded payment evidence before cancelling this order.');
+      }
+      return this.applyMetaEvent(orderCode, {
+        ...dto,
+        scope: OrderMetaScope.ORDER,
+        toStatus: OrderStatus.CANCELLED,
+        sourceSystem: OrderSourceSystem.CORE_PANEL,
+      }, actor);
+    } finally {
+      await this.meta.updateOne(
+        { orderCode, recordType: OrderMetaRecordType.STATE, paymentReviewLockId: lockId },
+        { $set: { paymentReviewLockId: null, paymentReviewLockAt: null } },
+      ).exec();
+    }
+  }
+
+  async reviewPaymentTransaction(orderCode: string, paymentId: string, dto: ReviewOrderPaymentTransactionDto, actor: OrderActor) {
+    this.assertOrderCode(orderCode);
+    const paymentObjectId = objectId(paymentId);
+    if (!paymentObjectId) throw new BadRequestException('A valid payment transaction identifier is required.');
+    const payment = await this.paymentTransactions.findOne({ _id: paymentObjectId, orderCode }).exec();
+    if (!payment) throw new NotFoundException('Payment transaction not found.');
+    if (payment.status === dto.decision) return { payment: payment.toObject(), duplicate: true };
+    if (payment.status !== 'pending') throw new ConflictException('This payment transaction has already been reviewed.');
+    if (actor.actorId && payment.submittedBy && String(payment.submittedBy) === actor.actorId) {
+      throw new ConflictException('The user who submitted payment evidence cannot approve or reject the same transaction. A separate finance reviewer is required.');
+    }
+    if (!dto.reviewNote?.trim()) throw new BadRequestException('A review note is required.');
+
+    const reviewerId = objectId(actor.actorId);
+    if (dto.decision === 'rejected') {
+      const rejected = await this.paymentTransactions.findOneAndUpdate(
+        { _id: paymentObjectId, orderCode, status: 'pending' },
+        { $set: { status: 'rejected', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
+        { new: true },
+      ).lean().exec();
+      if (!rejected) throw new ConflictException('The payment transaction was concurrently reviewed.');
+      return { payment: rejected, duplicate: false };
+    }
+
+    // Serialize approvals for one order. A stale lock can be reclaimed after a process crash.
+    const lockId = new Types.ObjectId();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
+    const state = await this.meta.findOneAndUpdate(
+      {
+        orderCode,
+        recordType: OrderMetaRecordType.STATE,
+        $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
+      },
+      { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
+      { new: true },
+    ).exec();
+    if (!state) throw new ConflictException('Another payment review is in progress for this order. Retry shortly.');
+
+    try {
+      const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).lean().exec();
+      if (!order) throw new NotFoundException('Order not found.');
+      const currentStatus = state.paymentStatus;
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('Payment cannot be approved for a cancelled, rejected or closed order.');
+      }
+      const deliveryComplete = [OrderStatus.DELIVERED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus);
+      if ((payment.paymentMethod === OrderPaymentMethod.PAY_ON_DELIVERY || order.paymentTerms === OrderPaymentTerms.AFTER_DELIVERY) && !deliveryComplete) {
+        throw new ConflictException('Pay-on-delivery or after-delivery payment cannot be approved before delivery.');
+      }
+      const approvalEventKey = 'payment:' + String(payment._id) + ':approved';
+      const priorApprovalEvent = await this.meta.findOne({
+        recordType: OrderMetaRecordType.EVENT,
+        sourceSystem: OrderSourceSystem.CORE_PANEL,
+        idempotencyKey: approvalEventKey,
+      }).lean().exec();
+      if (currentStatus === OrderPaymentStatus.PAID && priorApprovalEvent?.toStatus === OrderPaymentStatus.PAID && priorApprovalEvent.processingStatus !== OrderMetaProcessingStatus.REJECTED) {
+        const previousApproved = await this.paymentTransactions.find({ orderCode, status: 'approved', _id: { $ne: paymentObjectId } }).select('amountMinor').lean().exec();
+        const recoveredAmount = previousApproved.reduce((sum, item) => sum + item.amountMinor, 0) + payment.amountMinor;
+        if (recoveredAmount !== order.grandTotalMinor) throw new ConflictException('The payment approval recovery does not reconcile to the order total.');
+        if (priorApprovalEvent.processingStatus === OrderMetaProcessingStatus.PENDING) {
+          await this.meta.updateOne({ _id: priorApprovalEvent._id, processingStatus: OrderMetaProcessingStatus.PENDING }, { $set: { processingStatus: OrderMetaProcessingStatus.APPLIED, appliedAt: new Date() } }).exec();
+        }
+        const recoveredPayment = await this.paymentTransactions.findOneAndUpdate(
+          { _id: paymentObjectId, orderCode, status: 'pending' },
+          { $set: { status: 'approved', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
+          { new: true },
+        ).lean().exec();
+        if (!recoveredPayment) throw new ConflictException('The interrupted payment approval could not be recovered.');
+        return { payment: recoveredPayment, paymentStatus: OrderPaymentStatus.PAID, approvedAmountMinor: recoveredAmount, outstandingMinor: 0, duplicate: true };
+      }
+      if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.PARTIALLY_PAID].includes(currentStatus as OrderPaymentStatus)) {
+        throw new ConflictException('This order is not in a state that accepts manual payment approval.');
+      }
+      const approved = await this.paymentTransactions.find({ orderCode, status: 'approved', _id: { $ne: paymentObjectId } }).select('amountMinor').lean().exec();
+      if (currentStatus === OrderPaymentStatus.PARTIALLY_PAID && approved.length === 0 && !priorApprovalEvent) {
+        throw new ConflictException('An externally partially-paid order must be reconciled before this manual transaction can be approved.');
+      }
+      const approvedAmountMinor = approved.reduce((sum, item) => sum + item.amountMinor, 0);
+      const nextPaidAmount = approvedAmountMinor + payment.amountMinor;
+      if (nextPaidAmount > order.grandTotalMinor) throw new ConflictException('Approving this transaction would overpay the order.');
+      const nextStatus = nextPaidAmount >= order.grandTotalMinor ? OrderPaymentStatus.PAID : OrderPaymentStatus.PARTIALLY_PAID;
+
+      if (nextStatus !== currentStatus) {
+        await this.applyMetaEvent(orderCode, {
+          scope: OrderMetaScope.PAYMENT,
+          eventType: 'payment.transaction.approved',
+          toStatus: nextStatus,
+          idempotencyKey: 'payment:' + String(payment._id) + ':approved',
+          reason: dto.reviewNote.trim(),
+          metadata: {
+            paymentTransactionId: String(payment._id),
+            transactionReference: payment.transactionReference,
+            paymentMethod: payment.paymentMethod,
+            amountMinor: payment.amountMinor,
+            currencyCode: payment.currencyCode,
+            occurredAt: payment.occurredAt,
+            evidenceUrl: payment.evidenceUrl ?? null,
+          },
+          sourceSystem: OrderSourceSystem.CORE_PANEL,
+        }, actor);
+      }
+
+      const approvedPayment = await this.paymentTransactions.findOneAndUpdate(
+        { _id: paymentObjectId, orderCode, status: 'pending' },
+        { $set: { status: 'approved', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
+        { new: true },
+      ).lean().exec();
+      if (!approvedPayment) {
+        const latest = await this.paymentTransactions.findById(paymentObjectId).lean().exec();
+        if (latest?.status !== 'approved') throw new ConflictException('The payment transaction was concurrently reviewed.');
+        return { payment: latest, duplicate: true };
+      }
+      return {
+        payment: approvedPayment,
+        paymentStatus: nextStatus,
+        approvedAmountMinor: nextPaidAmount,
+        outstandingMinor: Math.max(0, order.grandTotalMinor - nextPaidAmount),
+        duplicate: false,
+      };
+    } finally {
+      await this.meta.updateOne(
+        { orderCode, recordType: OrderMetaRecordType.STATE, paymentReviewLockId: lockId },
+        { $set: { paymentReviewLockId: null, paymentReviewLockAt: null } },
+      ).exec();
+    }
   }
 
   async financialDocuments(orderCode: string) {

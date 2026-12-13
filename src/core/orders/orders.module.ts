@@ -17,6 +17,8 @@ import {
   OrderSchema,
   OrderBranchAssignmentRecord,
   OrderBranchAssignmentSchema,
+  OrderPaymentTransactionRecord,
+  OrderPaymentTransactionSchema,
 } from './infrastructure/persistence/order.schema';
 import { OrderService } from './order.service';
 import { OrderIntegrationController, PanelOrderController } from './presentation/http/order.controller';
@@ -35,6 +37,7 @@ import { CustomerRecord, CustomerSchema } from '../customer/infrastructure/persi
       { name: OrderCreationJobRecord.name, schema: OrderCreationJobSchema },
       { name: OrderMetaRecord.name, schema: OrderMetaSchema },
       { name: OrderBranchAssignmentRecord.name, schema: OrderBranchAssignmentSchema },
+      { name: OrderPaymentTransactionRecord.name, schema: OrderPaymentTransactionSchema },
       { name: CustomerRecord.name, schema: CustomerSchema },
     ]),
   ],
