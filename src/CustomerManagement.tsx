@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { AlertCircle, Download, Eye, MapPin, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Users, X, Star } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
+import AddressMapPicker, { type GeoPoint } from './AddressMapPicker';
 
 type Customer = {
   id: string; firstName: string; lastName: string; mobile: string; nationalId?: string;
@@ -12,11 +13,11 @@ type Customer = {
 type Page = { items: Customer[]; page: number; limit: number; total: number; totalPages: number };
 type Editor = { mode: 'create' | 'edit' | 'view' | 'archive'; customer?: Customer } | null;
 type Draft = Omit<Partial<Customer>, 'status'> & { status: 'active' | 'inactive' };
-type Option = { code: string; name: string; provinceCode?: string };
+type Option = { code: string; name: string; provinceCode?: string; latitude?: number; longitude?: number };
 type Address = {
   _id?: string; id?: string; localKey: string; title: string; type: string;
   provinceCode: string; cityCode: string; province: string; city: string;
-  fullAddress: string; postalCode: string; isDefault: boolean; _deleted?: boolean;
+  fullAddress: string; postalCode: string; isDefault: boolean; location?: GeoPoint; _deleted?: boolean;
 };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const emptyDraft: Draft = { firstName: '', lastName: '', mobile: '', nationalId: '', email: '', organization: '', notes: '', status: 'active' };
@@ -46,8 +47,10 @@ const addressId = (address: Address) => String(address._id || address.id || '');
 const dateAddress = (a: Address) => ({
   title: a.title, type: a.type, provinceCode: a.provinceCode, cityCode: a.cityCode,
   province: a.province, city: a.city, fullAddress: a.fullAddress, postalCode: a.postalCode,
-  isDefault: a.isDefault
+  isDefault: a.isDefault, location: a.location
 });
+
+const isValidGeoPoint = (location?: GeoPoint) => Boolean(location && location.type === 'Point' && Array.isArray(location.coordinates) && location.coordinates.length === 2 && Number.isFinite(location.coordinates[0]) && Number.isFinite(location.coordinates[1]) && Math.abs(location.coordinates[0]) <= 180 && Math.abs(location.coordinates[1]) <= 90);
 
 async function request(path: string, token: string, init: RequestInit = {}) {
   const response = await fetch(API_BASE + path, { ...init, headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...init.headers } });
@@ -185,7 +188,8 @@ export default function CustomerManagement({ session, language }: { session: Aut
       if (!isIranMobile(draft.mobile || '')) { ErrorText(tx('شماره همراه باید با ۰۹ شروع شود و ۱۱ رقم داشته باشد.','Enter a valid Iranian mobile number starting with 09 (11 digits).')); Saving(false); return; }
       if (!isValidNationalId(draft.nationalId || '')) { ErrorText(tx('کد ملی معتبر نیست.','National ID checksum is invalid.')); Saving(false); return; }
       if (!activeAddresses.length) { ErrorText(tx('حداقل یک نشانی باید ثبت شود.','At least one address is required.')); Saving(false); return; }
-      if (activeAddresses.some(a => !a.title.trim() || !a.provinceCode || !a.cityCode || !a.fullAddress.trim())) { ErrorText(tx('عنوان، استان، شهر و نشانی هر آدرس الزامی است.','Address title, province, city and full address are required.')); Saving(false); return; }
+      if (activeAddresses.some(a => !a.title.trim() || !a.provinceCode || !a.cityCode || !a.fullAddress.trim() || !isValidGeoPoint(a.location))) { ErrorText(tx('عنوان، استان، شهر و نشانی هر آدرس الزامی است.','Address title, province, city and full address are required.')); Saving(false); return; }
+      if (activeAddresses.some(a => !isValidGeoPoint(a.location))) { ErrorText(tx('برای هر نشانی، انتخاب نقطه روی نقشه الزامی است.','Select a point on the map for every address.')); Saving(false); return; }
       if (activeAddresses.filter(a => a.isDefault).length !== 1) { ErrorText(tx('دقیقاً یک آدرس باید پیش‌فرض باشد.','Exactly one address must be the default.')); Saving(false); return; }
     }
     const defaultAddress = activeAddresses.find(a => a.isDefault);
@@ -269,17 +273,18 @@ export default function CustomerManagement({ session, language }: { session: Aut
         <section className="customer-address-section">
           <div className="customer-address-heading"><div><h3><MapPin size={17}/>{tx('نشانی‌های مشتری','Customer addresses')}</h3><p>{tx('حداقل یک نشانی ثبت کنید و یکی را به‌عنوان پیش‌فرض انتخاب کنید.','Add at least one address and select exactly one default.')}</p></div>{editor.mode!=='view'&&canManageAddresses&&<button type="button" className="iam-secondary" onClick={addAddress}><Plus size={15}/>{tx('افزودن نشانی','Add address')}</button>}</div>
           {addressLoading&&<div className="iam-loading"><RefreshCw size={16}/>{tx('در حال دریافت نشانی‌ها...','Loading addresses...')}</div>}
-          {addresses.map((address,index)=>address._deleted?null:<article className={'customer-address-card '+(address.isDefault?'is-default':'')} key={address.localKey}>
+          {addresses.map((address,index)=>{ if(address._deleted) return null; const selectedCity=(cities[address.provinceCode]||[]).find(city=>city.code===address.cityCode); const selectedProvince=provinces.find(province=>province.code===address.provinceCode); const cityCenterAvailable=Number.isFinite(selectedCity?.latitude)&&Number.isFinite(selectedCity?.longitude); return (<article className={'customer-address-card '+(address.isDefault?'is-default':'')} key={address.localKey}>
             <div className="customer-address-card-head"><b>{tx('نشانی','Address')} {index+1}</b>{address.isDefault?<span className="customer-default-label"><Star size={13} fill="currentColor"/>{tx('پیش‌فرض','Default')}</span>:editor.mode!=='view'&&canManageAddresses?<button type="button" className="customer-make-default" onClick={()=>setDefaultAddress(address.localKey)}>{tx('انتخاب به‌عنوان پیش‌فرض','Set as default')}</button>:null}{editor.mode!=='view'&&canManageAddresses&&<button type="button" className="customer-remove-address" onClick={()=>removeAddress(address.localKey)} title={tx('حذف نشانی','Remove address')}><Trash2 size={15}/></button>}</div>
             <div className="iam-form-grid">
               <label className="required">{tx('عنوان نشانی','Address title')}<input required maxLength={80} disabled={editor.mode==='view'} placeholder={tx('مثلاً منزل، محل کار','e.g. Home, Office')} value={address.title} onChange={e=>updateAddress(address.localKey,{title:e.target.value})}/></label>
               <label>{tx('نوع نشانی','Address type')}<select disabled={editor.mode==='view'} value={address.type} onChange={e=>updateAddress(address.localKey,{type:e.target.value})}>{Object.entries(addressTypes).map(([key,names])=><option key={key} value={key}>{tx(names[0],names[1])}</option>)}</select></label>
-              <label className="required">{tx('استان','Province')}<select required disabled={editor.mode==='view'} value={address.provinceCode} onChange={e=>{const province=provinces.find(p=>p.code===e.target.value);updateAddress(address.localKey,{provinceCode:e.target.value,province:province?.name||'',cityCode:'',city:''});void loadCities(e.target.value);}}><option value="">{tx('انتخاب استان','Select province')}</option>{provinces.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
-              <label className="required">{tx('شهر','City')}<select required disabled={editor.mode==='view'||!address.provinceCode} value={address.cityCode} onChange={e=>{const city=(cities[address.provinceCode]||[]).find(c=>c.code===e.target.value);updateAddress(address.localKey,{cityCode:e.target.value,city:city?.name||''});}}><option value="">{tx('ابتدا استان را انتخاب کنید','Select province first')}</option>{(cities[address.provinceCode]||[]).map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+              <label className="required">{tx('استان','Province')}<select required disabled={editor.mode==='view'} value={address.provinceCode} onChange={e=>{const province=provinces.find(p=>p.code===e.target.value);updateAddress(address.localKey,{provinceCode:e.target.value,province:province?.name||'',cityCode:'',city:'',location:undefined});void loadCities(e.target.value);}}><option value="">{tx('انتخاب استان','Select province')}</option>{provinces.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}</select></label>
+              <label className="required">{tx('شهر','City')}<select required disabled={editor.mode==='view'||!address.provinceCode} value={address.cityCode} onChange={e=>{const city=(cities[address.provinceCode]||[]).find(c=>c.code===e.target.value);updateAddress(address.localKey,{cityCode:e.target.value,city:city?.name||'',location:undefined});}}><option value="">{tx('ابتدا استان را انتخاب کنید','Select province first')}</option>{(cities[address.provinceCode]||[]).map(c=><option key={c.code} value={c.code}>{c.name}</option>)}</select></label>
+              <div className="customer-map-field span-two"><div className="customer-map-heading"><b>{tx('موقعیت جغرافیایی روی نقشه','Geographic location on map')} <em>*</em></b><small>{tx('پس از انتخاب شهر، نقشه روی محدوده آن متمرکز می‌شود. نقطه دقیق نشانی را مشخص کنید.','After selecting a city, the map centers on it. Select the exact address location.')}</small></div><AddressMapPicker cityKey={address.provinceCode+':'+address.cityCode} centerLatitude={selectedCity?.latitude} centerLongitude={selectedCity?.longitude} fallbackLatitude={selectedProvince?.latitude} fallbackLongitude={selectedProvince?.longitude} zoom={cityCenterAvailable?14:9} location={address.location} disabled={editor.mode==='view'||!address.cityCode} language={language} onChange={location=>updateAddress(address.localKey,{location})}/>{!address.cityCode&&<small className="customer-map-help">{tx('برای فعال شدن نقشه ابتدا استان و شهر را انتخاب کنید.','Select a province and city to enable the map.')}</small>}{address.cityCode&&!cityCenterAvailable&&<small className="customer-map-help">{tx('مختصات مرکز این شهر در داده مرجع موجود نیست؛ نقشه روی مرکز استان باز شده است. در صورت نیاز آن را روی شهر جابه‌جا کنید.','No city-center coordinate is available; the map opens at the province center. Pan to the city if needed.')}</small>}</div>
               <label className="span-two required">{tx('نشانی کامل','Full address')}<textarea required maxLength={1000} rows={2} disabled={editor.mode==='view'} value={address.fullAddress} onChange={e=>updateAddress(address.localKey,{fullAddress:e.target.value})}/></label>
               <label>{tx('کد پستی','Postal code')}<input maxLength={20} disabled={editor.mode==='view'} value={address.postalCode} onChange={e=>updateAddress(address.localKey,{postalCode:e.target.value})}/></label>
             </div>
-          </article>)}
+          </article>); })}
           {!addresses.filter(a=>!a._deleted).length&&<div className="customer-no-address">{tx('هنوز نشانی‌ای ثبت نشده است.','No address has been added yet.')}</div>}
         </section>
         <div className="iam-form-grid customer-notes"><label className="span-two">{tx('یادداشت داخلی','Internal notes')}<textarea maxLength={1000} disabled={editor.mode==='view'} value={draft.notes||''} onChange={e=>Draft(d=>({...d,notes:e.target.value}))}/></label>{editor.customer&&<div className="iam-readonly span-two"><b>{tx('شناسه مشتری','Customer ID')}</b><span className="ltr">{editor.customer.id}</span><small>{tx('ایجاد:','Created:')} {date(editor.customer.createdAt)} · {tx('آخرین بروزرسانی:','Updated:')} {date(editor.customer.updatedAt)}</small></div>}</div>
