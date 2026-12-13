@@ -35,7 +35,8 @@ export class ProviderService {
     const profile = await this.profiles.findOne({ _id: profileId, subjectId: member.sub, status: 'draft' }).exec();
     if (!profile) throw new NotFoundException('پیش‌نویس پروفایل پیدا نشد.');
     await this.identity.assertCapability(member.sub, 'service.profile.manage', profile.organizationId ?? undefined);
-    if (!profile.serviceTypes.length || !profile.serviceAreas.length) throw new BadRequestException('حداقل یک نوع خدمت و یک محدوده ارائه خدمت الزامی است.');
+    const validArea = profile.serviceAreas.some(area => Boolean(area.cityCode || area.provinceCode || (area.latitude != null && area.longitude != null)));
+    if (!profile.serviceTypes.length || !validArea) throw new BadRequestException('حداقل یک نوع خدمت و یک محدوده جغرافیایی معتبر الزامی است.');
     profile.status = 'pending_review';
     profile.submittedAt = new Date();
     return profile.save();

@@ -15,6 +15,25 @@ export class JobsService {
     @InjectModel(ProviderProfileRecord.name) private readonly profiles: Model<ProviderProfileRecord>,
   ) {}
 
+  private distanceKm(a: { latitude: number; longitude: number }, b: { latitude: number; longitude: number }) {
+    const radians = (value: number) => value * Math.PI / 180;
+    const dLat = radians(b.latitude - a.latitude), dLon = radians(b.longitude - a.longitude);
+    const x = Math.sin(dLat / 2) ** 2 + Math.cos(radians(a.latitude)) * Math.cos(radians(b.latitude)) * Math.sin(dLon / 2) ** 2;
+    return 6371 * 2 * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+  }
+
+  private servesLocation(profile: ProviderProfileRecord, location: CreateServiceRequestIntegrationDto['location']) {
+    return profile.serviceAreas.some(area => {
+      if (area.cityCode && location.cityCode && area.cityCode === location.cityCode) return true;
+      if (area.provinceCode && location.provinceCode && area.provinceCode === location.provinceCode && !area.cityCode) return true;
+      if (area.latitude != null && area.longitude != null) {
+        const radius = area.radiusKm && area.radiusKm > 0 ? area.radiusKm : 50;
+        return this.distanceKm({ latitude: area.latitude, longitude: area.longitude }, location) <= radius;
+      }
+      return !area.cityCode && !area.provinceCode && area.latitude == null && area.longitude == null;
+    });
+  }
+
   async createRequest(input: CreateServiceRequestIntegrationDto) {
     if (input.scheduledFrom && input.scheduledTo && new Date(input.scheduledFrom) >= new Date(input.scheduledTo)) {
       throw new BadRequestException('بازه زمانی درخواست معتبر نیست.');
@@ -37,8 +56,15 @@ export class JobsService {
       throw error;
     }
 
-    const candidates = await this.profiles.find({ status: 'approved', serviceTypes: input.serviceCode })
-      .select('_id').limit(100).lean().exec();
+    const matchingProfiles = await this.profiles.find({ status: 'approved', serviceTypes: input.serviceCode })
+      .limit(500).lean().exec();
+    const locationCandidates = matchingProfiles.filter(profile => this.servesLocation(profile, input.location));
+    const activeCounts = locationCandidates.length ? await this.assignments.aggregate([
+      { $match: { providerProfileId: { $in: locationCandidates.map(profile => profile._id) }, status: { $in: ['offered', 'accepted', 'in_progress'] } } },
+      { $group: { _id: '$providerProfileId', count: { $sum: 1 } } },
+    ]).exec() : [];
+    const counts = new Map(activeCounts.map(item => [String(item._id), item.count]));
+    const candidates = locationCandidates.filter(profile => (counts.get(String(profile._id)) ?? 0) < profile.capacity).slice(0, 100);
     if (candidates.length) {
       await this.assignments.bulkWrite(candidates.map(profile => ({
         updateOne: {
