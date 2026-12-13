@@ -14,6 +14,7 @@ import { WalletModule } from './wallet/wallet.module';
 import { OrdersModule } from './orders/orders.module';
 import { BranchNetworkModule } from './branch-network/branch-network.module';
 import { ProducerModule } from './producer/producer.module';
+import { ServiceProviderReviewModule } from './service-integration/service-provider-review.module';
 
-@Module({ imports: [HealthModule, IdentityModule, CustomerModule, OrganizationModule, ProducerModule, CatalogModule, GeographyModule, AuditModule, VisitorTrackingModule, DirectoryModule, LogisticsModule, AnalyticsModule, WalletModule, OrdersModule, BranchNetworkModule] })
+@Module({ imports: [HealthModule, IdentityModule, CustomerModule, OrganizationModule, ProducerModule, CatalogModule, GeographyModule, AuditModule, VisitorTrackingModule, DirectoryModule, LogisticsModule, AnalyticsModule, WalletModule, OrdersModule, BranchNetworkModule, ServiceProviderReviewModule] })
 export class CoreModule {}

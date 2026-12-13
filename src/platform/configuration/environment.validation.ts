@@ -20,6 +20,11 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   const integrationKey = typeof environment.CORE_INTEGRATION_API_KEY === 'string' ? environment.CORE_INTEGRATION_API_KEY.trim() : '';
   if (integrationKey && Buffer.byteLength(integrationKey, 'utf8') < 32) throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes when configured.');
 
+  const serviceApiUrl = typeof environment.SERVICE_API_URL === 'string' ? environment.SERVICE_API_URL.trim().replace(/\/+$/, '') : '';
+  const serviceIntegrationKey = typeof environment.SERVICE_INTEGRATION_API_KEY === 'string' ? environment.SERVICE_INTEGRATION_API_KEY.trim() : '';
+  if (Boolean(serviceApiUrl) !== Boolean(serviceIntegrationKey)) throw new Error('SERVICE_API_URL and SERVICE_INTEGRATION_API_KEY must be configured together.');
+  if (serviceApiUrl && (!/^https?:\/\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey, 'utf8') < 32)) throw new Error('SERVICE_API_URL must be valid and SERVICE_INTEGRATION_API_KEY must contain at least 32 bytes.');
+
   const memberSecret = typeof environment.MEMBER_ACCESS_TOKEN_SECRET === 'string' ? environment.MEMBER_ACCESS_TOKEN_SECRET.trim() : '';
   if (memberSecret && Buffer.byteLength(memberSecret, 'utf8') < 32) throw new Error('MEMBER_ACCESS_TOKEN_SECRET must contain at least 32 bytes.');
   let oidcClients = environment.CORE_OIDC_CLIENTS ?? '[]';
@@ -39,5 +44,6 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
     MONGODB_DATABASE: databaseName, PORT: port, CORE_INTEGRATION_API_KEY: integrationKey,
     MEMBER_ACCESS_TOKEN_SECRET: memberSecret, CORE_OIDC_CLIENTS: oidcClients,
     CORE_TENANT_CLUSTER_ID: String(environment.CORE_TENANT_CLUSTER_ID ?? 'default'),
+    SERVICE_API_URL: serviceApiUrl, SERVICE_INTEGRATION_API_KEY: serviceIntegrationKey,
     BOOTSTRAP_ADMIN_EMAIL: adminEmail, BOOTSTRAP_ADMIN_PASSWORD: adminPassword };
 }
