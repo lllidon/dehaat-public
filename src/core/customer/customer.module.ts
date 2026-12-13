@@ -18,6 +18,7 @@ import { AddressController } from './presentation/http/address.controller';
 import { GeographyModule } from '../geography/geography.module';
 import { BranchNetworkModule } from '../branch-network/branch-network.module';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
+import { OrderRecord, OrderSchema } from '../orders/infrastructure/persistence/order.schema';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { PanelCustomerController } from './presentation/http/panel-customer.cont
     MongooseModule.forFeature([
       { name: CustomerRecord.name, schema: CustomerSchema },
       { name: AddressRecord.name, schema: AddressSchema },
+      { name: OrderRecord.name, schema: OrderSchema },
     ]),
   ],
   controllers: [PanelCustomerController, AddressController],
