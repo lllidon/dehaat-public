@@ -136,7 +136,7 @@ export class PanelOrderController {
   }
 
   @Post(':orderCode/payments')
-  @RequireAccess('order.payment.review')
+  @RequireAccess('order.payment.submit')
   @ApiOperation({ summary: 'Register a manual payment transaction for finance review.' })
   async createPayment(
     @Param('orderCode') orderCode: string,
