@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -11,7 +11,7 @@ import { OrderService } from '../../order.service';
 import { OrderRecord } from '../../infrastructure/persistence/order.schema';
 import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
 import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto, CreateOrderPaymentTransactionDto, ReviewOrderPaymentTransactionDto } from './dto/order.dto';
-import { OrderSourceSystem } from '../../domain/order.enums';
+import { OrderMetaScope, OrderSourceSystem, OrderStatus } from '../../domain/order.enums';
 
 @ApiTags('Integration / Marketplace Orders')
 @UseGuards(CoreIntegrationGuard)
@@ -180,6 +180,13 @@ export class PanelOrderController {
     @Req() request: PanelRequest,
   ) {
     await this.assertOrderScope(orderCode, request.user);
+    if (body.scope !== OrderMetaScope.ORDER || body.toStatus !== OrderStatus.CANCELLED) {
+      throw new ForbiddenException('The panel may only cancel an order before transport assignment. Other lifecycle stages are confirmed by the seller or assigned logistics actor.');
+    }
+    const current = await this.service.getOrderMeta(orderCode);
+    if (![OrderStatus.PENDING_ACCEPTANCE, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY_FOR_DISPATCH].includes(current?.orderStatus as OrderStatus)) {
+      throw new ConflictException('An order cannot be cancelled after transport has started or the order has been delivered.');
+    }
     return this.service.applyMetaEvent(orderCode, { ...body, sourceSystem: OrderSourceSystem.CORE_PANEL }, {
       actorType: 'user',
       actorId: request.user.userId,
