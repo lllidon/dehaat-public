@@ -1,10 +1,13 @@
 # Marketplace Order Management — Core v1
 
+> **وضعیت دامنه:** این سند مرجع فنی تاریخی/پلتفرمی است، نه برنامه فعال فروشگاه B2C. مطابق ADR-0005، فروشگاه مصرف‌کننده و checkout در معماری فعال نیستند. هیچ جریان کانالی صرفاً با اتکا به این سند فعال نمی‌شود؛ استفاده از سفارش مرکزی نیازمند consumer مصوب، قرارداد معتبر و rollout مستقل است.
+
+
 ## Scope and ownership
 
-Core owns the canonical marketplace order identity and cross-channel order lifecycle for B2C, Business and Trade. The source channel keeps its own operational records and sends a trusted, idempotent order command to Core.
+Core owns the canonical platform-order identity and cross-service order lifecycle when an approved channel explicitly uses it. This module is not a consumer storefront. B2C checkout is out of active scope; Trade is deferred. A source channel keeps its own operational records and sends a trusted, idempotent order command only under a published contract.
 
-- B2C remains owner of its cart, checkout UI and customer delivery-address book.
+- No B2C cart, checkout UI or consumer delivery-address flow is active in the current ecosystem.
 - Business remains owner of local order numbers, tenant customer accounts, inventory reservations, invoices, stock movements and its private accounting ledger.
 - Core creates one globally unique Dehaat order code and stores the cross-channel order snapshot.
 - Trade remains owner of leads/opportunities and commercial commissions; only a confirmed marketplace transaction is represented as a Core order.
@@ -22,7 +25,7 @@ Example: `D0509000001`:
 
 The numbering period is resolved from the Core server clock in `Asia/Tehran`, not a caller-supplied timestamp. A unique `order_counters.key` per prefix/year/month is incremented atomically with MongoDB `findOneAndUpdate + $inc`. The unique orderCode index is the final integrity barrier. The counter resets naturally when the Jalali month changes. Sequence gaps are allowed after failed attempts; numbers are never recycled, including for cancelled orders. The six-digit sequence supports up to 999,999 codes per prefix/month.
 
-The public code is independent from MongoDB `_id`. A canonical order is seller-specific. If one B2C checkout contains products from multiple sellers, B2C creates one seller order per tenant and supplies the same `checkoutGroupId` to group them in the customer experience. Business-originated orders preserve both:
+The public code is independent from MongoDB `_id`. A canonical order is seller-specific. A future approved multi-seller channel may create one seller order per tenant and supply the same `checkoutGroupId` to group them in its own experience; this is not an active B2C flow. Business-originated orders preserve both:
 - `businessOrderCode`: the original unique order number within the tenant.
 - `businessSourceOrderId`: the original Business database order ID.
 - `orderCode`: the globally unique Dehaat order number.
