@@ -581,3 +581,10 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
   .order-print-totals strong{padding-top:8px!important;border-top:2px solid #222!important;font-size:11pt!important}
   .order-print-footer{margin-top:28px!important;padding-top:9px!important;border-top:1px solid #bbb!important;color:#555!important;font-size:8pt!important;text-align:center!important}
 }
+
+@media print{
+  .order-print-meta{display:grid!important;grid-template-columns:repeat(2,1fr)!important;gap:7px 12px!important;margin:12px 0!important;padding:9px!important;border:1px solid #bbb!important}
+  .order-print-meta span,.order-print-meta b{color:#111!important;font-size:8.5pt!important}
+  .order-print-address{display:grid!important;gap:5px!important;margin:10px 0 15px!important;padding:9px!important;border:1px solid #bbb!important}
+  .order-print-address small,.order-print-address span{color:#111!important;font-size:8.5pt!important;line-height:1.7!important}
+}
