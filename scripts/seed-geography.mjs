@@ -96,7 +96,7 @@ async function main() {
     'Existing records were preserved; only missing codes were inserted.\n',
   );
   process.stdout.write('Matched/upserted: provinces=' + provinceCount + ', cities=' + cityCount + '\n');
-  process.stdout.write('Missing map centers filled: provinces=' + provinceCoordinatesUpdated + ', cities=' + cityCoordinatesUpdated + '\\n');
+  process.stdout.write('Missing map centers filled: provinces=' + provinceCoordinatesUpdated + ', cities=' + cityCoordinatesUpdated + '\n');
 }
 
 main()
