@@ -4,6 +4,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { validateEnvironment } from './config/environment';
 import { CoreIdentityModule } from './core-identity/core-identity.module';
 import { HealthController } from './health/health.controller';
+import { ProvidersModule } from './providers/providers.module';
+import { JobsModule } from './jobs/jobs.module';
 
 @Module({
   imports: [
@@ -13,14 +15,11 @@ import { HealthController } from './health/health.controller';
       useFactory: (config: ConfigService) => ({
         uri: config.getOrThrow<string>('SERVICE_MONGODB_URI'),
         dbName: config.get<string>('SERVICE_MONGODB_DATABASE', 'dehaat_service'),
-        autoIndex: true,
-        serverSelectionTimeoutMS: 10000,
-        maxPoolSize: 15,
-        minPoolSize: 0,
+        autoIndex: true, serverSelectionTimeoutMS: 10000, maxPoolSize: 15, minPoolSize: 0,
         appName: 'dehaat-service-api',
       }),
     }),
-    CoreIdentityModule,
+    CoreIdentityModule, ProvidersModule, JobsModule,
   ],
   controllers: [HealthController],
 })
