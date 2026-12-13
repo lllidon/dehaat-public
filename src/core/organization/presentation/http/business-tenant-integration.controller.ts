@@ -68,7 +68,7 @@ export class BusinessTenantIntegrationController {
       businessCode: String(organization.code).toUpperCase(),
       clusterId: this.config.get<string>('CORE_TENANT_CLUSTER_ID', 'default'),
       databaseName: tenant.databaseAlias, schemaVersion: 1,
-      business: { coreMemberId: String(organization.ownerUserId), name: organization.name, phone: organization.contact?.phone, email: organization.contact?.email, code: String(organization.code).toUpperCase() },
+      business: { coreMemberId: String(organization.ownerUserId), name: organization.name, phone: organization.contact?.phone, email: organization.contact?.email, code: String(organization.code).toUpperCase(), organizationType: organization.type },
     };
   }
 
