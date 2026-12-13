@@ -1,0 +1,13 @@
+{
+  "name": "dehaat-business",
+  "version": "0.1.0",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "workspaces": ["apps/api", "apps/panel"],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace @dehaat/business-api",
+    "build:api": "npm run build --workspace @dehaat/business-api",
+    "start:api": "npm run start:prod --workspace @dehaat/business-api",
+    "typecheck:api": "npm run typecheck --workspace @dehaat/business-api"
+  }
+}
