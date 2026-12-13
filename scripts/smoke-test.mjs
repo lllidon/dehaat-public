@@ -413,7 +413,7 @@ const firstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrde
   method: 'POST', headers: salesAuthorization,
   body: JSON.stringify({ decision: 'approved', reviewNote: 'The submitter must not approve their own receipt.' }),
 });
-assert.equal(firstReviewResponse.status, 409, 'The submitter must not approve their own payment transaction.');
+assert.equal(firstReviewResponse.status, 403, 'Sales staff cannot review payment transactions; finance approval is a separate permission.');
 const financeFirstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + firstPayment.payment._id + '/review', {
   method: 'POST', headers: financeAuthorization,
   body: JSON.stringify({ decision: 'approved', reviewNote: 'CI finance reviewer verified the receipt and amount.' }),
