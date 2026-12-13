@@ -6,7 +6,7 @@
 
 1. **استقلال سامانه‌ها:** Website، Business، Service و پنل‌ها فقط از APIهای قراردادی ارتباط می‌گیرند؛ دسترسی مستقیم به دیتابیس یا import کد داخلی یکدیگر ممنوع است.
 2. **Core ماژولار:** مرز مالکیت هر دامنه روشن است و استخراج سرویس مستقل فقط با ADR انجام می‌شود.
-3. **هویت یکپارچه:** Core مرجع هویت مرکزی و عضویت اعضای متصل است؛ SSO چندبرنامه‌ای هدف معماری است و هنوز نباید تکمیل‌شده فرض شود.
+3. **هویت یکپارچه:** Core مرجع حساب اعضا و مجوزهای پلتفرمی است؛ ورود اعضا با کد یک‌بارمصرف و PKCE انجام می‌شود و هر برنامه audience مستقل دارد.
 4. **Business مستقل:** فروش، انبار، فاکتور و حسابداری محلی Business بدون اتصال Core کار می‌کنند.
 5. **مالکیت داده:** Core مالک هویت، سازمان، مجوزهای پلتفرمی و داده‌های مرجع است؛ Business مالک داده عملیاتی کسب‌وکار؛ Service مالک داده عملیاتی خدمات.
 
@@ -19,9 +19,9 @@ src/
     database/
     http/
   core/
-    identity/          # panel identity and IAM; SSO federation target
+    identity/          # panel IAM, member identity, PKCE token exchange and capability grants
     customer/          # panel customer administration
-    organization/      # organization applications and review
+    organization/      # member organizations, membership and tenant resolution
     catalog/           # canonical catalog administration
     geography/         # province/city persistence and seed
     audit/             # audit persistence schema
@@ -31,6 +31,7 @@ src/
     logistics/          # dispatch, trips and delivery confirmation
     analytics/          # sales facts and read models
     wallet/             # multi-currency wallet and financial journal
+    producer/           # producer profile, review and product capabilities
     health/             # liveness/readiness
 ~~~
 
@@ -51,13 +52,13 @@ B2C و checkout مصرف‌کننده در معماری فعال فعلی وجو
 - /api/integration/*: ارتباط server-to-server.
 - /api/health/*: liveness و readiness.
 
-ورود فعلی پنل به معنی وجود OIDC Provider یا SSO چندبرنامه‌ای نیست. Tenant Registry schema به‌تنهایی به معنی تکمیل lifecycle و resolve API نیست.
+ورود مدیران پنل از JWT مدیریتی جداست. اعضای عادی از /api/identity/member/login و /api/identity/token استفاده می‌کنند؛ کدها یک‌بارمصرف، کوتاه‌عمر و مقید به PKCE S256 هستند. این پیاده‌سازی فعلاً authorization-code exchange داخلی است و هنوز OIDC discovery، id_token، refresh token یا صفحه ورود میزبانی‌شده ندارد.
 
 ## وضعیت ماژول‌ها
 
-- Identity / IAM: ورود پنل و مدیریت اولیه کاربران/مجوزها؛ SSO چندبرنامه‌ای و capability API نیازمند توسعه‌اند.
-- Organization: درخواست و بررسی سازمان؛ چرخه کامل Tenant Registry نیازمند تکمیل است.
-- Catalog: مدیریت مرجع دسته، برند، محصول، واحد و ویژگی؛ APIهای عمومی و trusted read/sync نیازمند تکمیل‌اند.
+- Identity / IAM: ورود پنل، حساب اعضا، تبادل کد PKCE، introspection و capability grants پیاده‌سازی پایه دارند؛ مدیریت دعوت/تأیید تماس، logout سراسری و OIDC کامل در مراحل بعدی‌اند.
+- Organization: ایجاد سازمان توسط عضو، عضویت و ارسال برای بررسی، فهرست سازمان‌های عضو و resolve Tenant برای Business متصل اضافه شده‌اند.
+- Producer: پروفایل تولیدکننده، محل‌های تولید، ظرفیت، گواهی‌ها و صف بررسی اضافه شده است؛ مجوز ایجاد محصول جداگانه با capability catalog.product.create کنترل می‌شود.
 - Orders / Logistics / Wallet / Analytics: نسخه‌های اولیه پلتفرمی موجودند؛ استفاده کانالی باید با contract و فعال‌سازی صریح انجام شود.
 - Audit، Visitor Tracking، Directory و Geography: بخش‌هایی از persistence/seed موجودند؛ سرویس‌ها و APIهای عملیاتی نیازمند تکمیل‌اند.
 
