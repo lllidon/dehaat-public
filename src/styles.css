@@ -588,3 +588,20 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
   .order-print-address{display:grid!important;gap:5px!important;margin:10px 0 15px!important;padding:9px!important;border:1px solid #bbb!important}
   .order-print-address small,.order-print-address span{color:#111!important;font-size:8.5pt!important;line-height:1.7!important}
 }
+
+/* Customer address map picker */
+.customer-map-field{grid-column:1/-1;min-width:0;display:grid;gap:9px;margin:2px 0 8px;padding:12px;border:1px solid var(--border,#e5e7eb);border-radius:13px;background:var(--surface-subtle,#fafafa)}
+.customer-map-heading{display:grid;gap:4px}
+.customer-map-heading b{display:flex;align-items:center;gap:5px;font-size:13px;color:var(--text,#1f2937)}
+.customer-map-heading em{font-style:normal;color:#dc4545}
+.customer-map-heading small,.customer-map-help{font-size:11px;line-height:1.8;color:var(--muted,#6b7280)}
+.customer-map-picker{min-width:0;overflow:hidden;border:1px solid var(--border,#d9dee7);border-radius:10px;background:#fff}
+.customer-map-canvas{height:320px;width:100%;min-width:0;z-index:0;direction:ltr}
+.customer-map-canvas .leaflet-container{height:100%;width:100%;font-family:Arial,sans-serif;z-index:0}
+.customer-map-canvas .leaflet-control-attribution{font-size:9px}
+.customer-map-footer{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px 12px;padding:9px 11px;font-size:11px}
+.customer-map-footer small{color:#777}
+.customer-map-selected{color:#16764b}
+.customer-map-required{color:#b45309}
+.customer-map-help{display:block;color:#a16207}
+@media(max-width:700px){.customer-map-canvas{height:260px}.customer-map-field{padding:9px}}
