@@ -334,6 +334,15 @@ const salesStaffCreateResponse = await fetch(baseUrl + '/panel/structure/staff',
 assert.equal(salesStaffCreateResponse.status, 201, 'Branch manager must be able to create sales staff in their own branch. HTTP ' + salesStaffCreateResponse.status + ': ' + await salesStaffCreateResponse.clone().text());
 
 
+
+const salesLoginResponse = await fetch(baseUrl + '/panel/auth/login', {
+  method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'smoke-sari-sales@example.com', password: 'SmokeSales#2026' }),
+});
+assert.equal(salesLoginResponse.status, 200);
+const salesLogin = await readJson(salesLoginResponse);
+const salesAuthorization = { ...authorization, Authorization: 'Bearer ' + salesLogin.accessToken };
+
 const financeStaffCreateResponse = await fetch(baseUrl + '/panel/structure/staff', {
   method: 'POST', headers: sariManagerAuthorization,
   body: JSON.stringify({
@@ -395,20 +404,25 @@ const deniedPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOr
 assert.equal(deniedPaymentResponse.status, 403, 'A branch manager without finance permission cannot register payment evidence.');
 
 const firstPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
-  method: 'POST', headers: financeAuthorization,
+  method: 'POST', headers: salesAuthorization,
   body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 40, currencyCode: 'KARSA', transactionReference: 'CI-BANK-001', idempotencyKey: paymentOrderCode + ':payment:first' }),
 });
 assert.equal(firstPaymentResponse.status, 201);
 const firstPayment = await readJson(firstPaymentResponse);
 const firstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + firstPayment.payment._id + '/review', {
-  method: 'POST', headers: financeAuthorization,
-  body: JSON.stringify({ decision: 'approved', reviewNote: 'CI receipt and amount verified.' }),
+  method: 'POST', headers: salesAuthorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'The submitter must not approve their own receipt.' }),
 });
-assert.equal(firstReviewResponse.status, 201);
-assert.equal((await readJson(firstReviewResponse)).paymentStatus, 'partially_paid');
+assert.equal(firstReviewResponse.status, 409, 'The submitter must not approve their own payment transaction.');
+const financeFirstReviewResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments/' + firstPayment.payment._id + '/review', {
+  method: 'POST', headers: financeAuthorization,
+  body: JSON.stringify({ decision: 'approved', reviewNote: 'CI finance reviewer verified the receipt and amount.' }),
+});
+assert.equal(financeFirstReviewResponse.status, 201);
+assert.equal((await readJson(financeFirstReviewResponse)).paymentStatus, 'partially_paid');
 
 const secondPaymentResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/payments', {
-  method: 'POST', headers: financeAuthorization,
+  method: 'POST', headers: salesAuthorization,
   body: JSON.stringify({ paymentMethod: 'bank_transfer', amountMinor: 60, currencyCode: 'KARSA', transactionReference: 'CI-BANK-002', idempotencyKey: paymentOrderCode + ':payment:second' }),
 });
 assert.equal(secondPaymentResponse.status, 201);
