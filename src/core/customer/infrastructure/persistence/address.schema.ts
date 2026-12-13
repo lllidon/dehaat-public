@@ -3,7 +3,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose'; import { Schema 
 @Schema({ _id: false, versionKey: false })
 export class AddressLocationRecord {
  @Prop({ type: String, required: true, enum: ['Point'] }) type!: 'Point';
- @Prop({ type: [Number], required: true, validate: { validator: (value: number[]) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite), message: 'GeoJSON Point coordinates must contain longitude and latitude.' } }) coordinates!: [number, number];
+ @Prop({ type: [Number], required: true, validate: { validator: (value: number[]) => Array.isArray(value) && value.length === 2 && value.every(Number.isFinite) && value[0] >= -180 && value[0] <= 180 && value[1] >= -90 && value[1] <= 90, message: 'GeoJSON Point coordinates must be [longitude, latitude] within valid geographic ranges.' } }) coordinates!: [number, number];
 }
 export const AddressLocationSchema = SchemaFactory.createForClass(AddressLocationRecord);
 
@@ -16,7 +16,7 @@ export class AddressRecord {
  @Prop({trim:true,maxlength:80}) province?:string; @Prop({trim:true,maxlength:80}) county?:string; @Prop({trim:true,maxlength:80}) city?:string; @Prop({trim:true,maxlength:80}) village?:string;
  @Prop({trim:true,maxlength:120}) district?:string; @Prop({trim:true,maxlength:160}) street?:string; @Prop({trim:true,maxlength:160}) alley?:string; @Prop({trim:true,maxlength:30}) plaque?:string; @Prop({trim:true,maxlength:30}) unit?:string; @Prop({trim:true,maxlength:20}) postalCode?:string;
  @Prop({required:true,trim:true,maxlength:1000}) fullAddress!:string;
- @Prop({ type: AddressLocationSchema, required: false, default: undefined }) location?: AddressLocationRecord;
+ @Prop({ type: AddressLocationSchema, required: true }) location!: AddressLocationRecord;
  @Prop({trim:true,maxlength:100}) recipientName?:string; @Prop({trim:true,maxlength:20}) recipientMobile?:string; @Prop({trim:true,maxlength:500}) deliveryInstructions?:string;
  @Prop({type:Boolean,default:false}) isDefault!:boolean; @Prop({type:Boolean,default:true}) isActive!:boolean; @Prop({type:Date,default:null}) deletedAt?:Date|null;
  createdAt!:Date;updatedAt!:Date;
