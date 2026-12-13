@@ -59,13 +59,14 @@ const mappings = {
  business_owner:['catalog.product.read','catalog.product.create','catalog.product.update','order.read','order.accept'],
  business_staff:['catalog.product.read','order.read'],
  support:['customer.address.read','order.read'],
- finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read','order.financial.read'],
+ finance:['wallet.read','wallet.settle','wallet.transfer','wallet.document.read','wallet.reconcile','wallet.adjust','wallet.credit.manage','order.read','order.financial.read','order.payment.review'],
  regional_manager:['inspection.create','inspection.approve','order.read'],
 };
 for (const [roleCode,codes] of Object.entries(mappings)) for (const code of codes) {
  const roleId=roleIds.get(roleCode), permissionId=permissionIds.get(code);
  if(roleId&&permissionId) await db.collection('role_permissions').updateOne({roleId,permissionId},{$setOnInsert:{roleId,permissionId,createdAt:new Date(),updatedAt:new Date()}},{upsert:true});
 }
+await db.collection('staff_assignments').updateMany({roleCode:'finance',status:'active'},{$addToSet:{permissions:'order.payment.review'},$set:{updatedAt:new Date()}});
 const currencies = [
  {code:'KARSA',name:'کارسا',symbol:'کارسا',decimals:0,isBase:true,isActive:true,description:'واحد اعتباری داخلی پلتفرم دهات.'},
  {code:'IRR',name:'ریال',symbol:'ریال',decimals:0,isBase:false,isActive:true,description:'واحد پول رسمی ریال.'},
