@@ -23,7 +23,7 @@ apps/
 2. .env.example را به .env کپی و مقادیر کلیدها را با secretهای تصادفی مستقل جایگزین کنید.
 3. در Core، کلاینت service-panel را با audience برابر dehaat-service-api و redirect URI مندرج در .env.example ثبت کنید.
 4. برای عضو، capabilityهای service.workspace.access و service.profile.manage را اعطا کنید؛ برای ثبت خدمت، service.listing.manage و برای پذیرش مأموریت، service.assignment.accept نیز لازم است.
-5. npm install و سپس npm run dev:api و npm run dev:panel اجرا شود.
+5. npm install و سپس npm run dev اجرا شود؛ این دستور API و پنل را هم‌زمان بالا می‌آورد. برای اجرای جداگانه نیز می‌توانید از npm run dev:api و npm run dev:panel استفاده کنید.
 
 ## API
 
