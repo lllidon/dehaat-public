@@ -15,6 +15,6 @@ import { TenantBootstrapService } from './tenant-bootstrap.service';
     TenantConnectionManager,
     TenantContextService,
   ],
-  exports: [TenantConnectionManager, TenantContextService],
+  exports: [TenantConnectionManager, TenantContextService, TenantBootstrapService],
 })
 export class TenancyModule {}
