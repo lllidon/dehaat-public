@@ -63,6 +63,8 @@ export class TenantAccessGuard implements CanActivate {
     request.actor = {
       id: String(user._id), name: String(user.name ?? ''), username: String(user.username ?? ''),
       role, roleName: roleDefinition?.name ?? role, permissions: [...permissions], sessionId: String(session._id),
+      authMethod: user.authMethod ?? 'password', coreMemberId: user.coreMemberId ?? null,
+      coreOrganizationId: user.coreOrganizationId ?? null, platformCapabilities: user.platformCapabilities ?? [],
     };
     return true;
   }

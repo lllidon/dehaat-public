@@ -162,3 +162,11 @@ export class UpdateBusinessRoleDto {
   @ApiPropertyOptional({ type: [String] }) @IsOptional() @IsArray() @ArrayMaxSize(80) @ArrayUnique() @IsString({ each: true }) @MaxLength(80, { each: true }) permissions?: string[];
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 }
+
+
+export class MemberSsoSessionDto {
+  @ApiProperty({ description: 'Short-lived access token issued by Core Identity.' })
+  @IsString() @Length(20, 8192) memberAccessToken!: string;
+  @ApiProperty({ description: 'Organization code from the member organization directory.' })
+  @IsString() @Length(2, 40) @Matches(/^[a-zA-Z0-9][a-zA-Z0-9-]{1,39}$/) organizationCode!: string;
+}

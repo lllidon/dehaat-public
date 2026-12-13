@@ -2,6 +2,9 @@ import { Schema } from 'mongoose';
 
 export const BusinessUserSchema = new Schema({
   coreMemberId: { type: String, trim: true },
+  coreOrganizationId: { type: String, trim: true },
+  platformCapabilities: { type: [String], default: [] },
+  authMethod: { type: String, enum: ['password', 'core', 'sso'], default: 'password' },
   username: { type: String, required: true, trim: true, lowercase: true, minlength: 3, maxlength: 32, match: /^[a-z0-9][a-z0-9._-]{2,31}$/ },
   name: { type: String, required: true, trim: true, maxlength: 160 },
   phone: { type: String, trim: true, maxlength: 24 },
@@ -22,7 +25,7 @@ BusinessUserSchema.index({ role: 1, isActive: 1 });
 export const BusinessSessionSchema = new Schema({
   userId: { type: Schema.Types.ObjectId, required: true, index: true },
   refreshTokenHash: { type: String, required: true, select: false },
-  authMethod: { type: String, enum: ['password', 'core'], required: true },
+  authMethod: { type: String, enum: ['password', 'core', 'sso'], required: true },
   expiresAt: { type: Date, required: true },
   revokedAt: { type: Date, default: null },
   lastUsedAt: { type: Date },

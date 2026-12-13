@@ -10,7 +10,7 @@ import { TenantConnectionManager } from '../tenancy/services/tenant-connection.m
 import { TenantBootstrapService } from '../tenancy/tenant-bootstrap.service';
 import { BusinessSessionSchema, BusinessUserSchema } from './business-auth.schemas';
 import { hashPassword, hashRefreshSecret, verifyPassword } from './password';
-import { BusinessLoginDto, BusinessLookupDto, CoreAccountLoginDto, ChangeBusinessPasswordDto } from './auth.dto';
+import { BusinessLoginDto, BusinessLookupDto, CoreAccountLoginDto, ChangeBusinessPasswordDto, MemberSsoSessionDto } from './auth.dto';
 
 @Injectable()
 export class AuthService {
@@ -31,7 +31,7 @@ export class AuthService {
   private accessTtl(): number { return this.config.get<number>('BUSINESS_ACCESS_TOKEN_TTL', 900); }
   private refreshTtlDays(): number { return this.config.get<number>('BUSINESS_REFRESH_TOKEN_TTL_DAYS', 30); }
 
-  private async issueSession(descriptor: TenantDatabaseDescriptor, connection: Connection, user: any, authMethod: 'password' | 'core', userAgent?: string) {
+  private async issueSession(descriptor: TenantDatabaseDescriptor, connection: Connection, user: any, authMethod: 'password' | 'core' | 'sso', userAgent?: string) {
     const { sessions } = this.models(connection);
     const secret = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshTtlDays() * 86_400_000);
@@ -54,14 +54,16 @@ export class AuthService {
       id: String(user._id), name: user.name, username: user.username, phone: user.phone,
       email: user.email, role: user.role, branchIds: user.branchIds ?? [],
       warehouseIds: user.warehouseIds ?? [], isActive: user.isActive !== false,
+      authMethod: user.authMethod ?? 'password', coreOrganizationId: user.coreOrganizationId ?? null,
+      platformCapabilities: user.platformCapabilities ?? [],
     };
   }
 
   async login(input: BusinessLoginDto, userAgent?: string) {
-    if (Boolean(input.businessId) === Boolean(input.businessCode)) throw new BadRequestException('کد سه‌حرفی کسب‌وکار را وارد کنید.');
+    if (this.core.isCoreIntegrationEnabled() && Boolean(input.businessId) === Boolean(input.businessCode)) throw new BadRequestException('کد سه‌حرفی کسب‌وکار را وارد کنید.');
     const descriptor = await this.core.resolveTenant(input.businessId
       ? { businessId: input.businessId }
-      : { businessCode: input.businessCode });
+      : input.businessCode ? { businessCode: input.businessCode } : {});
     const connection = await this.connections.getTenantConnection(descriptor);
     await this.bootstrap.ensure(connection, descriptor.business.name, descriptor.business.code ?? descriptor.businessCode);
     const { users } = this.models(connection);
@@ -70,11 +72,13 @@ export class AuthService {
     const valid = await verifyPassword(input.password, user?.passwordHash);
     if (!user || user.isActive === false || !valid) throw new UnauthorizedException('نام کاربری یا رمز عبور صحیح نیست.');
     user.lastLoginAt = new Date();
+    user.authMethod = 'password';
     await user.save();
     return this.issueSession(descriptor, connection, user, 'password', userAgent);
   }
 
   async lookupBusiness(input: BusinessLookupDto) {
+    if (!this.core.isCoreIntegrationEnabled()) throw new ForbiddenException('در حالت مستقل، انتخاب کسب‌وکار مرکزی غیرفعال است.');
     const identifier = input.identifier.trim();
     const descriptor = /^[A-Za-z]{3}$/.test(identifier)
       ? await this.core.resolveTenant({ businessCode: identifier.toUpperCase() })
@@ -89,6 +93,7 @@ export class AuthService {
   }
 
   async coreSession(input: CoreAccountLoginDto, userAgent?: string) {
+    if (!this.core.isCoreIntegrationEnabled()) throw new ForbiddenException('ورود مرکزی در حالت مستقل فعال نیست.');
     const token = await this.core.authenticateMarketplaceAccount(input.username, input.password);
     const descriptor = await this.core.resolveTenant({
       ...(input.businessCode ? { businessCode: input.businessCode.toUpperCase() } : {}),
@@ -114,6 +119,36 @@ export class AuthService {
       await user.save();
     }
     return this.issueSession(descriptor, connection, user, 'core', userAgent);
+  }
+
+
+  async ssoSession(input: MemberSsoSessionDto, userAgent?: string) {
+    const descriptor = await this.core.resolveTenantForMember(input.memberAccessToken, input.organizationCode);
+    const connection = await this.connections.getTenantConnection(descriptor);
+    await this.bootstrap.ensure(connection, descriptor.business.name, descriptor.business.code ?? descriptor.businessCode);
+    const { users } = this.models(connection);
+    const memberId = descriptor.member!.id;
+    const role = descriptor.membership!.businessRole;
+    let user = await users.findOne({ coreMemberId: memberId }).exec();
+    if (!user) {
+      user = await users.create({
+        coreMemberId: memberId, coreOrganizationId: descriptor.businessId,
+        username: 'member_' + memberId.slice(-10), name: descriptor.member!.name || descriptor.business.name,
+        phone: descriptor.member!.phone || descriptor.business.phone, email: descriptor.member!.email || descriptor.business.email,
+        role, platformCapabilities: descriptor.capabilities ?? [], authMethod: 'sso', isActive: true,
+      });
+    } else {
+      if (user.isActive === false) throw new ForbiddenException('دسترسی این عضو در کسب‌وکار غیرفعال شده است.');
+      user.coreOrganizationId = descriptor.businessId;
+      user.name = descriptor.member!.name || descriptor.business.name;
+      user.phone = descriptor.member!.phone || descriptor.business.phone;
+      user.email = descriptor.member!.email || descriptor.business.email;
+      user.role = role;
+      user.platformCapabilities = descriptor.capabilities ?? [];
+      user.authMethod = 'sso';
+      await user.save();
+    }
+    return this.issueSession(descriptor, connection, user, 'sso', userAgent);
   }
 
   async refresh(rawToken: string, userAgent?: string) {

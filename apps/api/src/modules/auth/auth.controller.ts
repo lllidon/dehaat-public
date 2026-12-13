@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { TenantRequest } from '../../common/tenant-request';
 import { AuthService } from './auth.service';
-import { BusinessLoginDto, BusinessLookupDto, CoreAccountLoginDto, ChangeBusinessPasswordDto, RefreshSessionDto } from './auth.dto';
+import { BusinessLoginDto, BusinessLookupDto, CoreAccountLoginDto, ChangeBusinessPasswordDto, RefreshSessionDto, MemberSsoSessionDto } from './auth.dto';
 import { TenantAccessGuard } from './tenant-access.guard';
 
 @ApiTags('auth')
@@ -36,6 +36,14 @@ export class AuthController {
     @Headers('user-agent') userAgent?: string,
   ) {
     return this.auth.coreSession(input, userAgent);
+  }
+
+  @Post('sso-session')
+  @UseGuards(ThrottlerGuard)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'ایجاد نشست Business از هویت مرکزی عضو و عضویت تأییدشده سازمان' })
+  ssoSession(@Body() input: MemberSsoSessionDto, @Headers('user-agent') userAgent?: string) {
+    return this.auth.ssoSession(input, userAgent);
   }
 
   @Post('refresh')
