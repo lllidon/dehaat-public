@@ -17,7 +17,7 @@ const ROLE_PERMISSIONS: Record<string, string[]> = {
   branch_manager: ['structure.zone.read','structure.branch.read','structure.staff.read','structure.staff.create','structure.staff.update','customer.read','customer.create','customer.update','customer.address.read','customer.address.create','customer.address.update','customer.address.delete','order.read','order.manage','order.financial.read'],
   sales: ['structure.zone.read','structure.branch.read','customer.read','customer.create','customer.update','customer.address.read','customer.address.create','customer.address.update','order.read','order.accept','order.manage'],
   warehouse: ['structure.zone.read','structure.branch.read','customer.read','customer.address.read','order.read','order.manage'],
-  finance: ['structure.zone.read','structure.branch.read','customer.read','customer.address.read','order.read','order.financial.read'],
+  finance: ['structure.zone.read','structure.branch.read','customer.read','customer.address.read','order.read','order.financial.read','order.payment.review'],
   branch_staff: ['structure.zone.read','structure.branch.read','customer.read','customer.address.read','order.read'],
 };
 const PLATFORM_ROLE: Record<string, PlatformRole> = {
