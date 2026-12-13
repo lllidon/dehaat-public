@@ -29,7 +29,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState('');
   const [businessCode, setBusinessCode] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => { try { const message = window.sessionStorage.getItem('dehaat.sso.error') || ''; window.sessionStorage.removeItem('dehaat.sso.error'); return message; } catch { return ''; } });
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
