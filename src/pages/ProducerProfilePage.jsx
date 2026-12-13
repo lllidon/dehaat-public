@@ -58,12 +58,17 @@ export default function ProducerProfilePage() {
         ...(form.annualCapacity !== '' ? { annualCapacity: Number(form.annualCapacity) } : {}),
         ...(form.capacityUnitCode ? { capacityUnitCode: form.capacityUnitCode } : {}),
         sites: sites.filter(site => site.name.trim()).map(site => ({
-          ...site, ...(site.latitude !== '' ? { latitude: Number(site.latitude) } : {}),
+          name: site.name.trim(), ...(site.provinceCode ? { provinceCode: site.provinceCode } : {}),
+          ...(site.cityCode ? { cityCode: site.cityCode } : {}), ...(site.address ? { address: site.address } : {}),
+          ...(site.latitude !== '' ? { latitude: Number(site.latitude) } : {}),
           ...(site.longitude !== '' ? { longitude: Number(site.longitude) } : {}),
           ...(site.areaHectares !== '' ? { areaHectares: Number(site.areaHectares) } : {}),
         })),
         certifications: certifications.filter(item => item.title.trim()).map(item => ({
-          ...item, ...(item.expiresAt ? { expiresAt: new Date(item.expiresAt).toISOString() } : {}),
+          title: item.title.trim(), ...(item.issuer ? { issuer: item.issuer } : {}),
+          ...(item.certificateNumber ? { certificateNumber: item.certificateNumber } : {}),
+          ...(item.expiresAt ? { expiresAt: new Date(item.expiresAt).toISOString() } : {}),
+          ...(item.storageKey ? { storageKey: item.storageKey } : {}),
         })),
       };
       const result = await api.put('/producer-profile', payload);
