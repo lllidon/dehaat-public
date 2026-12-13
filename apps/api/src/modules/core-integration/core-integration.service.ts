@@ -31,7 +31,7 @@ export class CoreIntegrationService {
   isCoreIntegrationEnabled(): boolean {
     const configured = this.config.get<string>('CORE_INTEGRATION_ENABLED');
     if (configured !== undefined) return configured === 'true';
-    return Boolean(this.config.get<string>('CORE_API_URL') && this.config.get<string>('CORE_SERVICE_TOKEN'));
+    return Boolean(this.config.get<string>('CORE_API_URL') && (this.config.get<string>('CORE_SERVICE_TOKEN') || this.config.get<string>('CORE_INTEGRATION_API_KEY')));
   }
 
   /** Background marketplace synchronization is opt-in until Core credentials are verified. */
@@ -58,7 +58,7 @@ export class CoreIntegrationService {
     }
 
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const serviceToken = this.config.get<string>('CORE_SERVICE_TOKEN');
+    const serviceToken = this.config.get<string>('CORE_SERVICE_TOKEN') ?? this.config.get<string>('CORE_INTEGRATION_API_KEY');
     if (!baseUrl || !serviceToken) throw new ServiceUnavailableException('اتصال امن به هسته دهات پیکربندی نشده است.');
 
     let response: Response;

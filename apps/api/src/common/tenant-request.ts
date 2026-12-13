@@ -9,6 +9,10 @@ export interface BusinessActor {
   roleName?: string;
   permissions: readonly string[];
   sessionId: string;
+  authMethod?: 'password' | 'core' | 'sso';
+  coreMemberId?: string | null;
+  coreOrganizationId?: string | null;
+  platformCapabilities?: readonly string[];
 }
 
 export interface TenantRequest {

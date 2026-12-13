@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { TenantRequest } from '../../common/tenant-request';
 import { RequirePermissions } from '../auth/access';
@@ -6,13 +6,21 @@ import { BusinessPermissionsGuard } from '../auth/business-permissions.guard';
 import { TenantAccessGuard } from '../auth/tenant-access.guard';
 import { BrandDto, CategoryDto, ProductAttributeDefinitionDto, ProductDto, UpdateBrandDto, UpdateCategoryDto, UpdateProductAttributeDefinitionDto, UpdateProductDto } from './catalog.dto';
 import { CatalogService } from './catalog.service';
+import { CoreIntegrationService } from '../core-integration/core-integration.service';
 
 @ApiTags('business-catalog')
 @ApiBearerAuth()
 @Controller('catalog')
 @UseGuards(TenantAccessGuard, BusinessPermissionsGuard)
 export class CatalogController {
-  constructor(private readonly catalog: CatalogService) {}
+  constructor(private readonly catalog: CatalogService, private readonly core: CoreIntegrationService) {}
+
+  private async assertProductCreationCapability(request: TenantRequest) {
+    if (request.actor.authMethod === 'sso') {
+      if (!request.actor.coreMemberId || !request.actor.coreOrganizationId) throw new ForbiddenException('هویت یا سازمان مرکزی عضو مشخص نیست.');
+      await this.core.assertCapability(request.actor.coreMemberId, request.actor.coreOrganizationId, 'catalog.product.create');
+    }
+  }
 
   @Get('core/:collection')
   @RequirePermissions('catalog.read')
@@ -124,13 +132,15 @@ export class CatalogController {
 
   @Post('products')
   @RequirePermissions('catalog.write')
-  createProduct(@Req() request: TenantRequest, @Body() input: ProductDto) {
+  async createProduct(@Req() request: TenantRequest, @Body() input: ProductDto) {
+    await this.assertProductCreationCapability(request);
     return this.catalog.createProduct(request, input);
   }
 
   @Post('products/import-core/:id')
   @RequirePermissions('catalog.write')
-  importProduct(@Req() request: TenantRequest, @Param('id') id: string, @Body() overrides: Partial<ProductDto>) {
+  async importProduct(@Req() request: TenantRequest, @Param('id') id: string, @Body() overrides: Partial<ProductDto>) {
+    await this.assertProductCreationCapability(request);
     return this.catalog.importCoreProduct(request, id, overrides);
   }
 
