@@ -24,7 +24,7 @@ export class ProviderService {
     if (existing && !['draft', 'rejected'].includes(existing.status)) throw new ConflictException('پروفایل پس از ارسال برای بررسی قابل ویرایش نیست.');
     const payload = {
       ...input, subjectId: member.sub, organizationId,
-      status: 'draft', submittedAt: null, reviewedAt: null, reviewedBy: null, reviewNote: null,
+      status: 'draft', submittedAt: null, reviewedAt: null, reviewedBy: null, reviewNote: '',
     };
     if (existing) { existing.set(payload); return existing.save(); }
     return this.profiles.create(payload);

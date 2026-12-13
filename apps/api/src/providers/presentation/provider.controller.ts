@@ -23,7 +23,7 @@ export class MemberProviderController {
 @UseGuards(MemberAuthGuard)
 export class ProviderAdminController {
   constructor(private readonly providers: ProviderService) {}
-  @Get() list(@Query('status') status?: string) { return this.providers.listForReview(status); }
+  @Get() list(@Req() request: ServiceMemberRequest, @Query('status') status?: string) { return this.providers.listForReview(request.member, status); }
   @Post(':profileId/review') review(@Req() request: ServiceMemberRequest, @Param('profileId') profileId: string, @Body() input: ReviewProviderProfileDto) {
     return this.providers.review(request.member, profileId, input);
   }
