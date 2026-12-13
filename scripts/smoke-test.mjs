@@ -351,7 +351,7 @@ assert.equal(scopedOrdersResponse.status, 200, 'Branch manager must have access 
 
 const orderResponse = await fetch(baseUrl + '/integration/orders', {
   method: 'POST',
-  headers: { 'Content-Type': 'application/json', 'x-core-integration-key': 'ci-core-integration-key' },
+  headers: { 'Content-Type': 'application/json', 'x-core-integration-key': 'ci-core-integration-key-for-smoke-tests-2026' },
   body: JSON.stringify({
     channel: 'b2c', sourceSystem: 'dehaat-b2c', idempotencyKey: 'ci:smoke:payment:order',
     buyerType: 'customer', buyerId: zonedCustomer.id, branchId: sariBranch._id,
