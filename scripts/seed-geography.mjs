@@ -34,6 +34,30 @@ async function upsertInChunks(collection, rows, chunkSize = 500) {
   return processed;
 }
 
+async function fillMissingCoordinates(collection, rows, chunkSize = 500) {
+  const withCoordinates = rows.filter((row) =>
+    Number.isFinite(row.latitude) && Number.isFinite(row.longitude),
+  );
+  let modified = 0;
+  for (let offset = 0; offset < withCoordinates.length; offset += chunkSize) {
+    const chunk = withCoordinates.slice(offset, offset + chunkSize);
+    const result = await collection.bulkWrite(
+      chunk.map((row) => ({
+        updateOne: {
+          filter: {
+            code: row.code,
+            $or: [{ latitude: { $exists: false } }, { longitude: { $exists: false } }],
+          },
+          update: { $set: { latitude: row.latitude, longitude: row.longitude } },
+        },
+      })),
+      { ordered: false },
+    );
+    modified += result.modifiedCount;
+  }
+  return modified;
+}
+
 async function main() {
   const provincesRaw = JSON.parse(await readFile(new URL('provinces.json', dataDirectory), 'utf8'));
   const citiesRaw = JSON.parse(await readFile(new URL('cities.json', dataDirectory), 'utf8'));
@@ -61,6 +85,10 @@ async function main() {
     upsertInChunks(provinceCollection, provinces),
     upsertInChunks(cityCollection, cities),
   ]);
+  const [provinceCoordinatesUpdated, cityCoordinatesUpdated] = await Promise.all([
+    fillMissingCoordinates(provinceCollection, provinces),
+    fillMissingCoordinates(cityCollection, cities),
+  ]);
 
   process.stdout.write(
     'Geography reference data is ready: ' +
@@ -68,6 +96,7 @@ async function main() {
     'Existing records were preserved; only missing codes were inserted.\n',
   );
   process.stdout.write('Matched/upserted: provinces=' + provinceCount + ', cities=' + cityCount + '\n');
+  process.stdout.write('Missing map centers filled: provinces=' + provinceCoordinatesUpdated + ', cities=' + cityCoordinatesUpdated + '\n');
 }
 
 main()

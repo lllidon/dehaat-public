@@ -16,7 +16,7 @@ export class GeographyController {
   @ApiOperation({ summary: 'List active provinces from the geography database.' })
   @ApiOkResponse({ description: 'Province code and name list.' })
   provincesList() {
-    return this.provinces.find({ $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select({ _id: 0, code: 1, name: 1 })
+    return this.provinces.find({ $or: [{ isActive: true }, { isActive: { $exists: false } }] }).select({ _id: 0, code: 1, name: 1, latitude: 1, longitude: 1 })
       .sort({ name: 1 }).lean().exec();
   }
 
@@ -29,6 +29,6 @@ export class GeographyController {
       .select({ _id: 0, code: 1 }).lean().exec();
     if (!province) throw new NotFoundException('Province not found.');
     return this.cities.find({ provinceCode, $or: [{ isActive: true }, { isActive: { $exists: false } }] })
-      .select({ _id: 0, code: 1, name: 1, provinceCode: 1 }).sort({ name: 1 }).lean().exec();
+      .select({ _id: 0, code: 1, name: 1, provinceCode: 1, latitude: 1, longitude: 1 }).sort({ name: 1 }).lean().exec();
   }
 }

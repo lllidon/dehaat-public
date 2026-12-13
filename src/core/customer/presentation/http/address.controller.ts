@@ -45,6 +45,7 @@ export class AddressController {
     @Req() request: PanelRequest,
   ) {
     await this.ensureCustomer(customerId, request.user);
+    if (!body.location) throw new BadRequestException('Select the address location on the map before saving.');
     const addressInput = await this.validateGeography(body);
     const currentDefault = await this.addresses.findOne({
       customerId, isDefault: true, isActive: true, deletedAt: null,
@@ -68,9 +69,11 @@ export class AddressController {
     await this.ensureCustomer(customerId, request.user);
     const existing = await this.addresses.findOne({
       _id: id, customerId, isActive: true, deletedAt: null,
-    }).select('_id').lean().exec();
+    }).select('location').lean().exec();
     if (!existing) throw new NotFoundException('Address not found.');
-    const addressInput = await this.validateGeography(body);
+    const location = body.location ?? existing.location;
+    if (!location) throw new BadRequestException('Select the address location on the map before saving.');
+    const addressInput = await this.validateGeography({ ...body, location });
     if (body.isDefault === true) {
       await this.addresses.updateMany({ customerId, isDefault: true }, { $set: { isDefault: false } });
     }
@@ -92,13 +95,17 @@ export class AddressController {
     @Req() request: PanelRequest,
   ) {
     await this.ensureCustomer(customerId, request.user);
-    const document = await this.addresses.findOne({
+    const existing = await this.addresses.findOne({
       _id: id, customerId, isActive: true, deletedAt: null,
-    }).exec();
-    if (!document) throw new NotFoundException('Address not found.');
+    }).select('_id').lean().exec();
+    if (!existing) throw new NotFoundException('Address not found.');
     await this.addresses.updateMany({ customerId }, { $set: { isDefault: false } });
-    document.isDefault = true;
-    await document.save();
+    const document = await this.addresses.findOneAndUpdate(
+      { _id: id, customerId, isActive: true, deletedAt: null },
+      { $set: { isDefault: true } },
+      { new: true },
+    ).exec();
+    if (!document) throw new NotFoundException('Address not found.');
     return document;
   }
 
@@ -123,10 +130,12 @@ export class AddressController {
     if (wasDefault) {
       const next = await this.addresses.findOne({
         customerId, isActive: true, deletedAt: null,
-      }).sort({ createdAt: 1 }).exec();
+      }).sort({ createdAt: 1 }).select('_id').lean().exec();
       if (next) {
-        next.isDefault = true;
-        await next.save();
+        await this.addresses.updateOne(
+          { _id: next._id, customerId, isActive: true, deletedAt: null },
+          { $set: { isDefault: true } },
+        ).exec();
       }
     }
     return { success: true, id: document.id };
