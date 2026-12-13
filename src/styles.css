@@ -655,3 +655,28 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
   .customer-table th.customer-actions-col,.customer-table td.customer-actions-col{width:30%}
   .customer-table .customer-person .customer-city{display:block}
 }
+
+
+/* Customer zone and branch filters */
+.customer-scope-filters{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.customer-scope-filters label{display:grid;gap:5px;min-width:190px;flex:1}
+.customer-scope-filters label>span{font-size:10px;font-weight:600;color:var(--muted)}
+.customer-scope-filters select{width:100%;min-height:37px;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text);font:inherit;font-size:11px}
+.customer-scope-filters select:disabled{opacity:.55;cursor:not-allowed}
+.customer-filter-reset{min-height:37px;padding:7px 12px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--muted);font:inherit;font-size:10px;white-space:nowrap}
+.customer-filter-reset:hover{border-color:var(--blue);color:var(--blue)}
+.customer-metrics .metric{min-height:110px;padding:11px 14px;display:flex;flex-direction:column;justify-content:space-between;gap:7px}
+.customer-metrics .metric-head{gap:9px;font-size:11px}
+.customer-metrics .metric-icon{width:36px;height:36px;border-radius:10px}
+.customer-metrics .metric-foot{display:flex;align-items:center;min-height:37px;margin-top:0;padding:5px 10px;border-radius:9px}
+.customer-metrics .metric-foot strong{font-size:17px}
+.customer-metrics .metric-foot small{font-size:8px;margin-top:1px}
+.dark .customer-scope-filters{background:#1b2b40;border-color:#344760}
+.dark .customer-scope-filters select{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
+.dark .customer-filter-reset{border-color:#3a4d66;color:#aab8ca}
+@media(max-width:680px){
+  .customer-scope-filters{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:10px}
+  .customer-scope-filters label{min-width:0}
+  .customer-filter-reset{width:100%}
+  .customer-metrics .metric{min-height:102px}
+}
