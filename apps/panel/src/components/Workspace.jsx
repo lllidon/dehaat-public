@@ -1,0 +1,121 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
+import { api } from '../lib/api';
+const emptyProfile = { displayName: '', providerKind: 'person', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', capacity: 1 };
+
+export default function Workspace({ token, onLogout }) {
+  const [profiles, setProfiles] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [listings, setListings] = useState([]);
+  const [profileForm, setProfileForm] = useState(emptyProfile);
+  const [listingForm, setListingForm] = useState({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', currencyCode: 'IRR' });
+  const [selectedProfile, setSelectedProfile] = useState(null);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setBusy(true); setError('');
+    try {
+      const [profileData, assignmentData, listingData] = await Promise.all([api('/providers/me', { token }), api('/assignments', { token }), api('/providers/me/listings', { token })]);
+      setProfiles(Array.isArray(profileData) ? profileData : []);
+      setAssignments(Array.isArray(assignmentData) ? assignmentData : []);
+      setListings(Array.isArray(listingData) ? listingData : []);
+      const first = Array.isArray(profileData) ? profileData[0] : null;
+      if (first) {
+        setSelectedProfile(first);
+        setProfileForm({ displayName: first.displayName ?? '', providerKind: first.providerKind ?? 'person', serviceTypes: (first.serviceTypes ?? []).join(', '), skills: (first.skills ?? []).join(', '), biography: first.biography ?? '', provinceCode: first.serviceAreas?.[0]?.provinceCode ?? '', cityCode: first.serviceAreas?.[0]?.cityCode ?? '', capacity: first.capacity ?? 1 });
+      }
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }, [token]);
+  useEffect(() => { load(); }, [load]);
+
+  async function saveProfile(event) {
+    event.preventDefault(); setBusy(true); setError(''); setMessage('');
+    try {
+      const result = await api('/providers/me', { token, method: 'PUT', body: {
+        displayName: profileForm.displayName, providerKind: profileForm.providerKind,
+        serviceTypes: profileForm.serviceTypes.split(',').map(value => value.trim()).filter(Boolean),
+        skills: profileForm.skills.split(',').map(value => value.trim()).filter(Boolean),
+        biography: profileForm.biography, capacity: Number(profileForm.capacity),
+        serviceAreas: [{ provinceCode: profileForm.provinceCode || undefined, cityCode: profileForm.cityCode || undefined }],
+      }});
+      setSelectedProfile(result); setProfiles(current => [result, ...current.filter(item => item._id !== result._id)]);
+      setMessage('پیش‌نویس پروفایل ذخیره شد.');
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  async function submitProfile() {
+    if (!selectedProfile?._id) return;
+    setBusy(true); setError(''); setMessage('');
+    try { const result = await api('/providers/me/' + selectedProfile._id + '/submit', { token, method: 'POST' }); setSelectedProfile(result); setMessage('پروفایل برای بررسی ارسال شد.'); await load(); }
+    catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  async function createListing(event) {
+    event.preventDefault(); setBusy(true); setError(''); setMessage('');
+    try {
+      await api('/providers/me/listings', { token, method: 'POST', body: { ...listingForm, ...(listingForm.amountMinor !== '' ? { amountMinor: Number(listingForm.amountMinor) } : {}) } });
+      setMessage('خدمت جدید ثبت شد.'); setListingForm({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', currencyCode: 'IRR' }); await load();
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  async function respond(id, action) {
+    setBusy(true); setError(''); setMessage('');
+    try { await api('/assignments/' + id + '/' + action, { token, method: 'POST' }); setMessage(action === 'accept' ? 'مأموریت پذیرفته شد.' : 'پیشنهاد رد شد.'); await load(); }
+    catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  async function updateJob(id, status) {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      const proofs = status === 'completed' ? [{ storageKey: window.prompt('کلید فایل مدرک انجام (service-proofs/شناسه-عضو/...)') || '' }] : [];
+      await api('/assignments/' + id + '/status', { token, method: 'PATCH', body: { status, ...(proofs.length ? { proofs } : {}) } });
+      setMessage('وضعیت مأموریت به‌روزرسانی شد.'); await load();
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+
+  return <main className="workspace">
+    <header className="topbar"><div className="brand"><span className="brand-icon"><LeafIcon/></span><div><strong>دهات</strong><small>سامانه ارائه‌دهندگان خدمات</small></div></div><div className="top-actions"><span className="secure"><ShieldCheck size={16}/> ورود مرکزی</span><button className="ghost" onClick={load} title="بروزرسانی"><RefreshCw size={17}/></button><button className="ghost" onClick={onLogout} title="خروج"><LogOut size={17}/></button></div></header>
+    <section className="welcome"><div><span className="eyebrow">SERVICE PROVIDER</span><h1>مدیریت خدمات و مأموریت‌ها</h1><p>پروفایل تخصصی، خدمات قابل ارائه و درخواست‌های تخصیص‌یافته را مدیریت کنید.</p></div><div className="welcome-mark"><Truck size={42}/></div></section>
+    {message && <div className="notice">{message}</div>}{error && <div className="alert">{error}</div>}
+    <section className="stats"><div className="stat"><BriefcaseBusiness/><span>پروفایل‌ها</span><strong>{profiles.length}</strong></div><div className="stat"><ClipboardList/><span>مأموریت‌ها</span><strong>{assignments.length}</strong></div><div className="stat"><ShieldCheck/><span>خدمات فعال</span><strong>{listings.length}</strong></div></section>
+    <div className="content-grid">
+      <section className="panel"><div className="section-title"><div><h2>پروفایل ارائه‌دهنده</h2><p>مشخصات، مهارت‌ها و محدوده فعالیت</p></div><span className={'status ' + (selectedProfile?.status || 'draft')}>{selectedProfile?.status || 'پیش‌نویس'}</span></div>
+        <form className="form-grid" onSubmit={saveProfile}>
+          <label className="wide">نام نمایشی<input required minLength={2} value={profileForm.displayName} onChange={e=>setProfileForm({...profileForm,displayName:e.target.value})}/></label>
+          <label>نوع ارائه‌دهنده<select value={profileForm.providerKind} onChange={e=>setProfileForm({...profileForm,providerKind:e.target.value})}><option value="person">شخص حقیقی</option><option value="organization">سازمان</option></select></label>
+          <label>ظرفیت هم‌زمان<input type="number" min="1" value={profileForm.capacity} onChange={e=>setProfileForm({...profileForm,capacity:e.target.value})}/></label>
+          <label className="wide">کد خدمات (با کاما جدا کنید)<input required placeholder="transport, inspection, harvest" value={profileForm.serviceTypes} onChange={e=>setProfileForm({...profileForm,serviceTypes:e.target.value})}/></label>
+          <label className="wide">مهارت‌ها<input placeholder="حمل محصول، کنترل کیفیت..." value={profileForm.skills} onChange={e=>setProfileForm({...profileForm,skills:e.target.value})}/></label>
+          <label>کد استان<input value={profileForm.provinceCode} onChange={e=>setProfileForm({...profileForm,provinceCode:e.target.value})}/></label>
+          <label>کد شهر<input value={profileForm.cityCode} onChange={e=>setProfileForm({...profileForm,cityCode:e.target.value})}/></label>
+          <label className="wide">معرفی و سوابق<textarea rows="3" value={profileForm.biography} onChange={e=>setProfileForm({...profileForm,biography:e.target.value})}/></label>
+          <div className="form-actions wide"><button className="primary" disabled={busy}>ذخیره پیش‌نویس</button><button type="button" className="secondary" disabled={busy || !selectedProfile?._id || selectedProfile.status !== 'draft'} onClick={submitProfile}>ارسال برای بررسی</button></div>
+        </form>
+      </section>
+      <section className="panel"><div className="section-title"><div><h2>خدمات قابل ارائه</h2><p>پس از تأیید پروفایل قابل ثبت است.</p></div><Plus size={19}/></div>
+        <form className="form-grid" onSubmit={createListing}>
+          <label>کد خدمت<input required value={listingForm.serviceCode} onChange={e=>setListingForm({...listingForm,serviceCode:e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g,'')})}/></label>
+          <label>عنوان خدمت<input required value={listingForm.title} onChange={e=>setListingForm({...listingForm,title:e.target.value})}/></label>
+          <label>مدل قیمت<select value={listingForm.pricingModel} onChange={e=>setListingForm({...listingForm,pricingModel:e.target.value})}><option value="negotiable">توافقی</option><option value="fixed">ثابت</option><option value="hourly">ساعتی</option><option value="daily">روزانه</option></select></label>
+          <label>مبلغ به واحد خرد<input type="number" min="0" value={listingForm.amountMinor} onChange={e=>setListingForm({...listingForm,amountMinor:e.target.value})}/></label>
+          <label>ارز<input maxLength="3" value={listingForm.currencyCode} onChange={e=>setListingForm({...listingForm,currencyCode:e.target.value.toUpperCase()})}/></label>
+          <div className="form-actions wide"><button className="primary" disabled={busy}>ثبت خدمت</button></div>
+        </form>
+        <div className="list">{listings.map(item=><div className="list-row" key={item._id}><div><strong>{item.title}</strong><small>{item.serviceCode} · {item.pricingModel}</small></div><span>{item.amountMinor ?? 'توافقی'} {item.amountMinor != null ? item.currencyCode : ''}</span></div>)}{!listings.length && <p className="empty">هنوز خدمتی ثبت نشده است.</p>}</div>
+      </section>
+    </div>
+    <section className="panel assignments"><div className="section-title"><div><h2>مأموریت‌ها و پیشنهادها</h2><p>پیشنهادهای مرتبط با مهارت و محدوده شما</p></div><ClipboardList size={20}/></div>
+      <div className="assignment-list">{assignments.map(item=><article className="assignment" key={item._id}><div><strong>{item.requestId?.title || 'درخواست خدمت'}</strong><small>{item.requestId?.serviceCode || '—'} · {item.requestId?.location?.label || 'موقعیت مشخص نشده'}</small><span className="status">{item.status}</span></div><div className="assignment-actions">
+        {item.status === 'offered' && <><button className="primary small" disabled={busy} onClick={()=>respond(item._id,'accept')}>پذیرش</button><button className="secondary small" disabled={busy} onClick={()=>respond(item._id,'decline')}>رد پیشنهاد</button></>}
+        {item.status === 'accepted' && <button className="primary small" disabled={busy} onClick={()=>updateJob(item._id,'in_progress')}>شروع مأموریت</button>}
+        {item.status === 'in_progress' && <button className="primary small" disabled={busy} onClick={()=>updateJob(item._id,'completed')}>ثبت تکمیل</button>}
+      </div></article>)}{!assignments.length && <p className="empty">در حال حاضر مأموریتی برای شما تخصیص داده نشده است.</p>}</div>
+    </section>
+    <footer>سامانه خدمات دهات · ارتباط با هسته مرکزی از طریق API امن</footer>
+  </main>;
+}
+function LeafIcon() { return <ShieldCheck size={20}/>; }
