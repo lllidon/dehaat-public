@@ -113,7 +113,7 @@ export class BusinessTenantIntegrationController {
       clusterId: this.config.get<string>('CORE_TENANT_CLUSTER_ID', 'default'),
       databaseName: tenant.databaseAlias,
       schemaVersion: 1,
-      business: { coreMemberId: member.sub, name: organization.name, phone: organization.contact?.phone, email: organization.contact?.email, code: String(organization.code).toUpperCase() },
+      business: { coreMemberId: member.sub, name: organization.name, phone: organization.contact?.phone, email: organization.contact?.email, code: String(organization.code).toUpperCase(), organizationType: organization.type },
       member: { id: member.sub, name: member.name, email: member.email, phone: member.phone },
       membership: { id: String(membership._id), roles: membership.roles, businessRole: role },
       capabilities: grants.map(grant => grant.capability),
