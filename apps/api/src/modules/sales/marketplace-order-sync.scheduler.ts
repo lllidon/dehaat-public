@@ -20,6 +20,10 @@ export class MarketplaceOrderSyncScheduler implements OnModuleInit, OnModuleDest
   ) {}
 
   onModuleInit() {
+    if (!this.core.isConfigured()) {
+      this.logger.warn('Marketplace order synchronization is disabled: configure CORE_API_URL and CORE_SERVICE_TOKEN to enable Core integration.');
+      return;
+    }
     void this.run().finally(() => this.scheduleNextRun());
   }
 

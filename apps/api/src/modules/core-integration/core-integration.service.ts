@@ -18,6 +18,13 @@ export class CoreIntegrationService {
   private readonly tenantCache = new Map<string, { expiresAt: number; value: TenantDatabaseDescriptor }>();
   constructor(private readonly config: ConfigService) {}
 
+  /** True when server-to-server Core integration has both required settings. */
+  isConfigured(): boolean {
+    const baseUrl = this.config.get<string>('CORE_API_URL')?.trim();
+    const serviceToken = this.config.get<string>('CORE_SERVICE_TOKEN')?.trim();
+    return Boolean(baseUrl && serviceToken);
+  }
+
   async resolveTenant(input: { businessId?: string; businessCode?: string; businessName?: string; coreAccessToken?: string } = {}): Promise<TenantDatabaseDescriptor> {
     const { businessId, businessName, coreAccessToken } = input;
     const businessCode = input.businessCode?.trim().toUpperCase();
