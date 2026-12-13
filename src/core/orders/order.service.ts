@@ -983,6 +983,13 @@ export class OrderService implements OnModuleInit {
     if (order.paymentMethod && order.paymentMethod !== OrderPaymentMethod.MIXED && order.paymentMethod !== dto.paymentMethod) {
       throw new BadRequestException('The submitted payment method does not match the order payment method.');
     }
+    const state = await this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).select('orderStatus paymentStatus').lean().exec();
+    if (!state || [OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
+      throw new ConflictException('Payment evidence cannot be registered for a cancelled, rejected or closed order.');
+    }
+    if ([OrderPaymentStatus.PAID, OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED].includes(state.paymentStatus as OrderPaymentStatus)) {
+      throw new ConflictException('This order is already paid or refunded.');
+    }
     const currencyCode = dto.currencyCode.trim().toUpperCase();
     if (currencyCode !== order.currencyCode) throw new BadRequestException('Payment currency must match the order currency.');
     if (!Number.isSafeInteger(dto.amountMinor) || dto.amountMinor <= 0) throw new BadRequestException('Payment amount must be a positive safe integer.');
@@ -1077,6 +1084,9 @@ export class OrderService implements OnModuleInit {
       const order = await this.orders.findOne({ orderCode, creationStatus: OrderCreationStatus.READY }).lean().exec();
       if (!order) throw new NotFoundException('Order not found.');
       const currentStatus = state.paymentStatus;
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('Payment cannot be approved for a cancelled, rejected or closed order.');
+      }
       if (![OrderPaymentStatus.PENDING, OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID].includes(currentStatus as OrderPaymentStatus)) {
         throw new ConflictException('This order is not in a state that accepts manual payment approval.');
       }
