@@ -5,6 +5,7 @@ import { AccountingModule } from './modules/accounting/accounting.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { BusinessProfileModule } from './modules/business-profile/business-profile.module';
+import { BranchesModule } from './modules/branches/branches.module';
 import { BusinessUsersModule } from './modules/users/users.module';
 import { BusinessRolesModule } from './modules/roles/roles.module';
 import { CatalogModule } from './modules/catalog/catalog.module';
@@ -29,10 +30,12 @@ import { UnitsModule } from './modules/units/units.module';
     AuthModule,
     HealthModule,
     BusinessProfileModule,
+    BranchesModule,
     CustomersModule,
     CatalogModule,
     UnitsModule,
     InventoryModule,
+    WarehousesModule,
     SalesModule,
     AccountingModule,
     BusinessUsersModule,

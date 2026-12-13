@@ -64,6 +64,7 @@ npm run dev:api
 - docs/architecture/dependencies.md
 - docs/architecture/permissions.md
 - docs/architecture/migration-map.md
+- docs/architecture/migration-status.md
 - docs/adr/README.md
 
 ## قواعد حیاتی
