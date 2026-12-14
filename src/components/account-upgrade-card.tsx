@@ -125,6 +125,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const [selectedRole, setSelectedRole] = useState<UpgradeRoleCode | null>(null);
   const [editingRequest, setEditingRequest] = useState<AccountUpgradeRequest | null>(null);
   const [organizationName, setOrganizationName] = useState('');
+  const [requestedBusinessCode, setRequestedBusinessCode] = useState('');
   const [provinceCode, setProvinceCode] = useState('');
   const [cityCode, setCityCode] = useState('');
   const [address, setAddress] = useState('');
@@ -196,6 +197,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
     setSelectedRole(code);
     setEditingRequest(canAmend ? latest : null);
     setOrganizationName(canAmend ? latest.organization?.name ?? '' : '');
+    setRequestedBusinessCode(canAmend ? latest.organization?.requestedBusinessCode ?? '' : '');
     setProvinceCode(canAmend ? latest.organization?.provinceCode ?? '' : '');
     setCityCode(canAmend ? latest.organization?.cityCode ?? '' : '');
     setAddress(canAmend ? latest.organization?.address ?? '' : '');
@@ -328,7 +330,10 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       const payload = {
         requestedRoles: [selectedRole],
         organizationName: organizationName.trim(),
-        ...(selectedRole === 'business_owner' ? { organizationType: details.organizationType } : {}),
+        ...(selectedRole === 'business_owner' ? {
+          organizationType: details.organizationType,
+          ...(!editingRequest ? { requestedBusinessCode: requestedBusinessCode.trim().toUpperCase() } : {}),
+        } : {}),
         ...(provinceCode.trim() ? { provinceCode: provinceCode.trim() } : {}),
         ...(cityCode.trim() ? { cityCode: cityCode.trim() } : {}),
         ...(address.trim() ? { address: address.trim() } : {}),
@@ -454,6 +459,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const missingLocalRequired = modalRole ? slots.filter(slot => slot.required && !documents.some(doc => doc.documentType === slot.type)) : [];
   const roleSpecificReady = modalRole !== 'producer' || hasProducerLandProof;
   const businessDocsReady = modalRole !== 'business_owner' || details.organizationType === 'sole_proprietor' || hasBusinessRegistration;
+  const businessCodeReady = modalRole !== 'business_owner' || Boolean(editingRequest) || /^[A-Z]{4}$/.test(requestedBusinessCode.trim().toUpperCase());
   const categorySelectionReady = (modalRole !== 'producer' && modalRole !== 'business_owner') || (productCategories.length > 0 && splitList(details.productCategoryCodes).length > 0);
 
   return <section className="upgrade-card">
@@ -489,6 +495,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
         <div><b>{request.organization?.name || 'پرونده صلاحیت فعالیت'}</b>
           <small>{request.requestedRoles.map(role => roleLabels[role] || role).join('، ')} · نسخه {request.version || 1}{request.isAmendment ? ' · ویرایش' : ''}</small>
           <small>{(request.documents ?? []).length} مدرک مستند · {request.submittedAt ? new Date(request.submittedAt).toLocaleDateString('fa-IR') : '—'}</small>
+          {request.assignedBusinessCode && <small className="upgrade-business-code">کد شناسایی کسب‌وکار: <bdi>{request.assignedBusinessCode}</bdi></small>}
+          {!request.assignedBusinessCode && request.organization?.requestedBusinessCode && <small>کد پیشنهادی شما: <bdi>{request.organization.requestedBusinessCode}</bdi> · در انتظار تخصیص مدیریت</small>}
           {request.reviewNote && <small className="upgrade-review-note">نظر مدیریت: {request.reviewNote}</small>}
         </div>
         <span className={'upgrade-status ' + request.status}>{request.status === 'approved' ? <CheckCircle2 size={14}/> : request.status === 'rejected' ? <XCircle size={14}/> : <ClipboardList size={14}/>}
@@ -509,6 +517,12 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
             <div className="qualification-section-label">اطلاعات پایه پرونده</div>
             <div className="qualification-form-grid">
               <Field label="عنوان فعالیت یا نام مجموعه" value={organizationName} required onChange={setOrganizationName} wide/>
+              {modalRole === 'business_owner' && !editingRequest && <label className="qualification-field wide">
+                <span>اختصار پیشنهادی کسب‌وکار (۴ حرف انگلیسی) *</span>
+                <input value={requestedBusinessCode} required maxLength={4} minLength={4} autoCapitalize="characters" autoComplete="off" placeholder="مثلاً EAGL" onChange={event => setRequestedBusinessCode(event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0,4))}/>
+                <small>این کد پیشنهادی شماست؛ مدیریت دهات پس از بررسی یکتایی آن را تأیید یا اصلاح می‌کند. پس از تخصیص، کد ثابت خواهد بود.</small>
+              </label>}
+              {modalRole === 'business_owner' && editingRequest && <small className="qualification-validation-hint">شناسه نهایی کسب‌وکار پس از تخصیص توسط مدیریت ثابت است و در ویرایش پرونده تغییر نمی‌کند.</small>}
               <Field label="کد استان" value={provinceCode} onChange={setProvinceCode}/>
               <Field label="کد شهر" value={cityCode} onChange={setCityCode}/>
               <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
@@ -533,6 +547,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
             {modalRole === 'producer' && !hasProducerLandProof && <small className="qualification-validation-hint">حداقل یکی از سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری باید بارگذاری شود.</small>}
             {modalRole === 'business_owner' && details.organizationType !== 'sole_proprietor' && !businessDocsReady && <small className="qualification-validation-hint">برای شرکت یا تعاونی، آگهی ثبت یا مجوز فعالیت الزامی است.</small>}
             {(modalRole === 'producer' || modalRole === 'business_owner') && !categorySelectionReady && <small className="qualification-validation-hint">حداقل یک دسته‌بندی فعال از فهرست مرکزی انتخاب کنید.</small>}
+            {modalRole === 'business_owner' && !businessCodeReady && <small className="qualification-validation-hint">اختصار کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد؛ مانند EAGL.</small>}
             <div className="qualification-form-grid">
               <TextAreaField label="شرح فعالیت و زمینه همکاری" value={activityDescription} required onChange={setActivityDescription} rows={4} hint="حداقل ۱۰ نویسه؛ توضیح دقیق فعالیت، ظرفیت و محدوده خدمات."/>
               <TextAreaField label="توضیحات تکمیلی برای مدیریت (اختیاری)" value={applicantNote} onChange={setApplicantNote} rows={2}/>
@@ -542,7 +557,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
           <footer className="qualification-modal-footer">
             <p><ShieldCheck size={15}/> {editingRequest ? 'نسخه تأییدشده قبلی تا تصمیم مدیریت معتبر می‌ماند.' : 'ثبت درخواست به معنی صدور مجوز نیست؛ دسترسی فقط پس از تأیید مدیریت فعال می‌شود.'}</p>
             <div><button type="button" className="qualification-cancel" onClick={closeForm} disabled={busy || uploading.length > 0}>انصراف</button>
-              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady || !categorySelectionReady}>
+              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady}>
                 {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
                 {busy ? 'در حال ثبت پرونده...' : editingRequest ? 'ثبت نسخه جدید برای تأیید' : 'ارسال پرونده برای بررسی'}
               </button>
