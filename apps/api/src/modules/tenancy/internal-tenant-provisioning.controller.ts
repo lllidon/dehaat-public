@@ -16,7 +16,7 @@ export class InternalTenantProvisioningController {
 
   @Post('provision')
   async provision(@Body() input: ProvisionTenantDto) {
-    if (input.tenantId !== input.businessId || input.databaseName !== 'dehaat_' + input.businessCode) {
+    if (input.tenantId !== input.businessId || input.databaseName !== 'dehaat_' + input.businessCode.toLowerCase()) {
       throw new BadRequestException('Tenant database descriptor is inconsistent.');
     }
     const connection = await this.connections.getTenantConnection({
