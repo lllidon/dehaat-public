@@ -708,3 +708,13 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .small-warning:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:850px){.qualification-review-card{grid-template-columns:1fr}.qualification-review-actions{display:flex;flex-wrap:wrap}.qualification-review-details{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.qualification-review-details{grid-template-columns:1fr}.qualification-review-documents>button{flex-wrap:wrap}.qualification-review-documents>button>small{margin-right:22px}}
+
+.qualification-version-diff{display:grid;gap:7px;margin:6px 0;padding:11px;border:1px solid #66522c;border-radius:10px;background:#282319}
+.qualification-version-diff>b{color:#f0d18a;font-size:10px}
+.qualification-version-diff>div{display:grid;grid-template-columns:minmax(90px,.8fr) minmax(0,1fr) 18px minmax(0,1fr);align-items:center;gap:8px;padding:6px 0;border-top:1px solid #51432b}
+.qualification-version-diff>div small{color:#b4a47f;font-size:8px}
+.qualification-version-diff>div span{color:#e7a5a5;font-size:9px;overflow-wrap:anywhere}
+.qualification-version-diff>div em{color:#e7c77f;font-style:normal;text-align:center}
+.qualification-version-diff>div strong{color:#b5ed83;font-size:9px;overflow-wrap:anywhere}
+.qualification-version-diff>small{color:#c6b88f;font-size:8px}
+@media(max-width:560px){.qualification-version-diff>div{grid-template-columns:1fr;gap:3px}.qualification-version-diff>div em{text-align:right}}
