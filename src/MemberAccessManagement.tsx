@@ -255,7 +255,7 @@ export default function MemberAccessManagement({ session, language }: { session:
             <div className="qualification-review-documents">
               <b>مدارک بارگذاری‌شده ({(row.documents||[]).length})</b>
               {(row.documents||[]).map((doc:any)=><button type="button" key={String(doc.fileId)} onClick={()=>void viewQualificationEvidence(String(doc.fileId))} disabled={saving}>
-                <FileEvidenceIcon/> <span>{qualificationDocumentLabels[doc.documentType] || doc.documentType} · {doc.fileName}</span><small>{doc.verificationStatus === 'verified' ? 'تأییدشده' : 'در انتظار بررسی'} · {(Number(doc.size||0)/1024).toFixed(0)} KB</small>
+                <FileEvidenceIcon/> <span>{qualificationDocumentLabels[doc.documentType] || doc.documentType} · {doc.fileName}</span><small>{doc.verificationStatus === 'verified' ? 'تأییدشده' : 'در انتظار بررسی'} · {(Number(doc.size||0)/1024).toFixed(0)} KB · SHA-256: {String(doc.sha256||'').slice(0,16)}…</small>
               </button>)}
               {!(row.documents||[]).length&&<small>مدرکی بارگذاری نشده است.</small>}
             </div>
