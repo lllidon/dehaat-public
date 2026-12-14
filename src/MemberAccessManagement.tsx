@@ -111,7 +111,7 @@ export default function MemberAccessManagement({ session, language }: { session:
         body: JSON.stringify({ decision, ...(reviewNote ? { reviewNote: reviewNote.trim() } : {}) }),
       });
       setNotice(decision === 'approved'
-        ? 'درخواست ارتقای حساب تأیید شد؛ سازمان و دسترسی پایه پنل دهات فعال شدند.'
+        ? 'درخواست مجوز خدمت تأیید شد؛ دسترسی مربوط فعال و لینک همان بخش در حساب مشتری نمایش داده می‌شود.'
         : 'درخواست ارتقای حساب رد شد.');
       await load();
     } catch (reason) {
@@ -126,7 +126,7 @@ export default function MemberAccessManagement({ session, language }: { session:
     { id: 'grants', label: 'مجوزهای پلتفرمی', Icon: KeyRound },
     { id: 'producers', label: 'بررسی تولیدکنندگان', Icon: ShieldCheck },
     { id: 'serviceProviders', label: 'بررسی سرویس‌دهندگان', Icon: ShieldCheck },
-    { id: 'accountUpgrades', label: 'درخواست ارتقای حساب', Icon: ClipboardCheck },
+    { id: 'accountUpgrades', label: 'درخواست مجوز خدمات', Icon: ClipboardCheck },
   ];
   return <div className="content member-access-page">
     <div className="page-title"><div><small>مدیریت هویت و صلاحیت</small><h1>اعضای اکوسیستم و مجوزها</h1><p>حساب مرکزی، عضویت سازمانی و قابلیت‌های مستقل هر عضو را مدیریت کنید.</p></div><button className="outline" onClick={load} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button></div>
@@ -171,7 +171,7 @@ export default function MemberAccessManagement({ session, language }: { session:
         </tbody></table></div>
       </section>
     </>}
-    {tab==='accountUpgrades' && <section className="member-card"><header><div><b>درخواست‌های ارتقای حساب</b><small>{accountUpgrades.length} درخواست در انتظار بررسی</small></div><ClipboardCheck size={19}/></header>
+    {tab==='accountUpgrades' && <section className="member-card"><header><div><b>درخواست‌های مجوز خدمات</b><small>{accountUpgrades.length} درخواست در انتظار بررسی</small></div><ClipboardCheck size={19}/></header>
       <div className="producer-review-list">{accountUpgrades.map(row=><article key={row._id}>
         <div>
           <b>{row.applicant?.name || 'متقاضی'} · {row.organization?.name || 'سازمان جدید'}</b>
