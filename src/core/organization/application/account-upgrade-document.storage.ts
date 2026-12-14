@@ -88,7 +88,7 @@ export class AccountUpgradeDocumentStorage {
       'metadata.roleCode': roleCode,
     }).toArray();
     if (files.length !== uniqueIds.length) {
-      throw new BadRequestException('یکی از مدارک بارگذاری‌شده متعلق به این پرونده نیست یا قبلاً استفاده شده است.');
+      throw new BadRequestException('یکی از مدارک بارگذاری‌شده متعلق به این حساب یا خدمت انتخاب‌شده نیست.');
     }
     const mapped = files.map(file => ({
       fileId: file._id,
