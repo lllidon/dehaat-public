@@ -156,10 +156,12 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
     if (latest?.status === 'approved' || snapshot?.activeRoles.includes(code)) return 'active';
     return 'available';
   }
-  function stateLabel(state: RoleState) {
+  function stateLabel(state: RoleState, code: UpgradeRoleCode) {
+    const latest = latestByRole.get(code);
+    const previousGrantRemains = Boolean(latest?.isAmendment && snapshot?.activeRoles.includes(code));
     if (state === 'active') return 'تأیید شده و فعال';
-    if (state === 'pending') return latestByRole.get(roleOptions.find(item => item.code === selectedRole)?.code ?? 'producer')?.isAmendment ? 'درخواست ویرایش در حال بررسی' : 'ثبت شده؛ در حال بررسی';
-    if (state === 'changes_requested') return 'مدیریت درخواست اصلاح داده است';
+    if (state === 'pending') return previousGrantRemains ? 'ویرایش در حال بررسی؛ مجوز فعلی فعال است' : 'ثبت شده؛ در حال بررسی';
+    if (state === 'changes_requested') return previousGrantRemains ? 'اصلاح لازم؛ مجوز قبلی همچنان فعال است' : 'مدیریت درخواست اصلاح داده است';
     if (state === 'rejected') return 'رد شده؛ امکان ثبت مجدد';
     return 'هنوز درخواست نداده‌اید';
   }
@@ -442,7 +444,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
         const disabled = state === 'pending';
         return <article className={'upgrade-role-option upgrade-service-option ' + (state === 'active' ? 'approved' : '')} key={code}>
           <span className="upgrade-role-check"><Icon size={20}/></span>
-          <span className="upgrade-role-copy"><b>{title}</b><small>{description}</small><span className={'upgrade-service-state ' + state}>{stateLabel(state)}</span>
+          <span className="upgrade-role-copy"><b>{title}</b><small>{description}</small><span className={'upgrade-service-state ' + state}>{stateLabel(state, code)}</span>
             {latest?.reviewNote && state !== 'active' && <small className="upgrade-card-review-note">توضیح مدیریت: {latest.reviewNote}</small>}
           </span>
           <button type="button" className="upgrade-service-select" disabled={disabled} onClick={() => openForm(code)}>
