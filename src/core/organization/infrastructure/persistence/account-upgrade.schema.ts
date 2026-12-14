@@ -23,7 +23,7 @@ export class AccountUpgradeRequestRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) organizationId?: Types.ObjectId | null;
   @Prop({ required: true, enum: ['submitted', 'under_review', 'approved', 'rejected'], default: 'submitted', index: true }) status!: string;
   @Prop({ type: String, trim: true, select: false }) activeRequestKey?: string;
-  @Prop({ type: [String], select: false }) activeRoleKeys?: string[];
+  @Prop({ type: [String], default: undefined, select: false }) activeRoleKeys?: string[];
   @Prop({ type: MongoSchema.Types.ObjectId, default: null }) reviewedBy?: Types.ObjectId | null;
   @Prop({ type: Date, default: null }) reviewedAt?: Date | null;
   @Prop({ trim: true, maxlength: 1500 }) reviewNote?: string;
