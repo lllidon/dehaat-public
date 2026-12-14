@@ -103,6 +103,23 @@ function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
 function splitList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : String(value ?? '').split(/[،,]/).map(item => item.trim()).filter(Boolean);
 }
+type ProductCategoryOption = { _id: string; code: string; name: string; level: number; parentId?: string | null };
+function CategoryPicker({ label, categories, value, onChange }: { label: string; categories: ProductCategoryOption[]; value: unknown; onChange: (value: string) => void }) {
+  const selected = splitList(value);
+  return <div className="qualification-category-picker wide">
+    <span>{label} <i>*</i></span>
+    {categories.length ? <div className="qualification-category-list">
+      {categories.map(category => <label key={category._id} style={{ paddingRight: Math.max(0, category.level - 1) * 13 }}>
+        <input type="checkbox" checked={selected.includes(category.code)} onChange={event => {
+          const next = event.target.checked ? [...selected, category.code] : selected.filter(code => code !== category.code);
+          onChange(next.join('، '));
+        }}/>
+        <span>{category.name}</span><small>{category.code}</small>
+      </label>)}
+    </div> : <small className="qualification-category-empty">دسته‌بندی‌ها در حال دریافت هستند یا هنوز دسته فعالی تعریف نشده است.</small>}
+    <small>می‌توانید چند دسته را هم‌زمان انتخاب کنید.</small>
+  </div>;
+}
 
 export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: AccountUpgradeSnapshot | null; onUpdated: () => Promise<void> }) {
   const [selectedRole, setSelectedRole] = useState<UpgradeRoleCode | null>(null);
@@ -122,12 +139,20 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const [notice, setNotice] = useState('');
   const [provinces, setProvinces] = useState<Array<{ code: string; name: string }>>([]);
   const [cities, setCities] = useState<Array<{ code: string; name: string }>>([]);
+  const [productCategories, setProductCategories] = useState<ProductCategoryOption[]>([]);
 
   useEffect(() => {
     let active = true;
     coreRequest<Array<{ code: string; name: string }>>('/geography/provinces').then(data => {
       if (active) setProvinces(Array.isArray(data) ? data : []);
     }).catch(() => { if (active) setProvinces([]); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    coreRequest<ProductCategoryOption[]>('/customer/account-upgrade/categories').then(data => {
+      if (active) setProductCategories(Array.isArray(data) ? data : []);
+    }).catch(() => { if (active) setProductCategories([]); });
     return () => { active = false; };
   }, []);
   useEffect(() => {
@@ -356,7 +381,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <SelectField label="نوع تولیدکننده" value={details.producerKind} required onChange={v=>setDetail('producerKind',v)} options={[
         ['farm','کشاورزی'],['orchard','باغداری'],['livestock','دامداری'],['poultry','طیور'],['aquaculture','آبزی‌پروری'],['greenhouse','گلخانه'],['processing','فرآوری'],['cooperative','تعاونی'],['other','سایر'],
       ]}/>
-      <TextAreaField label="دسته‌بندی محصولات قابل عرضه (کد یا نام، با کاما جدا کنید)" value={details.productCategoryCodes} required onChange={v=>setDetail('productCategoryCodes',v)} rows={2}/>
+      <CategoryPicker label="دسته‌بندی محصولات قابل عرضه" categories={productCategories} value={details.productCategoryCodes} onChange={v=>setDetail('productCategoryCodes',v)}/>
       <Field label="ظرفیت تولید سالانه" type="number" min={0} value={details.annualCapacity} onChange={v=>setDetail('annualCapacity',v)}/>
       <Field label="واحد ظرفیت (مثلاً kg یا ton)" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
       <TextAreaField label="روش‌های تولید" value={details.productionMethods} onChange={v=>setDetail('productionMethods',v)} rows={2}/>
@@ -412,7 +437,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <div className="qualification-section-label">نماینده، محصولات و ظرفیت فعالیت</div>
       <Field label="نام مدیر یا نماینده قانونی" value={details.representativeName} required onChange={v=>setDetail('representativeName',v)}/>
       <Field label="کد ملی نماینده" value={details.representativeNationalId} onChange={v=>setDetail('representativeNationalId',v)}/>
-      <TextAreaField label="دسته‌بندی محصولات قابل عرضه (با کاما جدا کنید)" value={details.productCategoryCodes} required onChange={v=>setDetail('productCategoryCodes',v)}/>
+      <CategoryPicker label="دسته‌بندی محصولات قابل عرضه" categories={productCategories} value={details.productCategoryCodes} onChange={v=>setDetail('productCategoryCodes',v)}/>
       <TextAreaField label="کد یا نام محصولات (اختیاری)" value={details.productCodes} onChange={v=>setDetail('productCodes',v)}/>
       <Field label="ظرفیت تأمین سالانه" type="number" min={0} value={details.annualSupplyCapacity} onChange={v=>setDetail('annualSupplyCapacity',v)}/>
       <Field label="واحد ظرفیت" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
