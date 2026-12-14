@@ -58,7 +58,7 @@ export class CoreIntegrationService {
     }
 
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const serviceToken = this.config.get<string>('CORE_SERVICE_TOKEN') ?? this.config.get<string>('CORE_INTEGRATION_API_KEY');
+    const serviceToken = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !serviceToken) throw new ServiceUnavailableException('اتصال امن به هسته دهات پیکربندی نشده است.');
 
     let response: Response;
@@ -449,7 +449,7 @@ export class CoreIntegrationService {
   async resolveTenantForMember(memberAccessToken: string, organizationCode: string): Promise<TenantDatabaseDescriptor> {
     if (!this.isCoreIntegrationEnabled()) throw new ServiceUnavailableException('ورود یکپارچه در حالت مستقل Business فعال نیست.');
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? this.config.get<string>('CORE_SERVICE_TOKEN');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال هویت مرکزی Business پیکربندی نشده است.');
     let response: Response;
     try {
@@ -476,7 +476,7 @@ export class CoreIntegrationService {
 
   async assertCapability(subjectId: string, organizationId: string, capability: string): Promise<void> {
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? this.config.get<string>('CORE_SERVICE_TOKEN');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال بررسی مجوز مرکزی پیکربندی نشده است.');
     let response: Response;
     try {
@@ -492,7 +492,7 @@ export class CoreIntegrationService {
 
   private async producerProfileRequest(method: 'GET' | 'PUT' | 'POST', organizationId: string, subjectId: string, body?: unknown) {
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') ?? this.config.get<string>('CORE_SERVICE_TOKEN');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال پروفایل تولیدکننده به هسته مرکزی پیکربندی نشده است.');
     const suffix = method === 'GET' ? '?subjectId=' + encodeURIComponent(subjectId) : method === 'POST' ? '/submit' : '';
     let response: Response;
