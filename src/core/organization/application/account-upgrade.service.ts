@@ -44,11 +44,12 @@ export class AccountUpgradeService {
 
   async getForCustomer(memberId: string, customerId: string) {
     const customerObjectId = new Types.ObjectId(customerId);
-    const [requests, assignments, organizations] = await Promise.all([
+    const [requests, assignments, organizations, approvedRequest] = await Promise.all([
       this.requests.find({ customerId: customerObjectId }).sort({ createdAt: -1 }).limit(20).lean().exec(),
       this.assignments.find({ customerId: customerObjectId, status: 'active' }).lean().exec(),
       this.organizations.find({ ownerUserId: new Types.ObjectId(memberId), archivedAt: null })
         .select('name code type status').sort({ createdAt: -1 }).lean().exec(),
+      this.requests.exists({ customerId: customerObjectId, status: 'approved' }),
     ]);
     const roleIds = assignments.map(item => item.roleId);
     const roleRecords = roleIds.length ? await this.roles.find({ _id: { $in: roleIds } }).select('code name').lean().exec() : [];
@@ -61,7 +62,7 @@ export class AccountUpgradeService {
       organizations: organizations.map(item => ({
         id: String(item._id), name: item.name, code: item.code, type: item.type, status: item.status,
       })),
-      workspaceAccess: activeRoles.includes('dehaat_workspace') && requests.some(request => request.status === 'approved'),
+      workspaceAccess: activeRoles.includes('dehaat_workspace') && Boolean(approvedRequest),
     };
   }
 
