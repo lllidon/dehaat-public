@@ -74,3 +74,17 @@ API این مخزن در `apps/api` با `PORT=4030` اجرا می‌شود. ا�
 ## اتصال SSO به هسته مرکزی در توسعه محلی
 
 Business API باید با `CORE_INTEGRATION_ENABLED=true` اجرا شود. مقدار `CORE_API_URL` باید `http://localhost:6030/api` باشد. مقدار `CORE_INTEGRATION_API_KEY` باید یک کلید تصادفی حداقل ۳۲ بایتی و دقیقاً یکسان با مقدار همین متغیر در `dehaat-core/.env` باشد. این کلید برای مسیرهای `/integration/*` است و با `CORE_SERVICE_TOKEN` که برای برخی مسیرهای داخلی جداگانه استفاده می‌شود، یکی فرض نشود. پس از تغییر فایل env، Backend را Restart کنید.
+
+
+## کلیدهای تستی و JWT در توسعه محلی
+
+در development/test، validator در صورت خالی بودن مقادیر، کلیدهای آزمایشی را با پسوند پورت API مقصد تأمین می‌کند:
+
+- CORE_INTEGRATION_API_KEY و alias قدیمی CORE_SERVICE_TOKEN: کلید مقصد Core API پورت 6030؛ باید با مقدار Core و Service یکسان باشد.
+- CORE_PROVISIONING_TOKEN: کلید مقصد Business API پورت 4030؛ باید با Core یکسان باشد.
+- SERVICE_INTEGRATION_API_KEY: کلید مقصد Service API پورت 5030؛ باید با Core و Service یکسان باشد.
+- BUSINESS_JWT_SECRET: مقدار تستی مستقل برای JWT کاربران محلی Business.
+
+فایل‌های .env.example ریشه و apps/api همین مقادیر را برای اجرای محلی نشان می‌دهند. کلیدها در هیچ متغیر VITE_* قرار نمی‌گیرند.
+
+**هشدار:** این مقادیر ثابت و عمومی فقط برای توسعه و تست هستند. در NODE_ENV=production استفاده از آن‌ها رد می‌شود؛ برای استقرار باید کلیدهای تصادفی مستقل و JWT secret اختصاصی و امن تنظیم شوند.
