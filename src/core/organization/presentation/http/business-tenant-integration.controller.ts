@@ -45,7 +45,7 @@ export class BusinessTenantIntegrationController {
       : { name: input.businessName };
     const organization = await this.organizations.findOne({ ...query, status: OrganizationStatus.APPROVED, archivedAt: null } as any).lean().exec();
     if (!organization) throw new ForbiddenException('سازمان تأییدشده‌ای با این مشخصات پیدا نشد.');
-    if (!['company', 'sole_proprietor', 'cooperative', 'producer'].includes(organization.type)) {
+    if (!['company', 'sole_proprietor', 'cooperative', 'producer', 'logistics_provider'].includes(organization.type)) {
       throw new ForbiddenException('این نوع سازمان فضای کاری Business ندارد.');
     }
     let tenant = await this.tenants.findOne({ organizationId: organization._id }).lean().exec();
@@ -82,7 +82,7 @@ export class BusinessTenantIntegrationController {
     const organization = await this.organizations.findOne({ ...organizationQuery, status: OrganizationStatus.APPROVED, archivedAt: null } as any).lean().exec();
     const membership = organization ? await this.memberships.findOne({ organizationId: organization._id, userId: member.sub, status: MembershipStatus.ACTIVE }).lean().exec() : null;
     if (!organization || !membership) throw new ForbiddenException('عضویت فعال در کسب‌وکار تأییدشده وجود ندارد.');
-    if (!['company', 'sole_proprietor', 'cooperative', 'producer'].includes(organization.type)) {
+    if (!['company', 'sole_proprietor', 'cooperative', 'producer', 'logistics_provider'].includes(organization.type)) {
       throw new ForbiddenException('این نوع سازمان فضای کاری Business ندارد.');
     }
 

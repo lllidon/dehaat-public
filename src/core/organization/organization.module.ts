@@ -9,6 +9,13 @@ import {
 } from './infrastructure/persistence/organization.schema';
 import { OrganizationApplicationIntegrationController, OrganizationReviewController } from './presentation/http/organization-review.controller';
 import { MemberOrganizationsController } from './presentation/http/member-organizations.controller';
+import { AccountUpgradeRequestRecord, AccountUpgradeRequestSchema } from './infrastructure/persistence/account-upgrade.schema';
+import { AccountUpgradeService } from './application/account-upgrade.service';
+import { CustomerAccountUpgradeController } from './presentation/http/account-upgrade.controller';
+import { PanelAccountUpgradeController } from './presentation/http/account-upgrade-admin.controller';
+import { RoleRecord, RoleSchema, CustomerRoleRecord, CustomerRoleSchema } from '../identity/infrastructure/persistence/iam.schema';
+import { CapabilityGrantRecord, CapabilityGrantSchema } from '../identity/infrastructure/persistence/member-identity.schema';
+import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
 import { BusinessTenantIntegrationController } from './presentation/http/business-tenant-integration.controller';
 
 @Module({
@@ -19,10 +26,14 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
       { name: TenantRegistryRecord.name, schema: TenantRegistrySchema },
       { name: OrganizationReviewRecord.name, schema: OrganizationReviewSchema },
+      { name: AccountUpgradeRequestRecord.name, schema: AccountUpgradeRequestSchema },
+      { name: RoleRecord.name, schema: RoleSchema },
+      { name: CustomerRoleRecord.name, schema: CustomerRoleSchema },
+      { name: CapabilityGrantRecord.name, schema: CapabilityGrantSchema },
     ]),
   ],
-  controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController],
-  providers: [MemberAccessGuard, CoreIntegrationGuard],
+  controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController, CustomerAccountUpgradeController, PanelAccountUpgradeController],
+  providers: [MemberAccessGuard, PanelAccessGuard, CoreIntegrationGuard, AccountUpgradeService],
   exports: [MongooseModule],
 })
 export class OrganizationModule {}
