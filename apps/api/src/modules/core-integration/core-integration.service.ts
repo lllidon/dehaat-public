@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, ServiceUnavailableException, UnauthorizedException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 export type CoreCatalogCollection = 'products' | 'categories' | 'brands';
@@ -18,6 +18,7 @@ export interface TenantDatabaseDescriptor {
 
 @Injectable()
 export class CoreIntegrationService {
+  private readonly logger = new Logger(CoreIntegrationService.name);
   private readonly tenantCache = new Map<string, { expiresAt: number; value: TenantDatabaseDescriptor }>();
   constructor(private readonly config: ConfigService) {}
 
@@ -85,7 +86,17 @@ export class CoreIntegrationService {
     if (response.status === 401) throw new UnauthorizedException('اعتبار دسترسی کسب‌وکار تأیید نشد.');
     if (response.status === 403) throw new ForbiddenException('کسب‌وکار تأییدشده‌ای با این مشخصات پیدا نشد یا دسترسی آن فعال نیست.');
     if (response.status === 409) throw new ConflictException('برای انتخاب کسب‌وکار، کد شناسایی معتبر آن را وارد کنید.');
-    if (response.status === 404) throw new NotFoundException('کسب‌وکار پیدا نشد.');
+    if (response.status === 404) {
+      const upstreamMessage = typeof payload.message === 'string' ? payload.message : 'No response message';
+      // Core's resolve-for-member controller returns 403 for an unknown/unapproved
+      // organization or inactive membership. A 404 therefore usually means the
+      // configured Core URL points to a process/version where this route is absent.
+      this.logger.error('Core tenant-resolution endpoint returned 404: url=' +
+        baseUrl + '/integration/business-tenants/resolve-for-member; upstreamMessage=' + upstreamMessage);
+      throw new ServiceUnavailableException(
+        'مسیر شناسایی فضای کاری در Core پیدا نشد. آدرس CORE_API_URL و نسخه در حال اجرای Core را بررسی و Core را به آخرین نسخه main بروزرسانی و Restart کنید.',
+      );
+    }
     if (!response.ok) throw new ServiceUnavailableException('دریافت اطلاعات کسب‌وکار از هسته ناموفق بود.');
 
     let descriptor: TenantDatabaseDescriptor;
