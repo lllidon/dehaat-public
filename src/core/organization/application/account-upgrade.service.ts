@@ -451,7 +451,12 @@ export class AccountUpgradeService {
       }
 
       const documents = decision === 'approved'
-        ? request.documents.map(document => ({ ...document.toObject(), verificationStatus: 'verified', verifiedAt: now, verifiedBy: reviewerObjectId }))
+        ? request.documents.map(document => ({
+            fileId: document.fileId, documentType: document.documentType, fileName: document.fileName,
+            mimeType: document.mimeType, size: document.size, sha256: document.sha256,
+            uploadedAt: document.uploadedAt, verificationStatus: 'verified', verifiedAt: now, verifiedBy: reviewerObjectId,
+            verificationNote: document.verificationNote,
+          }))
         : request.documents;
       const reviewed = await this.requests.findOneAndUpdate(
         { _id: request._id, status: 'under_review' },
