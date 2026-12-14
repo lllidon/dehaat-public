@@ -50,7 +50,7 @@ export class CoreIntegrationService {
     const businessCode = input.businessCode?.trim().toUpperCase();
     const selectors = [businessId, businessCode, businessName].filter(Boolean);
     if (selectors.length > 1) throw new BadRequestException('فقط یکی از کد، شناسه یا نام کسب‌وکار را ارسال کنید.');
-    if (input.businessCode && !/^[A-Z]{3}$/.test(businessCode ?? '')) throw new BadRequestException('کد کسب‌وکار باید دقیقاً سه حرف انگلیسی باشد.');
+    if (input.businessCode && !/^(?:[A-Z]{3}|[A-Z]{4})$/.test(businessCode ?? '')) throw new BadRequestException('کد کسب‌وکار باید سه حرف برای شناسه‌های قدیمی یا چهار حرف انگلیسی باشد.');
     const cacheKey = businessId ? 'id:' + businessId : businessCode ? 'code:' + businessCode : undefined;
     if (cacheKey && !coreAccessToken) {
       const cached = this.tenantCache.get(cacheKey);
@@ -84,7 +84,7 @@ export class CoreIntegrationService {
     if (response.status === 400) throw new BadRequestException('کد، شناسه یا نام کسب‌وکار معتبر نیست.');
     if (response.status === 401) throw new UnauthorizedException('اعتبار دسترسی کسب‌وکار تأیید نشد.');
     if (response.status === 403) throw new ForbiddenException('کسب‌وکار تأییدشده‌ای با این مشخصات پیدا نشد یا دسترسی آن فعال نیست.');
-    if (response.status === 409) throw new ConflictException('برای انتخاب کسب‌وکار، کد سه‌حرفی آن را وارد کنید.');
+    if (response.status === 409) throw new ConflictException('برای انتخاب کسب‌وکار، کد شناسایی معتبر آن را وارد کنید.');
     if (response.status === 404) throw new NotFoundException('کسب‌وکار پیدا نشد.');
     if (!response.ok) throw new ServiceUnavailableException('دریافت اطلاعات کسب‌وکار از هسته ناموفق بود.');
 
