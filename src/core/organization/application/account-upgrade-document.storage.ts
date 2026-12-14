@@ -47,8 +47,8 @@ export class AccountUpgradeDocumentStorage {
       .normalize('NFKC').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-100) || 'evidence';
     const bucket = this.bucket();
     const upload = bucket.openUploadStream(randomUUID() + '-' + safeName, {
-      contentType: file.mimetype,
       metadata: {
+        mimeType: file.mimetype,
         ownerMemberId: memberId,
         roleCode,
         documentType,
@@ -94,7 +94,7 @@ export class AccountUpgradeDocumentStorage {
       fileId: file._id,
       documentType: String(file.metadata?.documentType ?? ''),
       fileName: String(file.metadata?.originalName ?? file.filename),
-      mimeType: String(file.contentType ?? 'application/octet-stream'),
+      mimeType: String(file.metadata?.mimeType ?? 'application/octet-stream'),
       size: Number(file.length),
       sha256: String(file.metadata?.sha256 ?? ''),
       uploadedAt: file.uploadDate ?? new Date(),
