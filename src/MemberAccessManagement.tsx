@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, ClipboardCheck, KeyRound, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
+import { Check, ClipboardCheck, FileText, KeyRound, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 
@@ -13,6 +13,30 @@ async function request(path: string, token: string, init: RequestInit = {}) {
   return payload;
 }
 const dateLabel = (value?: string) => value ? new Date(value).toLocaleDateString('fa-IR') : '—';
+const qualificationFieldLabels: Record<string,string> = {
+  vehicleType:'نوع خودرو', vehicleMake:'برند خودرو', vehicleModel:'مدل خودرو', manufactureYear:'سال ساخت',
+  plateNumber:'شماره پلاک', chassisNumber:'شماره شاسی', engineNumber:'شماره موتور', capacityKg:'ظرفیت حمل (کیلوگرم)',
+  cargoVolumeM3:'حجم بار (متر مکعب)', refrigerated:'یخچال‌دار', insulated:'عایق‌دار',
+  minTemperatureC:'حداقل دما', maxTemperatureC:'حداکثر دما', driverLicenseNumber:'شماره گواهینامه',
+  driverLicenseExpiresAt:'اعتبار گواهینامه', producerKind:'نوع تولیدکننده', productCategoryCodes:'دسته‌بندی محصولات',
+  sites:'محل‌های تولید', annualCapacity:'ظرفیت سالانه', capacityUnitCode:'واحد ظرفیت', productionMethods:'روش تولید',
+  harvestMonths:'ماه‌های برداشت', nationalId:'کد ملی / شناسه ملی', birthDate:'تاریخ تولد', educationLevel:'مقطع تحصیلی',
+  fieldOfStudy:'رشته تحصیلی', experienceYears:'سابقه کاری (سال)', specialties:'حوزه صلاحیت',
+  professionalLicenseNumber:'شماره پروانه', licenseIssuer:'مرجع صادرکننده', licenseExpiresAt:'اعتبار پروانه',
+  serviceProvinceCodes:'استان‌های تحت پوشش', serviceCityCodes:'شهرهای تحت پوشش',
+  serviceCategoryCodes:'حوزه‌های خدمات', resumeSummary:'خلاصه رزومه', yearsExperience:'سابقه تخصصی',
+  skills:'مهارت‌ها', projects:'پروژه‌ها و سوابق', education:'تحصیلات و دوره‌ها', legalName:'نام رسمی مجموعه',
+  organizationType:'نوع شخصیت', registrationNumber:'شماره ثبت', registrationDate:'تاریخ ثبت',
+  economicCode:'شناسه اقتصادی', representativeName:'نماینده قانونی', representativeNationalId:'کد ملی نماینده',
+  productCodes:'محصولات', annualSupplyCapacity:'ظرفیت تأمین سالانه', branchCount:'تعداد شعب', website:'وب‌سایت',
+};
+function FileEvidenceIcon() { return <FileText size={14}/>; }
+function qualificationValue(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'بله' : 'خیر';
+  if (Array.isArray(value)) return value.map(item => typeof item === 'object' ? JSON.stringify(item) : String(item)).join('، ');
+  if (value && typeof value === 'object') return JSON.stringify(value);
+  return value == null || value === '' ? '—' : String(value);
+}
 
 export default function MemberAccessManagement({ session, language }: { session: AuthSession; language: Language }) {
   const [tab, setTab] = useState<Tab>('members');
@@ -101,7 +125,28 @@ export default function MemberAccessManagement({ session, language }: { session:
     finally { setSaving(false); }
   }
 
-  async function reviewAccountUpgrade(id: string, decision: 'approved' | 'rejected') {
+  async function viewQualificationEvidence(id: string) {
+    setError(''); setNotice('');
+    try {
+      const response = await fetch(API_BASE + '/panel/account-upgrade-requests/documents/' + encodeURIComponent(id), {
+        headers: { Authorization: 'Bearer ' + session.accessToken },
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error('دریافت مدرک ناموفق بود یا دسترسی کافی ندارید.');
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const opened = window.open(url, '_blank', 'noopener,noreferrer');
+      if (!opened) {
+        const link = document.createElement('a');
+        link.href = url; link.download = 'dehaat-evidence'; link.click();
+      }
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 60000);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'مشاهده مدرک ناموفق بود.');
+    }
+  }
+
+  async function reviewAccountUpgrade(id: string, decision: 'approved' | 'rejected' | 'changes_requested') {
     const reviewNote = decision === 'rejected' ? window.prompt('دلیل رد درخواست را وارد کنید:') : '';
     if (decision === 'rejected' && !reviewNote?.trim()) return;
     setSaving(true); setError(''); setNotice('');
@@ -112,7 +157,7 @@ export default function MemberAccessManagement({ session, language }: { session:
       });
       setNotice(decision === 'approved'
         ? 'درخواست مجوز خدمت تأیید شد؛ دسترسی مربوط فعال و لینک همان بخش در حساب مشتری نمایش داده می‌شود.'
-        : 'درخواست ارتقای حساب رد شد.');
+        : decision === 'changes_requested' ? 'پرونده برای اصلاح به متقاضی بازگردانده شد.' : 'درخواست مجوز رد شد.');
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'بررسی درخواست ارتقا ناموفق بود.');
@@ -171,22 +216,43 @@ export default function MemberAccessManagement({ session, language }: { session:
         </tbody></table></div>
       </section>
     </>}
-    {tab==='accountUpgrades' && <section className="member-card"><header><div><b>درخواست‌های مجوز خدمات</b><small>{accountUpgrades.length} درخواست در انتظار بررسی</small></div><ClipboardCheck size={19}/></header>
-      <div className="producer-review-list">{accountUpgrades.map(row=><article key={row._id}>
-        <div>
-          <b>{row.applicant?.name || 'متقاضی'} · {row.organization?.name || 'سازمان جدید'}</b>
-          <small>{row.applicant?.phone || 'بدون شماره تماس'} · {row.applicant?.email || 'بدون ایمیل'}</small>
-          <small>شناسه عضو: {String(row.memberId)} · نوع سازمان: {row.organization?.type || '—'}</small>
-          <p>نقش‌های درخواستی: {(row.requestedRoles || []).map((code: string) => code === 'producer' ? 'تولیدکننده' : code === 'business_owner' ? 'مالک کسب‌وکار' : code === 'service_provider' ? 'ارائه‌دهنده خدمات' : code === 'driver' ? 'راننده' : code === 'inspector' ? 'ناظر و بازرس' : code).join('، ')}</p>
-          <small>{row.activityDescription || 'بدون شرح فعالیت'}</small>
-          {row.applicantNote && <small>توضیح متقاضی: {row.applicantNote}</small>}
-          {row.organization?.provinceCode && <small>محدوده: {row.organization.provinceCode}{row.organization.cityCode ? ' / ' + row.organization.cityCode : ''}</small>}
-        </div>
-        <div className="producer-actions">
-          <button className="small-success" disabled={saving} onClick={()=>reviewAccountUpgrade(row._id,'approved')}><Check size={14}/> تأیید و فعال‌سازی</button>
-          <button className="small-danger" disabled={saving} onClick={()=>reviewAccountUpgrade(row._id,'rejected')}><X size={14}/> رد درخواست</button>
-        </div>
-      </article>)}{!accountUpgrades.length&&<p className="member-empty">درخواست جدیدی در انتظار بررسی نیست.</p>}</div>
+    {tab==='accountUpgrades' && <section className="member-card"><header><div><b>پرونده‌های احراز صلاحیت خدمات</b><small>{accountUpgrades.length} پرونده در صف بررسی</small></div><ClipboardCheck size={19}/></header>
+      <div className="producer-review-list">{accountUpgrades.map(row=>{
+        const role = row.requestedRoles?.[0] || '';
+        const details = row.details || {};
+        const detailEntries = Object.entries(details).filter(([key]) => !['siteName','siteProvinceCode','siteCityCode','siteAddress','latitude','longitude','areaHectares'].includes(key));
+        const sites = Array.isArray(details.sites) ? details.sites : [];
+        return <article className="qualification-review-card" key={row._id}>
+          <div className="qualification-review-main">
+            <div className="qualification-review-heading">
+              <b>{row.applicant?.name || 'متقاضی'} · {row.organization?.name || 'پرونده صلاحیت'}</b>
+              <span className={'member-status '+row.status}>{row.status === 'submitted' ? 'در انتظار بررسی' : row.status === 'under_review' ? 'در حال بررسی' : row.status === 'approved' ? 'تأیید شده' : row.status === 'changes_requested' ? 'نیازمند اصلاح' : 'رد شده'}</span>
+            </div>
+            <small>{row.applicant?.phone || 'بدون شماره تماس'} · {row.applicant?.email || 'بدون ایمیل'}</small>
+            <small>شناسه عضو: {String(row.memberId)} · خدمت: {role === 'driver' ? 'حمل‌ونقل و ناوگان' : role === 'producer' ? 'تولیدکننده' : role === 'inspector' ? 'نظارت و بازرسی' : role === 'service_provider' ? 'خدمات تخصصی' : 'کسب‌وکار'}</small>
+            <small>نسخه {row.version || 1}{row.isAmendment ? ' · درخواست ویرایش' : ' · درخواست اولیه'} · ثبت: {dateLabel(row.submittedAt)}</small>
+            <div className="qualification-review-details">
+              {detailEntries.map(([key,value])=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><b>{qualificationValue(value)}</b></div>)}
+              {sites.map((site:any,index:number)=><div key={'site-'+index}><small>محل تولید {index+1}</small><b>{[site.name,site.provinceCode,site.cityCode,site.areaHectares ? site.areaHectares+' هکتار' : '',site.latitude && site.longitude ? site.latitude+', '+site.longitude : ''].filter(Boolean).join(' · ')}</b></div>)}
+            </div>
+            <p>{row.activityDescription || 'بدون شرح فعالیت'}</p>
+            {row.applicantNote && <small>توضیح متقاضی: {row.applicantNote}</small>}
+            {row.reviewNote && <small className="qualification-review-note">نظر قبلی مدیریت: {row.reviewNote}</small>}
+            <div className="qualification-review-documents">
+              <b>مدارک بارگذاری‌شده ({(row.documents||[]).length})</b>
+              {(row.documents||[]).map((doc:any)=><button type="button" key={String(doc.fileId)} onClick={()=>void viewQualificationEvidence(String(doc.fileId))} disabled={saving}>
+                <FileEvidenceIcon/> <span>{doc.documentType} · {doc.fileName}</span><small>{doc.verificationStatus === 'verified' ? 'تأییدشده' : 'در انتظار بررسی'} · {(Number(doc.size||0)/1024).toFixed(0)} KB</small>
+              </button>)}
+              {!(row.documents||[]).length&&<small>مدرکی بارگذاری نشده است.</small>}
+            </div>
+          </div>
+          <div className="producer-actions qualification-review-actions">
+            <button className="small-success" disabled={saving || row.status!=='submitted'} onClick={()=>reviewAccountUpgrade(row._id,'approved')}><Check size={14}/> تأیید و فعال‌سازی</button>
+            <button className="small-warning" disabled={saving || row.status!=='submitted'} onClick={()=>reviewAccountUpgrade(row._id,'changes_requested')}><ClipboardCheck size={14}/> درخواست اصلاح</button>
+            <button className="small-danger" disabled={saving || row.status!=='submitted'} onClick={()=>reviewAccountUpgrade(row._id,'rejected')}><X size={14}/> رد پرونده</button>
+          </div>
+        </article>;
+      })}{!accountUpgrades.length&&<p className="member-empty">پرونده جدیدی در انتظار بررسی نیست.</p>}</div>
     </section>}
     {tab==='serviceProviders' && <section className="member-card"><header><div><b>صف بررسی ارائه‌دهندگان خدمات</b><small>{serviceProviders.length} پرونده در انتظار بررسی</small></div></header>
       <div className="producer-review-list">{serviceProviders.map(row=><article key={row._id}><div><b>{row.displayName} · {row.providerKind==='person'?'شخص':'سازمان'}</b><small>عضو مرکزی: {row.subjectId}{row.organizationId ? ' · سازمان: '+row.organizationId : ''}</small><p>خدمات: {(row.serviceTypes||[]).join('، ')}</p><small>مهارت‌ها: {(row.skills||[]).join('، ') || 'ثبت نشده'}</small></div><div className="producer-actions"><button className="small-success" disabled={saving} onClick={()=>reviewServiceProvider(row._id,'approved')}><Check size={14}/> تأیید</button><button className="small-danger" disabled={saving} onClick={()=>reviewServiceProvider(row._id,'rejected')}><X size={14}/> رد / اصلاح</button></div></article>)}{!serviceProviders.length&&<p className="member-empty">پرونده‌ای در انتظار بررسی نیست.</p>}</div>
