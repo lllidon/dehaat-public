@@ -49,3 +49,17 @@ Business Panel برای فروشگاه‌ها، بنکداران، عمده‌ف
 - بازگشت PKCE به /workspace/business/sso/callback انجام می‌شود.
 - ورود مرکزی از /member-login وب‌سایت عبور می‌کند؛ توکن هویت مرکزی در URL یا localStorage مشترک ذخیره نمی‌شود.
 - آدرس پنل مستقل نباید در رابط مشتری نمایش داده شود.
+
+
+
+## پورت‌های استاندارد توسعه محلی
+
+| سامانه | پورت |
+|---|---:|
+| Core API / Panel | 6030 / 6035 |
+| Website | 3000 |
+| Business API | 4030 |
+| Business Panel (این مخزن) | 4035 |
+| Service API / Panel | 5030 / 5035 |
+
+پنل با `VITE_PORT=4035` اجرا می‌شود؛ API کسب‌وکار روی 4030 و API هویت مرکزی روی 6030 است. مسیر استاندارد ورود از وب‌سایت `http://localhost:3000/workspace/business/sso/callback` است. در اجرای مستقیم پنل، callback جایگزین باید با base path پنل یعنی `/workspace/business/sso/callback` و origin پورت 4035 ثبت شود. هر redirect URI باید در `CORE_OIDC_CLIENTS` هسته نیز مجاز باشد.
