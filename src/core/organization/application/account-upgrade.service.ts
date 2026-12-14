@@ -8,6 +8,7 @@ import { CustomerRoleRecord, RoleRecord } from '../../identity/infrastructure/pe
 import { CapabilityGrantRecord, MemberAccountRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
 import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../domain/organization-status';
 import { AccountUpgradeDocumentStorage, UploadedEvidenceFile } from './account-upgrade-document.storage';
+import { CategoryRecord } from '../../catalog/infrastructure/persistence/catalog.schema';
 
 type UpgradeInput = {
   requestedRoles: string[];
@@ -157,8 +158,15 @@ export class AccountUpgradeService {
     @InjectModel(CustomerRoleRecord.name) private readonly assignments: Model<CustomerRoleRecord>,
     @InjectModel(CapabilityGrantRecord.name) private readonly capabilityGrants: Model<CapabilityGrantRecord>,
     @InjectModel(MemberAccountRecord.name) private readonly members: Model<MemberAccountRecord>,
+    @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
     private readonly evidence: AccountUpgradeDocumentStorage,
   ) {}
+
+  async getAvailableProductCategories() {
+    return this.categories.find({ archivedAt: null, isActive: true })
+      .select('_id code name parentId level')
+      .sort({ level: 1, sortOrder: 1, name: 1 }).lean().exec();
+  }
 
   async uploadEvidence(memberId: string, roleCode: string, documentType: string, file: UploadedEvidenceFile) {
     if (!roleDocumentTypes[roleCode] || !roleDocumentTypes[roleCode].includes(documentType)) {
