@@ -445,7 +445,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
         return <article className={'upgrade-role-option upgrade-service-option ' + (state === 'active' ? 'approved' : '')} key={code}>
           <span className="upgrade-role-check"><Icon size={20}/></span>
           <span className="upgrade-role-copy"><b>{title}</b><small>{description}</small><span className={'upgrade-service-state ' + state}>{stateLabel(state, code)}</span>
-            {latest?.reviewNote && state !== 'active' && <small className="upgrade-card-review-note">توضیح مدیریت: {latest.reviewNote}</small>}
+            {latest?.reviewNote && (state !== 'active' || latest.isAmendment) && <small className="upgrade-card-review-note">توضیح مدیریت: {latest.reviewNote}</small>}
           </span>
           <button type="button" className="upgrade-service-select" disabled={disabled} onClick={() => openForm(code)}>
             {state === 'active' ? 'ویرایش پرونده' : state === 'changes_requested' ? 'اصلاح و ارسال مجدد' : state === 'rejected' ? 'ثبت مجدد' : state === 'pending' ? 'در انتظار بررسی' : 'درخواست مجوز'}
