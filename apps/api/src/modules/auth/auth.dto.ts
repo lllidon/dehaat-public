@@ -3,7 +3,7 @@ import { Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsMongoId, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 
 export class BusinessLookupDto {
-  @ApiProperty({ description: 'کد سه‌حرفی، شناسه ۲۴ کاراکتری یا نام دقیق کسب‌وکار' })
+  @ApiProperty({ description: 'کد چهارحرفی (و کد سه‌حرفی قدیمی)، شناسه ۲۴ کاراکتری یا نام دقیق کسب‌وکار' })
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
   @Length(2, 160)
@@ -22,10 +22,10 @@ export class CoreAccountLoginDto {
   @Length(1, 128)
   password!: string;
 
-  @ApiPropertyOptional({ example: 'DKM', description: 'در صورت داشتن چند کسب‌وکار، کد کسب‌وکار موردنظر' })
+  @ApiPropertyOptional({ example: 'EAGL', description: 'در صورت داشتن چند کسب‌وکار، کد چهارحرفی کسب‌وکار موردنظر' })
   @IsOptional()
   @IsString()
-  @Matches(/^[A-Za-z]{3}$/)
+  @Matches(/^(?:[A-Za-z]{3}|[A-Za-z]{4})$/)
   businessCode?: string;
 }
 
@@ -35,10 +35,10 @@ export class BusinessLoginDto {
   @IsMongoId()
   businessId?: string;
 
-  @ApiPropertyOptional({ example: 'DKM' })
+  @ApiPropertyOptional({ example: 'EAGL' })
   @IsOptional()
   @IsString()
-  @Matches(/^[A-Za-z]{3}$/)
+  @Matches(/^(?:[A-Za-z]{3}|[A-Za-z]{4})$/)
   businessCode?: string;
 
   @ApiProperty({ example: 'sales.user' })
