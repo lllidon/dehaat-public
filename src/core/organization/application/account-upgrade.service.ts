@@ -101,7 +101,7 @@ export class AccountUpgradeService {
     const suffix = randomBytes(3).toString('hex');
     const code = ('dh' + member.id.slice(-8) + suffix).toLowerCase();
     const slug = ('dehaat-' + member.id.slice(-8) + '-' + suffix).toLowerCase();
-    let organization: any;
+    let organization: { _id: Types.ObjectId; code: string; name: string } | null = null;
 
     try {
       organization = await this.organizations.create({
