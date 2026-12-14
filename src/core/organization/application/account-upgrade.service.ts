@@ -210,9 +210,9 @@ export class AccountUpgradeService {
       if (!Types.ObjectId.isValid(input.amendsRequestId)) throw new BadRequestException('شناسه پرونده قبلی معتبر نیست.');
       previous = await this.requests.findOne({
         _id: input.amendsRequestId, memberId: memberObjectId, customerId: customerObjectId,
-        requestedRoles: roleCode, status: 'approved',
+        requestedRoles: roleCode, status: { $in: ['approved', 'changes_requested', 'rejected'] },
       }).lean().exec();
-      if (!previous) throw new ConflictException('فقط پرونده تأییدشده همین خدمت قابل ویرایش است.');
+      if (!previous || (previous.status === 'rejected' && !previous.isAmendment)) throw new ConflictException('فقط پرونده تأییدشده یا در انتظار اصلاح همین خدمت قابل ویرایش است.');
     }
 
     const activeRoleKeys = [customerId + ':' + roleCode];
@@ -235,7 +235,7 @@ export class AccountUpgradeService {
       : [];
     const hasRole = existingRoles.some(item => item.code === roleCode);
     if (hasRole && !previous) throw new ConflictException('این مجوز از قبل فعال است؛ برای تغییر اطلاعات از گزینه ویرایش پرونده استفاده کنید.');
-    if (!hasRole && previous) throw new ConflictException('مجوز این پرونده دیگر فعال نیست و قابل ویرایش نیست.');
+    if (!hasRole && previous?.status === 'approved' && roleCode !== 'inspector') throw new ConflictException('مجوز این پرونده دیگر فعال نیست و قابل ویرایش نیست.');
 
     const createsOrganization = ['producer','business_owner'].includes(roleCode);
     const organizationType: OrganizationType = roleCode === 'producer'
@@ -409,12 +409,15 @@ export class AccountUpgradeService {
         if (organizationId) {
           const organization = request.isAmendment
             ? await this.organizations.findOneAndUpdate(
-                { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.APPROVED },
+                { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] } },
                 { $set: {
                   name: request.organization.name,
                   nationalId: request.organization.nationalId,
                   registrationNumber: request.organization.registrationNumber,
                   description: request.activityDescription,
+                  status: OrganizationStatus.APPROVED,
+                  approvedAt: now,
+                  approvedBy: reviewerObjectId,
                   updatedBy: reviewerObjectId,
                 } },
                 { new: true },
