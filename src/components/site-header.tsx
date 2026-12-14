@@ -40,7 +40,7 @@ export default function SiteHeader() {
     <header className="site-header" id="top">
       <div className="topbar">
         <div className="container topbar-inner">
-          <a className="brand" href="#top" aria-label="دهات، صفحه اصلی">
+          <a className="brand" href="/" aria-label="دهات، صفحه اصلی">
             <Image src="/images/dehaat-logo.png" alt="لوگوی دهات" width={54} height={54} priority />
             <span className="brand-copy"><strong>دهات</strong><small>بازار آنلاین محصولات کشاورزی</small></span>
           </a>
@@ -55,8 +55,8 @@ export default function SiteHeader() {
           </form>
 
           <div className="top-actions">
-            <a className="account-button" href="#entry-paths"><UserRound size={19}/><span>حساب کاربری</span></a>
-            <a className="cart-button" href="#entry-paths" aria-label="ورود به سبد خرید"><ShoppingCart size={23}/><i>ورود</i></a>
+            <a className="account-button" href="/login"><UserRound size={19}/><span>ورود / ثبت‌نام</span></a>
+            <a className="cart-button" href="/login" aria-label="ورود به حساب مشتری"><ShoppingCart size={23}/><i>ورود</i></a>
             <button className="mobile-menu-toggle" type="button" aria-label={mobileOpen ? 'بستن منو' : 'باز کردن منو'} onClick={() => setMobileOpen(v => !v)}>
               {mobileOpen ? <X size={23}/> : <Menu size={23}/>}
             </button>

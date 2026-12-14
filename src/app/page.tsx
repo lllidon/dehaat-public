@@ -36,13 +36,13 @@ function PortalCard({ title, description, href, icon: Icon, tone, action }: {
   return <article className={'portal-card ' + tone}>
     <span className="portal-icon"><Icon size={25}/></span>
     <div className="portal-content"><h3>{title}</h3><p>{description}</p></div>
-    {ready ? <a href={href} className="portal-action" target="_blank" rel="noreferrer">{action}<ArrowLeft size={16}/></a> :
+    {ready ? <a href={href} className="portal-action" {...(/^https?:\/\//.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{action}<ArrowLeft size={16}/></a> :
       <span className="portal-action disabled">به‌زودی متصل می‌شود</span>}
   </article>;
 }
 
 export default function HomePage() {
-  const customerUrl = process.env.NEXT_PUBLIC_CUSTOMER_PORTAL_URL || '';
+  const customerUrl = '/login';
   const businessUrl = process.env.NEXT_PUBLIC_BUSINESS_PANEL_URL || '';
   const serviceUrl = process.env.NEXT_PUBLIC_SERVICE_PANEL_URL || '';
 
