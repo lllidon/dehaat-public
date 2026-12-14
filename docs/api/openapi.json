@@ -45,6 +45,77 @@
         ]
       }
     },
+    "/api/service-requests": {
+      "post": {
+        "operationId": "BusinessServiceRequestsController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBusinessServiceRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Business / Service Requests"
+        ]
+      }
+    },
+    "/api/service-requests/{id}": {
+      "get": {
+        "operationId": "BusinessServiceRequestsController_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Business / Service Requests"
+        ]
+      }
+    },
     "/api/auth/business-lookup": {
       "post": {
         "operationId": "AuthController_lookupBusiness",
@@ -133,6 +204,40 @@
           }
         },
         "summary": "ورود مدیر کسب‌وکار با نام کاربری و رمز عبور حساب دهات",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/api/auth/sso-session": {
+      "post": {
+        "operationId": "AuthController_ssoSession",
+        "parameters": [
+          {
+            "name": "user-agent",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MemberSsoSessionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "ایجاد نشست Business از هویت مرکزی عضو و عضویت تأییدشده سازمان",
         "tags": [
           "auth"
         ]
@@ -242,6 +347,82 @@
         ],
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/producer-profile": {
+      "get": {
+        "operationId": "BusinessProducerProfileController_get",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Business / Producer Profile"
+        ]
+      },
+      "put": {
+        "operationId": "BusinessProducerProfileController_save",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Business / Producer Profile"
+        ]
+      }
+    },
+    "/api/producer-profile/submit": {
+      "post": {
+        "operationId": "BusinessProducerProfileController_submit",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Business / Producer Profile"
         ]
       }
     },
@@ -2911,6 +3092,87 @@
       }
     },
     "schemas": {
+      "BusinessServiceLocationDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "provinceCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "cityCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "latitude": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "longitude": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "required": [
+          "label",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "CreateBusinessServiceRequestDto": {
+        "type": "object",
+        "properties": {
+          "serviceCode": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{1,79}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 5000
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 12,
+            "maxLength": 100
+          },
+          "sourceReference": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120
+          },
+          "location": {
+            "$ref": "#/components/schemas/BusinessServiceLocationDto"
+          },
+          "scheduledFrom": {
+            "type": "string"
+          },
+          "scheduledTo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "serviceCode",
+          "title",
+          "idempotencyKey",
+          "sourceReference",
+          "location"
+        ]
+      },
       "BusinessLookupDto": {
         "type": "object",
         "properties": {
@@ -2918,7 +3180,7 @@
             "type": "string",
             "minLength": 2,
             "maxLength": 160,
-            "description": "کد سه‌حرفی، شناسه ۲۴ کاراکتری یا نام دقیق کسب‌وکار"
+            "description": "کد چهارحرفی (و کد سه‌حرفی قدیمی)، شناسه ۲۴ کاراکتری یا نام دقیق کسب‌وکار"
           }
         },
         "required": [
@@ -2935,8 +3197,8 @@
           },
           "businessCode": {
             "type": "string",
-            "pattern": "^[A-Za-z]{3}$",
-            "example": "DKM"
+            "pattern": "^(?:[A-Za-z]{3}|[A-Za-z]{4})$",
+            "example": "EAGL"
           },
           "username": {
             "type": "string",
@@ -2974,14 +3236,36 @@
           },
           "businessCode": {
             "type": "string",
-            "pattern": "^[A-Za-z]{3}$",
-            "example": "DKM",
-            "description": "در صورت داشتن چند کسب‌وکار، کد کسب‌وکار موردنظر"
+            "pattern": "^(?:[A-Za-z]{3}|[A-Za-z]{4})$",
+            "example": "EAGL",
+            "description": "در صورت داشتن چند کسب‌وکار، کد چهارحرفی کسب‌وکار موردنظر"
           }
         },
         "required": [
           "username",
           "password"
+        ]
+      },
+      "MemberSsoSessionDto": {
+        "type": "object",
+        "properties": {
+          "memberAccessToken": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 8192,
+            "description": "Short-lived access token issued by Core Identity."
+          },
+          "organizationCode": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 40,
+            "pattern": "^[a-zA-Z0-9][a-zA-Z0-9-]{1,39}$",
+            "description": "Organization code from the member organization directory."
+          }
+        },
+        "required": [
+          "memberAccessToken",
+          "organizationCode"
         ]
       },
       "RefreshSessionDto": {
