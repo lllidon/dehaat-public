@@ -221,3 +221,6 @@
 .qualification-category-list>label>small{color:#84929e;font-size:7px}
 .qualification-category-picker>small,.qualification-category-empty{color:#8f9ba7;font-size:8px;line-height:1.8}
 @media(max-width:680px){.qualification-category-list{grid-template-columns:1fr}}
+
+.upgrade-business-code{color:#a8e985!important}
+.upgrade-business-code bdi{display:inline-block;margin-inline-start:5px;padding:2px 7px;border:1px solid #45683a;border-radius:5px;background:#1c2b1c;color:#c5f58e;font:900 10px ui-monospace,monospace;letter-spacing:1.5px}
