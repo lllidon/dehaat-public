@@ -13,10 +13,26 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     throw new Error('TENANT_MONGODB_URI must use the mongodb:// or mongodb+srv:// scheme.');
   }
 
-  const coreApiUrl = env.CORE_API_URL;
-  if (coreApiUrl !== undefined) {
-    try { new URL(String(coreApiUrl)); }
-    catch { throw new Error('CORE_API_URL must be a valid absolute URL.'); }
+  // CORE_API_URL is accepted as either an origin (http://127.0.0.1:6030)
+  // or an API base URL (http://127.0.0.1:6030/api). All Core routes in
+  // this application are built relative to /api, so normalize it once here.
+  let coreApiUrl = '';
+  if (env.CORE_API_URL !== undefined && String(env.CORE_API_URL).trim()) {
+    try {
+      const parsedCoreUrl = new URL(String(env.CORE_API_URL).trim());
+      if (!['http:', 'https:'].includes(parsedCoreUrl.protocol) || parsedCoreUrl.search || parsedCoreUrl.hash) {
+        throw new Error();
+      }
+      const pathWithoutTrailingSlash = parsedCoreUrl.pathname.replace(/\\/+$/, '');
+      if (!/(^|\\/)api$/i.test(pathWithoutTrailingSlash)) {
+        parsedCoreUrl.pathname = (pathWithoutTrailingSlash + '/api').replace(/^\\/\\//, '/');
+      } else {
+        parsedCoreUrl.pathname = pathWithoutTrailingSlash;
+      }
+      coreApiUrl = parsedCoreUrl.toString().replace(/\\/+$/, '');
+    } catch {
+      throw new Error('CORE_API_URL must be a valid HTTP(S) origin or API base URL without query/hash.');
+    }
   }
 
   const configuredJwtSecret = typeof env.BUSINESS_JWT_SECRET === 'string' ? env.BUSINESS_JWT_SECRET.trim() : '';
@@ -70,6 +86,7 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     SWAGGER_ENABLED: swaggerEnabled,
     TENANT_DEFAULT_CLUSTER_ID: String(env.TENANT_DEFAULT_CLUSTER_ID ?? 'default'),
     CORE_INTEGRATION_ENABLED: coreIntegrationEnabled,
+    CORE_API_URL: coreApiUrl,
     CORE_SERVICE_TOKEN: coreServiceToken,
     CORE_INTEGRATION_API_KEY: integrationKey,
     BUSINESS_JWT_SECRET: jwtSecret,
