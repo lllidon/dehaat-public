@@ -440,6 +440,7 @@ export class AccountUpgradeService {
                 { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] } },
                 { $set: {
                   name: request.organization.name,
+                  type: request.organization.type as OrganizationType,
                   nationalId: request.organization.nationalId,
                   registrationNumber: request.organization.registrationNumber,
                   description: request.activityDescription,
