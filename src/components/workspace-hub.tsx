@@ -47,7 +47,7 @@ export default function WorkspaceHub() {
   const roles = [...new Set(snapshot.activeRoles.filter(role => role !== 'dehaat_workspace'))];
   const serviceRoles = ['service_provider', 'driver', 'inspector'];
   const hasServiceAccess = roles.some(role => serviceRoles.includes(role));
-  const hasBusinessAccess = roles.some(role => ['producer', 'business_owner', 'service_provider', 'driver'].includes(role));
+  const hasBusinessAccess = roles.some(role => ['producer', 'business_owner'].includes(role));
   const inspectorNeedsScope = snapshot.requests.some(request => request.status === 'approved' && request.requestedRoles.includes('inspector') && !roles.includes('inspector'));
 
   return (
