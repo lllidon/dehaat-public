@@ -32,7 +32,7 @@ export class MemberAuthorizationCodeRecord {
   @Prop({ required: true, trim: true }) codeChallenge!: string;
   @Prop({ required: true, type: MongoSchema.Types.ObjectId, index: true }) memberId!: Types.ObjectId;
   @Prop({ required: true, trim: true }) scope!: string;
-  @Prop({ required: true, type: Date, index: true }) expiresAt!: Date;
+  @Prop({ required: true, type: Date }) expiresAt!: Date;
   @Prop({ type: Date, default: null }) consumedAt?: Date | null;
 }
 export const MemberAuthorizationCodeSchema = SchemaFactory.createForClass(MemberAuthorizationCodeRecord);
