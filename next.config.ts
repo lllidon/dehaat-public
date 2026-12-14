@@ -1,7 +1,7 @@
 import type { NextConfig } from 'next';
 
-const businessPanelOrigin = (process.env.BUSINESS_PANEL_ORIGIN || 'http://localhost:3002').replace(/\/+$/, '');
-const servicePanelOrigin = (process.env.SERVICE_PANEL_ORIGIN || 'http://localhost:5174').replace(/\/+$/, '');
+const businessPanelOrigin = (process.env.BUSINESS_PANEL_ORIGIN || 'http://localhost:4035').replace(/\/+$/, '');
+const servicePanelOrigin = (process.env.SERVICE_PANEL_ORIGIN || 'http://localhost:5035').replace(/\/+$/, '');
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
