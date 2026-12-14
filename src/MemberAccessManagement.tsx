@@ -31,6 +31,20 @@ const qualificationFieldLabels: Record<string,string> = {
   productCodes:'محصولات', annualSupplyCapacity:'ظرفیت تأمین سالانه', branchCount:'تعداد شعب', website:'وب‌سایت',
 };
 function FileEvidenceIcon() { return <FileText size={14}/>; }
+const qualificationDocumentLabels: Record<string,string> = {
+  vehicle_card_front:'روی اول کارت خودرو', vehicle_card_back:'روی دوم کارت خودرو',
+  driver_license_front:'روی اول گواهینامه', driver_license_back:'روی دوم گواهینامه',
+  vehicle_insurance:'بیمه‌نامه خودرو', vehicle_technical_inspection:'معاینه فنی', vehicle_ownership:'مدرک مالکیت خودرو',
+  land_ownership:'سند مالکیت زمین', land_lease:'اجاره‌نامه زمین', farm_permit:'مجوز بهره‌برداری',
+  site_photo:'تصویر محل تولید', production_certificate:'گواهی تولید',
+  national_id_front:'روی اول کارت ملی', national_id_back:'روی دوم کارت ملی',
+  education_certificate:'مدرک تحصیلی', professional_license:'پروانه صلاحیت',
+  resume:'رزومه کاری', course_certificate:'گواهی دوره تخصصی', work_sample:'نمونه کار یا قرارداد',
+  representative_identity:'مدرک هویتی نماینده', company_registration:'آگهی تأسیس یا ثبت',
+  latest_gazette:'آخرین روزنامه رسمی', business_license:'مجوز فعالیت',
+  tax_certificate:'گواهی مالیاتی', premises_evidence:'مدرک محل فعالیت',
+  other_supporting_document:'مدرک پشتیبان',
+};
 function qualificationValue(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'بله' : 'خیر';
   if (Array.isArray(value)) return value.map(item => typeof item === 'object' ? JSON.stringify(item) : String(item)).join('، ');
@@ -241,7 +255,7 @@ export default function MemberAccessManagement({ session, language }: { session:
             <div className="qualification-review-documents">
               <b>مدارک بارگذاری‌شده ({(row.documents||[]).length})</b>
               {(row.documents||[]).map((doc:any)=><button type="button" key={String(doc.fileId)} onClick={()=>void viewQualificationEvidence(String(doc.fileId))} disabled={saving}>
-                <FileEvidenceIcon/> <span>{doc.documentType} · {doc.fileName}</span><small>{doc.verificationStatus === 'verified' ? 'تأییدشده' : 'در انتظار بررسی'} · {(Number(doc.size||0)/1024).toFixed(0)} KB</small>
+                <FileEvidenceIcon/> <span>{qualificationDocumentLabels[doc.documentType] || doc.documentType} · {doc.fileName}</span><small>{doc.verificationStatus === 'verified' ? 'تأییدشده' : 'در انتظار بررسی'} · {(Number(doc.size||0)/1024).toFixed(0)} KB</small>
               </button>)}
               {!(row.documents||[]).length&&<small>مدرکی بارگذاری نشده است.</small>}
             </div>
