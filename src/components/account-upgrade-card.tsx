@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   BadgeCheck, Building2, CheckCircle2, ClipboardList, FileCheck2, LoaderCircle,
-  ShieldCheck, Truck, Wheat, XCircle,
+  RefreshCw, ShieldCheck, Truck, Wheat, XCircle,
 } from 'lucide-react';
 import { coreRequest, type AccountUpgradeSnapshot, type UpgradeRoleCode } from '@/lib/core-api';
 
@@ -49,8 +49,21 @@ export default function AccountUpgradeCard({
   const [activityDescription, setActivityDescription] = useState('');
   const [applicantNote, setApplicantNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  async function refreshStatus() {
+    setRefreshing(true);
+    setError('');
+    try {
+      await onUpdated();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'بروزرسانی وضعیت مجوزها ناموفق بود.');
+    } finally {
+      setRefreshing(false);
+    }
+  }
 
   function getRoleState(code: UpgradeRoleCode): RoleRequestState {
     if (snapshot?.activeRoles.includes(code)) return 'active';
@@ -133,6 +146,10 @@ export default function AccountUpgradeCard({
           <h2>دریافت دسترسی به خدمات</h2>
           <p>خدمت موردنظر را انتخاب و درخواست مستقل ثبت کنید. هر درخواست جداگانه توسط مدیریت بررسی می‌شود و پس از تأیید، لینک همان بخش در حساب شما فعال خواهد شد.</p>
         </div>
+        <button type="button" className="upgrade-refresh-button" onClick={refreshStatus} disabled={refreshing}>
+          <RefreshCw size={14} className={refreshing ? 'spin' : ''}/>
+          {refreshing ? 'در حال بررسی' : 'بروزرسانی وضعیت'}
+        </button>
       </header>
 
       <div className="upgrade-section-title upgrade-services-title">
