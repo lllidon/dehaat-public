@@ -7,6 +7,7 @@ import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRec
 import { CustomerRoleRecord, RoleRecord } from '../../identity/infrastructure/persistence/iam.schema';
 import { CapabilityGrantRecord, MemberAccountRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
 import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../domain/organization-status';
+import { AccountUpgradeDocumentStorage, UploadedEvidenceFile } from './account-upgrade-document.storage';
 
 type UpgradeInput = {
   requestedRoles: string[];
@@ -17,6 +18,9 @@ type UpgradeInput = {
   cityCode?: string;
   address?: string;
   activityDescription: string;
+  details: Record<string, unknown>;
+  documentIds?: string[];
+  amendsRequestId?: string;
   applicantNote?: string;
 };
 
@@ -29,6 +33,103 @@ const roleDefinitions: Record<string, { name: string; scopes: string[] }> = {
   inspector: { name: 'ناظر و بازرس', scopes: ['province', 'county', 'city', 'village', 'resource'] },
 };
 
+const roleDocumentTypes: Record<string, string[]> = {
+  driver: ['vehicle_card_front', 'vehicle_card_back', 'driver_license_front', 'driver_license_back', 'vehicle_insurance', 'vehicle_technical_inspection', 'vehicle_ownership', 'other_supporting_document'],
+  producer: ['land_ownership', 'land_lease', 'farm_permit', 'site_photo', 'production_certificate', 'other_supporting_document'],
+  inspector: ['national_id_front', 'national_id_back', 'education_certificate', 'professional_license', 'course_certificate', 'other_supporting_document'],
+  service_provider: ['resume', 'course_certificate', 'education_certificate', 'professional_license', 'work_sample', 'other_supporting_document'],
+  business_owner: ['national_id_front', 'national_id_back', 'representative_identity', 'company_registration', 'latest_gazette', 'business_license', 'tax_certificate', 'premises_evidence', 'other_supporting_document'],
+};
+
+const requiredDocuments: Record<string, string[]> = {
+  driver: ['vehicle_card_front', 'vehicle_card_back', 'driver_license_front', 'driver_license_back'],
+  producer: ['site_photo'],
+  inspector: ['national_id_front', 'national_id_back', 'education_certificate'],
+  service_provider: ['resume'],
+  business_owner: ['representative_identity'],
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+function textField(value: unknown, min = 1, max = 300): value is string {
+  return typeof value === 'string' && value.trim().length >= min && value.trim().length <= max;
+}
+function numberField(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+function stringArray(value: unknown, min = 1, max = 100): value is string[] {
+  return Array.isArray(value) && value.length >= min && value.length <= max &&
+    value.every(item => typeof item === 'string' && item.trim().length > 0 && item.length <= 100);
+}
+function assertOnlyKeys(details: Record<string, unknown>, allowed: string[]) {
+  const unknown = Object.keys(details).filter(key => !allowed.includes(key));
+  if (unknown.length) throw new BadRequestException('فیلدهای نامعتبر در پرونده وجود دارد: ' + unknown.join('، '));
+}
+
+function validateRoleDetails(role: string, value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) throw new BadRequestException('اطلاعات اختصاصی خدمت باید تکمیل شود.');
+  const d = value;
+  if (role === 'driver') {
+    assertOnlyKeys(d, ['vehicleType','vehicleMake','vehicleModel','manufactureYear','plateNumber','chassisNumber','engineNumber','capacityKg','cargoVolumeM3','refrigerated','insulated','minTemperatureC','maxTemperatureC','driverLicenseNumber','driverLicenseExpiresAt','serviceProvinceCodes','serviceCityCodes','notes']);
+    const year = new Date().getFullYear() + 1;
+    if (!['motorcycle','pickup','van','light_truck','truck','semi_trailer','refrigerated_truck','other'].includes(String(d.vehicleType))) throw new BadRequestException('نوع وسیله نقلیه معتبر نیست.');
+    if (!numberField(d.manufactureYear, 1950, year) || !Number.isInteger(d.manufactureYear)) throw new BadRequestException('سال ساخت خودرو معتبر نیست.');
+    if (!textField(d.plateNumber, 5, 24) || !textField(d.driverLicenseNumber, 5, 40)) throw new BadRequestException('شماره پلاک و شماره گواهینامه الزامی است.');
+    if (!numberField(d.capacityKg, 1, 100000) || !numberField(d.cargoVolumeM3, 0.1, 500)) throw new BadRequestException('ظرفیت وزنی و حجم فضای بار باید به‌درستی وارد شود.');
+    if (typeof d.refrigerated !== 'boolean' || typeof d.insulated !== 'boolean') throw new BadRequestException('وضعیت یخچال‌دار و عایق‌دار بودن خودرو مشخص شود.');
+    if (d.refrigerated && (!numberField(d.minTemperatureC, -40, 20) || !numberField(d.maxTemperatureC, -20, 30) || Number(d.minTemperatureC) > Number(d.maxTemperatureC))) {
+      throw new BadRequestException('بازه دمایی خودروی یخچال‌دار معتبر نیست.');
+    }
+    if (!stringArray(d.serviceProvinceCodes, 1, 31)) throw new BadRequestException('حداقل یک استان محل فعالیت انتخاب کنید.');
+    return d;
+  }
+  if (role === 'producer') {
+    assertOnlyKeys(d, ['producerKind','productCategoryCodes','sites','annualCapacity','capacityUnitCode','productionMethods','harvestMonths','certificationNotes']);
+    if (!['farm','orchard','livestock','poultry','aquaculture','greenhouse','processing','cooperative','other'].includes(String(d.producerKind))) throw new BadRequestException('نوع تولیدکننده معتبر نیست.');
+    if (!stringArray(d.productCategoryCodes, 1, 100)) throw new BadRequestException('حداقل یک دسته محصول قابل عرضه انتخاب کنید.');
+    if (!Array.isArray(d.sites) || d.sites.length < 1 || d.sites.length > 50) throw new BadRequestException('حداقل یک محل تولید باید ثبت شود.');
+    for (const site of d.sites) {
+      if (!isRecord(site) || !textField(site.name, 2, 120) || !textField(site.provinceCode, 1, 10) ||
+        !textField(site.cityCode, 1, 10) || !numberField(site.latitude, -90, 90) ||
+        !numberField(site.longitude, -180, 180) || !numberField(site.areaHectares, 0.01, 10000000)) {
+        throw new BadRequestException('نام، استان، شهر، مختصات و مساحت هر باغ یا محل تولید الزامی است.');
+      }
+    }
+    if (d.annualCapacity !== undefined && !numberField(d.annualCapacity, 0, 1000000000)) throw new BadRequestException('ظرفیت سالانه معتبر نیست.');
+    if (d.productionMethods !== undefined && !stringArray(d.productionMethods, 0, 30)) throw new BadRequestException('روش تولید معتبر نیست.');
+    if (d.harvestMonths !== undefined && (!Array.isArray(d.harvestMonths) || d.harvestMonths.some(m => !Number.isInteger(m) || Number(m) < 1 || Number(m) > 12))) throw new BadRequestException('ماه‌های برداشت معتبر نیستند.');
+    return d;
+  }
+  if (role === 'inspector') {
+    assertOnlyKeys(d, ['nationalId','birthDate','educationLevel','fieldOfStudy','experienceYears','specialties','professionalLicenseNumber','licenseIssuer','licenseExpiresAt','serviceProvinceCodes','serviceCityCodes','employmentHistory']);
+    if (typeof d.nationalId !== 'string' || !/^\d{10}$/.test(d.nationalId)) throw new BadRequestException('کد ملی باید ۱۰ رقم باشد.');
+    if (typeof d.birthDate !== 'string' || Number.isNaN(Date.parse(d.birthDate))) throw new BadRequestException('تاریخ تولد معتبر نیست.');
+    if (!['diploma','associate','bachelor','master','doctorate','other'].includes(String(d.educationLevel))) throw new BadRequestException('مقطع تحصیلی معتبر نیست.');
+    if (!textField(d.fieldOfStudy, 2, 120) || !numberField(d.experienceYears, 0, 60)) throw new BadRequestException('رشته تحصیلی و سابقه کاری الزامی است.');
+    if (!stringArray(d.specialties, 1, 30) || !stringArray(d.serviceProvinceCodes, 1, 31)) throw new BadRequestException('حوزه‌های صلاحیت و استان‌های قابل پوشش الزامی است.');
+    return d;
+  }
+  if (role === 'service_provider') {
+    assertOnlyKeys(d, ['serviceCategoryCodes','resumeSummary','yearsExperience','skills','serviceProvinceCodes','serviceCityCodes','projects','education','certifications']);
+    if (!stringArray(d.serviceCategoryCodes, 1, 50)) throw new BadRequestException('حداقل یک حوزه تخصصی خدمات انتخاب کنید.');
+    if (!textField(d.resumeSummary, 30, 5000) || !numberField(d.yearsExperience, 0, 60)) throw new BadRequestException('خلاصه رزومه و سابقه کاری الزامی است.');
+    if (!stringArray(d.skills, 1, 50) || !stringArray(d.serviceProvinceCodes, 1, 31)) throw new BadRequestException('مهارت‌ها و محدوده جغرافیایی خدمات الزامی است.');
+    return d;
+  }
+  if (role === 'business_owner') {
+    assertOnlyKeys(d, ['legalName','organizationType','nationalId','registrationNumber','registrationDate','economicCode','representativeName','representativeNationalId','productCategoryCodes','productCodes','annualSupplyCapacity','capacityUnitCode','branchCount','serviceProvinceCodes','website']);
+    if (!textField(d.legalName, 2, 160)) throw new BadRequestException('نام رسمی مجموعه الزامی است.');
+    if (!['company','sole_proprietor','cooperative'].includes(String(d.organizationType))) throw new BadRequestException('نوع شخصیت کسب‌وکار معتبر نیست.');
+    if (typeof d.nationalId !== 'string' || !/^\d{10,11}$/.test(d.nationalId)) throw new BadRequestException('شناسه ملی یا کد ملی صاحب کسب‌وکار باید معتبر باشد.');
+    if (!textField(d.representativeName, 2, 120) || !stringArray(d.productCategoryCodes, 1, 100)) throw new BadRequestException('نام نماینده و دسته‌بندی محصولات قابل عرضه الزامی است.');
+    if (d.organizationType !== 'sole_proprietor' && !textField(d.registrationNumber, 2, 32)) throw new BadRequestException('شماره ثبت شرکت یا تعاونی الزامی است.');
+    if (d.annualSupplyCapacity !== undefined && !numberField(d.annualSupplyCapacity, 0, 1000000000)) throw new BadRequestException('ظرفیت تأمین سالانه معتبر نیست.');
+    return d;
+  }
+  throw new BadRequestException('نوع خدمت معتبر نیست.');
+}
+
 @Injectable()
 export class AccountUpgradeService {
   constructor(
@@ -40,16 +141,27 @@ export class AccountUpgradeService {
     @InjectModel(CustomerRoleRecord.name) private readonly assignments: Model<CustomerRoleRecord>,
     @InjectModel(CapabilityGrantRecord.name) private readonly capabilityGrants: Model<CapabilityGrantRecord>,
     @InjectModel(MemberAccountRecord.name) private readonly members: Model<MemberAccountRecord>,
+    private readonly evidence: AccountUpgradeDocumentStorage,
   ) {}
+
+  async uploadEvidence(memberId: string, roleCode: string, documentType: string, file: UploadedEvidenceFile) {
+    if (!roleDocumentTypes[roleCode] || !roleDocumentTypes[roleCode].includes(documentType)) {
+      throw new BadRequestException('نوع مدرک با خدمت انتخاب‌شده مطابقت ندارد.');
+    }
+    return this.evidence.upload(memberId, roleCode, documentType, file);
+  }
+
+  getEvidence(id: string, ownerMemberId?: string) {
+    return this.evidence.getDocument(id, ownerMemberId);
+  }
 
   async getForCustomer(memberId: string, customerId: string) {
     const customerObjectId = new Types.ObjectId(customerId);
-    const [requests, assignments, organizations, approvedRequest] = await Promise.all([
-      this.requests.find({ customerId: customerObjectId }).sort({ createdAt: -1 }).limit(20).lean().exec(),
+    const [requests, assignments, organizations] = await Promise.all([
+      this.requests.find({ customerId: customerObjectId }).sort({ createdAt: -1 }).limit(50).lean().exec(),
       this.assignments.find({ customerId: customerObjectId, status: 'active' }).lean().exec(),
       this.organizations.find({ ownerUserId: new Types.ObjectId(memberId), archivedAt: null })
         .select('name code type status').sort({ createdAt: -1 }).lean().exec(),
-      this.requests.exists({ customerId: customerObjectId, status: 'approved' }),
     ]);
     const roleIds = assignments.map(item => item.roleId);
     const roleRecords = roleIds.length ? await this.roles.find({ _id: { $in: roleIds } }).select('code name').lean().exec() : [];
@@ -62,7 +174,7 @@ export class AccountUpgradeService {
       organizations: organizations.map(item => ({
         id: String(item._id), name: item.name, code: item.code, type: item.type, status: item.status,
       })),
-      workspaceAccess: activeRoles.includes('dehaat_workspace') && Boolean(approvedRequest),
+      workspaceAccess: activeRoles.includes('dehaat_workspace'),
     };
   }
 
@@ -70,28 +182,50 @@ export class AccountUpgradeService {
     if (!Types.ObjectId.isValid(member.id) || !Types.ObjectId.isValid(customerId)) {
       throw new BadRequestException('حساب مرکزی یا پروفایل مشتری معتبر نیست.');
     }
-    const customerObjectId = new Types.ObjectId(customerId);
     const memberObjectId = new Types.ObjectId(member.id);
+    const customerObjectId = new Types.ObjectId(customerId);
     const requestedRoles = [...new Set(input.requestedRoles)];
-    if (!requestedRoles.length || requestedRoles.some(code => !roleDefinitions[code] || code === 'dehaat_workspace')) {
-      throw new BadRequestException('نوع همکاری انتخاب‌شده معتبر نیست.');
+    if (requestedRoles.length !== 1 || requestedRoles.some(code => !roleDefinitions[code] || code === 'dehaat_workspace')) {
+      throw new BadRequestException('هر درخواست باید فقط مربوط به یک خدمت باشد.');
+    }
+    const roleCode = requestedRoles[0];
+    const details = validateRoleDetails(roleCode, input.details);
+    const documentIds = [...new Set(input.documentIds ?? [])];
+    const documents = await this.evidence.assertOwnedFiles(member.id, roleCode, documentIds, roleDocumentTypes[roleCode]);
+    const presentTypes = new Set(documents.map(document => document.documentType));
+    const missingDocuments = requiredDocuments[roleCode].filter(type => !presentTypes.has(type));
+    if (roleCode === 'producer' && !['land_ownership','land_lease','farm_permit'].some(type => presentTypes.has(type))) {
+      throw new BadRequestException('برای احراز محل تولید، سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری بارگذاری کنید.');
+    }
+    if (roleCode === 'business_owner' && details.organizationType !== 'sole_proprietor' &&
+      !presentTypes.has('company_registration') && !presentTypes.has('business_license')) {
+      throw new BadRequestException('برای شرکت یا تعاونی، آگهی ثبت یا مجوز فعالیت بارگذاری کنید.');
+    }
+    if (missingDocuments.length) {
+      throw new BadRequestException('مدارک الزامی بارگذاری نشده‌اند: ' + missingDocuments.join('، '));
     }
 
-    const activeRoleKeys = requestedRoles.map(code => customerId + ':' + code);
-    const [activeRoleRequest, legacyActiveRequest] = await Promise.all([
-      this.requests.findOne({
-        status: { $in: ['submitted', 'under_review'] },
-        activeRoleKeys: { $in: activeRoleKeys },
-      }).lean().exec(),
-      this.requests.findOne({
-        activeRequestKey: customerId,
-        activeRoleKeys: { $exists: false },
-        status: { $in: ['submitted', 'under_review'] },
-      }).select('requestedRoles').lean().exec(),
-    ]);
-    const legacyRoleConflict = legacyActiveRequest?.requestedRoles.some(code => requestedRoles.includes(code)) ?? false;
-    if (activeRoleRequest || legacyRoleConflict) {
-      throw new ConflictException('برای یکی از خدمات انتخاب‌شده، درخواست فعالی دارید. وضعیت درخواست‌های قبلی را بررسی کنید.');
+    let previous: any = null;
+    if (input.amendsRequestId) {
+      if (!Types.ObjectId.isValid(input.amendsRequestId)) throw new BadRequestException('شناسه پرونده قبلی معتبر نیست.');
+      previous = await this.requests.findOne({
+        _id: input.amendsRequestId, memberId: memberObjectId, customerId: customerObjectId,
+        requestedRoles: roleCode, status: 'approved',
+      }).lean().exec();
+      if (!previous) throw new ConflictException('فقط پرونده تأییدشده همین خدمت قابل ویرایش است.');
+    }
+
+    const activeRoleKeys = [customerId + ':' + roleCode];
+    const activeRequest = await this.requests.findOne({
+      status: { $in: ['submitted', 'under_review'] },
+      activeRoleKeys: { $in: activeRoleKeys },
+    }).lean().exec();
+    const legacyActiveRequest = await this.requests.findOne({
+      activeRequestKey: customerId, activeRoleKeys: { $exists: false },
+      status: { $in: ['submitted', 'under_review'] },
+    }).select('requestedRoles').lean().exec();
+    if (activeRequest || legacyActiveRequest?.requestedRoles.includes(roleCode)) {
+      throw new ConflictException('برای این خدمت درخواست فعالی در حال بررسی دارید.');
     }
 
     const existingAssignments = await this.assignments.find({ customerId: customerObjectId, status: 'active' }).lean().exec();
@@ -99,65 +233,82 @@ export class AccountUpgradeService {
     const existingRoles = existingRoleIds.length
       ? await this.roles.find({ _id: { $in: existingRoleIds } }).select('code').lean().exec()
       : [];
-    const existingCodes = new Set(existingRoles.map(item => item.code));
-    if (requestedRoles.some(code => existingCodes.has(code))) {
-      throw new ConflictException('برخی از نقش‌های انتخاب‌شده از قبل برای حساب شما فعال هستند.');
-    }
+    const hasRole = existingRoles.some(item => item.code === roleCode);
+    if (hasRole && !previous) throw new ConflictException('این مجوز از قبل فعال است؛ برای تغییر اطلاعات از گزینه ویرایش پرونده استفاده کنید.');
+    if (!hasRole && previous) throw new ConflictException('مجوز این پرونده دیگر فعال نیست و قابل ویرایش نیست.');
 
-    const organizationType: OrganizationType = requestedRoles.includes('producer')
+    const createsOrganization = ['producer','business_owner'].includes(roleCode);
+    const organizationType: OrganizationType = roleCode === 'producer'
       ? OrganizationType.PRODUCER
-      : requestedRoles.includes('business_owner')
-        ? ((input.organizationType as OrganizationType | undefined) ?? OrganizationType.SOLE_PROPRIETOR)
+      : roleCode === 'business_owner'
+        ? (String(details.organizationType) as OrganizationType)
         : OrganizationType.LOGISTICS_PROVIDER;
     const suffix = randomBytes(3).toString('hex');
     const code = ('dh' + member.id.slice(-8) + suffix).toLowerCase();
     const slug = ('dehaat-' + member.id.slice(-8) + '-' + suffix).toLowerCase();
     let organization: { _id: Types.ObjectId; code: string; name: string } | null = null;
+    let organizationId: Types.ObjectId | null = previous?.organizationId ?? null;
 
     try {
-      organization = await this.organizations.create({
-        name: input.organizationName.trim(), code, slug, type: organizationType,
-        nationalId: input.nationalId?.trim() || undefined,
-        description: input.activityDescription.trim(),
-        contact: { phone: member.phone },
-        addresses: [{
-          type: 'headquarters',
-          ...(input.provinceCode ? { provinceCode: input.provinceCode } : {}),
-          ...(input.cityCode ? { cityCode: input.cityCode } : {}),
-          ...(input.address?.trim() ? { address: input.address.trim() } : {}),
-          isPrimary: true,
-        }],
-        ownerUserId: memberObjectId, status: OrganizationStatus.DRAFT, documents: [],
-        createdBy: memberObjectId, updatedBy: memberObjectId,
-      });
-      await this.memberships.create({
-        organizationId: organization._id, userId: memberObjectId,
-        roles: [OrganizationMemberRole.OWNER], status: MembershipStatus.ACTIVE,
-        acceptedAt: new Date(), isDefault: true, createdBy: memberObjectId,
-      });
+      if (previous?.organizationId) {
+        const existingOrganization = await this.organizations.findOne({
+          _id: previous.organizationId, ownerUserId: memberObjectId, status: OrganizationStatus.APPROVED,
+        }).lean().exec();
+        if (!existingOrganization) throw new ConflictException('سازمان مرتبط با پرونده قبلی دیگر فعال نیست.');
+        organization = { _id: existingOrganization._id, code: existingOrganization.code, name: existingOrganization.name };
+      } else if (createsOrganization) {
+        organization = await this.organizations.create({
+          name: input.organizationName.trim(), code, slug, type: organizationType,
+          nationalId: (details.nationalId as string | undefined) ?? input.nationalId?.trim() ?? undefined,
+          registrationNumber: (details.registrationNumber as string | undefined) ?? undefined,
+          description: input.activityDescription.trim(),
+          contact: { phone: member.phone },
+          addresses: [{
+            type: 'headquarters',
+            ...(input.provinceCode ? { provinceCode: input.provinceCode } : {}),
+            ...(input.cityCode ? { cityCode: input.cityCode } : {}),
+            ...(input.address?.trim() ? { address: input.address.trim() } : {}),
+            isPrimary: true,
+          }],
+          ownerUserId: memberObjectId, status: OrganizationStatus.DRAFT, documents: [],
+          createdBy: memberObjectId, updatedBy: memberObjectId,
+        });
+        organizationId = organization._id;
+        await this.memberships.create({
+          organizationId: organization._id, userId: memberObjectId,
+          roles: [OrganizationMemberRole.OWNER], status: MembershipStatus.ACTIVE,
+          acceptedAt: new Date(), isDefault: true, createdBy: memberObjectId,
+        });
+      }
+
       const request = await this.requests.create({
         memberId: memberObjectId, customerId: customerObjectId, requestedRoles,
         organization: {
           name: input.organizationName.trim(), type: organizationType,
-          nationalId: input.nationalId?.trim() || undefined,
+          nationalId: (details.nationalId as string | undefined) ?? input.nationalId?.trim() ?? undefined,
+          registrationNumber: (details.registrationNumber as string | undefined) ?? undefined,
           provinceCode: input.provinceCode, cityCode: input.cityCode,
           address: input.address?.trim() || undefined,
         },
+        details,
+        documents,
         activityDescription: input.activityDescription.trim(),
         applicantNote: input.applicantNote?.trim() || undefined,
-        organizationId: organization._id, status: 'submitted',
+        organizationId, status: 'submitted',
+        ...(previous ? { amendsRequestId: previous._id, version: Number(previous.version ?? 1) + 1, isAmendment: true } : { version: 1, isAmendment: false }),
         activeRoleKeys, submittedAt: new Date(),
       });
+      await this.evidence.linkFiles(member.id, documentIds, String(request._id));
       return {
         request: {
           id: String(request._id), status: request.status, requestedRoles: request.requestedRoles,
-          organization: request.organization, activityDescription: request.activityDescription,
-          submittedAt: request.submittedAt,
+          organization: request.organization, details: request.details, documents: request.documents,
+          version: request.version, isAmendment: request.isAmendment, submittedAt: request.submittedAt,
         },
-        organization: { id: String(organization._id), code: organization.code, name: organization.name },
+        organization: organization ? { id: String(organization._id), code: organization.code, name: organization.name } : null,
       };
     } catch (error: any) {
-      if (organization?._id) {
+      if (organization?._id && !previous) {
         await this.memberships.deleteOne({ organizationId: organization._id, userId: memberObjectId }).exec();
         await this.organizations.deleteOne({ _id: organization._id, status: OrganizationStatus.DRAFT }).exec();
       }
@@ -167,7 +318,7 @@ export class AccountUpgradeService {
   }
 
   async listForReview(status = 'submitted') {
-    const allowed = ['submitted', 'under_review', 'approved', 'rejected', 'all'];
+    const allowed = ['submitted', 'under_review', 'changes_requested', 'approved', 'rejected', 'all'];
     if (!allowed.includes(status)) throw new BadRequestException('وضعیت درخواست معتبر نیست.');
     const requests = await this.requests.find(status === 'all' ? {} : { status })
       .sort({ submittedAt: 1, createdAt: 1 }).limit(300).lean().exec();
@@ -217,7 +368,7 @@ export class AccountUpgradeService {
           $setOnInsert: {
             subjectId: memberId, organizationId, capability, scopeType: 'organization',
             scopeId: String(organizationId), status: 'active', validFrom: now, validUntil: null,
-            grantedBy: reviewerId, reason: 'تأیید درخواست ارتقای حساب توسط مدیریت کل',
+            grantedBy: reviewerId, reason: 'تأیید پرونده صلاحیت فعالیت توسط مدیریت کل',
           },
         },
         { upsert: true, new: true, runValidators: true },
@@ -225,12 +376,12 @@ export class AccountUpgradeService {
     }
   }
 
-  async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected', reviewNote?: string) {
+  async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string) {
     if (!Types.ObjectId.isValid(requestId) || !Types.ObjectId.isValid(reviewerId)) {
       throw new BadRequestException('شناسه درخواست یا مدیر بررسی‌کننده معتبر نیست.');
     }
-    if (decision === 'rejected' && !reviewNote?.trim()) {
-      throw new BadRequestException('برای رد درخواست، ذکر دلیل الزامی است.');
+    if (decision !== 'approved' && !reviewNote?.trim()) {
+      throw new BadRequestException('برای رد یا درخواست اصلاح، ذکر دلیل الزامی است.');
     }
     const reviewerObjectId = new Types.ObjectId(reviewerId);
     const request = await this.requests.findOneAndUpdate(
@@ -256,22 +407,34 @@ export class AccountUpgradeService {
           finalReviewNote = [finalReviewNote, 'تخصیص نقش ' + deferredLabels + ' پس از تعیین محدوده جغرافیایی در IAM انجام می‌شود.'].filter(Boolean).join('\n');
         }
         if (organizationId) {
-          const organization = await this.organizations.findOneAndUpdate(
-            { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
-            { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
-            { new: true },
-          ).exec();
+          const organization = request.isAmendment
+            ? await this.organizations.findOneAndUpdate(
+                { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.APPROVED },
+                { $set: {
+                  name: request.organization.name,
+                  nationalId: request.organization.nationalId,
+                  registrationNumber: request.organization.registrationNumber,
+                  description: request.activityDescription,
+                  updatedBy: reviewerObjectId,
+                } },
+                { new: true },
+              ).exec()
+            : await this.organizations.findOneAndUpdate(
+                { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
+                { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
+                { new: true },
+              ).exec();
           if (!organization) throw new ConflictException('سازمان مرتبط با درخواست در وضعیت قابل تأیید نیست.');
           await this.organizationReviews.create({
             organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
-            decision: 'approved', reason: reviewNote?.trim() || 'تأیید هم‌زمان درخواست ارتقای حساب',
-            documentStorageKeys: [], occurredAt: now,
+            decision: 'approved', reason: reviewNote?.trim() || 'تأیید پرونده صلاحیت فعالیت',
+            documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
           });
           if (request.requestedRoles.some(code => ['producer', 'business_owner'].includes(code))) {
             await this.grantProductCapabilities(request.memberId, organizationId, reviewerObjectId, now);
           }
         }
-      } else if (organizationId) {
+      } else if (!request.isAmendment && organizationId && decision === 'rejected') {
         await this.organizations.findOneAndUpdate(
           { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
           { $set: { status: OrganizationStatus.REJECTED, rejectedAt: now, rejectedBy: reviewerObjectId, rejectionReason: reviewNote!.trim(), updatedBy: reviewerObjectId } },
@@ -279,14 +442,24 @@ export class AccountUpgradeService {
         ).exec();
         await this.organizationReviews.create({
           organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
-          decision: 'rejected', reason: reviewNote!.trim(), documentStorageKeys: [], occurredAt: now,
+          decision: 'rejected', reason: reviewNote!.trim(),
+          documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
         });
       }
 
+      const documents = decision === 'approved'
+        ? request.documents.map(document => ({ ...document.toObject(), verificationStatus: 'verified', verifiedAt: now, verifiedBy: reviewerObjectId }))
+        : request.documents;
       const reviewed = await this.requests.findOneAndUpdate(
         { _id: request._id, status: 'under_review' },
         {
-          $set: { status: decision, reviewedBy: reviewerObjectId, reviewedAt: now, reviewNote: finalReviewNote || undefined },
+          $set: {
+            status: decision,
+            reviewedBy: reviewerObjectId,
+            reviewedAt: now,
+            reviewNote: finalReviewNote || undefined,
+            documents,
+          },
           $unset: { activeRequestKey: 1, activeRoleKeys: 1 },
         },
         { new: true },
