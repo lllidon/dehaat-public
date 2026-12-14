@@ -14,7 +14,9 @@ import {
 } from './dto/customer-auth.dto';
 
 const COOKIE_NAME = 'dehaat_customer_session';
-const COOKIE_PATH = '/api/customer/auth';
+const COOKIE_PATH = '/api/customer';
+const MEMBER_COOKIE_NAME = 'dehaat_member_session';
+const MEMBER_COOKIE_PATH = '/api/identity/member';
 
 function readCookie(request: Request, name: string): string | undefined {
   const raw = request.headers.cookie;
@@ -46,6 +48,7 @@ export class CustomerAuthController {
 
   private setSessionCookie(response: Response, sessionToken: string) {
     response.cookie(COOKIE_NAME, sessionToken, this.cookieOptions());
+    response.cookie(MEMBER_COOKIE_NAME, sessionToken, { ...this.cookieOptions(), path: MEMBER_COOKIE_PATH });
   }
 
   private async resolveCustomerProfile(member: { id: string; customerId?: string | null; phone?: string }) {
@@ -150,11 +153,12 @@ export class CustomerAuthController {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Get the authenticated customer profile.' })
-  async me(@Req() request: Request) {
+  async me(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const token = readCookie(request, COOKIE_NAME);
     if (!token) throw new UnauthorizedException('ابتدا وارد حساب مشتری شوید.');
     const member = await this.identity.getBrowserSession(token);
     const customer = await this.resolveCustomerProfile(member);
+    this.setSessionCookie(response, token);
     return {
       member: { id: member.id, name: member.name, email: member.email, phone: member.phone },
       customer: {
@@ -169,6 +173,8 @@ export class CustomerAuthController {
   logout(@Res({ passthrough: true }) response: Response) {
     const { maxAge: _maxAge, ...clearOptions } = this.cookieOptions();
     response.clearCookie(COOKIE_NAME, clearOptions);
+    response.clearCookie(COOKIE_NAME, { ...clearOptions, path: '/api/customer/auth' });
+    response.clearCookie(MEMBER_COOKIE_NAME, { ...clearOptions, path: MEMBER_COOKIE_PATH });
     return { success: true };
   }
 }

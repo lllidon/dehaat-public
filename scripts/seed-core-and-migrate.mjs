@@ -9,6 +9,7 @@ const db = mongoose.connection.db;
 if (!db) throw new Error('MongoDB database connection is unavailable.');
 const roles = [
  ['customer','مشتری',false,['self']],
+ ['dehaat_workspace','عضو پنل دهات',true,['self']],
  ['producer','تولیدکننده',true,['self','business','province','county','city','village']],
  ['service_provider','ارائه‌دهنده خدمات',true,['self','business','province','county','city','village']],
  ['inspector','ناظر و بازرس',true,['province','county','city','village','resource']],
@@ -51,6 +52,7 @@ for (const [code,name] of permissions) {
  permissionIds.set(code, permission?._id);
 }
 const mappings = {
+ dehaat_workspace:[],
  customer:['customer.address.read','customer.address.create','customer.address.update','customer.address.delete','order.read'],
  producer:['catalog.product.read','order.read','order.accept'],
  service_provider:['order.read','order.accept'],

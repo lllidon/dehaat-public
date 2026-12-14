@@ -10,6 +10,7 @@
 - ADR-0004: شروع Greenfield و استاندارد پیاده‌سازی Core
 - [ADR-0005: هویت یکپارچه اعضا و محدوده فعال پلتفرم](0005-unified-member-identity-and-platform-scope.md)
 - [ADR-0006: ثبت‌نام و ورود آزاد مشتری در دهات](0006-customer-registration-and-authentication.md)
+- [ADR-0007: درخواست واحد ارتقای حساب و دسترسی یکپارچه فضای کاری دهات](0007-account-upgrade-and-unified-workspace.md)
 
 ## قالب ADR
 
