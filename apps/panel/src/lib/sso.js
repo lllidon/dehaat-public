@@ -1,4 +1,4 @@
-const CORE_API = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
+const CORE_API = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:6030/api').replace(/\/+$/, '');
 const CLIENT_ID = import.meta.env.VITE_CORE_OIDC_CLIENT_ID || 'service-panel';
 const REDIRECT_URI = import.meta.env.VITE_CORE_OIDC_REDIRECT_URI || 'http://localhost:3000/workspace/services/sso/callback';
 const MEMBER_LOGIN_URL = import.meta.env.VITE_CORE_MEMBER_LOGIN_URL || 'http://localhost:3000/member-login';
