@@ -294,6 +294,8 @@ export default function MemberAccessManagement({ session, language }: { session:
             <small>نسخه {row.version || 1}{row.isAmendment ? ' · درخواست ویرایش' : ' · درخواست اولیه'} · ثبت: {dateLabel(row.submittedAt)}</small>
             <div className="qualification-review-details">
               {detailEntries.map(([key,value])=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><b>{qualificationValue(value)}</b></div>)}
+              {sites.map((site:any,index:number)=><div key={'site-'+index}><small>محل تولید {index+1}</small><b>{[site.name,site.provinceCode,site.cityCode,site.areaHectares ? site.areaHectares+' هکتار' : '',site.latitude && site.longitude ? site.latitude+', '+site.longitude : ''].filter(Boolean).join(' · ')}</b></div>)}
+            </div>
             {role === 'business_owner' && !row.isAmendment && <div className="qualification-business-code-admin">
               <label>
                 <span>اختصار نهایی کسب‌وکار (۴ حرف انگلیسی)</span>
@@ -309,8 +311,6 @@ export default function MemberAccessManagement({ session, language }: { session:
               {businessCodeChecks[row._id] && <small className={businessCodeChecks[row._id].available ? 'code-available' : 'code-unavailable'}>{businessCodeChecks[row._id].code}: {businessCodeChecks[row._id].available ? 'آزاد و قابل تخصیص' : 'قبلاً استفاده شده'}</small>}
             </div>}
             {role === 'business_owner' && row.isAmendment && row.assignedBusinessCode && <div className="qualification-business-code-admin"><span>کد ثابت کسب‌وکار</span><bdi>{row.assignedBusinessCode}</bdi><small>کد در ویرایش پرونده تغییر نمی‌کند.</small></div>}
-              {sites.map((site:any,index:number)=><div key={'site-'+index}><small>محل تولید {index+1}</small><b>{[site.name,site.provinceCode,site.cityCode,site.areaHectares ? site.areaHectares+' هکتار' : '',site.latitude && site.longitude ? site.latitude+', '+site.longitude : ''].filter(Boolean).join(' · ')}</b></div>)}
-            </div>
             {row.isAmendment && <div className="qualification-version-diff">
               <b>مقایسه با نسخه قبلی</b>
               {changedKeys.length ? changedKeys.map(key=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><span>{qualificationValue(previousDetails[key])}</span><em>←</em><strong>{qualificationValue(details[key])}</strong></div>) : <small>فیلد ساختاریافته‌ای تغییر نکرده است؛ مدارک یا توضیحات پرونده را بررسی کنید.</small>}
