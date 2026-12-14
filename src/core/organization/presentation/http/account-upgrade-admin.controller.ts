@@ -22,6 +22,13 @@ export class PanelAccountUpgradeController {
     return this.upgrades.listForReview(status);
   }
 
+  @Get('business-code-availability')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Check whether a four-letter business code can be assigned.' })
+  checkBusinessCodeAvailability(@Query('code') code: string, @Query('organizationId') organizationId?: string) {
+    return this.upgrades.checkBusinessCodeAvailability(code, organizationId);
+  }
+
   @Get('documents/:id')
   @Header('Cache-Control', 'private, no-store')
   @ApiOperation({ summary: 'View a private evidence document for an administrator.' })
@@ -37,6 +44,6 @@ export class PanelAccountUpgradeController {
   @Post(':id/review')
   @ApiOperation({ summary: 'Approve, reject or request amendments to a service qualification application.' })
   review(@Param('id', ParseObjectIdPipe) id: string, @Body() input: ReviewAccountUpgradeDto, @Req() request: PanelRequest) {
-    return this.upgrades.review(id, request.user.userId, input.decision, input.reviewNote);
+    return this.upgrades.review(id, request.user.userId, input.decision, input.reviewNote, input.businessCode);
   }
 }

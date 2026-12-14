@@ -10,6 +10,7 @@ export class AccountUpgradeOrganizationInfoRecord {
   @Prop({ trim: true, maxlength: 10 }) provinceCode?: string;
   @Prop({ trim: true, maxlength: 10 }) cityCode?: string;
   @Prop({ trim: true, maxlength: 500 }) address?: string;
+  @Prop({ trim: true, uppercase: true, match: /^[A-Z]{4}$/ }) requestedBusinessCode?: string;
 }
 const organizationInfoSchema = SchemaFactory.createForClass(AccountUpgradeOrganizationInfoRecord);
 

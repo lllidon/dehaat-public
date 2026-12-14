@@ -25,6 +25,15 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   if (Boolean(serviceApiUrl) !== Boolean(serviceIntegrationKey)) throw new Error('SERVICE_API_URL and SERVICE_INTEGRATION_API_KEY must be configured together.');
   if (serviceApiUrl && (!/^https?:\/\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey, 'utf8') < 32)) throw new Error('SERVICE_API_URL must be valid and SERVICE_INTEGRATION_API_KEY must contain at least 32 bytes.');
 
+  const businessApiInternalUrl = typeof environment.BUSINESS_API_INTERNAL_URL === 'string' ? environment.BUSINESS_API_INTERNAL_URL.trim() : '';
+  const coreProvisioningToken = typeof environment.CORE_PROVISIONING_TOKEN === 'string' ? environment.CORE_PROVISIONING_TOKEN.trim() : '';
+  if (Boolean(businessApiInternalUrl) !== Boolean(coreProvisioningToken)) {
+    throw new Error('BUSINESS_API_INTERNAL_URL and CORE_PROVISIONING_TOKEN must be configured together.');
+  }
+  if (businessApiInternalUrl && ((!businessApiInternalUrl.startsWith('http://') && !businessApiInternalUrl.startsWith('https://')) || Buffer.byteLength(coreProvisioningToken, 'utf8') < 32)) {
+    throw new Error('BUSINESS_API_INTERNAL_URL must be a valid HTTP(S) URL and CORE_PROVISIONING_TOKEN must contain at least 32 bytes.');
+  }
+
   const memberSecret = typeof environment.MEMBER_ACCESS_TOKEN_SECRET === 'string' ? environment.MEMBER_ACCESS_TOKEN_SECRET.trim() : '';
   if (Buffer.byteLength(memberSecret, 'utf8') < 32) throw new Error('MEMBER_ACCESS_TOKEN_SECRET must contain at least 32 bytes.');
   let oidcClients = environment.CORE_OIDC_CLIENTS ?? '[]';
@@ -44,6 +53,7 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
     MONGODB_DATABASE: databaseName, PORT: port, CORE_INTEGRATION_API_KEY: integrationKey,
     MEMBER_ACCESS_TOKEN_SECRET: memberSecret, CORE_OIDC_CLIENTS: oidcClients,
     CORE_TENANT_CLUSTER_ID: String(environment.CORE_TENANT_CLUSTER_ID ?? 'default'),
+    BUSINESS_API_INTERNAL_URL: businessApiInternalUrl, CORE_PROVISIONING_TOKEN: coreProvisioningToken,
     SERVICE_API_URL: serviceApiUrl, SERVICE_INTEGRATION_API_KEY: serviceIntegrationKey,
     BOOTSTRAP_ADMIN_EMAIL: adminEmail, BOOTSTRAP_ADMIN_PASSWORD: adminPassword };
 }

@@ -3,17 +3,19 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { AccountUpgradeRequestRecord } from '../infrastructure/persistence/account-upgrade.schema';
-import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord } from '../infrastructure/persistence/organization.schema';
+import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord, TenantRegistryRecord } from '../infrastructure/persistence/organization.schema';
 import { CustomerRoleRecord, RoleRecord } from '../../identity/infrastructure/persistence/iam.schema';
 import { CapabilityGrantRecord, MemberAccountRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
 import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../domain/organization-status';
 import { AccountUpgradeDocumentStorage, UploadedEvidenceFile } from './account-upgrade-document.storage';
 import { CategoryRecord } from '../../catalog/infrastructure/persistence/catalog.schema';
+import { BusinessTenantProvisioningService } from './business-tenant-provisioning.service';
 
 type UpgradeInput = {
   requestedRoles: string[];
   organizationName: string;
   organizationType?: string;
+  requestedBusinessCode?: string;
   nationalId?: string;
   provinceCode?: string;
   cityCode?: string;
@@ -159,13 +161,31 @@ export class AccountUpgradeService {
     @InjectModel(CapabilityGrantRecord.name) private readonly capabilityGrants: Model<CapabilityGrantRecord>,
     @InjectModel(MemberAccountRecord.name) private readonly members: Model<MemberAccountRecord>,
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
+    @InjectModel(TenantRegistryRecord.name) private readonly tenants: Model<TenantRegistryRecord>,
     private readonly evidence: AccountUpgradeDocumentStorage,
+    private readonly businessTenantProvisioning: BusinessTenantProvisioningService,
   ) {}
 
   async getAvailableProductCategories() {
     return this.categories.find({ archivedAt: null, isActive: true })
       .select('_id code name parentId level')
       .sort({ level: 1, sortOrder: 1, name: 1 }).lean().exec();
+  }
+
+  async checkBusinessCodeAvailability(rawCode: string, organizationId?: string) {
+    const code = String(rawCode ?? '').trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code)) throw new BadRequestException('کد کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
+    if (organizationId && !Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان برای بررسی کد معتبر نیست.');
+    const databaseAlias = 'dehaat_' + code.toLowerCase();
+    const tenantKey = 'dehaat-' + code.toLowerCase();
+    const [organizations, tenants] = await Promise.all([
+      this.organizations.find({ $or: [{ code: code.toLowerCase() }, { slug: tenantKey }] }).select('_id').lean().exec(),
+      this.tenants.find({ $or: [{ databaseAlias }, { tenantKey }] }).select('organizationId').lean().exec(),
+    ]);
+    const sameOrganization = (id: any) => Boolean(organizationId && id && String(id) === organizationId);
+    const available = organizations.every(item => sameOrganization(item._id)) &&
+      tenants.every(item => sameOrganization(item.organizationId));
+    return { code, available };
   }
 
   async uploadEvidence(memberId: string, roleCode: string, documentType: string, file: UploadedEvidenceFile) {
@@ -191,9 +211,17 @@ export class AccountUpgradeService {
     const roleRecords = roleIds.length ? await this.roles.find({ _id: { $in: roleIds } }).select('code name').lean().exec() : [];
     const activeRoles = roleRecords.map(role => role.code);
     const latestRequest = requests[0] ?? null;
+    const organizationsById = new Map(organizations.map(item => [String(item._id), item]));
+    const requestsWithBusinessCodes = requests.map(request => ({
+      ...request,
+      assignedBusinessCode: request.organizationId
+        ? String(organizationsById.get(String(request.organizationId))?.code ?? '').match(/^[a-z]{4}$/i)?.[0]?.toUpperCase() ?? null
+        : null,
+      organizationStatus: request.organizationId ? organizationsById.get(String(request.organizationId))?.status ?? null : null,
+    }));
     return {
-      requests,
-      latestRequest,
+      requests: requestsWithBusinessCodes,
+      latestRequest: requestsWithBusinessCodes[0] ?? null,
       activeRoles,
       organizations: organizations.map(item => ({
         id: String(item._id), name: item.name, code: item.code, type: item.type, status: item.status,
@@ -271,6 +299,9 @@ export class AccountUpgradeService {
       ? await this.roles.find({ _id: { $in: existingRoleIds } }).select('code').lean().exec()
       : [];
     const hasRole = existingRoles.some(item => item.code === roleCode);
+    if (roleCode === 'business_owner' && !previous && !/^[A-Z]{4}$/.test(String(input.requestedBusinessCode ?? '').trim().toUpperCase())) {
+      throw new BadRequestException('اختصار پیشنهادی کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
+    }
     if (hasRole && !previous) throw new ConflictException('این مجوز از قبل فعال است؛ برای تغییر اطلاعات از گزینه ویرایش پرونده استفاده کنید.');
     if (!hasRole && previous?.status === 'approved' && roleCode !== 'inspector') throw new ConflictException('مجوز این پرونده دیگر فعال نیست و قابل ویرایش نیست.');
 
@@ -289,7 +320,7 @@ export class AccountUpgradeService {
     try {
       if (previous?.organizationId) {
         const existingOrganization = await this.organizations.findOne({
-          _id: previous.organizationId, ownerUserId: memberObjectId, status: OrganizationStatus.APPROVED,
+          _id: previous.organizationId, ownerUserId: memberObjectId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] },
         }).lean().exec();
         if (!existingOrganization) throw new ConflictException('سازمان مرتبط با پرونده قبلی دیگر فعال نیست.');
         organization = { _id: existingOrganization._id, code: existingOrganization.code, name: existingOrganization.name };
@@ -326,6 +357,9 @@ export class AccountUpgradeService {
           registrationNumber: (details.registrationNumber as string | undefined) ?? undefined,
           provinceCode: input.provinceCode, cityCode: input.cityCode,
           address: input.address?.trim() || undefined,
+          requestedBusinessCode: roleCode === 'business_owner'
+            ? (String(input.requestedBusinessCode ?? previous?.organization?.requestedBusinessCode ?? '').trim().toUpperCase() || undefined)
+            : undefined,
         },
         details,
         documents,
@@ -361,23 +395,40 @@ export class AccountUpgradeService {
       .sort({ submittedAt: 1, createdAt: 1 }).limit(300).lean().exec();
     const memberIds = [...new Set(requests.map(request => String(request.memberId)))];
     const previousIds = [...new Set(requests.map(request => request.amendsRequestId ? String(request.amendsRequestId) : '').filter(Boolean))];
-    const [members, previousRequests] = await Promise.all([
+    const organizationIds = [...new Set(requests.map(request => request.organizationId ? String(request.organizationId) : '').filter(Boolean))];
+    const [members, previousRequests, organizations, tenants] = await Promise.all([
       memberIds.length
         ? this.members.find({ _id: { $in: memberIds } }).select('_id name phone email').lean().exec()
         : Promise.resolve([]),
       previousIds.length
         ? this.requests.find({ _id: { $in: previousIds } }).select('details organization documents version status').lean().exec()
         : Promise.resolve([]),
+      organizationIds.length
+        ? this.organizations.find({ _id: { $in: organizationIds } }).select('_id code status').lean().exec()
+        : Promise.resolve([]),
+      organizationIds.length
+        ? this.tenants.find({ organizationId: { $in: organizationIds } }).select('organizationId status databaseAlias').lean().exec()
+        : Promise.resolve([]),
     ]);
     const applicants = new Map(members.map(member => [String(member._id), {
       name: member.name, phone: member.phone, email: member.email,
     }]));
     const previousById = new Map(previousRequests.map(previous => [String(previous._id), previous]));
-    return requests.map(request => ({
-      ...request,
-      applicant: applicants.get(String(request.memberId)) ?? null,
-      previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
-    }));
+    const organizationById = new Map(organizations.map(organization => [String(organization._id), organization]));
+    const tenantByOrganizationId = new Map(tenants.map(tenant => [String(tenant.organizationId), tenant]));
+    return requests.map(request => {
+      const organization = request.organizationId ? organizationById.get(String(request.organizationId)) : null;
+      const assignedCode = String(organization?.code ?? '').toUpperCase();
+      return {
+        ...request,
+        assignedBusinessCode: /^[A-Z]{4}$/.test(assignedCode) ? assignedCode : null,
+        organizationStatus: organization?.status ?? null,
+        tenantStatus: request.organizationId ? tenantByOrganizationId.get(String(request.organizationId))?.status ?? null : null,
+        databaseName: request.organizationId ? tenantByOrganizationId.get(String(request.organizationId))?.databaseAlias ?? null : null,
+        applicant: applicants.get(String(request.memberId)) ?? null,
+        previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
+      };
+    });
   }
 
   private async ensureRole(code: string) {
@@ -421,7 +472,7 @@ export class AccountUpgradeService {
     }
   }
 
-  async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string) {
+  async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string, businessCode?: string) {
     if (!Types.ObjectId.isValid(requestId) || !Types.ObjectId.isValid(reviewerId)) {
       throw new BadRequestException('شناسه درخواست یا مدیر بررسی‌کننده معتبر نیست.');
     }
@@ -442,6 +493,74 @@ export class AccountUpgradeService {
     let finalReviewNote = reviewNote?.trim() || '';
     try {
       if (decision === 'approved') {
+        const isBusinessOwner = request.requestedRoles.includes('business_owner');
+        if (isBusinessOwner && !organizationId) {
+          throw new ConflictException('پرونده کسب‌وکار به سازمان معتبر متصل نیست.');
+        }
+
+        if (organizationId) {
+          const currentOrganization = await this.organizations.findOne({
+            _id: organizationId, ownerUserId: request.memberId,
+            status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] },
+          }).select('_id code status name ownerUserId contact').lean().exec();
+          if (!currentOrganization) throw new ConflictException('سازمان مرتبط با پرونده در وضعیت قابل تأیید نیست.');
+
+          let normalizedCode = String(currentOrganization.code ?? '').toUpperCase();
+          const hasFourLetterCode = /^[A-Z]{4}$/.test(normalizedCode);
+          const needsCodeAssignment = isBusinessOwner && currentOrganization.status === OrganizationStatus.DRAFT && !hasFourLetterCode;
+
+          if (needsCodeAssignment) {
+            normalizedCode = String(businessCode ?? '').trim().toUpperCase();
+            if (!/^[A-Z]{4}$/.test(normalizedCode)) {
+              throw new BadRequestException('برای تأیید کسب‌وکار، مدیر باید کد چهارحرفی انگلیسی را تعیین کند.');
+            }
+            const availability = await this.checkBusinessCodeAvailability(normalizedCode, String(organizationId));
+            if (!availability.available) {
+              throw new ConflictException('کد ' + normalizedCode + ' قبلاً به کسب‌وکار دیگری اختصاص یافته است.');
+            }
+            const reserved = await this.organizations.findOneAndUpdate(
+              { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
+              { $set: {
+                code: normalizedCode.toLowerCase(),
+                slug: 'dehaat-' + normalizedCode.toLowerCase(),
+                updatedBy: reviewerObjectId,
+              } },
+              { new: true },
+            ).exec();
+            if (!reserved) throw new ConflictException('رزرو کد و به‌روزرسانی سازمان ناموفق بود.');
+            await this.businessTenantProvisioning.ensureProvisioned(reserved, normalizedCode, reviewerObjectId);
+          } else if (isBusinessOwner && hasFourLetterCode) {
+            await this.businessTenantProvisioning.ensureProvisioned(currentOrganization as any, normalizedCode, reviewerObjectId);
+          }
+
+          const organization = await this.organizations.findOneAndUpdate(
+            { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
+            { $set: {
+              name: request.organization.name,
+              type: request.organization.type as OrganizationType,
+              nationalId: request.organization.nationalId,
+              registrationNumber: request.organization.registrationNumber,
+              description: request.activityDescription,
+              status: OrganizationStatus.APPROVED,
+              approvedAt: now,
+              approvedBy: reviewerObjectId,
+              updatedBy: reviewerObjectId,
+            } },
+            { new: true },
+          ).exec();
+          if (!organization) throw new ConflictException('تأیید نهایی سازمان ناموفق بود.');
+
+          await this.organizationReviews.create({
+            organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
+            decision: 'approved',
+            reason: [reviewNote?.trim(), isBusinessOwner && hasFourLetterCode || needsCodeAssignment ? 'کد کسب‌وکار: ' + normalizedCode : ''].filter(Boolean).join('\n') || 'تأیید پرونده صلاحیت فعالیت',
+            documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
+          });
+          if (request.requestedRoles.some(code => ['producer', 'business_owner'].includes(code))) {
+            await this.grantProductCapabilities(request.memberId, organizationId, reviewerObjectId, now);
+          }
+        }
+
         await this.grantRole(request.customerId, 'dehaat_workspace', reviewerObjectId, now);
         for (const roleCode of request.requestedRoles) {
           const granted = await this.grantRole(request.customerId, roleCode, reviewerObjectId, now);
@@ -450,38 +569,6 @@ export class AccountUpgradeService {
         if (deferredRoles.length) {
           const deferredLabels = deferredRoles.map(code => code === 'inspector' ? 'ناظر و بازرس' : code).join('، ');
           finalReviewNote = [finalReviewNote, 'تخصیص نقش ' + deferredLabels + ' پس از تعیین محدوده جغرافیایی در IAM انجام می‌شود.'].filter(Boolean).join('\n');
-        }
-        if (organizationId) {
-          const organization = request.isAmendment
-            ? await this.organizations.findOneAndUpdate(
-                { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] } },
-                { $set: {
-                  name: request.organization.name,
-                  type: request.organization.type as OrganizationType,
-                  nationalId: request.organization.nationalId,
-                  registrationNumber: request.organization.registrationNumber,
-                  description: request.activityDescription,
-                  status: OrganizationStatus.APPROVED,
-                  approvedAt: now,
-                  approvedBy: reviewerObjectId,
-                  updatedBy: reviewerObjectId,
-                } },
-                { new: true },
-              ).exec()
-            : await this.organizations.findOneAndUpdate(
-                { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
-                { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
-                { new: true },
-              ).exec();
-          if (!organization) throw new ConflictException('سازمان مرتبط با درخواست در وضعیت قابل تأیید نیست.');
-          await this.organizationReviews.create({
-            organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
-            decision: 'approved', reason: reviewNote?.trim() || 'تأیید پرونده صلاحیت فعالیت',
-            documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
-          });
-          if (request.requestedRoles.some(code => ['producer', 'business_owner'].includes(code))) {
-            await this.grantProductCapabilities(request.memberId, organizationId, reviewerObjectId, now);
-          }
         }
       } else if (!request.isAmendment && organizationId && decision === 'rejected') {
         await this.organizations.findOneAndUpdate(
@@ -520,8 +607,12 @@ export class AccountUpgradeService {
       ).lean().exec();
       if (!reviewed) throw new ConflictException('ثبت نتیجه بررسی درخواست ناموفق بود.');
       return reviewed;
-    } catch (error) {
+    } catch (error: any) {
       await this.requests.updateOne({ _id: request._id, status: 'under_review' }, { $set: { status: 'submitted' } }).exec();
+      const duplicateKey = Object.keys(error?.keyPattern ?? {})[0];
+      if (error?.code === 11000 && ['code', 'slug', 'tenantKey', 'databaseAlias'].includes(duplicateKey)) {
+        throw new ConflictException('این کد کسب‌وکار هم‌زمان به سازمان دیگری اختصاص یافت؛ کد دیگری انتخاب کنید.');
+      }
       throw error;
     }
   }
