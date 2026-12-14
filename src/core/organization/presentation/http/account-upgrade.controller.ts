@@ -34,6 +34,14 @@ export class CustomerAccountUpgradeController {
     return { member, customerId: member.customerId };
   }
 
+  @Get('categories')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List active product categories for producer and business qualification forms.' })
+  async categories(@Req() request: Request) {
+    await this.customerContext(request);
+    return this.upgrades.getAvailableProductCategories();
+  }
+
   @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Get role-specific account qualification requests and approved access.' })
