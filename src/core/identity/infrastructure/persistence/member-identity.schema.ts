@@ -32,7 +32,7 @@ export class MemberAuthorizationCodeRecord {
   @Prop({ required: true, trim: true }) codeChallenge!: string;
   @Prop({ required: true, type: MongoSchema.Types.ObjectId, index: true }) memberId!: Types.ObjectId;
   @Prop({ required: true, trim: true }) scope!: string;
-  @Prop({ required: true, type: Date, index: true }) expiresAt!: Date;
+  @Prop({ required: true, type: Date }) expiresAt!: Date;
   @Prop({ type: Date, default: null }) consumedAt?: Date | null;
 }
 export const MemberAuthorizationCodeSchema = SchemaFactory.createForClass(MemberAuthorizationCodeRecord);
@@ -44,7 +44,7 @@ export class MemberPhoneOtpRecord {
   @Prop({ required: true, trim: true, index: true }) phone!: string;
   @Prop({ required: true, enum: ['register', 'login'], index: true }) purpose!: 'register' | 'login';
   @Prop({ required: true, select: false }) codeHash!: string;
-  @Prop({ required: true, type: Date, index: true }) expiresAt!: Date;
+  @Prop({ required: true, type: Date }) expiresAt!: Date;
   @Prop({ type: Date, default: null }) consumedAt?: Date | null;
   @Prop({ type: Number, min: 0, default: 0 }) attempts!: number;
   createdAt!: Date;
