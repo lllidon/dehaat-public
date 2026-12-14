@@ -718,3 +718,15 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .qualification-version-diff>div strong{color:#b5ed83;font-size:9px;overflow-wrap:anywhere}
 .qualification-version-diff>small{color:#c6b88f;font-size:8px}
 @media(max-width:560px){.qualification-version-diff>div{grid-template-columns:1fr;gap:3px}.qualification-version-diff>div em{text-align:right}}
+
+.qualification-business-code-admin{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:8px 0;padding:10px 12px;border:1px solid #53643b;border-radius:10px;background:#1c261b}
+.qualification-business-code-admin>label{display:grid;gap:5px;min-width:180px;flex:1}
+.qualification-business-code-admin>label>span,.qualification-business-code-admin>span{color:#d8e6c6;font-size:9px;font-weight:800}
+.qualification-business-code-admin input{height:36px;width:100%;max-width:180px;padding:0 10px;border:1px solid #596b42;border-radius:8px;background:#11180f;color:#c5f38d;font:800 13px ui-monospace,monospace;letter-spacing:2px;text-transform:uppercase}
+.qualification-business-code-admin input:disabled{opacity:.8;background:#1b2816}
+.qualification-business-code-admin>button{height:34px;padding:0 11px;border:1px solid #687d42;border-radius:8px;background:#29391e;color:#c6ed91;font-size:9px;font-weight:800;cursor:pointer}
+.qualification-business-code-admin>button:disabled{opacity:.5;cursor:not-allowed}
+.qualification-business-code-admin>small{font-size:8px;color:#aab5a0}
+.qualification-business-code-admin .code-reserved,.qualification-business-code-admin .code-available{color:#a9e78c}
+.qualification-business-code-admin .code-unavailable{color:#f1a4a4}
+.qualification-business-code-admin>bdi{color:#c6f38d;font:900 15px ui-monospace,monospace;letter-spacing:2px}
