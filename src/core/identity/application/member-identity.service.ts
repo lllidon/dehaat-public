@@ -126,7 +126,7 @@ export class MemberIdentityService {
     }
     const consumed = await this.phoneOtps.findOneAndUpdate({
       _id: record._id, consumedAt: null, expiresAt: { $gt: now }, attempts: { $lt: 5 },
-    }, { $set: { consumedAt: now }, $inc: { attempts: 1 } }, { new: true }).exec();
+    }, { $set: { consumedAt: now }, $inc: { attempts: 1 } }, { returnDocument: 'after' }).exec();
     if (!consumed) throw new UnauthorizedException('کد تأیید قبلاً استفاده شده یا منقضی شده است.');
     if (purpose === 'register' && await this.members.exists({ phone })) {
       throw new ConflictException('این شماره قبلاً ثبت‌نام کرده است؛ وارد حساب خود شوید.');
@@ -284,7 +284,7 @@ export class MemberIdentityService {
     const record = await this.codes.findOneAndUpdate({
       codeHash, clientId: client.clientId, audience: client.audience, redirectUri: input.redirectUri,
       codeChallenge: expectedChallenge, expiresAt: { $gt: new Date() }, consumedAt: null,
-    }, { $set: { consumedAt: new Date() } }, { new: true }).exec();
+    }, { $set: { consumedAt: new Date() } }, { returnDocument: 'after' }).exec();
     if (!record) throw new UnauthorizedException('Authorization code is invalid, expired or already used.');
     const user = await this.members.findOne({ _id: record.memberId, status: 'active' }).exec();
     if (!user) throw new UnauthorizedException('Member account is not active.');
@@ -336,14 +336,14 @@ export class MemberIdentityService {
   }
 
   async revokeSessions(memberId: string) {
-    const member = await this.members.findByIdAndUpdate(memberId, { $inc: { tokenVersion: 1 } }, { new: true })
+    const member = await this.members.findByIdAndUpdate(memberId, { $inc: { tokenVersion: 1 } }, { returnDocument: 'after' })
       .select('_id name email phone username status tokenVersion').lean().exec();
     if (!member) throw new NotFoundException('Member account not found.');
     return member;
   }
 
   async revokeMember(memberId: string, status: 'active' | 'pending' | 'suspended') {
-    const member = await this.members.findByIdAndUpdate(memberId, { $set: { status }, $inc: { tokenVersion: 1 } }, { new: true })
+    const member = await this.members.findByIdAndUpdate(memberId, { $set: { status }, $inc: { tokenVersion: 1 } }, { returnDocument: 'after' })
       .select('-passwordHash').lean().exec();
     return member;
   }
