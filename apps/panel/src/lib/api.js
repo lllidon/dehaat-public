@@ -1,5 +1,5 @@
 import { startCoreMemberLogin } from './sso';
-const API_BASE = (import.meta.env.VITE_SERVICE_API_URL || 'http://localhost:3103/api').replace(/\/+$/, '');
+const API_BASE = (import.meta.env.VITE_SERVICE_API_URL || 'http://localhost:5030/api').replace(/\/+$/, '');
 export async function api(path, { token, method = 'GET', body } = {}) {
   const response = await fetch(API_BASE + path, {
     method,
@@ -12,7 +12,7 @@ export async function api(path, { token, method = 'GET', body } = {}) {
   return payload;
 }
 
-const CORE_API_BASE = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
+const CORE_API_BASE = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:6030/api').replace(/\/+$/, '');
 export async function coreApi(path, token) {
   const response = await fetch(CORE_API_BASE + path, { headers: { Accept: 'application/json', Authorization: 'Bearer ' + token }, cache: 'no-store' });
   const payload = await response.json().catch(() => ({}));
