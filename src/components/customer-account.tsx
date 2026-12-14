@@ -5,8 +5,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
-  ArrowLeft, CalendarDays, CheckCircle2, CircleUserRound, LoaderCircle, LogOut,
-  Mail, Phone, ShieldCheck, UserRound,
+  ArrowLeft, Building2, CalendarDays, CheckCircle2, CircleUserRound, ClipboardCheck,
+  LoaderCircle, LogOut, Mail, Phone, ShieldCheck, Truck, UserRound,
 } from 'lucide-react';
 import AccountUpgradeCard from './account-upgrade-card';
 import { coreRequest, type AccountUpgradeSnapshot } from '@/lib/core-api';
@@ -74,6 +74,14 @@ export default function CustomerAccount() {
   const customer = session.customer;
   const fullName = customer.firstName + ' ' + customer.lastName;
   const joined = customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('fa-IR') : '—';
+  const activeRoles = upgrade?.activeRoles ?? [];
+  const approvedOrganizations = upgrade?.organizations.filter(item => item.status === 'approved') ?? [];
+  const hasBusinessAccess = activeRoles.includes('producer') || activeRoles.includes('business_owner');
+  const hasServiceAccess = activeRoles.includes('service_provider') || activeRoles.includes('driver');
+  const inspectorApproved = upgrade?.requests.some(request =>
+    request.status === 'approved' && request.requestedRoles.includes('inspector')
+  ) ?? false;
+  const inspectorAccessActive = activeRoles.includes('inspector');
 
   return (
     <main className="customer-account-page">
@@ -104,10 +112,40 @@ export default function CustomerAccount() {
           <article className="account-info-card"><span className="account-card-icon"><CalendarDays size={20}/></span><div><small>تاریخ عضویت</small><b>{joined}</b></div></article>
         </div>
 
-        {upgrade?.workspaceAccess && (
-          <section className="account-workspace-entry">
-            <div><span><ShieldCheck size={21}/></span><div><small>دسترسی حرفه‌ای فعال</small><b>فضای کاری دهات برای شما فعال است.</b></div></div>
-            <Link href="/workspace">ورود به پنل دهات <ArrowLeft size={17}/></Link>
+        {(hasBusinessAccess || hasServiceAccess || inspectorApproved) && (
+          <section className="account-services">
+            <header>
+              <div><small>دسترسی‌های تأییدشده</small><h2>خدمات فعال حساب شما</h2><p>برای ورود، بخش موردنظر را مستقیماً انتخاب کنید.</p></div>
+              <ShieldCheck size={22}/>
+            </header>
+            <div className="account-service-grid">
+              {hasBusinessAccess && approvedOrganizations.map(organization => (
+                <Link className="account-service-link" key={organization.id} href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)}>
+                  <span><Building2 size={21}/></span>
+                  <div><small>مدیریت کسب‌وکار و تولید</small><b>{organization.name}</b><em>ورود به کالا، سفارش‌ها و انبار</em></div>
+                  <ArrowLeft size={17}/>
+                </Link>
+              ))}
+              {hasServiceAccess && (
+                <Link className="account-service-link" href="/workspace/services">
+                  <span><Truck size={21}/></span>
+                  <div><small>خدمات و لجستیک</small><b>پنل ارائه خدمات و حمل‌ونقل</b><em>پروفایل، خدمات و مأموریت‌ها</em></div>
+                  <ArrowLeft size={17}/>
+                </Link>
+              )}
+              {inspectorApproved && !inspectorAccessActive && (
+                <div className="account-service-pending">
+                  <span><ClipboardCheck size={21}/></span>
+                  <div><small>درخواست نظارت و بازرسی تأیید شده</small><b>در انتظار تعیین محدوده دسترسی</b><em>پس از تعیین محدوده جغرافیایی توسط مدیریت، مجوز بازرسی فعال خواهد شد.</em></div>
+                </div>
+              )}
+              {inspectorAccessActive && (
+                <div className="account-service-pending active">
+                  <span><ClipboardCheck size={21}/></span>
+                  <div><small>مجوز نظارت و بازرسی</small><b>دسترسی تأیید و فعال شده است</b><em>مسیر اختصاصی پنل بازرسی پس از استقرار ماژول مربوطه به حساب اضافه می‌شود.</em></div>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
