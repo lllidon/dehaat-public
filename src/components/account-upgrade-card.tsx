@@ -46,7 +46,7 @@ const documentSlots: Record<UpgradeRoleCode, Array<{ type: string; required?: bo
   driver: [
     { type: 'vehicle_card_front', required: true }, { type: 'vehicle_card_back', required: true },
     { type: 'driver_license_front', required: true }, { type: 'driver_license_back', required: true },
-    { type: 'vehicle_insurance', hint: 'برای کنترل اعتبار بیمه' }, { type: 'vehicle_technical_inspection' },
+    { type: 'vehicle_insurance', required: true }, { type: 'vehicle_technical_inspection', hint: 'در صورت الزام یا وجود معاینه فنی' },
     { type: 'vehicle_ownership' },
   ],
   producer: [
@@ -94,7 +94,7 @@ function TextAreaField({ label, value, onChange, required, rows = 3, wide = true
   </label>;
 }
 function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
-  if (role === 'driver') return { vehicleType: '', vehicleMake: '', vehicleModel: '', manufactureYear: '', plateNumber: '', chassisNumber: '', engineNumber: '', capacityKg: '', cargoVolumeM3: '', refrigerated: 'false', insulated: 'false', minTemperatureC: '', maxTemperatureC: '', driverLicenseNumber: '', driverLicenseExpiresAt: '', serviceProvinceCodes: '' };
+  if (role === 'driver') return { vehicleType: '', vehicleMake: '', vehicleModel: '', manufactureYear: '', plateNumber: '', chassisNumber: '', engineNumber: '', capacityKg: '', cargoVolumeM3: '', refrigerated: 'false', insulated: 'false', minTemperatureC: '', maxTemperatureC: '', driverLicenseNumber: '', driverLicenseExpiresAt: '', insuranceExpiresAt: '', technicalInspectionExpiresAt: '', serviceProvinceCodes: '' };
   if (role === 'producer') return { producerKind: '', productCategoryCodes: '', siteName: '', siteProvinceCode: '', siteCityCode: '', siteAddress: '', latitude: '', longitude: '', areaHectares: '', annualCapacity: '', capacityUnitCode: 'kg', productionMethods: '', harvestMonths: '' };
   if (role === 'inspector') return { nationalId: '', birthDate: '', educationLevel: '', fieldOfStudy: '', experienceYears: '', specialties: '', professionalLicenseNumber: '', licenseIssuer: '', licenseExpiresAt: '', serviceProvinceCodes: '', serviceCityCodes: '' };
   if (role === 'service_provider') return { serviceCategoryCodes: '', resumeSummary: '', yearsExperience: '', skills: '', serviceProvinceCodes: '', serviceCityCodes: '', projects: '', education: '' };
@@ -347,6 +347,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <div className="qualification-section-label">صلاحیت راننده و محدوده فعالیت</div>
       <Field label="شماره گواهینامه" value={details.driverLicenseNumber} required onChange={v=>setDetail('driverLicenseNumber',v)}/>
       <Field label="تاریخ اعتبار گواهینامه" type="date" value={details.driverLicenseExpiresAt} required onChange={v=>setDetail('driverLicenseExpiresAt',v)}/>
+      <Field label="تاریخ اعتبار بیمه شخص ثالث" type="date" value={details.insuranceExpiresAt} required onChange={v=>setDetail('insuranceExpiresAt',v)}/>
+      <Field label="تاریخ اعتبار معاینه فنی" type="date" value={details.technicalInspectionExpiresAt} onChange={v=>setDetail('technicalInspectionExpiresAt',v)}/>
       <TextAreaField label="کد استان‌های قابل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)} rows={2}/>
     </>;
     if (selectedRole === 'producer') return <>
