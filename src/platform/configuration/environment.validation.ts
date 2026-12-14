@@ -30,7 +30,7 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   if (Boolean(businessApiInternalUrl) !== Boolean(coreProvisioningToken)) {
     throw new Error('BUSINESS_API_INTERNAL_URL and CORE_PROVISIONING_TOKEN must be configured together.');
   }
-  if (businessApiInternalUrl && (!/^https?:\\/\\//.test(businessApiInternalUrl) || Buffer.byteLength(coreProvisioningToken, 'utf8') < 32)) {
+  if (businessApiInternalUrl && ((!businessApiInternalUrl.startsWith('http://') && !businessApiInternalUrl.startsWith('https://')) || Buffer.byteLength(coreProvisioningToken, 'utf8') < 32)) {
     throw new Error('BUSINESS_API_INTERNAL_URL must be a valid HTTP(S) URL and CORE_PROVISIONING_TOKEN must contain at least 32 bytes.');
   }
 
