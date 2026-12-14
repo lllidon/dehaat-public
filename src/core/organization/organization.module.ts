@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { IdentityModule } from '../identity/identity.module';
+import { CatalogModule } from '../catalog/catalog.module';
 import { MemberAccessGuard } from '../identity/presentation/http/guards/member-access.guard';
 import { CoreIntegrationGuard } from '../../platform/http/guards/core-integration.guard';
 import {
@@ -22,6 +23,7 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
 @Module({
   imports: [
     IdentityModule,
+    CatalogModule,
     MongooseModule.forFeature([
       { name: OrganizationRecord.name, schema: OrganizationSchema },
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
