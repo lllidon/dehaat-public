@@ -153,11 +153,12 @@ export class CustomerAuthController {
   @Get('me')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Get the authenticated customer profile.' })
-  async me(@Req() request: Request) {
+  async me(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const token = readCookie(request, COOKIE_NAME);
     if (!token) throw new UnauthorizedException('ابتدا وارد حساب مشتری شوید.');
     const member = await this.identity.getBrowserSession(token);
     const customer = await this.resolveCustomerProfile(member);
+    this.setSessionCookie(response, token);
     return {
       member: { id: member.id, name: member.name, email: member.email, phone: member.phone },
       customer: {
