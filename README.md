@@ -5,7 +5,7 @@
 ## مسئولیت این وب‌سایت
 - معرفی بازار آنلاین دهات و گروه‌های کالایی
 - نمایش ویترین نمونه محصولات و پیشنهادهای بازار
-- ثبت‌نام و ورود مشتریان از طریق هویت مرکزی Core و هدایت کسب‌وکارها و سرویس‌دهندگان به پنل مستقل
+- ثبت‌نام/ورود مشتریان، درخواست واحد ارتقای حساب و درگاه same-origin فضای کاری Business و Service
 - معرفی مسیرهای خدمات و لجستیک
 - محتوای عمومی، SEO و صفحه اصلی واکنش‌گرا
 
@@ -20,13 +20,15 @@
 
 وب‌سایت در http://localhost:3000 اجرا می‌شود.
 
-## تنظیم مقصد پنل‌ها
+## تنظیم فضای کاری یکپارچه
     NEXT_PUBLIC_SITE_URL=https://YOUR-WEBSITE-DOMAIN
     NEXT_PUBLIC_CORE_API_URL=https://YOUR-CORE-API-DOMAIN/api
-    NEXT_PUBLIC_BUSINESS_PANEL_URL=https://YOUR-BUSINESS-PANEL-DOMAIN
-    NEXT_PUBLIC_SERVICE_PANEL_URL=https://YOUR-SERVICE-PANEL-DOMAIN
+    BUSINESS_PANEL_ORIGIN=http://127.0.0.1:3002
+    SERVICE_PANEL_ORIGIN=http://127.0.0.1:5174
 
-مشتریان از مسیر /login ثبت‌نام/ورود می‌کنند و پس از احراز هویت به /account منتقل می‌شوند. آدرس Core باید از مرورگر قابل دسترس باشد و origin وب‌سایت در CORS_ORIGINS هسته ثبت شده باشد. برای کوکی cross-site در صورت نیاز MEMBER_COOKIE_SAME_SITE=none و HTTPS را تنظیم کنید.
+Business Panel و Service Panel از مسیرهای داخلی /workspace/business و /workspace/services عبور می‌کنند. این originها فقط مقصد server-side rewrite هستند و به مرورگر نمایش داده نمی‌شوند.
+
+مشتریان از مسیر /login ثبت‌نام/ورود می‌کنند و پس از احراز هویت به /account منتقل می‌شوند. از پنل مشتری فقط یک درخواست ارتقای حساب ثبت می‌شود؛ پس از تأیید Core، گزینه ورود به /workspace نمایش داده می‌شود. برای SSO، آدرس /member-login به authorize مرکزی هدایت می‌کند و دو برنامه پنل از همان دامنه وب‌سایت سرو می‌شوند. origin وب‌سایت باید در CORS_ORIGINS هسته ثبت شده باشد.
 
 ## ورود مشتریان
 
@@ -34,7 +36,7 @@
 - تأیید موبایل با OTP؛ در توسعه محلی، Core کد آزمایشی را با تنظیم MEMBER_OTP_AUTOFILL به UI برمی‌گرداند تا خودکار در فیلد قرار گیرد.
 - ورود با رمز عبور یا OTP.
 - نشست با کوکی HttpOnly هسته Core؛ هیچ توکنی در localStorage ذخیره نمی‌شود.
-- پنل پایه مشتری در /account فقط اطلاعات حساب را نمایش می‌دهد؛ سفارش و پرداخت در این فاز وجود ندارد.
+- پنل مشتری در /account اطلاعات پایه و درخواست ارتقای حساب را نمایش می‌دهد. فضای کاری تأییدشده از /workspace در دسترس است.
 
 کد آزمایشی پیش‌فرض 123456 است و فقط خارج از production مجاز است. پیش از انتشار عمومی، درگاه پیامکی واقعی باید در Core متصل شود؛ Core در NODE_ENV=production حالت OTP آزمایشی را رد می‌کند.
 
