@@ -17,7 +17,7 @@ import { TenantAccessGuard } from './tenant-access.guard';
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('BUSINESS_JWT_SECRET') ?? 'AUTH_DISABLED_SET_BUSINESS_JWT_SECRET',
+        secret: config.getOrThrow<string>('BUSINESS_JWT_SECRET'),
         signOptions: { algorithm: 'HS256' as const },
       }),
     }),
