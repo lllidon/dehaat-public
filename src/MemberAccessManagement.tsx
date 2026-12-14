@@ -306,7 +306,7 @@ export default function MemberAccessManagement({ session, language }: { session:
                 }}/>
               </label>
               <button type="button" disabled={saving || Boolean(row.assignedBusinessCode)} onClick={() => void checkBusinessCodeAvailability(row._id)}>بررسی یکتایی کد</button>
-              {row.assignedBusinessCode && <small className="code-reserved">کد {row.assignedBusinessCode} رزرو شده است؛ برای تکمیل ایجاد دیتابیس از همین کد استفاده می‌شود.</small>}
+              {row.assignedBusinessCode && <small className="code-reserved">کد {row.assignedBusinessCode} رزرو شده است · {row.tenantStatus === 'active' ? 'دیتابیس ' + (row.databaseName || ('dehaat_' + row.assignedBusinessCode.toLowerCase())) + ' آماده است.' : row.tenantStatus === 'provisioning' ? 'دیتابیس اختصاصی در حال آماده‌سازی است؛ در صورت خطا، تأیید را مجدداً اجرا کنید.' : 'آماده‌سازی دیتابیس هنوز آغاز نشده است.'}</small>}
               {!row.assignedBusinessCode && row.organization?.requestedBusinessCode && <small>کد پیشنهادی مشتری: {row.organization.requestedBusinessCode}</small>}
               {businessCodeChecks[row._id] && <small className={businessCodeChecks[row._id].available ? 'code-available' : 'code-unavailable'}>{businessCodeChecks[row._id].code}: {businessCodeChecks[row._id].available ? 'آزاد و قابل تخصیص' : 'قبلاً استفاده شده'}</small>}
             </div>}
