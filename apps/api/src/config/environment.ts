@@ -2,7 +2,7 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
   const nodeEnv = String(env.NODE_ENV ?? 'development');
   if (!['development', 'test', 'production'].includes(nodeEnv)) throw new Error('NODE_ENV must be development, test or production.');
 
-  const port = Number(env.PORT ?? 3101);
+  const port = Number(env.PORT ?? 4030);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('PORT must be an integer between 1 and 65535.');
 
   const mongoUri = env.TENANT_MONGODB_URI;
