@@ -83,6 +83,34 @@ function assertOnlyKeys(details: Record<string, unknown>, allowed: string[]) {
   if (unknown.length) throw new BadRequestException('فیلدهای نامعتبر در پرونده وجود دارد: ' + unknown.join('، '));
 }
 
+function buildBusinessAddresses(
+  organization: { provinceCode?: string; cityCode?: string; address?: string },
+  details: Record<string, unknown>,
+) {
+  if (!numberField(details.officeLatitude, -90, 90) || !numberField(details.officeLongitude, -180, 180)) return [];
+  const office = {
+    type: 'headquarters' as const,
+    ...(organization.provinceCode ? { provinceCode: organization.provinceCode } : {}),
+    ...(organization.cityCode ? { cityCode: organization.cityCode } : {}),
+    ...(organization.address ? { address: organization.address } : {}),
+    latitude: details.officeLatitude,
+    longitude: details.officeLongitude,
+    isPrimary: true,
+  };
+  const warehouse = details.warehouseSameAsOffice === true
+    ? { ...office, type: 'warehouse' as const, isPrimary: false }
+    : {
+        type: 'warehouse' as const,
+        provinceCode: String(details.warehouseProvinceCode),
+        cityCode: String(details.warehouseCityCode),
+        address: String(details.warehouseAddress),
+        latitude: Number(details.warehouseLatitude),
+        longitude: Number(details.warehouseLongitude),
+        isPrimary: false,
+      };
+  return [office, warehouse];
+}
+
 function validateRoleDetails(role: string, value: unknown): Record<string, unknown> {
   if (!isRecord(value)) throw new BadRequestException('اطلاعات اختصاصی خدمت باید تکمیل شود.');
   const d = value;
@@ -137,13 +165,20 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
     return d;
   }
   if (role === 'business_owner') {
-    assertOnlyKeys(d, ['legalName','organizationType','nationalId','registrationNumber','registrationDate','economicCode','representativeName','representativeNationalId','productCategoryCodes','productCodes','annualSupplyCapacity','capacityUnitCode','branchCount','serviceProvinceCodes','website']);
+    assertOnlyKeys(d, ['legalName','organizationType','nationalId','registrationNumber','registrationDate','economicCode','officeLatitude','officeLongitude','warehouseSameAsOffice','warehouseProvinceCode','warehouseCityCode','warehouseAddress','warehouseLatitude','warehouseLongitude','representativeName','representativeNationalId','productCategoryCodes','productCodes','annualSupplyCapacity','capacityUnitCode','branchCount','serviceProvinceCodes','website']);
     if (!textField(d.legalName, 2, 160)) throw new BadRequestException('نام رسمی مجموعه الزامی است.');
     if (!['company','sole_proprietor','cooperative'].includes(String(d.organizationType))) throw new BadRequestException('نوع شخصیت کسب‌وکار معتبر نیست.');
     if (typeof d.nationalId !== 'string' || !/^\d{10,11}$/.test(d.nationalId)) throw new BadRequestException('شناسه ملی یا کد ملی صاحب کسب‌وکار باید معتبر باشد.');
     if (!textField(d.representativeName, 2, 120) || !stringArray(d.productCategoryCodes, 1, 100)) throw new BadRequestException('نام نماینده و دسته‌بندی محصولات قابل عرضه الزامی است.');
     if (d.organizationType !== 'sole_proprietor' && !textField(d.registrationNumber, 2, 32)) throw new BadRequestException('شماره ثبت شرکت یا تعاونی الزامی است.');
     if (d.annualSupplyCapacity !== undefined && !numberField(d.annualSupplyCapacity, 0, 1000000000)) throw new BadRequestException('ظرفیت تأمین سالانه معتبر نیست.');
+    if (!numberField(d.officeLatitude, -90, 90) || !numberField(d.officeLongitude, -180, 180)) throw new BadRequestException('انتخاب نقطه دقیق دفتر کسب‌وکار روی نقشه الزامی است.');
+    if (typeof d.warehouseSameAsOffice !== 'boolean') throw new BadRequestException('محل انبار بارگیری را مشخص کنید.');
+    if (d.warehouseSameAsOffice === false && (
+      !textField(d.warehouseProvinceCode, 1, 10) || !textField(d.warehouseCityCode, 1, 10) ||
+      !textField(d.warehouseAddress, 5, 500) || !numberField(d.warehouseLatitude, -90, 90) ||
+      !numberField(d.warehouseLongitude, -180, 180)
+    )) throw new BadRequestException('برای انبار متفاوت، استان، شهر، نشانی و نقطه دقیق روی نقشه الزامی است.');
     return d;
   }
   throw new BadRequestException('نوع خدمت معتبر نیست.');
@@ -242,6 +277,9 @@ export class AccountUpgradeService {
     }
     const roleCode = requestedRoles[0];
     const details = validateRoleDetails(roleCode, input.details);
+    if (roleCode === 'business_owner' && (
+      !textField(input.provinceCode, 1, 10) || !textField(input.cityCode, 1, 10) || !textField(input.address, 5, 500)
+    )) throw new BadRequestException('استان، شهر و نشانی کامل دفتر کسب‌وکار الزامی است.');
     if (roleCode === 'producer' || roleCode === 'business_owner') {
       const selectedCategoryCodes = [...new Set(details.productCategoryCodes as string[])];
       const validCategories = await this.categories.find({
@@ -331,13 +369,15 @@ export class AccountUpgradeService {
           registrationNumber: (details.registrationNumber as string | undefined) ?? undefined,
           description: input.activityDescription.trim(),
           contact: { phone: member.phone },
-          addresses: [{
-            type: 'headquarters',
-            ...(input.provinceCode ? { provinceCode: input.provinceCode } : {}),
-            ...(input.cityCode ? { cityCode: input.cityCode } : {}),
-            ...(input.address?.trim() ? { address: input.address.trim() } : {}),
-            isPrimary: true,
-          }],
+          addresses: roleCode === 'business_owner'
+            ? buildBusinessAddresses({ provinceCode: input.provinceCode, cityCode: input.cityCode, address: input.address?.trim() }, details)
+            : [{
+                type: 'headquarters',
+                ...(input.provinceCode ? { provinceCode: input.provinceCode } : {}),
+                ...(input.cityCode ? { cityCode: input.cityCode } : {}),
+                ...(input.address?.trim() ? { address: input.address.trim() } : {}),
+                isPrimary: true,
+              }],
           ownerUserId: memberObjectId, status: OrganizationStatus.DRAFT, documents: [],
           createdBy: memberObjectId, updatedBy: memberObjectId,
         });
@@ -541,6 +581,10 @@ export class AccountUpgradeService {
               nationalId: request.organization.nationalId,
               registrationNumber: request.organization.registrationNumber,
               description: request.activityDescription,
+              ...(isBusinessOwner ? (() => {
+                const addresses = buildBusinessAddresses(request.organization, request.details ?? {});
+                return addresses.length ? { addresses } : {};
+              })() : {}),
               status: OrganizationStatus.APPROVED,
               approvedAt: now,
               approvedBy: reviewerObjectId,
