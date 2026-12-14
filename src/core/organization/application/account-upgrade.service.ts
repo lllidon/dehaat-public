@@ -77,11 +77,18 @@ export class AccountUpgradeService {
       throw new BadRequestException('نوع همکاری انتخاب‌شده معتبر نیست.');
     }
 
+    const activeRoleKeys = requestedRoles.map(code => customerId + ':' + code);
     const activeRequest = await this.requests.findOne({
-      activeRequestKey: customerId,
       status: { $in: ['submitted', 'under_review'] },
+      $or: [
+        { activeRoleKeys: { $in: activeRoleKeys } },
+        // Backward compatibility: finish old all-account requests before allowing new service requests.
+        { activeRequestKey: customerId, activeRoleKeys: { $exists: false } },
+      ],
     }).lean().exec();
-    if (activeRequest) throw new ConflictException('یک درخواست ارتقای حساب در حال بررسی دارید.');
+    if (activeRequest) {
+      throw new ConflictException('برای یکی از خدمات انتخاب‌شده، درخواست فعالی دارید. وضعیت درخواست‌های قبلی را بررسی کنید.');
+    }
 
     const existingAssignments = await this.assignments.find({ customerId: customerObjectId, status: 'active' }).lean().exec();
     const existingRoleIds = existingAssignments.map(item => item.roleId);
@@ -135,7 +142,7 @@ export class AccountUpgradeService {
         activityDescription: input.activityDescription.trim(),
         applicantNote: input.applicantNote?.trim() || undefined,
         organizationId: organization._id, status: 'submitted',
-        activeRequestKey: customerId, submittedAt: new Date(),
+        activeRoleKeys, submittedAt: new Date(),
       });
       return {
         request: {
@@ -276,7 +283,7 @@ export class AccountUpgradeService {
         { _id: request._id, status: 'under_review' },
         {
           $set: { status: decision, reviewedBy: reviewerObjectId, reviewedAt: now, reviewNote: finalReviewNote || undefined },
-          $unset: { activeRequestKey: 1 },
+          $unset: { activeRequestKey: 1, activeRoleKeys: 1 },
         },
         { new: true },
       ).lean().exec();
