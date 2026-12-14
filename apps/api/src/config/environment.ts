@@ -1,6 +1,9 @@
 export function validateEnvironment(env: Record<string, unknown>): Record<string, unknown> {
   const nodeEnv = String(env.NODE_ENV ?? 'development');
   if (!['development', 'test', 'production'].includes(nodeEnv)) throw new Error('NODE_ENV must be development, test or production.');
+  const testKeyBase = ['a5aec66ec134b9d0537b454a34321531', 'b554442f37d45d8bc198f2ddb318'].join('');
+  const testKeys = { core: testKeyBase + '6030', business: testKeyBase + '4030', service: testKeyBase + '5030' };
+  const testJwtSecret = 'DEHAAT_LOCAL_ONLY_BUSINESS_JWT_SECRET_4030_CHANGE_BEFORE_PRODUCTION';
 
   const port = Number(env.PORT ?? 4030);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('PORT must be an integer between 1 and 65535.');
@@ -16,13 +19,11 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     catch { throw new Error('CORE_API_URL must be a valid absolute URL.'); }
   }
 
-  const jwtSecret = env.BUSINESS_JWT_SECRET;
-  if (jwtSecret !== undefined && jwtSecret !== '' &&
-      (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32)) {
-    throw new Error('BUSINESS_JWT_SECRET must contain at least 32 bytes when configured.');
-  }
-  if (nodeEnv === 'production' && (typeof jwtSecret !== 'string' || Buffer.byteLength(jwtSecret) < 32)) {
-    throw new Error('BUSINESS_JWT_SECRET is required in production and must contain at least 32 bytes.');
+  const configuredJwtSecret = typeof env.BUSINESS_JWT_SECRET === 'string' ? env.BUSINESS_JWT_SECRET.trim() : '';
+  const jwtSecret = configuredJwtSecret || (nodeEnv !== 'production' ? testJwtSecret : '');
+  if (jwtSecret && Buffer.byteLength(jwtSecret) < 32) throw new Error('BUSINESS_JWT_SECRET must contain at least 32 bytes.');
+  if (nodeEnv === 'production' && (!jwtSecret || Buffer.byteLength(jwtSecret) < 32 || jwtSecret === testJwtSecret)) {
+    throw new Error('BUSINESS_JWT_SECRET must be a unique production secret of at least 32 bytes.');
   }
 
   const swaggerEnabled = String(env.SWAGGER_ENABLED ?? (nodeEnv === 'development' ? 'true' : 'false')).toLowerCase();
@@ -30,10 +31,11 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     throw new Error('SWAGGER_ENABLED must be true or false.');
   }
 
-  const coreIntegrationEnabled = String(env.CORE_INTEGRATION_ENABLED ?? (env.CORE_API_URL && (env.CORE_SERVICE_TOKEN || env.CORE_INTEGRATION_API_KEY) ? 'true' : 'false')).toLowerCase();
+  const coreServiceToken = String(env.CORE_SERVICE_TOKEN ?? '') || (nodeEnv !== 'production' ? testKeys.core : '');
+  const integrationKey = String(env.CORE_INTEGRATION_API_KEY ?? '') || (nodeEnv !== 'production' ? testKeys.core : '');
+  const coreIntegrationEnabled = String(env.CORE_INTEGRATION_ENABLED ?? (env.CORE_API_URL && (coreServiceToken || integrationKey) ? 'true' : 'false')).toLowerCase();
   if (!['true', 'false'].includes(coreIntegrationEnabled)) throw new Error('CORE_INTEGRATION_ENABLED must be true or false.');
-  const integrationKey = env.CORE_INTEGRATION_API_KEY;
-  if (integrationKey !== undefined && integrationKey !== '' && (typeof integrationKey !== 'string' || Buffer.byteLength(integrationKey) < 32)) throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes.');
+  if (Buffer.byteLength(integrationKey) < 32 && coreIntegrationEnabled === 'true') throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes.');
   const standaloneId = String(env.BUSINESS_STANDALONE_ID ?? '000000000000000000000001');
   if (!/^[a-f\d]{24}$/i.test(standaloneId)) throw new Error('BUSINESS_STANDALONE_ID must be a 24-character ObjectId.');
   const standaloneDatabase = String(env.BUSINESS_STANDALONE_DATABASE ?? 'dehaat_business_standalone');
@@ -49,15 +51,16 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
   }
 
   const serviceApiUrl = env.SERVICE_API_URL ? String(env.SERVICE_API_URL).replace(/\/+$/, '') : '';
-  const serviceIntegrationKey = String(env.SERVICE_INTEGRATION_API_KEY ?? '');
+  const serviceIntegrationKey = String(env.SERVICE_INTEGRATION_API_KEY ?? '') || (nodeEnv !== 'production' && serviceApiUrl ? testKeys.service : '');
   if (serviceApiUrl && (!/^https?:\/\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey) < 32)) throw new Error('SERVICE_API_URL requires a valid URL and SERVICE_INTEGRATION_API_KEY with at least 32 bytes.');
   if (!serviceApiUrl && serviceIntegrationKey) throw new Error('SERVICE_API_URL is required when SERVICE_INTEGRATION_API_KEY is configured.');
 
-  const provisioningToken = env.CORE_PROVISIONING_TOKEN;
-  if (provisioningToken !== undefined && provisioningToken !== '' &&
-      (typeof provisioningToken !== 'string' || Buffer.byteLength(provisioningToken) < 32)) {
-    throw new Error('CORE_PROVISIONING_TOKEN must contain at least 32 bytes.');
-  }
+  const provisioningToken = String(env.CORE_PROVISIONING_TOKEN ?? '') || (nodeEnv !== 'production' ? testKeys.business : '');
+  if (provisioningToken && Buffer.byteLength(provisioningToken) < 32) throw new Error('CORE_PROVISIONING_TOKEN must contain at least 32 bytes.');
+  if (nodeEnv === 'production' && (
+    coreServiceToken === testKeys.core || integrationKey === testKeys.core ||
+    provisioningToken === testKeys.business || serviceIntegrationKey === testKeys.service
+  )) throw new Error('Local test integration keys must never be used in production.');
 
   return {
     ...env,
@@ -67,7 +70,10 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     SWAGGER_ENABLED: swaggerEnabled,
     TENANT_DEFAULT_CLUSTER_ID: String(env.TENANT_DEFAULT_CLUSTER_ID ?? 'default'),
     CORE_INTEGRATION_ENABLED: coreIntegrationEnabled,
-    CORE_INTEGRATION_API_KEY: integrationKey ?? '',
+    CORE_SERVICE_TOKEN: coreServiceToken,
+    CORE_INTEGRATION_API_KEY: integrationKey,
+    BUSINESS_JWT_SECRET: jwtSecret,
+    CORE_PROVISIONING_TOKEN: provisioningToken,
     BUSINESS_STANDALONE_ID: standaloneId,
     BUSINESS_STANDALONE_DATABASE: standaloneDatabase,
     BUSINESS_STANDALONE_NAME: String(env.BUSINESS_STANDALONE_NAME ?? 'کسب‌وکار مستقل'),
