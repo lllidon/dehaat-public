@@ -26,7 +26,7 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   if (serviceApiUrl && (!/^https?:\/\//.test(serviceApiUrl) || Buffer.byteLength(serviceIntegrationKey, 'utf8') < 32)) throw new Error('SERVICE_API_URL must be valid and SERVICE_INTEGRATION_API_KEY must contain at least 32 bytes.');
 
   const memberSecret = typeof environment.MEMBER_ACCESS_TOKEN_SECRET === 'string' ? environment.MEMBER_ACCESS_TOKEN_SECRET.trim() : '';
-  if (memberSecret && Buffer.byteLength(memberSecret, 'utf8') < 32) throw new Error('MEMBER_ACCESS_TOKEN_SECRET must contain at least 32 bytes.');
+  if (Buffer.byteLength(memberSecret, 'utf8') < 32) throw new Error('MEMBER_ACCESS_TOKEN_SECRET must contain at least 32 bytes.');
   let oidcClients = environment.CORE_OIDC_CLIENTS ?? '[]';
   if (typeof oidcClients !== 'string') throw new Error('CORE_OIDC_CLIENTS must be a JSON string.');
   try {

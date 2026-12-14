@@ -19,6 +19,7 @@ import { GeographyModule } from '../geography/geography.module';
 import { BranchNetworkModule } from '../branch-network/branch-network.module';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
 import { OrderRecord, OrderSchema } from '../orders/infrastructure/persistence/order.schema';
+import { CustomerAuthController } from './presentation/http/customer-auth.controller';
 
 @Module({
   imports: [
@@ -31,7 +32,7 @@ import { OrderRecord, OrderSchema } from '../orders/infrastructure/persistence/o
       { name: OrderRecord.name, schema: OrderSchema },
     ]),
   ],
-  controllers: [PanelCustomerController, AddressController],
+  controllers: [PanelCustomerController, AddressController, CustomerAuthController],
   providers: [
     PanelAccessGuard,
     MongooseCustomerRepository,

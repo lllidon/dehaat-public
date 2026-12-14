@@ -6,6 +6,7 @@ export class MemberAccountRecord {
   @Prop({ required: true, trim: true, maxlength: 160 }) name!: string;
   @Prop({ trim: true, lowercase: true, maxlength: 254 }) email?: string;
   @Prop({ trim: true, maxlength: 24 }) phone?: string;
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) customerId?: Types.ObjectId | null;
   @Prop({ trim: true, lowercase: true, maxlength: 32, match: /^[a-z][a-z0-9._-]{2,31}$/ }) username?: string;
   @Prop({ required: true, select: false }) passwordHash!: string;
   @Prop({ type: String, enum: ['active', 'pending', 'suspended'], default: 'pending', index: true }) status!: string;
@@ -36,6 +37,22 @@ export class MemberAuthorizationCodeRecord {
 }
 export const MemberAuthorizationCodeSchema = SchemaFactory.createForClass(MemberAuthorizationCodeRecord);
 MemberAuthorizationCodeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+
+@Schema({ collection: 'member_phone_otps', timestamps: true, versionKey: false, strict: 'throw' })
+export class MemberPhoneOtpRecord {
+  @Prop({ required: true, trim: true, index: true }) phone!: string;
+  @Prop({ required: true, enum: ['register', 'login'], index: true }) purpose!: 'register' | 'login';
+  @Prop({ required: true, select: false }) codeHash!: string;
+  @Prop({ required: true, type: Date, index: true }) expiresAt!: Date;
+  @Prop({ type: Date, default: null }) consumedAt?: Date | null;
+  @Prop({ type: Number, min: 0, default: 0 }) attempts!: number;
+  createdAt!: Date;
+  updatedAt!: Date;
+}
+export const MemberPhoneOtpSchema = SchemaFactory.createForClass(MemberPhoneOtpRecord);
+MemberPhoneOtpSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+MemberPhoneOtpSchema.index({ phone: 1, purpose: 1, createdAt: -1 }, { name: 'member_phone_otp_cooldown' });
 
 @Schema({ collection: 'capability_grants', timestamps: true, versionKey: false, strict: 'throw' })
 export class CapabilityGrantRecord {
