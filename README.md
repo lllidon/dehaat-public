@@ -25,20 +25,40 @@ apps/
 4. برای عضو، capabilityهای service.workspace.access و service.profile.manage را اعطا کنید؛ برای ثبت خدمت، service.listing.manage و برای پذیرش مأموریت، service.assignment.accept نیز لازم است.
 5. npm install و سپس npm run dev اجرا شود؛ این دستور API و پنل را هم‌زمان بالا می‌آورد. برای اجرای جداگانه نیز می‌توانید از npm run dev:api و npm run dev:panel استفاده کنید.
 
-## API
+## API و Swagger
 
-- GET /api/health
-- GET /api/providers/me
-- PUT /api/providers/me
-- POST /api/providers/me/:profileId/submit
-- GET و POST /api/providers/me/listings
-- GET /api/assignments
-- POST /api/assignments/:id/accept
-- POST /api/assignments/:id/decline
-- PATCH /api/assignments/:id/status
-- POST /api/integration/requests (server-to-server)
+API روی پورت پیش‌فرض 3103 و با پیشوند /api اجرا می‌شود.
 
-Swagger: /api/docs.
+- Swagger UI: http://localhost:3103/api/docs
+- OpenAPI JSON: http://localhost:3103/api/docs-json
+- Health: GET /api/health
+
+برای اجرای API به‌تنهایی از ریشه مخزن:
+
+~~~bash
+npm run dev:api
+~~~
+
+Swagger در محیط development به‌صورت پیش‌فرض فعال است. در محیط production به‌صورت پیش‌فرض غیرفعال می‌ماند؛ برای فعال‌سازی آگاهانه آن، مقدار زیر را در env تنظیم کنید:
+
+~~~env
+SWAGGER_ENABLED=true
+~~~
+
+### گروه‌های مستندشده
+
+- **Provider Workspace** — مشاهده و ویرایش پروفایل، ارسال برای بررسی و مدیریت خدمات قابل ارائه.
+- **Administration / Providers** — مشاهده پروفایل‌های در انتظار بررسی و تأیید یا رد آن‌ها.
+- **Provider Assignments** — مشاهده پیشنهادها، پذیرش یا رد مأموریت و ثبت وضعیت اجرا و مدارک.
+- **Integration / Provider Review** — API داخلی Core برای مشاهده و بررسی پروفایل ارائه‌دهنده.
+- **Integration / Service Requests** — ثبت درخواست خدمت از Business و دریافت وضعیت درخواست.
+- **System** — سلامت سرویس.
+
+### روش احراز هویت در Swagger
+
+1. برای مسیرهای عضو و ارائه‌دهنده، گزینه Authorize را باز کنید و Core access token با audience برابر dehaat-service-api را به‌عنوان Bearer token وارد کنید.
+2. برای مسیرهای Integration فقط از کلید سمت سرور در هدر x-service-integration-key استفاده کنید.
+3. کلید Integration را هرگز در مرورگر، پنل React یا کد سمت مشتری قرار ندهید. مسیرهای Integration صرفاً برای ارتباط Backend-to-Backend هستند.
 
 ## هویت و مجوز
 
