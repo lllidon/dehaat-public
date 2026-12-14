@@ -232,6 +232,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
     setApplicantNote('');
     const next = defaultDetails(code);
     if (canAmend) Object.assign(next, latest.details ?? {});
+    if (code === 'business_owner') {
+      next.warehouseSameAsOffice = String(next.warehouseSameAsOffice ?? 'true');
+    }
     if (code === 'driver') {
       next.refrigerated = String(Boolean(next.refrigerated));
       next.insulated = String(Boolean(next.insulated));
