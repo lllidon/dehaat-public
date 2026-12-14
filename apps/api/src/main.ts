@@ -63,7 +63,7 @@ async function bootstrap() {
   }
 
   app.enableShutdownHooks();
-  await app.listen(config.get<number>('PORT', 3103), config.get<string>('HOST', '0.0.0.0'));
+  await app.listen(config.get<number>('PORT', 5030), config.get<string>('HOST', '0.0.0.0'));
 }
 
 void bootstrap();
