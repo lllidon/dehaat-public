@@ -158,7 +158,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   }
   function stateLabel(state: RoleState) {
     if (state === 'active') return 'تأیید شده و فعال';
-    if (state === 'pending') return 'ثبت شده؛ در حال بررسی';
+    if (state === 'pending') return latestByRole.get(roleOptions.find(item => item.code === selectedRole)?.code ?? 'producer')?.isAmendment ? 'درخواست ویرایش در حال بررسی' : 'ثبت شده؛ در حال بررسی';
     if (state === 'changes_requested') return 'مدیریت درخواست اصلاح داده است';
     if (state === 'rejected') return 'رد شده؛ امکان ثبت مجدد';
     return 'هنوز درخواست نداده‌اید';
