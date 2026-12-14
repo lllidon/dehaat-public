@@ -89,7 +89,7 @@ export class BusinessTenantProvisioningService {
           'x-core-provisioning-token': token,
         },
         body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(60000),
       });
     } catch {
       throw new ServiceUnavailableException('ارتباط با سرویس ایجاد فضای اختصاصی کسب‌وکار برقرار نشد؛ پرونده برای تلاش مجدد در صف باقی ماند.');
