@@ -44,7 +44,10 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({
       sub: String(user._id), businessId: descriptor.businessId,
       sid: String(session._id), ver: Number(user.tokenVersion ?? 0),
-    }, { expiresIn: this.accessTtl(), algorithm: 'HS256' });
+    }, {
+      secret: this.config.getOrThrow<string>('BUSINESS_JWT_SECRET'),
+      expiresIn: this.accessTtl(), algorithm: 'HS256',
+    });
     return {
       accessToken, refreshToken: descriptor.businessId + '.' + String(session._id) + '.' + secret,
       tokenType: 'Bearer', expiresIn: this.accessTtl(), user: this.userView(user), business: descriptor.business,
@@ -194,7 +197,10 @@ export class AuthService {
     const accessToken = await this.jwt.signAsync({
       sub: String(user._id), businessId: descriptor.businessId, sid: String(session._id),
       ver: Number(user.tokenVersion ?? 0),
-    }, { expiresIn: this.accessTtl(), algorithm: 'HS256' });
+    }, {
+      secret: this.config.getOrThrow<string>('BUSINESS_JWT_SECRET'),
+      expiresIn: this.accessTtl(), algorithm: 'HS256',
+    });
     return {
       accessToken, refreshToken: businessId + '.' + sessionId + '.' + nextSecret,
       tokenType: 'Bearer', expiresIn: this.accessTtl(), user: this.userView(user), business: descriptor.business,
