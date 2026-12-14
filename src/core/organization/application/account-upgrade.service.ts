@@ -177,13 +177,14 @@ export class AccountUpgradeService {
     if (!/^[A-Z]{4}$/.test(code)) throw new BadRequestException('کد کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
     if (organizationId && !Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان برای بررسی کد معتبر نیست.');
     const databaseAlias = 'dehaat_' + code.toLowerCase();
-    const [organization, tenant] = await Promise.all([
-      this.organizations.findOne({ $or: [{ code: code.toLowerCase() }, { slug: 'dehaat-' + code.toLowerCase() }] }).select('_id').lean().exec(),
-      this.tenants.findOne({ $or: [{ databaseAlias }, { tenantKey: 'dehaat-' + code.toLowerCase() }] }).select('organizationId').lean().exec(),
+    const tenantKey = 'dehaat-' + code.toLowerCase();
+    const [organizations, tenants] = await Promise.all([
+      this.organizations.find({ $or: [{ code: code.toLowerCase() }, { slug: tenantKey }] }).select('_id').lean().exec(),
+      this.tenants.find({ $or: [{ databaseAlias }, { tenantKey }] }).select('organizationId').lean().exec(),
     ]);
     const sameOrganization = (id: any) => Boolean(organizationId && id && String(id) === organizationId);
-    const available = (!organization || sameOrganization(organization._id)) &&
-      (!tenant || sameOrganization(tenant.organizationId));
+    const available = organizations.every(item => sameOrganization(item._id)) &&
+      tenants.every(item => sameOrganization(item.organizationId));
     return { code, available };
   }
 
