@@ -34,19 +34,24 @@ export default function CustomerAccount() {
 
   useEffect(() => {
     let alive = true;
-    Promise.all([
-      coreRequest<CustomerSession>('/customer/auth/me'),
-      coreRequest<AccountUpgradeSnapshot>('/customer/account-upgrade'),
-    ]).then(([profile, upgradeData]) => {
-      if (!alive) return;
-      setSession(profile);
-      setUpgrade(upgradeData);
-    }).catch(reason => {
-      if (alive) {
-        setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات حساب انجام نشد.');
-        router.replace('/login');
+    async function loadAccount() {
+      try {
+        // Refresh the broader customer cookie path before requesting the upgrade endpoint.
+        const profile = await coreRequest<CustomerSession>('/customer/auth/me');
+        const upgradeData = await coreRequest<AccountUpgradeSnapshot>('/customer/account-upgrade');
+        if (!alive) return;
+        setSession(profile);
+        setUpgrade(upgradeData);
+      } catch (reason) {
+        if (alive) {
+          setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات حساب انجام نشد.');
+          router.replace('/login');
+        }
+      } finally {
+        if (alive) setLoading(false);
       }
-    }).finally(() => { if (alive) setLoading(false); });
+    }
+    void loadAccount();
     return () => { alive = false; };
   }, [router]);
 
