@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { AccountUpgradeRequestRecord } from '../infrastructure/persistence/account-upgrade.schema';
 import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord } from '../infrastructure/persistence/organization.schema';
 import { CustomerRoleRecord, RoleRecord } from '../../identity/infrastructure/persistence/iam.schema';
-import { CapabilityGrantRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
+import { CapabilityGrantRecord, MemberAccountRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
 import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../domain/organization-status';
 
 type UpgradeInput = {
@@ -39,6 +39,7 @@ export class AccountUpgradeService {
     @InjectModel(RoleRecord.name) private readonly roles: Model<RoleRecord>,
     @InjectModel(CustomerRoleRecord.name) private readonly assignments: Model<CustomerRoleRecord>,
     @InjectModel(CapabilityGrantRecord.name) private readonly capabilityGrants: Model<CapabilityGrantRecord>,
+    @InjectModel(MemberAccountRecord.name) private readonly members: Model<MemberAccountRecord>,
   ) {}
 
   async getForCustomer(memberId: string, customerId: string) {
@@ -156,8 +157,19 @@ export class AccountUpgradeService {
   async listForReview(status = 'submitted') {
     const allowed = ['submitted', 'under_review', 'approved', 'rejected', 'all'];
     if (!allowed.includes(status)) throw new BadRequestException('وضعیت درخواست معتبر نیست.');
-    return this.requests.find(status === 'all' ? {} : { status })
+    const requests = await this.requests.find(status === 'all' ? {} : { status })
       .sort({ submittedAt: 1, createdAt: 1 }).limit(300).lean().exec();
+    const memberIds = [...new Set(requests.map(request => String(request.memberId)))];
+    const members = memberIds.length
+      ? await this.members.find({ _id: { $in: memberIds } }).select('_id name phone email').lean().exec()
+      : [];
+    const applicants = new Map(members.map(member => [String(member._id), {
+      name: member.name, phone: member.phone, email: member.email,
+    }]));
+    return requests.map(request => ({
+      ...request,
+      applicant: applicants.get(String(request.memberId)) ?? null,
+    }));
   }
 
   private async ensureRole(code: string) {
