@@ -28,6 +28,10 @@ export class CreateAccountUpgradeDto {
   @IsOptional() @IsIn(['company', 'sole_proprietor', 'cooperative'])
   organizationType?: string;
 
+  @ApiPropertyOptional({ example: 'EAGL', description: 'Customer-proposed four-letter English business code; final assignment is confirmed by a platform administrator.' })
+  @IsOptional() @IsString() @Matches(/^[A-Za-z]{4}$/)
+  requestedBusinessCode?: string;
+
   @ApiPropertyOptional()
   @IsOptional() @IsString() @MaxLength(32) @Matches(/^[0-9A-Za-z-]*$/)
   nationalId?: string;
@@ -83,4 +87,8 @@ export class ReviewAccountUpgradeDto {
   @ApiPropertyOptional({ maxLength: 1500 })
   @IsOptional() @IsString() @MaxLength(1500)
   reviewNote?: string;
+
+  @ApiPropertyOptional({ example: 'EAGL', description: 'Final business code assigned by the platform administrator.' })
+  @IsOptional() @IsString() @Matches(/^[A-Za-z]{4}$/)
+  businessCode?: string;
 }
