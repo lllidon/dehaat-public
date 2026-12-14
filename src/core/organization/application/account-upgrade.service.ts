@@ -6,7 +6,7 @@ import { AccountUpgradeRequestRecord } from '../infrastructure/persistence/accou
 import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord } from '../infrastructure/persistence/organization.schema';
 import { CustomerRoleRecord, RoleRecord } from '../../identity/infrastructure/persistence/iam.schema';
 import { CapabilityGrantRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
-import { MembershipStatus, OrganizationMemberRole, OrganizationStatus } from '../domain/organization-status';
+import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../domain/organization-status';
 
 type UpgradeInput = {
   requestedRoles: string[];
@@ -91,11 +91,11 @@ export class AccountUpgradeService {
       throw new ConflictException('برخی از نقش‌های انتخاب‌شده از قبل برای حساب شما فعال هستند.');
     }
 
-    const organizationType = requestedRoles.includes('producer')
-      ? 'producer'
+    const organizationType: OrganizationType = requestedRoles.includes('producer')
+      ? OrganizationType.PRODUCER
       : requestedRoles.includes('business_owner')
-        ? (input.organizationType ?? 'sole_proprietor')
-        : 'logistics_provider';
+        ? ((input.organizationType as OrganizationType | undefined) ?? OrganizationType.SOLE_PROPRIETOR)
+        : OrganizationType.LOGISTICS_PROVIDER;
     const suffix = randomBytes(3).toString('hex');
     const code = ('dh' + member.id.slice(-8) + suffix).toLowerCase();
     const slug = ('dehaat-' + member.id.slice(-8) + '-' + suffix).toLowerCase();
