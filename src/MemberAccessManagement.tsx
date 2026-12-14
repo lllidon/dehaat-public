@@ -202,7 +202,7 @@ export default function MemberAccessManagement({ session, language }: { session:
     setSaving(true); setError(''); setNotice('');
     try {
       let businessCode: string | undefined;
-      if (decision === 'approved' && row?.requestedRoles?.includes('business_owner') && !row.isAmendment) {
+      if (decision === 'approved' && row?.requestedRoles?.includes('business_owner') && (!row.isAmendment || row.organizationStatus === 'draft')) {
         businessCode = String(row.assignedBusinessCode || businessCodeDrafts[id] || '').trim().toUpperCase();
         if (!/^[A-Z]{4}$/.test(businessCode)) throw new Error('برای تأیید کسب‌وکار، یک کد چهارحرفی انگلیسی وارد کنید.');
         const query = new URLSearchParams({ code: businessCode, ...(row.organizationId ? { organizationId: String(row.organizationId) } : {}) });
@@ -296,7 +296,7 @@ export default function MemberAccessManagement({ session, language }: { session:
               {detailEntries.map(([key,value])=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><b>{qualificationValue(value)}</b></div>)}
               {sites.map((site:any,index:number)=><div key={'site-'+index}><small>محل تولید {index+1}</small><b>{[site.name,site.provinceCode,site.cityCode,site.areaHectares ? site.areaHectares+' هکتار' : '',site.latitude && site.longitude ? site.latitude+', '+site.longitude : ''].filter(Boolean).join(' · ')}</b></div>)}
             </div>
-            {role === 'business_owner' && !row.isAmendment && <div className="qualification-business-code-admin">
+            {role === 'business_owner' && (!row.isAmendment || row.organizationStatus === 'draft') && <div className="qualification-business-code-admin">
               <label>
                 <span>اختصار نهایی کسب‌وکار (۴ حرف انگلیسی)</span>
                 <input value={businessCodeDrafts[row._id] ?? row.organization?.requestedBusinessCode ?? ''} maxLength={4} disabled={Boolean(row.assignedBusinessCode)} placeholder="مثلاً EAGL" onChange={event => {
@@ -310,7 +310,7 @@ export default function MemberAccessManagement({ session, language }: { session:
               {!row.assignedBusinessCode && row.organization?.requestedBusinessCode && <small>کد پیشنهادی مشتری: {row.organization.requestedBusinessCode}</small>}
               {businessCodeChecks[row._id] && <small className={businessCodeChecks[row._id].available ? 'code-available' : 'code-unavailable'}>{businessCodeChecks[row._id].code}: {businessCodeChecks[row._id].available ? 'آزاد و قابل تخصیص' : 'قبلاً استفاده شده'}</small>}
             </div>}
-            {role === 'business_owner' && row.isAmendment && row.assignedBusinessCode && <div className="qualification-business-code-admin"><span>کد ثابت کسب‌وکار</span><bdi>{row.assignedBusinessCode}</bdi><small>کد در ویرایش پرونده تغییر نمی‌کند.</small></div>}
+            {role === 'business_owner' && row.isAmendment && row.organizationStatus !== 'draft' && <div className="qualification-business-code-admin"><span>کد ثابت کسب‌وکار</span>{row.assignedBusinessCode ? <bdi>{row.assignedBusinessCode}</bdi> : <small>این کسب‌وکار از نسخه قدیمی است و شناسه قبلی آن حفظ می‌شود.</small>}<small>کد در ویرایش پرونده تغییر نمی‌کند.</small></div>}
             {row.isAmendment && <div className="qualification-version-diff">
               <b>مقایسه با نسخه قبلی</b>
               {changedKeys.length ? changedKeys.map(key=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><span>{qualificationValue(previousDetails[key])}</span><em>←</em><strong>{qualificationValue(details[key])}</strong></div>) : <small>فیلد ساختاریافته‌ای تغییر نکرده است؛ مدارک یا توضیحات پرونده را بررسی کنید.</small>}
