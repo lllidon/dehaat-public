@@ -343,15 +343,23 @@ export class AccountUpgradeService {
     const requests = await this.requests.find(status === 'all' ? {} : { status })
       .sort({ submittedAt: 1, createdAt: 1 }).limit(300).lean().exec();
     const memberIds = [...new Set(requests.map(request => String(request.memberId)))];
-    const members = memberIds.length
-      ? await this.members.find({ _id: { $in: memberIds } }).select('_id name phone email').lean().exec()
-      : [];
+    const previousIds = [...new Set(requests.map(request => request.amendsRequestId ? String(request.amendsRequestId) : '').filter(Boolean))];
+    const [members, previousRequests] = await Promise.all([
+      memberIds.length
+        ? this.members.find({ _id: { $in: memberIds } }).select('_id name phone email').lean().exec()
+        : Promise.resolve([]),
+      previousIds.length
+        ? this.requests.find({ _id: { $in: previousIds } }).select('details organization documents version status').lean().exec()
+        : Promise.resolve([]),
+    ]);
     const applicants = new Map(members.map(member => [String(member._id), {
       name: member.name, phone: member.phone, email: member.email,
     }]));
+    const previousById = new Map(previousRequests.map(previous => [String(previous._id), previous]));
     return requests.map(request => ({
       ...request,
       applicant: applicants.get(String(request.memberId)) ?? null,
+      previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
     }));
   }
 
