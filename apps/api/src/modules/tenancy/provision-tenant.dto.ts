@@ -12,9 +12,9 @@ export class ProvisionTenantBusinessDto {
 export class ProvisionTenantDto {
   @ApiProperty() @IsMongoId() tenantId!: string;
   @ApiProperty() @IsMongoId() businessId!: string;
-  @ApiProperty({ example: 'DKM' }) @IsString() @Matches(/^[A-Z]{3}$/) businessCode!: string;
+  @ApiProperty({ example: 'EAGL' }) @IsString() @Matches(/^[A-Z]{4}$/) businessCode!: string;
   @ApiProperty() @IsString() @Length(1, 80) clusterId!: string;
-  @ApiProperty({ example: 'dehaat_DKM' }) @IsString() @Matches(/^dehaat_[A-Z]{3}$/) databaseName!: string;
+  @ApiProperty({ example: 'dehaat_eagl' }) @IsString() @Matches(/^dehaat_[a-z]{4}$/) databaseName!: string;
   @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(1000) schemaVersion?: number;
   @ApiProperty({ type: ProvisionTenantBusinessDto }) @ValidateNested() @Type(() => ProvisionTenantBusinessDto) business!: ProvisionTenantBusinessDto;
 }
