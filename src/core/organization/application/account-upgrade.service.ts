@@ -3,17 +3,19 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { AccountUpgradeRequestRecord } from '../infrastructure/persistence/account-upgrade.schema';
-import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord } from '../infrastructure/persistence/organization.schema';
+import { OrganizationRecord, OrganizationMembershipRecord, OrganizationReviewRecord, TenantRegistryRecord } from '../infrastructure/persistence/organization.schema';
 import { CustomerRoleRecord, RoleRecord } from '../../identity/infrastructure/persistence/iam.schema';
 import { CapabilityGrantRecord, MemberAccountRecord } from '../../identity/infrastructure/persistence/member-identity.schema';
 import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType } from '../domain/organization-status';
 import { AccountUpgradeDocumentStorage, UploadedEvidenceFile } from './account-upgrade-document.storage';
 import { CategoryRecord } from '../../catalog/infrastructure/persistence/catalog.schema';
+import { BusinessTenantProvisioningService } from './business-tenant-provisioning.service';
 
 type UpgradeInput = {
   requestedRoles: string[];
   organizationName: string;
   organizationType?: string;
+  requestedBusinessCode?: string;
   nationalId?: string;
   provinceCode?: string;
   cityCode?: string;
@@ -159,13 +161,29 @@ export class AccountUpgradeService {
     @InjectModel(CapabilityGrantRecord.name) private readonly capabilityGrants: Model<CapabilityGrantRecord>,
     @InjectModel(MemberAccountRecord.name) private readonly members: Model<MemberAccountRecord>,
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
+    @InjectModel(TenantRegistryRecord.name) private readonly tenants: Model<TenantRegistryRecord>,
     private readonly evidence: AccountUpgradeDocumentStorage,
+    private readonly businessTenantProvisioning: BusinessTenantProvisioningService,
   ) {}
 
   async getAvailableProductCategories() {
     return this.categories.find({ archivedAt: null, isActive: true })
       .select('_id code name parentId level')
       .sort({ level: 1, sortOrder: 1, name: 1 }).lean().exec();
+  }
+
+  async checkBusinessCodeAvailability(rawCode: string, organizationId?: string) {
+    const code = String(rawCode ?? '').trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code)) throw new BadRequestException('کد کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
+    const databaseAlias = 'dehaat_' + code.toLowerCase();
+    const [organization, tenant] = await Promise.all([
+      this.organizations.findOne({ code: code.toLowerCase() }).select('_id').lean().exec(),
+      this.tenants.findOne({ databaseAlias }).select('organizationId').lean().exec(),
+    ]);
+    const sameOrganization = (id: any) => Boolean(organizationId && id && String(id) === organizationId);
+    const available = (!organization || sameOrganization(organization._id)) &&
+      (!tenant || sameOrganization(tenant.organizationId));
+    return { code, available };
   }
 
   async uploadEvidence(memberId: string, roleCode: string, documentType: string, file: UploadedEvidenceFile) {
@@ -191,9 +209,16 @@ export class AccountUpgradeService {
     const roleRecords = roleIds.length ? await this.roles.find({ _id: { $in: roleIds } }).select('code name').lean().exec() : [];
     const activeRoles = roleRecords.map(role => role.code);
     const latestRequest = requests[0] ?? null;
+    const organizationsById = new Map(organizations.map(item => [String(item._id), item]));
+    const requestsWithBusinessCodes = requests.map(request => ({
+      ...request,
+      assignedBusinessCode: request.organizationId
+        ? String(organizationsById.get(String(request.organizationId))?.code ?? '').match(/^[a-z]{4}$/i)?.[0]?.toUpperCase() ?? null
+        : null,
+    }));
     return {
-      requests,
-      latestRequest,
+      requests: requestsWithBusinessCodes,
+      latestRequest: requestsWithBusinessCodes[0] ?? null,
       activeRoles,
       organizations: organizations.map(item => ({
         id: String(item._id), name: item.name, code: item.code, type: item.type, status: item.status,
@@ -361,23 +386,33 @@ export class AccountUpgradeService {
       .sort({ submittedAt: 1, createdAt: 1 }).limit(300).lean().exec();
     const memberIds = [...new Set(requests.map(request => String(request.memberId)))];
     const previousIds = [...new Set(requests.map(request => request.amendsRequestId ? String(request.amendsRequestId) : '').filter(Boolean))];
-    const [members, previousRequests] = await Promise.all([
+    const organizationIds = [...new Set(requests.map(request => request.organizationId ? String(request.organizationId) : '').filter(Boolean))];
+    const [members, previousRequests, organizations] = await Promise.all([
       memberIds.length
         ? this.members.find({ _id: { $in: memberIds } }).select('_id name phone email').lean().exec()
         : Promise.resolve([]),
       previousIds.length
         ? this.requests.find({ _id: { $in: previousIds } }).select('details organization documents version status').lean().exec()
         : Promise.resolve([]),
+      organizationIds.length
+        ? this.organizations.find({ _id: { $in: organizationIds } }).select('_id code').lean().exec()
+        : Promise.resolve([]),
     ]);
     const applicants = new Map(members.map(member => [String(member._id), {
       name: member.name, phone: member.phone, email: member.email,
     }]));
     const previousById = new Map(previousRequests.map(previous => [String(previous._id), previous]));
-    return requests.map(request => ({
-      ...request,
-      applicant: applicants.get(String(request.memberId)) ?? null,
-      previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
-    }));
+    const organizationById = new Map(organizations.map(organization => [String(organization._id), organization]));
+    return requests.map(request => {
+      const organization = request.organizationId ? organizationById.get(String(request.organizationId)) : null;
+      const assignedCode = String(organization?.code ?? '').toUpperCase();
+      return {
+        ...request,
+        assignedBusinessCode: /^[A-Z]{4}$/.test(assignedCode) ? assignedCode : null,
+        applicant: applicants.get(String(request.memberId)) ?? null,
+        previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
+      };
+    });
   }
 
   private async ensureRole(code: string) {
