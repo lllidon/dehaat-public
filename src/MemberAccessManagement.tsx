@@ -141,6 +141,7 @@ export default function MemberAccessManagement({ session, language }: { session:
 
   async function viewQualificationEvidence(id: string) {
     setError(''); setNotice('');
+    const previewWindow = window.open('about:blank', '_blank');
     try {
       const response = await fetch(API_BASE + '/panel/account-upgrade-requests/documents/' + encodeURIComponent(id), {
         headers: { Authorization: 'Bearer ' + session.accessToken },
@@ -149,8 +150,10 @@ export default function MemberAccessManagement({ session, language }: { session:
       if (!response.ok) throw new Error('دریافت مدرک ناموفق بود یا دسترسی کافی ندارید.');
       const blob = await response.blob();
       const url = window.URL.createObjectURL(blob);
-      const opened = window.open(url, '_blank', 'noopener,noreferrer');
-      if (!opened) {
+      if (previewWindow) {
+        previewWindow.opener = null;
+        previewWindow.location.href = url;
+      } else {
         const link = document.createElement('a');
         link.href = url; link.download = 'dehaat-evidence'; link.click();
       }
