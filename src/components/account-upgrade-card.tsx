@@ -215,6 +215,21 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   function setDetail(key: string, value: string) {
     setDetails(current => ({ ...current, [key]: value }));
   }
+  function captureProducerCoordinates() {
+    if (!navigator.geolocation) {
+      setError('مرورگر امکان دریافت موقعیت جغرافیایی را فراهم نمی‌کند.');
+      return;
+    }
+    setError('');
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        setDetail('latitude', position.coords.latitude.toFixed(6));
+        setDetail('longitude', position.coords.longitude.toFixed(6));
+      },
+      () => setError('دریافت موقعیت انجام نشد؛ اجازه دسترسی موقعیت را بررسی کنید یا مختصات را دستی وارد کنید.'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  }
   async function uploadDocument(documentType: string, event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -349,6 +364,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
       <Field label="عرض جغرافیایی" type="number" min={-90} max={90} step={0.000001} value={details.latitude} required onChange={v=>setDetail('latitude',v)}/>
       <Field label="طول جغرافیایی" type="number" min={-180} max={180} step={0.000001} value={details.longitude} required onChange={v=>setDetail('longitude',v)}/>
+      <button type="button" className="qualification-geolocation-button" onClick={captureProducerCoordinates}> <UploadCloud size={14}/> ثبت مختصات موقعیت فعلی باغ یا مزرعه</button>
       <Field label="نشانی محل تولید" value={details.siteAddress} wide onChange={v=>setDetail('siteAddress',v)}/>
     </>;
     if (selectedRole === 'inspector') return <>
