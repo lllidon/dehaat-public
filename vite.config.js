@@ -12,7 +12,13 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     base: '/workspace/business/',
-    server: { host: '0.0.0.0', port, strictPort: true },
+    server: {
+      host: '0.0.0.0',
+      port,
+      strictPort: true,
+      // Workspace pages are served through the Website rewrite; HMR must connect directly to Vite.
+      hmr: { host: 'localhost', protocol: 'ws', clientPort: port },
+    },
     preview: { host: '0.0.0.0', port, strictPort: true },
   };
 });
