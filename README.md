@@ -55,3 +55,17 @@ API NestJS در apps/api موجود است. وضعیت واقعی endpointها،
 - docs/architecture/migration-map.md
 - docs/architecture/migration-status.md
 - docs/adr/README.md
+
+
+
+## پورت‌های استاندارد توسعه محلی
+
+| سامانه | پورت |
+|---|---:|
+| Core API / Panel | 6030 / 6035 |
+| Website | 3000 |
+| Business API (این مخزن) | 4030 |
+| Business Panel | 4035 |
+| Service API / Panel | 5030 / 5035 |
+
+API این مخزن در `apps/api` با `PORT=4030` اجرا می‌شود. ارتباط server-to-server با Core از `CORE_API_URL=http://localhost:6030/api` و ارتباط اختیاری با Service از `SERVICE_API_URL=http://localhost:5030/api` انجام می‌شود. CORS برای توسعه مستقیم پنل باید originهای 3000 و 4035 را مجاز کند.
