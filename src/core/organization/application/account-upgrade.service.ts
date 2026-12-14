@@ -61,7 +61,7 @@ export class AccountUpgradeService {
       organizations: organizations.map(item => ({
         id: String(item._id), name: item.name, code: item.code, type: item.type, status: item.status,
       })),
-      workspaceAccess: activeRoles.includes('dehaat_workspace') && latestRequest?.status === 'approved',
+      workspaceAccess: activeRoles.includes('dehaat_workspace') && requests.some(request => request.status === 'approved'),
     };
   }
 
