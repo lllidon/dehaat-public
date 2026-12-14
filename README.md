@@ -92,3 +92,16 @@ OTP فعلی فقط برای توسعه محلی است: کد پیش‌فرض 12
 | Dehaat Service Panel | 5035 |
 
 Core API در پورت 6030 و با پیشوند `/api` اجرا می‌شود. در توسعه محلی، `CORS_ORIGINS` باید origin وب‌سایت (3000) و در صورت اجرای مستقیم پنل‌ها originهای 6035، 4035 و 5035 را مجاز کند. آدرس‌های callback در `CORE_OIDC_CLIENTS` باید دقیقاً با `VITE_CORE_OIDC_REDIRECT_URI` پنل مربوط یکسان باشند. آدرس داخلی provisioning کسب‌وکار به Business API روی پورت 4030 و اتصال بررسی سرویس‌دهنده به Service API روی پورت 5030 اشاره می‌کند.
+
+
+## کلیدهای تستی و JWT در توسعه محلی
+
+برای جلوگیری از ناهماهنگی کلیدها، سه کلید Integration آزمایشی بر اساس پورت مقصد ساخته می‌شوند. مقدار پایه فقط برای محیط development/test است و پسوند پورت به آن اضافه می‌شود:
+
+- Core API مقصد 6030: مقدار CORE_INTEGRATION_API_KEY؛ در Core، Business و Service یکسان است.
+- Business API مقصد 4030: مقدار CORE_PROVISIONING_TOKEN؛ در Core و Business یکسان است.
+- Service API مقصد 5030: مقدار SERVICE_INTEGRATION_API_KEY؛ در Core، Business و Service یکسان است.
+
+JWT_SECRET برای JWT پنل Core و MEMBER_ACCESS_TOKEN_SECRET برای توکن اعضا دو مقدار تستی مستقل دارند. در development/test، اگر مقدارشان خالی باشد validator مقدار محلی را اعمال می‌کند.
+
+**هشدار:** این مقادیر عمومی و فقط برای توسعه محلی هستند. در NODE_ENV=production استفاده از هر مقدار تستی رد می‌شود و باید همه کلیدهای Integration و JWT با secret تصادفی مستقل و امن جایگزین شوند. هیچ کلید سمت سروری را در متغیرهای VITE_* یا کد مرورگر قرار ندهید.
