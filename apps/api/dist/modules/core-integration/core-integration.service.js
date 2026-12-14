@@ -1,0 +1,622 @@
+"use strict";
+var __decorate = (this && this.__decorate) || function (decorators, target, key, desc) {
+    var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+    if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+    else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+    return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.CoreIntegrationService = void 0;
+const common_1 = require("@nestjs/common");
+const config_1 = require("@nestjs/config");
+let CoreIntegrationService = class CoreIntegrationService {
+    config;
+    tenantCache = new Map();
+    constructor(config) {
+        this.config = config;
+    }
+    /** True when server-to-server Core integration has both required settings. */
+    isConfigured() {
+        const baseUrl = this.config.get('CORE_API_URL')?.trim();
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN')?.trim();
+        return Boolean(baseUrl && serviceToken);
+    }
+    isCoreIntegrationEnabled() {
+        const configured = this.config.get('CORE_INTEGRATION_ENABLED');
+        if (configured !== undefined)
+            return configured === 'true';
+        return Boolean(this.config.get('CORE_API_URL') && (this.config.get('CORE_SERVICE_TOKEN') || this.config.get('CORE_INTEGRATION_API_KEY')));
+    }
+    /** Background marketplace synchronization is opt-in until Core credentials are verified. */
+    isMarketplaceSyncEnabled() {
+        return this.config.get('MARKETPLACE_SYNC_ENABLED', 'false') === 'true' && this.isConfigured();
+    }
+    async resolveTenant(input = {}) {
+        if (!this.isCoreIntegrationEnabled()) {
+            const standaloneId = this.config.get('BUSINESS_STANDALONE_ID', '000000000000000000000001');
+            if (input.businessId && input.businessId !== standaloneId)
+                throw new common_1.ForbiddenException('این نمونه Business به‌صورت مستقل پیکربندی شده است.');
+            if (input.businessCode || input.businessName)
+                throw new common_1.BadRequestException('در حالت مستقل نیازی به انتخاب کسب‌وکار نیست.');
+            return { tenantId: standaloneId, businessId: standaloneId, clusterId: this.config.get('TENANT_DEFAULT_CLUSTER_ID', 'default'), databaseName: this.config.get('BUSINESS_STANDALONE_DATABASE', 'dehaat_business_standalone'), business: { coreMemberId: 'standalone', name: this.config.get('BUSINESS_STANDALONE_NAME', 'کسب‌وکار مستقل'), code: 'LOCAL' } };
+        }
+        const { businessId, businessName, coreAccessToken } = input;
+        const businessCode = input.businessCode?.trim().toUpperCase();
+        const selectors = [businessId, businessCode, businessName].filter(Boolean);
+        if (selectors.length > 1)
+            throw new common_1.BadRequestException('فقط یکی از کد، شناسه یا نام کسب‌وکار را ارسال کنید.');
+        if (input.businessCode && !/^(?:[A-Z]{3}|[A-Z]{4})$/.test(businessCode ?? ''))
+            throw new common_1.BadRequestException('کد کسب‌وکار باید سه حرف برای شناسه‌های قدیمی یا چهار حرف انگلیسی باشد.');
+        const cacheKey = businessId ? 'id:' + businessId : businessCode ? 'code:' + businessCode : undefined;
+        if (cacheKey && !coreAccessToken) {
+            const cached = this.tenantCache.get(cacheKey);
+            if (cached && cached.expiresAt > Date.now())
+                return cached.value;
+        }
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN') ?? this.config.get('CORE_INTEGRATION_API_KEY');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به هسته دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/business-tenants/resolve', {
+                method: 'POST',
+                headers: {
+                    'content-type': 'application/json',
+                    'x-core-integration-key': this.config.get('CORE_INTEGRATION_API_KEY') ?? serviceToken,
+                    ...(coreAccessToken ? { authorization: 'Bearer ' + coreAccessToken } : {}),
+                },
+                body: JSON.stringify({
+                    ...(businessId ? { businessId } : {}),
+                    ...(businessCode ? { businessCode } : {}),
+                    ...(businessName ? { businessName } : {}),
+                }),
+                signal: AbortSignal.timeout(7000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('هسته دهات در دسترس نیست.');
+        }
+        if (response.status === 400)
+            throw new common_1.BadRequestException('کد، شناسه یا نام کسب‌وکار معتبر نیست.');
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException('اعتبار دسترسی کسب‌وکار تأیید نشد.');
+        if (response.status === 403)
+            throw new common_1.ForbiddenException('کسب‌وکار تأییدشده‌ای با این مشخصات پیدا نشد یا دسترسی آن فعال نیست.');
+        if (response.status === 409)
+            throw new common_1.ConflictException('برای انتخاب کسب‌وکار، کد شناسایی معتبر آن را وارد کنید.');
+        if (response.status === 404)
+            throw new common_1.NotFoundException('کسب‌وکار پیدا نشد.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('دریافت اطلاعات کسب‌وکار از هسته ناموفق بود.');
+        let descriptor;
+        try {
+            descriptor = await response.json();
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('پاسخ هسته دهات معتبر نیست.');
+        }
+        const validBusinessId = /^[a-f\d]{24}$/i.test(descriptor.businessId ?? '');
+        const validDatabase = /^[a-zA-Z0-9_-]{1,63}$/.test(descriptor.databaseName ?? '');
+        if (!validBusinessId || descriptor.tenantId !== descriptor.businessId || !validDatabase || !descriptor.clusterId) {
+            throw new common_1.ServiceUnavailableException('مشخصات دیتابیس کسب‌وکار معتبر نیست.');
+        }
+        if (businessId && descriptor.businessId !== businessId)
+            throw new common_1.ForbiddenException('شناسه کسب‌وکار با دسترسی تأییدشده مطابقت ندارد.');
+        if (businessCode && String(descriptor.businessCode ?? '').toUpperCase() !== businessCode)
+            throw new common_1.ForbiddenException('کد کسب‌وکار با دسترسی تأییدشده مطابقت ندارد.');
+        if (cacheKey && !coreAccessToken)
+            this.tenantCache.set(cacheKey, { expiresAt: Date.now() + 15_000, value: descriptor });
+        return descriptor;
+    }
+    async listActiveBusinessTenants(afterId, limit = 100) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken) {
+            throw new common_1.ServiceUnavailableException('اتصال امن به فهرست کسب‌وکارهای دهات پیکربندی نشده است.');
+        }
+        const url = new URL(baseUrl + '/internal/business-tenants/active');
+        url.searchParams.set('limit', String(Math.min(500, Math.max(1, Math.trunc(limit) || 100))));
+        if (afterId)
+            url.searchParams.set('afterId', afterId);
+        let response;
+        try {
+            response = await fetch(url, {
+                headers: { 'x-internal-service-token': serviceToken },
+                signal: AbortSignal.timeout(7000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('دریافت فهرست کسب‌وکارهای فعال از دهات ناموفق بود.');
+        }
+        if (!response.ok) {
+            throw new common_1.ServiceUnavailableException('فهرست کسب‌وکارهای فعال دهات در دسترس نیست (HTTP ' + response.status + ').');
+        }
+        let payload;
+        try {
+            payload = await response.json();
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('پاسخ فهرست کسب‌وکارهای دهات معتبر نیست.');
+        }
+        if (!Array.isArray(payload.items)) {
+            throw new common_1.ServiceUnavailableException('ساختار فهرست کسب‌وکارهای دهات معتبر نیست.');
+        }
+        return { items: payload.items, nextCursor: payload.nextCursor ?? null };
+    }
+    async listProvinces() {
+        return this.fetchCoreLocations('/locations/provinces');
+    }
+    async getCoreCity(code) {
+        if (!/^\d{1,10}$/.test(code ?? '')) {
+            throw new common_1.BadRequestException('کد شهر معتبر نیست.');
+        }
+        return this.fetchCoreLocations('/locations/cities/' + encodeURIComponent(code));
+    }
+    async listCities(provinceCode, page = 1, limit = 100) {
+        if (!/^\d{1,10}$/.test(provinceCode ?? '')) {
+            throw new common_1.BadRequestException('کد استان معتبر نیست.');
+        }
+        const url = this.coreLocationsUrl('/locations/cities');
+        url.searchParams.set('provinceCode', provinceCode);
+        url.searchParams.set('page', String(Math.max(1, Math.trunc(page) || 1)));
+        url.searchParams.set('limit', String(Math.min(100, Math.max(1, Math.trunc(limit) || 100))));
+        return this.fetchCoreLocations(url);
+    }
+    coreLocationsUrl(path) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        if (!baseUrl)
+            throw new common_1.ServiceUnavailableException('اتصال به فهرست موقعیت‌های دهات پیکربندی نشده است.');
+        return new URL(baseUrl + path);
+    }
+    async fetchCoreLocations(pathOrUrl) {
+        const url = pathOrUrl instanceof URL ? pathOrUrl : this.coreLocationsUrl(pathOrUrl);
+        let response;
+        try {
+            response = await fetch(url, { signal: AbortSignal.timeout(7000) });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('دریافت اطلاعات استان و شهر از دهات ناموفق بود.');
+        }
+        if (response.status === 404)
+            throw new common_1.BadRequestException('شهر انتخاب‌شده در فهرست دهات وجود ندارد.');
+        if (!response.ok) {
+            throw new common_1.ServiceUnavailableException('فهرست موقعیت‌های جغرافیایی دهات در دسترس نیست.');
+        }
+        try {
+            return await response.json();
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('پاسخ موقعیت‌های جغرافیایی دهات معتبر نیست.');
+        }
+    }
+    async authenticateMarketplaceAccount(username, password) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        if (!baseUrl)
+            throw new common_1.ServiceUnavailableException('اتصال به حساب دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/marketplace/login', {
+                method: 'POST', headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ phone: username.trim(), password }), signal: AbortSignal.timeout(7000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('سرویس ورود دهات در دسترس نیست.');
+        }
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException('نام کاربری یا رمز عبور دهات صحیح نیست.');
+        if (response.status === 403)
+            throw new common_1.ForbiddenException('دسترسی این حساب دهات فعال نیست.');
+        if (response.status === 400)
+            throw new common_1.UnauthorizedException('نام کاربری حساب دهات باید شماره موبایل ثبت‌شده باشد.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('ورود به حساب دهات ناموفق بود.');
+        let payload;
+        try {
+            payload = await response.json();
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('پاسخ سرویس ورود دهات معتبر نیست.');
+        }
+        if (typeof payload.accessToken !== 'string' || !payload.accessToken)
+            throw new common_1.ServiceUnavailableException('توکن نشست از دهات دریافت نشد.');
+        return payload.accessToken;
+    }
+    async listCoreCatalog(collection, page = 1, limit = 25, search) {
+        return this.requestCatalog(collection, undefined, { page, limit, search });
+    }
+    async getCoreCatalogItem(collection, id) {
+        return this.requestCatalog(collection, id);
+    }
+    async syncBusinessMarketplaceOffer(input) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به بازارگاه دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/internal/business-catalog/business-offers/sync', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', 'x-internal-service-token': serviceToken },
+                body: JSON.stringify(input), signal: AbortSignal.timeout(7000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('همگام‌سازی موجودی با هسته دهات انجام نشد.');
+        }
+        let payload = {};
+        try {
+            payload = await response.json();
+        }
+        catch {
+            payload = {};
+        }
+        const message = typeof payload.message === 'string' ? payload.message : 'همگام‌سازی محصول با بازارگاه دهات ناموفق بود.';
+        if (response.status === 400)
+            throw new common_1.BadRequestException(message);
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(message);
+        if (response.status === 404)
+            throw new common_1.NotFoundException(message);
+        if (response.status === 409)
+            throw new common_1.ConflictException(message);
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(message);
+        return payload;
+    }
+    async listBusinessMarketplaceOrders(businessId) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? ''))
+            throw new common_1.BadRequestException('شناسه کسب‌وکار برای دریافت سفارش‌ها معتبر نیست.');
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به سفارش‌های بازارگاه دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/internal/business-orders/' + encodeURIComponent(businessId) + '?limit=100', {
+                headers: { 'x-internal-service-token': serviceToken },
+                signal: AbortSignal.timeout(12_000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('دریافت سفارش‌های بازارگاه دهات ناموفق بود.');
+        }
+        if (!response.ok) {
+            const message = 'دریافت سفارش‌های بازارگاه دهات ناموفق بود.';
+            if (response.status === 400)
+                throw new common_1.BadRequestException(message);
+            if (response.status === 401)
+                throw new common_1.UnauthorizedException(message);
+            if (response.status === 403)
+                throw new common_1.ForbiddenException(message);
+            if (response.status === 404)
+                throw new common_1.NotFoundException(message);
+            if (response.status === 409)
+                throw new common_1.ConflictException(message);
+            throw new common_1.ServiceUnavailableException(message);
+        }
+        let payload;
+        try {
+            payload = await response.json();
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('پاسخ سفارش‌های بازارگاه دهات معتبر نیست.');
+        }
+        if (!Array.isArray(payload.items))
+            throw new common_1.ServiceUnavailableException('ساختار سفارش‌های بازارگاه دهات معتبر نیست.');
+        return payload.items;
+    }
+    async listPendingBusinessMarketplaceSettlements(businessId) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? ''))
+            throw new common_1.BadRequestException('شناسه کسب‌وکار برای دریافت تسویه‌ها معتبر نیست.');
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به تسویه‌های بازارگاه دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/internal/business-orders/' + encodeURIComponent(businessId) + '/settlements/pending?limit=100', {
+                headers: { 'x-internal-service-token': serviceToken },
+                signal: AbortSignal.timeout(12_000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('دریافت تسویه‌های بازارگاه دهات ناموفق بود.');
+        }
+        let payload = {};
+        try {
+            payload = await response.json();
+        }
+        catch {
+            payload = {};
+        }
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(typeof payload.message === 'string' ? payload.message : 'دریافت تسویه‌های بازارگاه دهات ناموفق بود.');
+        if (!Array.isArray(payload.items))
+            throw new common_1.ServiceUnavailableException('ساختار تسویه‌های بازارگاه دهات معتبر نیست.');
+        return payload.items;
+    }
+    async diagnoseBusinessMarketplaceOrder(businessId, orderNumber) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-zA-Z0-9-]{1,80}$/.test(orderNumber ?? '')) {
+            throw new common_1.BadRequestException('شناسه کسب‌وکار یا شماره سفارش برای ردیابی معتبر نیست.');
+        }
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به ردیابی سفارش‌های دهات پیکربندی نشده است.');
+        const url = new URL(baseUrl + '/internal/business-orders/' + encodeURIComponent(businessId) + '/diagnostics');
+        url.searchParams.set('orderNumber', orderNumber);
+        let response;
+        try {
+            response = await fetch(url, {
+                headers: { 'x-internal-service-token': serviceToken },
+                signal: AbortSignal.timeout(12_000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('ردیابی سفارش در هسته دهات ناموفق بود.');
+        }
+        let payload = {};
+        try {
+            payload = await response.json();
+        }
+        catch {
+            payload = {};
+        }
+        const message = typeof payload.message === 'string' ? payload.message : 'ردیابی سفارش در هسته دهات ناموفق بود.';
+        if (response.status === 400)
+            throw new common_1.BadRequestException(message);
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException(message);
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(message);
+        if (response.status === 404)
+            throw new common_1.NotFoundException(message);
+        if (response.status === 409)
+            throw new common_1.ConflictException(message);
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(message);
+        return payload;
+    }
+    async reserveBusinessMarketplaceOrder(businessId, orderId) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-f\d]{64}$/i.test(orderId ?? '')) {
+            throw new common_1.BadRequestException('شناسه کسب‌وکار یا سفارش برای رزرو موجودی معتبر نیست.');
+        }
+        return this.postBusinessOrderAction('/internal/business-orders/' + encodeURIComponent(businessId) + '/' + encodeURIComponent(orderId) + '/reserve', {}, 'رزرو موجودی سفارش در دهات ناموفق بود.');
+    }
+    async updateBusinessMarketplaceOrderFulfillment(businessId, orderId, status, schedule) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-f\d]{64}$/i.test(orderId ?? '') ||
+            !['accepted', 'preparing', 'ready'].includes(status)) {
+            throw new common_1.BadRequestException('شناسه یا مرحله پردازش سفارش بازارگاه معتبر نیست.');
+        }
+        if (status === 'accepted' && (!schedule ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(schedule.loadingDate) ||
+            !['morning', 'afternoon', 'evening'].includes(schedule.loadingSlot))) {
+            throw new common_1.BadRequestException('زمان بارگیری برای تأیید سفارش الزامی و معتبر است.');
+        }
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به پردازش سفارش‌های دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/internal/business-orders/' + encodeURIComponent(businessId) + '/' + encodeURIComponent(orderId) + '/fulfillment', {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json', 'x-internal-service-token': serviceToken },
+                body: JSON.stringify({ status, ...(status === 'accepted' && schedule ? schedule : {}) }),
+                signal: AbortSignal.timeout(12_000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('به‌روزرسانی مرحله سفارش در دهات ناموفق بود.');
+        }
+        let payload = {};
+        try {
+            payload = await response.json();
+        }
+        catch {
+            payload = {};
+        }
+        const message = typeof payload.message === 'string' ? payload.message : 'به‌روزرسانی مرحله سفارش در دهات ناموفق بود.';
+        if (response.status === 400)
+            throw new common_1.BadRequestException(message);
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException(message);
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(message);
+        if (response.status === 404)
+            throw new common_1.NotFoundException(message);
+        if (response.status === 409)
+            throw new common_1.ConflictException(message);
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(message);
+        return payload;
+    }
+    async acknowledgeBusinessMarketplaceSettlement(businessId, orderId, externalDocumentId, walletTransactionId) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-f\d]{64}$/i.test(orderId ?? '') ||
+            !externalDocumentId?.trim() || externalDocumentId.length > 120 ||
+            !walletTransactionId?.trim() || walletTransactionId.length > 180) {
+            throw new common_1.BadRequestException('اطلاعات تأیید تسویه کسب‌وکار معتبر نیست.');
+        }
+        return this.postBusinessOrderAction('/internal/business-orders/' + encodeURIComponent(businessId) + '/' + encodeURIComponent(orderId) + '/settlements/ack', { externalDocumentId, walletTransactionId }, 'تأیید تسویه ریالی کسب‌وکار در دهات ناموفق بود.');
+    }
+    async acknowledgeBusinessMarketplaceOrder(businessId, orderId, externalDocumentId) {
+        if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-f\d]{64}$/i.test(orderId ?? '') ||
+            !externalDocumentId?.trim() || externalDocumentId.length > 120) {
+            throw new common_1.BadRequestException('اطلاعات تأیید فاکتور سفارش بازارگاه معتبر نیست.');
+        }
+        return this.postBusinessOrderAction('/internal/business-orders/' + encodeURIComponent(businessId) + '/' + encodeURIComponent(orderId) + '/ack', { externalDocumentId }, 'تأیید ثبت فاکتور کسب‌وکار در دهات ناموفق بود.');
+    }
+    async postBusinessOrderAction(path, body, fallbackMessage) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به سفارش‌های بازارگاه دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + path, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', 'x-internal-service-token': serviceToken },
+                body: JSON.stringify(body),
+                signal: AbortSignal.timeout(12_000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException(fallbackMessage);
+        }
+        let payload = {};
+        try {
+            payload = await response.json();
+        }
+        catch {
+            payload = {};
+        }
+        const message = typeof payload.message === 'string' ? payload.message : fallbackMessage;
+        if (response.status === 400)
+            throw new common_1.BadRequestException(message);
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException(message);
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(message);
+        if (response.status === 404)
+            throw new common_1.NotFoundException(message);
+        if (response.status === 409)
+            throw new common_1.ConflictException(message);
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(message);
+        return payload;
+    }
+    async requestCatalog(collection, id, query) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !serviceToken)
+            throw new common_1.ServiceUnavailableException('اتصال امن به کاتالوگ دهات پیکربندی نشده است.');
+        const path = '/internal/business-catalog/' + collection + (id ? '/' + encodeURIComponent(id) : '');
+        const url = new URL(baseUrl + path);
+        if (query) {
+            url.searchParams.set('page', String(query.page));
+            url.searchParams.set('limit', String(query.limit));
+            if (query.search)
+                url.searchParams.set('search', query.search);
+        }
+        let response;
+        try {
+            response = await fetch(url, { headers: { 'x-internal-service-token': serviceToken }, signal: AbortSignal.timeout(7000) });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('دریافت کاتالوگ دهات ناموفق بود.');
+        }
+        if (response.status === 404)
+            throw new common_1.ForbiddenException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('کاتالوگ دهات در دسترس نیست.');
+        return response.json();
+    }
+    async resolveTenantForMember(memberAccessToken, organizationCode) {
+        if (!this.isCoreIntegrationEnabled())
+            throw new common_1.ServiceUnavailableException('ورود یکپارچه در حالت مستقل Business فعال نیست.');
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') ?? this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !integrationKey)
+            throw new common_1.ServiceUnavailableException('اتصال هویت مرکزی Business پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/business-tenants/resolve-for-member', {
+                method: 'POST', headers: { 'content-type': 'application/json', 'x-core-integration-key': integrationKey },
+                body: JSON.stringify({ token: memberAccessToken, organizationCode: organizationCode.trim().toLowerCase() }),
+                signal: AbortSignal.timeout(7000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('تأیید عضویت در هسته دهات ناموفق بود.');
+        }
+        let payload = {};
+        try {
+            payload = await response.json();
+        }
+        catch {
+            payload = {};
+        }
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException('نشست مرکزی معتبر نیست یا منقضی شده است.');
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(typeof payload.message === 'string' ? payload.message : 'عضویت فعال در این کسب‌وکار ندارید.');
+        if (response.status === 404)
+            throw new common_1.NotFoundException('کسب‌وکار پیدا نشد.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('دریافت فضای کاری از هسته دهات ناموفق بود.');
+        const descriptor = payload;
+        if (!/^[a-f\d]{24}$/i.test(descriptor.businessId ?? '') || descriptor.tenantId !== descriptor.businessId ||
+            !/^[a-zA-Z0-9_-]{1,63}$/.test(descriptor.databaseName ?? '') || !descriptor.clusterId ||
+            !descriptor.member?.id || !descriptor.membership?.businessRole) {
+            throw new common_1.ServiceUnavailableException('پاسخ فضای کاری از هسته دهات معتبر نیست.');
+        }
+        return descriptor;
+    }
+    async assertCapability(subjectId, organizationId, capability) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') ?? this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !integrationKey)
+            throw new common_1.ServiceUnavailableException('اتصال بررسی مجوز مرکزی پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/identity/capabilities/check', {
+                method: 'POST', headers: { 'content-type': 'application/json', 'x-core-integration-key': integrationKey },
+                body: JSON.stringify({ subjectId, organizationId, capability }), signal: AbortSignal.timeout(7000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('بررسی مجوز مرکزی در دسترس نیست.');
+        }
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('بررسی مجوز مرکزی ناموفق بود.');
+        const result = await response.json();
+        if (result.allowed !== true)
+            throw new common_1.ForbiddenException('برای این عملیات مجوز پلتفرمی معتبر ندارید.');
+    }
+    async producerProfileRequest(method, organizationId, subjectId, body) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') ?? this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !integrationKey)
+            throw new common_1.ServiceUnavailableException('اتصال پروفایل تولیدکننده به هسته مرکزی پیکربندی نشده است.');
+        const suffix = method === 'GET' ? '?subjectId=' + encodeURIComponent(subjectId) : method === 'POST' ? '/submit' : '';
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/producer-profiles/' + encodeURIComponent(organizationId) + suffix, {
+                method, headers: { 'content-type': 'application/json', 'x-core-integration-key': integrationKey },
+                ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+                signal: AbortSignal.timeout(7000), cache: 'no-store',
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('هسته مرکزی برای پروفایل تولیدکننده در دسترس نیست.');
+        }
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(typeof payload.message === 'string' ? payload.message : 'عضویت مجاز در سازمان تولیدکننده ندارید.');
+        if (response.status === 404)
+            return null;
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('عملیات پروفایل تولیدکننده ناموفق بود.');
+        return payload;
+    }
+    getProducerProfile(subjectId, organizationId) {
+        return this.producerProfileRequest('GET', organizationId, subjectId);
+    }
+    saveProducerProfile(subjectId, organizationId, input) {
+        return this.producerProfileRequest('PUT', organizationId, subjectId, { ...input, subjectId });
+    }
+    submitProducerProfile(subjectId, organizationId) {
+        return this.producerProfileRequest('POST', organizationId, subjectId, { subjectId });
+    }
+};
+exports.CoreIntegrationService = CoreIntegrationService;
+exports.CoreIntegrationService = CoreIntegrationService = __decorate([
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [config_1.ConfigService])
+], CoreIntegrationService);
+//# sourceMappingURL=core-integration.service.js.map
