@@ -97,3 +97,15 @@ API و پنل اولیه ایجاد شده‌اند؛ پیش از استقرار
 | Service Panel | 5035 |
 
 Service API با `PORT=5030` و پنل با `VITE_PORT=5035` اجرا می‌شوند. Core API روی 6030 است. callback استاندارد از طریق وب‌سایت `http://localhost:3000/workspace/services/sso/callback` انجام می‌شود؛ اجرای مستقیم پنل باید از callback دارای base path یعنی `/workspace/services/sso/callback` و origin پورت 5035 استفاده کند. CORS سرویس باید originهای 3000 و 5035 را مجاز کند.
+
+
+## کلیدهای تستی در توسعه محلی
+
+در development/test، اگر کلیدها تنظیم نشده باشند، validator مقادیر تستی را بر اساس پورت مقصد تأمین می‌کند:
+
+- CORE_INTEGRATION_API_KEY: کلید مقصد Core API پورت 6030؛ باید با Core و Business یکسان باشد.
+- SERVICE_INTEGRATION_API_KEY: کلید مقصد Service API پورت 5030؛ باید با Core و Business یکسان باشد.
+
+Service توکن JWT محلی صادر نمی‌کند؛ access token اعضا توسط Core صادر و از طریق Core introspection اعتبارسنجی می‌شود.
+
+**هشدار:** کلیدهای ثابت فقط برای توسعه و تست هستند. در NODE_ENV=production استفاده از مقادیر تستی رد می‌شود و باید secretهای مستقل و امن تنظیم شوند.
