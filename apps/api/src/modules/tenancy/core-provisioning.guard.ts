@@ -8,7 +8,7 @@ export class CoreProvisioningGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const expected = this.config.get<string>('CORE_PROVISIONING_TOKEN') ?? '';
-    if (!expected) throw new ServiceUnavailableException('Core provisioning credentials are not configured.');
+    if (Buffer.byteLength(expected, 'utf8') < 32) throw new ServiceUnavailableException('Core provisioning credentials must contain at least 32 bytes.');
     const request = context.switchToHttp().getRequest<{ headers: Record<string, string | string[] | undefined> }>();
     const raw = request.headers['x-core-provisioning-token'];
     const supplied = Array.isArray(raw) ? raw[0] ?? '' : raw ?? '';
