@@ -8,7 +8,7 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   const databaseName = typeof environment.MONGODB_DATABASE === 'string' ? environment.MONGODB_DATABASE.trim() : 'dehaat_core';
   if (!/^[a-zA-Z0-9_-]{1,63}$/.test(databaseName)) throw new Error('MONGODB_DATABASE is not a valid database name.');
 
-  const port = Number(environment.PORT ?? 3124);
+  const port = Number(environment.PORT ?? 6030);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535.');
 
   const adminEmail = typeof environment.BOOTSTRAP_ADMIN_EMAIL === 'string' ? environment.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase() : '';
