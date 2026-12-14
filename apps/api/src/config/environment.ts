@@ -8,6 +8,18 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
   const port = Number(env.PORT ?? 4030);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) throw new Error('PORT must be an integer between 1 and 65535.');
 
+  // Environment variables arrive as strings. Normalize TTLs to numbers here:
+  // jsonwebtoken treats numeric strings (e.g. "900") as duration strings in ms,
+  // while numeric 900 means 900 seconds.
+  const businessAccessTokenTtl = Number(env.BUSINESS_ACCESS_TOKEN_TTL ?? 900);
+  if (!Number.isSafeInteger(businessAccessTokenTtl) || businessAccessTokenTtl <= 0) {
+    throw new Error('BUSINESS_ACCESS_TOKEN_TTL must be a positive integer number of seconds.');
+  }
+  const businessRefreshTokenTtlDays = Number(env.BUSINESS_REFRESH_TOKEN_TTL_DAYS ?? 30);
+  if (!Number.isSafeInteger(businessRefreshTokenTtlDays) || businessRefreshTokenTtlDays <= 0) {
+    throw new Error('BUSINESS_REFRESH_TOKEN_TTL_DAYS must be a positive integer number of days.');
+  }
+
   const mongoUri = env.TENANT_MONGODB_URI;
   if (mongoUri !== undefined && (typeof mongoUri !== 'string' || !/^mongodb(?:\+srv)?:\/\//.test(mongoUri))) {
     throw new Error('TENANT_MONGODB_URI must use the mongodb:// or mongodb+srv:// scheme.');
@@ -82,6 +94,8 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     ...env,
     NODE_ENV: nodeEnv,
     PORT: port,
+    BUSINESS_ACCESS_TOKEN_TTL: businessAccessTokenTtl,
+    BUSINESS_REFRESH_TOKEN_TTL_DAYS: businessRefreshTokenTtlDays,
     HOST: String(env.HOST ?? '0.0.0.0'),
     SWAGGER_ENABLED: swaggerEnabled,
     TENANT_DEFAULT_CLUSTER_ID: String(env.TENANT_DEFAULT_CLUSTER_ID ?? 'default'),
