@@ -69,3 +69,8 @@ API NestJS در apps/api موجود است. وضعیت واقعی endpointها،
 | Service API / Panel | 5030 / 5035 |
 
 API این مخزن در `apps/api` با `PORT=4030` اجرا می‌شود. ارتباط server-to-server با Core از `CORE_API_URL=http://localhost:6030/api` و ارتباط اختیاری با Service از `SERVICE_API_URL=http://localhost:5030/api` انجام می‌شود. CORS برای توسعه مستقیم پنل باید originهای 3000 و 4035 را مجاز کند.
+
+
+## اتصال SSO به هسته مرکزی در توسعه محلی
+
+Business API باید با `CORE_INTEGRATION_ENABLED=true` اجرا شود. مقدار `CORE_API_URL` باید `http://localhost:6030/api` باشد. مقدار `CORE_INTEGRATION_API_KEY` باید یک کلید تصادفی حداقل ۳۲ بایتی و دقیقاً یکسان با مقدار همین متغیر در `dehaat-core/.env` باشد. این کلید برای مسیرهای `/integration/*` است و با `CORE_SERVICE_TOKEN` که برای برخی مسیرهای داخلی جداگانه استفاده می‌شود، یکی فرض نشود. پس از تغییر فایل env، Backend را Restart کنید.
