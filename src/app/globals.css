@@ -139,3 +139,8 @@
   .upgrade-service-select{margin-right:47px}
   .upgrade-history-row{align-items:flex-start;flex-direction:column}
 }
+
+.upgrade-refresh-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;margin-right:auto;padding:0 10px;border:1px solid #46533c;border-radius:8px;background:#20291f;color:#b8d88b;font:inherit;font-size:8px;font-weight:800;white-space:nowrap;cursor:pointer}
+.upgrade-refresh-button:hover:not(:disabled){border-color:#a4e82b;color:#c9f38b}
+.upgrade-refresh-button:disabled{opacity:.65;cursor:default}
+@media(max-width:680px){.upgrade-card-header{flex-wrap:wrap}.upgrade-refresh-button{margin-right:62px}}
