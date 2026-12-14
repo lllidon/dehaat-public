@@ -26,7 +26,7 @@ export class AccountUpgradeRequestRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null }) reviewedBy?: Types.ObjectId | null;
   @Prop({ type: Date, default: null }) reviewedAt?: Date | null;
   @Prop({ trim: true, maxlength: 1500 }) reviewNote?: string;
-  submittedAt!: Date;
+  @Prop({ type: Date, required: true, default: Date.now, index: true }) submittedAt!: Date;
   createdAt!: Date;
   updatedAt!: Date;
 }
