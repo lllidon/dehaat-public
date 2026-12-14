@@ -206,3 +206,6 @@
   .qualification-modal-footer>div{width:100%}
   .qualification-cancel,.qualification-submit{flex:1}
 }
+
+.qualification-geolocation-button{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:7px;min-height:37px;padding:0 12px;border:1px solid #536e38;border-radius:9px;background:#202d1d;color:#b9e77d;font:inherit;font-size:9px;font-weight:800;cursor:pointer}
+.qualification-geolocation-button:hover{border-color:#a4e82b;background:#293b20}
