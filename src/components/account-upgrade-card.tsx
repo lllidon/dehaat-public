@@ -454,6 +454,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const missingLocalRequired = modalRole ? slots.filter(slot => slot.required && !documents.some(doc => doc.documentType === slot.type)) : [];
   const roleSpecificReady = modalRole !== 'producer' || hasProducerLandProof;
   const businessDocsReady = modalRole !== 'business_owner' || details.organizationType === 'sole_proprietor' || hasBusinessRegistration;
+  const categorySelectionReady = (modalRole !== 'producer' && modalRole !== 'business_owner') || (productCategories.length > 0 && splitList(details.productCategoryCodes).length > 0);
 
   return <section className="upgrade-card">
     <header className="upgrade-card-header">
@@ -531,6 +532,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
             {missingLocalRequired.length > 0 && <small className="qualification-validation-hint">مدارک ستاره‌دار الزامی هستند.</small>}
             {modalRole === 'producer' && !hasProducerLandProof && <small className="qualification-validation-hint">حداقل یکی از سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری باید بارگذاری شود.</small>}
             {modalRole === 'business_owner' && details.organizationType !== 'sole_proprietor' && !businessDocsReady && <small className="qualification-validation-hint">برای شرکت یا تعاونی، آگهی ثبت یا مجوز فعالیت الزامی است.</small>}
+            {(modalRole === 'producer' || modalRole === 'business_owner') && !categorySelectionReady && <small className="qualification-validation-hint">حداقل یک دسته‌بندی فعال از فهرست مرکزی انتخاب کنید.</small>}
             <div className="qualification-form-grid">
               <TextAreaField label="شرح فعالیت و زمینه همکاری" value={activityDescription} required onChange={setActivityDescription} rows={4} hint="حداقل ۱۰ نویسه؛ توضیح دقیق فعالیت، ظرفیت و محدوده خدمات."/>
               <TextAreaField label="توضیحات تکمیلی برای مدیریت (اختیاری)" value={applicantNote} onChange={setApplicantNote} rows={2}/>
@@ -540,7 +542,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
           <footer className="qualification-modal-footer">
             <p><ShieldCheck size={15}/> {editingRequest ? 'نسخه تأییدشده قبلی تا تصمیم مدیریت معتبر می‌ماند.' : 'ثبت درخواست به معنی صدور مجوز نیست؛ دسترسی فقط پس از تأیید مدیریت فعال می‌شود.'}</p>
             <div><button type="button" className="qualification-cancel" onClick={closeForm} disabled={busy || uploading.length > 0}>انصراف</button>
-              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady}>
+              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady || !categorySelectionReady}>
                 {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
                 {busy ? 'در حال ثبت پرونده...' : editingRequest ? 'ثبت نسخه جدید برای تأیید' : 'ارسال پرونده برای بررسی'}
               </button>
