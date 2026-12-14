@@ -1,7 +1,7 @@
 const CORE_API = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
 const CLIENT_ID = import.meta.env.VITE_CORE_OIDC_CLIENT_ID || 'business-panel';
-const REDIRECT_URI = import.meta.env.VITE_CORE_OIDC_REDIRECT_URI || 'http://localhost:3002/sso/callback';
-const MEMBER_LOGIN_URL = import.meta.env.VITE_CORE_MEMBER_LOGIN_URL || 'http://localhost:5173/member-login';
+const REDIRECT_URI = import.meta.env.VITE_CORE_OIDC_REDIRECT_URI || 'http://localhost:3000/workspace/business/sso/callback';
+const MEMBER_LOGIN_URL = import.meta.env.VITE_CORE_MEMBER_LOGIN_URL || 'http://localhost:3000/member-login';
 const STORAGE = { verifier: 'dehaat.sso.verifier', state: 'dehaat.sso.state', organization: 'dehaat.sso.organization' };
 function base64Url(bytes) { let binary=''; for(const byte of bytes) binary+=String.fromCharCode(byte); return btoa(binary).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/g,''); }
 function randomValue(size=48) { const bytes=new Uint8Array(size); crypto.getRandomValues(bytes); return base64Url(bytes); }
@@ -20,9 +20,9 @@ export async function startCoreMemberLogin(organizationCode) {
   sessionStorage.setItem(STORAGE.state,state);
   sessionStorage.setItem(STORAGE.organization,organizationCode.trim().toLowerCase());
   const url=new URL(MEMBER_LOGIN_URL);
-  url.searchParams.set('client_id',CLIENT_ID);
-  url.searchParams.set('redirect_uri',REDIRECT_URI);
-  url.searchParams.set('code_challenge',challenge);
+  url.searchParams.set('clientId',CLIENT_ID);
+  url.searchParams.set('redirectUri',REDIRECT_URI);
+  url.searchParams.set('codeChallenge',challenge);
   url.searchParams.set('state',state);
   url.searchParams.set('scope','openid profile organizations capabilities');
   window.location.assign(url.toString());

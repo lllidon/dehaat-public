@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Leaf, LockKeyhole, Building2, ArrowLeft, ShieldCheck, CheckCircle2, Pencil, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { ErrorBanner } from '../components/Feedback';
+import { startCoreMemberLogin } from '../lib/core-sso';
 
 const BUSINESS_STORAGE_KEY = 'business.selectedBusinessIdentifier';
 const STANDALONE = import.meta.env.VITE_BUSINESS_STANDALONE === 'true';
@@ -31,6 +32,18 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState(() => { try { const message = window.sessionStorage.getItem('dehaat.sso.error') || ''; window.sessionStorage.removeItem('dehaat.sso.error'); return message; } catch { return ''; } });
   const [submitting, setSubmitting] = useState(false);
+  const autoSsoStarted = useRef(false);
+
+  useEffect(() => {
+    const organizationCode = new URLSearchParams(window.location.search).get('organizationCode');
+    if (!organizationCode || STANDALONE || autoSsoStarted.current) return undefined;
+    autoSsoStarted.current = true;
+    let active = true;
+    startCoreMemberLogin(organizationCode).catch(reason => {
+      if (active) setError(reason instanceof Error ? reason.message : 'شروع ورود یکپارچه ناموفق بود.');
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (STANDALONE || !initialBusinessIdentifier) return undefined;

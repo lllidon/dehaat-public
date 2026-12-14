@@ -3,6 +3,8 @@ import { api, clearTokens, hasRefreshToken, setTokens } from '../lib/api';
 import { completeCoreMemberLogin, startCoreMemberLogin } from '../lib/core-sso';
 
 const AuthContext = createContext(null);
+const BASE_PATH = new URL(import.meta.env.BASE_URL, window.location.origin).pathname.replace(/\/$/, '');
+const SSO_CALLBACK_PATH = BASE_PATH + '/sso/callback';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -20,17 +22,17 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let active = true;
     async function restore() {
-      if (window.location.pathname === '/sso/callback') {
+      if (window.location.pathname === SSO_CALLBACK_PATH) {
         try {
           const { memberAccessToken, organizationCode } = await completeCoreMemberLogin();
           const session = await api.post('/auth/sso-session', { memberAccessToken, organizationCode }, { auth: false });
           if (active) await acceptSession(session);
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', BASE_PATH + '/');
         } catch (error) {
           clearTokens();
           if (active) { setUser(null); setBusiness(null); }
           window.sessionStorage.setItem('dehaat.sso.error', error instanceof Error ? error.message : 'ورود یکپارچه ناموفق بود.');
-          window.history.replaceState({}, '', '/login');
+          window.history.replaceState({}, '', BASE_PATH + '/login');
         } finally { if (active) setLoading(false); }
         return;
       }

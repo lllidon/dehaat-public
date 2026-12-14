@@ -11,6 +11,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    base: '/workspace/business/',
     server: {
       host: '0.0.0.0',
       port,

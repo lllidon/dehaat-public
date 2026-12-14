@@ -40,3 +40,12 @@ Business Panel برای فروشگاه‌ها، بنکداران، عمده‌ف
 - docs/architecture/permissions.md
 - docs/architecture/member-access.md
 - docs/adr/README.md
+
+
+## مسیر یکپارچه در وب‌سایت دهات
+
+- برنامه با Vite base برابر /workspace/business/ ساخته می‌شود.
+- مسیر عمومی ورود از وب‌سایت دهات /workspace/business است؛ وب‌سایت درخواست‌ها را server-side به این برنامه rewrite می‌کند.
+- بازگشت PKCE به /workspace/business/sso/callback انجام می‌شود.
+- ورود مرکزی از /member-login وب‌سایت عبور می‌کند؛ توکن هویت مرکزی در URL یا localStorage مشترک ذخیره نمی‌شود.
+- آدرس پنل مستقل نباید در رابط مشتری نمایش داده شود.

@@ -43,8 +43,9 @@ export default function Sidebar({ open, onNavigate }) {
     <aside className={`sidebar ${open ? 'sidebar-open' : ''}`}>
       <div className="sidebar-brand">
         <div className="brand-mark"><Leaf size={22} /></div>
-        <div><strong>دهات</strong><span>پنل کسب‌وکار</span></div>
+        <div><strong>دهات</strong><span>پنل یکپارچه خدمات</span></div>
       </div>
+      <a href="/workspace" className="portal-home-link">بازگشت به فضای کاری دهات</a>
       <div className="business-switcher">
         <div className="business-avatar">{businessName.slice(0, 1)}</div>
         <div className="business-meta"><strong>{businessName}</strong><span>{user?.roleName || roleLabel(user?.role)}</span></div>
