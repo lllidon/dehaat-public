@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { LoaderCircle, ShieldCheck } from 'lucide-react';
 
-const CORE_API = (process.env.NEXT_PUBLIC_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
+const CORE_API = (process.env.NEXT_PUBLIC_CORE_API_URL || 'http://localhost:6030/api').replace(/\/+$/, '');
 
 export default function MemberLoginBridge() {
   const [error, setError] = useState('');
