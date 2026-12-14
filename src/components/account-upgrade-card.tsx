@@ -1,259 +1,490 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import {
   BadgeCheck, Building2, CheckCircle2, ClipboardList, FileCheck2, LoaderCircle,
-  RefreshCw, ShieldCheck, Truck, Wheat, XCircle,
+  RefreshCw, ShieldCheck, Truck, Wheat, X, XCircle, UploadCloud,
 } from 'lucide-react';
-import { coreRequest, type AccountUpgradeSnapshot, type UpgradeRoleCode } from '@/lib/core-api';
+import {
+  coreRequest, coreUpload, type AccountUpgradeDocument, type AccountUpgradeRequest,
+  type AccountUpgradeSnapshot, type UpgradeRoleCode, type UploadedAccountEvidence,
+} from '@/lib/core-api';
 
 const roleOptions: Array<{ code: UpgradeRoleCode; title: string; description: string; icon: typeof Building2 }> = [
   { code: 'producer', title: 'تولید و عرضه محصولات', description: 'کشاورز، باغدار، دامدار یا واحد تولیدی', icon: Wheat },
-  { code: 'business_owner', title: 'مدیریت کسب‌وکار', description: 'فروشگاه، شرکت یا واحد تجاری؛ مدیریت کالا و سفارش‌ها', icon: Building2 },
-  { code: 'service_provider', title: 'ارائه خدمات تخصصی', description: 'خدمات فنی، پشتیبانی و خدمات زنجیره تأمین', icon: ShieldCheck },
-  { code: 'driver', title: 'حمل‌ونقل و رانندگی', description: 'فعالیت به‌عنوان راننده یا ناوگان حمل کالا', icon: Truck },
+  { code: 'business_owner', title: 'مدیریت کسب‌وکار', description: 'شرکت، فروشگاه یا واحد تجاری', icon: Building2 },
+  { code: 'service_provider', title: 'ارائه خدمات تخصصی', description: 'خدمات فنی، حرفه‌ای و زنجیره تأمین', icon: ShieldCheck },
+  { code: 'driver', title: 'حمل‌ونقل و ناوگان', description: 'راننده، خودرو و ظرفیت حمل کالا', icon: Truck },
   { code: 'inspector', title: 'نظارت و بازرسی', description: 'بازرسی کیفیت و نظارت بر زنجیره تأمین', icon: FileCheck2 },
 ];
-
 const roleLabels: Record<string, string> = {
-  producer: 'تولید و عرضه محصولات',
-  business_owner: 'مدیریت کسب‌وکار',
-  service_provider: 'ارائه خدمات تخصصی',
-  driver: 'حمل‌ونقل و رانندگی',
-  inspector: 'نظارت و بازرسی',
+  producer: 'تولید و عرضه محصولات', business_owner: 'مدیریت کسب‌وکار',
+  service_provider: 'ارائه خدمات تخصصی', driver: 'حمل‌ونقل و ناوگان', inspector: 'نظارت و بازرسی',
 };
-
 const statusLabels: Record<string, string> = {
-  submitted: 'ارسال‌شده؛ در انتظار بررسی',
-  under_review: 'در حال بررسی مدیریت',
-  approved: 'تأییدشده',
-  rejected: 'ردشده',
+  submitted: 'ارسال شده؛ در انتظار بررسی', under_review: 'در حال بررسی مدیریت',
+  changes_requested: 'نیازمند اصلاح پرونده', approved: 'تأیید شده', rejected: 'رد شده',
+};
+const documentLabels: Record<string, string> = {
+  vehicle_card_front: 'کارت خودرو - روی اول', vehicle_card_back: 'کارت خودرو - روی دوم',
+  driver_license_front: 'گواهینامه - روی اول', driver_license_back: 'گواهینامه - روی دوم',
+  vehicle_insurance: 'بیمه‌نامه خودرو', vehicle_technical_inspection: 'معاینه فنی',
+  vehicle_ownership: 'مدرک مالکیت یا بهره‌برداری خودرو',
+  land_ownership: 'سند مالکیت زمین یا باغ', land_lease: 'اجاره‌نامه زمین یا باغ',
+  farm_permit: 'مجوز بهره‌برداری یا جهاد کشاورزی', site_photo: 'تصویر محل تولید',
+  production_certificate: 'گواهی تولید یا استاندارد',
+  national_id_front: 'کارت ملی - روی اول', national_id_back: 'کارت ملی - روی دوم',
+  education_certificate: 'مدرک تحصیلی', professional_license: 'پروانه یا گواهی صلاحیت',
+  resume: 'رزومه کاری مستند', course_certificate: 'گواهی دوره تخصصی',
+  work_sample: 'نمونه کار یا قرارداد',
+  representative_identity: 'مدرک هویتی صاحب امتیاز یا نماینده',
+  company_registration: 'آگهی تأسیس یا گواهی ثبت', latest_gazette: 'آخرین روزنامه رسمی و تغییرات',
+  business_license: 'پروانه کسب یا مجوز فعالیت', tax_certificate: 'گواهی یا پرونده مالیاتی',
+  premises_evidence: 'مدرک محل فعالیت', other_supporting_document: 'مدرک پشتیبان دیگر',
+};
+const documentSlots: Record<UpgradeRoleCode, Array<{ type: string; required?: boolean; hint?: string }>> = {
+  driver: [
+    { type: 'vehicle_card_front', required: true }, { type: 'vehicle_card_back', required: true },
+    { type: 'driver_license_front', required: true }, { type: 'driver_license_back', required: true },
+    { type: 'vehicle_insurance', hint: 'برای کنترل اعتبار بیمه' }, { type: 'vehicle_technical_inspection' },
+    { type: 'vehicle_ownership' },
+  ],
+  producer: [
+    { type: 'site_photo', required: true },
+    { type: 'land_ownership', hint: 'یکی از سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری لازم است.' },
+    { type: 'land_lease' }, { type: 'farm_permit' }, { type: 'production_certificate' },
+  ],
+  inspector: [
+    { type: 'national_id_front', required: true }, { type: 'national_id_back', required: true },
+    { type: 'education_certificate', required: true }, { type: 'professional_license' }, { type: 'course_certificate' },
+  ],
+  service_provider: [
+    { type: 'resume', required: true }, { type: 'course_certificate' },
+    { type: 'education_certificate' }, { type: 'professional_license' }, { type: 'work_sample' },
+  ],
+  business_owner: [
+    { type: 'representative_identity', required: true },
+    { type: 'company_registration', hint: 'برای شرکت و تعاونی الزامی است.' },
+    { type: 'latest_gazette' }, { type: 'business_license' }, { type: 'tax_certificate' }, { type: 'premises_evidence' },
+  ],
 };
 
-type RoleRequestState = 'active' | 'pending' | 'approved_scope_pending' | 'rejected' | 'available';
+type RoleState = 'active' | 'pending' | 'changes_requested' | 'rejected' | 'available';
+type ModalFieldProps = { label: string; value: string | number; onChange: (value: string) => void; type?: string; required?: boolean; placeholder?: string; min?: number; max?: number; step?: number; wide?: boolean; hint?: string };
+function Field({ label, value, onChange, type = 'text', required, placeholder, min, max, step, wide, hint }: ModalFieldProps) {
+  return <label className={wide ? 'qualification-field wide' : 'qualification-field'}>
+    <span>{label}{required && <i> *</i>}</span>
+    <input type={type} value={value} required={required} placeholder={placeholder} min={min} max={max} step={step} onChange={event => onChange(event.target.value)}/>
+    {hint && <small>{hint}</small>}
+  </label>;
+}
+function SelectField({ label, value, onChange, options, required, wide }: { label: string; value: string; onChange: (value: string) => void; options: Array<[string,string]>; required?: boolean; wide?: boolean }) {
+  return <label className={wide ? 'qualification-field wide' : 'qualification-field'}>
+    <span>{label}{required && <i> *</i>}</span>
+    <select value={value} required={required} onChange={event => onChange(event.target.value)}>
+      <option value="">انتخاب کنید</option>{options.map(([code,title]) => <option key={code} value={code}>{title}</option>)}
+    </select>
+  </label>;
+}
+function TextAreaField({ label, value, onChange, required, rows = 3, wide = true, hint }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; rows?: number; wide?: boolean; hint?: string }) {
+  return <label className={wide ? 'qualification-field wide' : 'qualification-field'}>
+    <span>{label}{required && <i> *</i>}</span>
+    <textarea value={value} required={required} rows={rows} onChange={event => onChange(event.target.value)}/>
+    {hint && <small>{hint}</small>}
+  </label>;
+}
+function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
+  if (role === 'driver') return { vehicleType: '', vehicleMake: '', vehicleModel: '', manufactureYear: '', plateNumber: '', chassisNumber: '', engineNumber: '', capacityKg: '', cargoVolumeM3: '', refrigerated: 'false', insulated: 'false', minTemperatureC: '', maxTemperatureC: '', driverLicenseNumber: '', driverLicenseExpiresAt: '', serviceProvinceCodes: '' };
+  if (role === 'producer') return { producerKind: '', productCategoryCodes: '', siteName: '', siteProvinceCode: '', siteCityCode: '', siteAddress: '', latitude: '', longitude: '', areaHectares: '', annualCapacity: '', capacityUnitCode: 'kg', productionMethods: '', harvestMonths: '' };
+  if (role === 'inspector') return { nationalId: '', birthDate: '', educationLevel: '', fieldOfStudy: '', experienceYears: '', specialties: '', professionalLicenseNumber: '', licenseIssuer: '', licenseExpiresAt: '', serviceProvinceCodes: '', serviceCityCodes: '' };
+  if (role === 'service_provider') return { serviceCategoryCodes: '', resumeSummary: '', yearsExperience: '', skills: '', serviceProvinceCodes: '', serviceCityCodes: '', projects: '', education: '' };
+  return { legalName: '', organizationType: 'company', nationalId: '', registrationNumber: '', registrationDate: '', economicCode: '', representativeName: '', representativeNationalId: '', productCategoryCodes: '', productCodes: '', annualSupplyCapacity: '', capacityUnitCode: 'kg', branchCount: '1', serviceProvinceCodes: '', website: '' };
+}
+function splitList(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(String) : String(value ?? '').split(/[،,]/).map(item => item.trim()).filter(Boolean);
+}
 
-export default function AccountUpgradeCard({
-  snapshot,
-  onUpdated,
-}: {
-  snapshot: AccountUpgradeSnapshot | null;
-  onUpdated: () => Promise<void>;
-}) {
+export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: AccountUpgradeSnapshot | null; onUpdated: () => Promise<void> }) {
   const [selectedRole, setSelectedRole] = useState<UpgradeRoleCode | null>(null);
+  const [editingRequest, setEditingRequest] = useState<AccountUpgradeRequest | null>(null);
   const [organizationName, setOrganizationName] = useState('');
-  const [organizationType, setOrganizationType] = useState('sole_proprietor');
-  const [nationalId, setNationalId] = useState('');
   const [provinceCode, setProvinceCode] = useState('');
   const [cityCode, setCityCode] = useState('');
   const [address, setAddress] = useState('');
   const [activityDescription, setActivityDescription] = useState('');
   const [applicantNote, setApplicantNote] = useState('');
+  const [details, setDetails] = useState<Record<string, any>>({});
+  const [documents, setDocuments] = useState<UploadedAccountEvidence[]>([]);
+  const [uploading, setUploading] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function refreshStatus() {
-    setRefreshing(true);
-    setError('');
-    try {
-      await onUpdated();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'بروزرسانی وضعیت مجوزها ناموفق بود.');
-    } finally {
-      setRefreshing(false);
+  const latestByRole = useMemo(() => {
+    const map = new Map<UpgradeRoleCode, AccountUpgradeRequest>();
+    for (const request of snapshot?.requests ?? []) {
+      const role = request.requestedRoles[0];
+      if (role && !map.has(role)) map.set(role, request);
     }
-  }
+    return map;
+  }, [snapshot?.requests]);
 
-  function getRoleState(code: UpgradeRoleCode): RoleRequestState {
-    if (snapshot?.activeRoles.includes(code)) return 'active';
-    const latestRequest = snapshot?.requests.find(request => request.requestedRoles.includes(code));
-    if (!latestRequest) return 'available';
-    if (latestRequest.status === 'submitted' || latestRequest.status === 'under_review') return 'pending';
-    if (latestRequest.status === 'approved') return 'approved_scope_pending';
-    return 'rejected';
+  function getRoleState(code: UpgradeRoleCode): RoleState {
+    const latest = latestByRole.get(code);
+    if (latest?.status === 'submitted' || latest?.status === 'under_review') return 'pending';
+    if (latest?.status === 'changes_requested') return 'changes_requested';
+    if (latest?.status === 'rejected') return 'rejected';
+    if (latest?.status === 'approved' || snapshot?.activeRoles.includes(code)) return 'active';
+    return 'available';
   }
-
-  function stateLabel(state: RoleRequestState) {
-    switch (state) {
-      case 'active': return 'مجوز فعال';
-      case 'pending': return 'در انتظار بررسی';
-      case 'approved_scope_pending': return 'تأیید شده؛ در انتظار تکمیل محدوده';
-      case 'rejected': return 'رد شده؛ امکان درخواست مجدد';
-      default: return 'بدون درخواست';
+  function stateLabel(state: RoleState) {
+    if (state === 'active') return 'تأیید شده و فعال';
+    if (state === 'pending') return 'ثبت شده؛ در حال بررسی';
+    if (state === 'changes_requested') return 'مدیریت درخواست اصلاح داده است';
+    if (state === 'rejected') return 'رد شده؛ امکان ثبت مجدد';
+    return 'هنوز درخواست نداده‌اید';
+  }
+  function openForm(code: UpgradeRoleCode) {
+    const latest = latestByRole.get(code) ?? null;
+    const canAmend = latest && (latest.status === 'approved' || latest.status === 'changes_requested');
+    setSelectedRole(code);
+    setEditingRequest(canAmend ? latest : null);
+    setOrganizationName(canAmend ? latest.organization?.name ?? '' : '');
+    setProvinceCode(canAmend ? latest.organization?.provinceCode ?? '' : '');
+    setCityCode(canAmend ? latest.organization?.cityCode ?? '' : '');
+    setAddress(canAmend ? latest.organization?.address ?? '' : '');
+    setActivityDescription(canAmend ? latest.activityDescription ?? '' : '');
+    setApplicantNote('');
+    const next = defaultDetails(code);
+    if (canAmend) Object.assign(next, latest.details ?? {});
+    if (code === 'driver') {
+      next.refrigerated = String(Boolean(next.refrigerated));
+      next.insulated = String(Boolean(next.insulated));
     }
-  }
-
-  function canRequest(state: RoleRequestState) {
-    return state === 'available' || state === 'rejected';
-  }
-
-  function chooseRole(code: UpgradeRoleCode) {
-    const state = getRoleState(code);
-    if (!canRequest(state)) return;
-    setSelectedRole(current => current === code ? null : code);
+    if (code === 'producer') {
+      const site = Array.isArray(next.sites) ? next.sites[0] : null;
+      if (site) {
+        next.siteName = site.name ?? '';
+        next.siteProvinceCode = site.provinceCode ?? '';
+        next.siteCityCode = site.cityCode ?? '';
+        next.siteAddress = site.address ?? '';
+        next.latitude = site.latitude ?? '';
+        next.longitude = site.longitude ?? '';
+        next.areaHectares = site.areaHectares ?? '';
+      }
+    }
+    for (const key of Object.keys(next)) {
+      if (Array.isArray(next[key])) next[key] = next[key].join('، ');
+      if (next[key] == null) next[key] = '';
+    }
+    setDetails(next);
+    const oldDocs = canAmend ? (latest.documents ?? []).map((doc: AccountUpgradeDocument) => ({
+      id: doc.fileId, documentType: doc.documentType, fileName: doc.fileName, mimeType: doc.mimeType,
+      size: doc.size, sha256: doc.sha256, uploadedAt: doc.uploadedAt ?? '',
+      verificationStatus: doc.verificationStatus ?? 'pending',
+    })) : [];
+    setDocuments(oldDocs);
+    setUploading([]);
     setError('');
     setNotice('');
   }
-
+  function closeForm() {
+    if (busy || uploading.length) return;
+    setSelectedRole(null);
+    setEditingRequest(null);
+  }
+  function setDetail(key: string, value: string) {
+    setDetails(current => ({ ...current, [key]: value }));
+  }
+  async function uploadDocument(documentType: string, event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !selectedRole) return;
+    setUploading(current => [...current, documentType]);
+    setError('');
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('roleCode', selectedRole);
+      form.append('documentType', documentType);
+      const result = await coreUpload<UploadedAccountEvidence>('/customer/account-upgrade/documents', form);
+      setDocuments(current => [...current.filter(doc => doc.documentType !== documentType), result]);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'بارگذاری مدرک ناموفق بود.');
+    } finally {
+      setUploading(current => current.filter(type => type !== documentType));
+    }
+  }
+  async function refreshStatus() {
+    setRefreshing(true); setError('');
+    try { await onUpdated(); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'بروزرسانی وضعیت مجوزها ناموفق بود.'); }
+    finally { setRefreshing(false); }
+  }
+  function buildDetails() {
+    const result: Record<string, any> = { ...details };
+    const listKeys = selectedRole === 'producer'
+      ? ['productCategoryCodes','productionMethods','harvestMonths']
+      : selectedRole === 'inspector' ? ['specialties','serviceProvinceCodes','serviceCityCodes']
+      : selectedRole === 'service_provider' ? ['serviceCategoryCodes','skills','serviceProvinceCodes','serviceCityCodes']
+      : selectedRole === 'business_owner' ? ['productCategoryCodes','productCodes','serviceProvinceCodes']
+      : selectedRole === 'driver' ? ['serviceProvinceCodes'] : [];
+    for (const key of listKeys) {
+      result[key] = splitList(result[key]);
+      if (key === 'harvestMonths') result[key] = result[key].map(Number);
+    }
+    const numberKeys = selectedRole === 'driver'
+      ? ['manufactureYear','capacityKg','cargoVolumeM3','minTemperatureC','maxTemperatureC']
+      : selectedRole === 'producer' ? ['latitude','longitude','areaHectares','annualCapacity']
+      : selectedRole === 'inspector' ? ['experienceYears']
+      : selectedRole === 'service_provider' ? ['yearsExperience']
+      : ['annualSupplyCapacity','branchCount'];
+    for (const key of numberKeys) {
+      if (result[key] === '' || result[key] == null) delete result[key];
+      else result[key] = Number(result[key]);
+    }
+    if (selectedRole === 'driver') {
+      result.refrigerated = result.refrigerated === 'true';
+      result.insulated = result.insulated === 'true';
+    }
+    if (selectedRole === 'producer') {
+      result.sites = [{
+        name: String(result.siteName ?? '').trim(),
+        provinceCode: String(result.siteProvinceCode ?? '').trim(),
+        cityCode: String(result.siteCityCode ?? '').trim(),
+        ...(result.siteAddress ? { address: result.siteAddress } : {}),
+        latitude: result.latitude, longitude: result.longitude, areaHectares: result.areaHectares,
+      }];
+      for (const key of ['siteName','siteProvinceCode','siteCityCode','siteAddress','latitude','longitude','areaHectares']) delete result[key];
+    }
+    return result;
+  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
-    setNotice('');
-    if (!selectedRole) {
-      setError('ابتدا خدمت موردنظر را انتخاب کنید.');
-      return;
-    }
-    setBusy(true);
+    if (!selectedRole) return;
+    setBusy(true); setError(''); setNotice('');
     try {
-      await coreRequest('/customer/account-upgrade', {
-        method: 'POST',
-        body: JSON.stringify({
-          requestedRoles: [selectedRole],
-          organizationName: organizationName.trim(),
-          ...(selectedRole !== 'producer' ? { organizationType } : {}),
-          ...(nationalId.trim() ? { nationalId: nationalId.trim() } : {}),
-          ...(provinceCode.trim() ? { provinceCode: provinceCode.trim() } : {}),
-          ...(cityCode.trim() ? { cityCode: cityCode.trim() } : {}),
-          ...(address.trim() ? { address: address.trim() } : {}),
-          activityDescription: activityDescription.trim(),
-          ...(applicantNote.trim() ? { applicantNote: applicantNote.trim() } : {}),
-        }),
-      });
-      setNotice('درخواست «' + roleLabels[selectedRole] + '» با موفقیت ثبت شد و برای بررسی مدیریت کل ارسال گردید.');
-      setSelectedRole(null);
-      setOrganizationName('');
-      setNationalId('');
-      setProvinceCode('');
-      setCityCode('');
-      setAddress('');
-      setActivityDescription('');
-      setApplicantNote('');
+      const payload = {
+        requestedRoles: [selectedRole],
+        organizationName: organizationName.trim(),
+        ...(selectedRole === 'business_owner' ? { organizationType: details.organizationType } : {}),
+        ...(provinceCode.trim() ? { provinceCode: provinceCode.trim() } : {}),
+        ...(cityCode.trim() ? { cityCode: cityCode.trim() } : {}),
+        ...(address.trim() ? { address: address.trim() } : {}),
+        activityDescription: activityDescription.trim(),
+        details: buildDetails(),
+        documentIds: documents.map(doc => doc.id),
+        ...(editingRequest ? { amendsRequestId: editingRequest._id } : {}),
+        ...(applicantNote.trim() ? { applicantNote: applicantNote.trim() } : {}),
+      };
+      await coreRequest('/customer/account-upgrade', { method: 'POST', body: JSON.stringify(payload) });
+      setSelectedRole(null); setEditingRequest(null);
+      setNotice('پرونده «' + roleLabels[selectedRole] + '» ثبت شد و اکنون در انتظار بررسی مدیریت است. پس از تأیید، وضعیت مجوز سبز خواهد شد.');
       await onUpdated();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'ثبت درخواست ناموفق بود.');
+      setError(reason instanceof Error ? reason.message : 'ثبت پرونده ناموفق بود.');
     } finally {
       setBusy(false);
     }
   }
 
-  return (
-    <section className="upgrade-card">
-      <header className="upgrade-card-header">
-        <span className="upgrade-card-icon"><BadgeCheck size={23}/></span>
-        <div>
-          <small>خدمات و مجوزهای دهات</small>
-          <h2>دریافت دسترسی به خدمات</h2>
-          <p>خدمت موردنظر را انتخاب و درخواست مستقل ثبت کنید. هر درخواست جداگانه توسط مدیریت بررسی می‌شود و پس از تأیید، لینک همان بخش در حساب شما فعال خواهد شد.</p>
-        </div>
-        <button type="button" className="upgrade-refresh-button" onClick={refreshStatus} disabled={refreshing}>
-          <RefreshCw size={14} className={refreshing ? 'spin' : ''}/>
-          {refreshing ? 'در حال بررسی' : 'بروزرسانی وضعیت'}
-        </button>
-      </header>
+  function renderRoleFields(): ReactNode {
+    if (selectedRole === 'driver') return <>
+      <div className="qualification-section-label">مشخصات خودرو و ظرفیت بار</div>
+      <SelectField label="نوع خودرو" value={details.vehicleType} required onChange={v=>setDetail('vehicleType',v)} options={[
+        ['motorcycle','موتورسیکلت'],['pickup','وانت'],['van','ون'],['light_truck','کامیونت'],['truck','کامیون'],['semi_trailer','تریلی'],['refrigerated_truck','کامیون یخچال‌دار'],['other','سایر'],
+      ]}/>
+      <Field label="برند خودرو" value={details.vehicleMake} onChange={v=>setDetail('vehicleMake',v)}/>
+      <Field label="مدل خودرو" value={details.vehicleModel} onChange={v=>setDetail('vehicleModel',v)}/>
+      <Field label="سال ساخت" type="number" min={1950} max={new Date().getFullYear()+1} value={details.manufactureYear} required onChange={v=>setDetail('manufactureYear',v)}/>
+      <Field label="شماره پلاک" value={details.plateNumber} required onChange={v=>setDetail('plateNumber',v)}/>
+      <Field label="شماره شاسی" value={details.chassisNumber} onChange={v=>setDetail('chassisNumber',v)}/>
+      <Field label="شماره موتور" value={details.engineNumber} onChange={v=>setDetail('engineNumber',v)}/>
+      <Field label="ظرفیت مجاز حمل (کیلوگرم)" type="number" min={1} max={100000} value={details.capacityKg} required onChange={v=>setDetail('capacityKg',v)}/>
+      <Field label="حجم فضای بار (متر مکعب)" type="number" min={0.1} max={500} step={0.1} value={details.cargoVolumeM3} required onChange={v=>setDetail('cargoVolumeM3',v)}/>
+      <SelectField label="خودرو یخچال‌دار است؟" value={details.refrigerated} required onChange={v=>setDetail('refrigerated',v)} options={ [['true','بله'],['false','خیر']] }/>
+      <SelectField label="اتاق عایق‌دار است؟" value={details.insulated} required onChange={v=>setDetail('insulated',v)} options={ [['true','بله'],['false','خیر']] }/>
+      {details.refrigerated === 'true' && <>
+        <Field label="حداقل دمای قابل تنظیم (°C)" type="number" min={-40} max={20} value={details.minTemperatureC} required onChange={v=>setDetail('minTemperatureC',v)}/>
+        <Field label="حداکثر دمای قابل تنظیم (°C)" type="number" min={-20} max={30} value={details.maxTemperatureC} required onChange={v=>setDetail('maxTemperatureC',v)}/>
+      </>}
+      <div className="qualification-section-label">صلاحیت راننده و محدوده فعالیت</div>
+      <Field label="شماره گواهینامه" value={details.driverLicenseNumber} required onChange={v=>setDetail('driverLicenseNumber',v)}/>
+      <Field label="تاریخ اعتبار گواهینامه" type="date" value={details.driverLicenseExpiresAt} onChange={v=>setDetail('driverLicenseExpiresAt',v)}/>
+      <TextAreaField label="کد استان‌های قابل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)} rows={2}/>
+    </>;
+    if (selectedRole === 'producer') return <>
+      <div className="qualification-section-label">مشخصات تولید و محصولات</div>
+      <SelectField label="نوع تولیدکننده" value={details.producerKind} required onChange={v=>setDetail('producerKind',v)} options={[
+        ['farm','کشاورزی'],['orchard','باغداری'],['livestock','دامداری'],['poultry','طیور'],['aquaculture','آبزی‌پروری'],['greenhouse','گلخانه'],['processing','فرآوری'],['cooperative','تعاونی'],['other','سایر'],
+      ]}/>
+      <TextAreaField label="دسته‌بندی محصولات قابل عرضه (کد یا نام، با کاما جدا کنید)" value={details.productCategoryCodes} required onChange={v=>setDetail('productCategoryCodes',v)} rows={2}/>
+      <Field label="ظرفیت تولید سالانه" type="number" min={0} value={details.annualCapacity} onChange={v=>setDetail('annualCapacity',v)}/>
+      <Field label="واحد ظرفیت (مثلاً kg یا ton)" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
+      <TextAreaField label="روش‌های تولید" value={details.productionMethods} onChange={v=>setDetail('productionMethods',v)} rows={2}/>
+      <TextAreaField label="ماه‌های برداشت (۱ تا ۱۲، با کاما جدا کنید)" value={details.harvestMonths} onChange={v=>setDetail('harvestMonths',v)} rows={2}/>
+      <div className="qualification-section-label">موقعیت و مشخصات باغ، مزرعه یا محل تولید</div>
+      <Field label="نام محل تولید" value={details.siteName} required onChange={v=>setDetail('siteName',v)}/>
+      <Field label="کد استان" value={details.siteProvinceCode} required onChange={v=>setDetail('siteProvinceCode',v)}/>
+      <Field label="کد شهر" value={details.siteCityCode} required onChange={v=>setDetail('siteCityCode',v)}/>
+      <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
+      <Field label="عرض جغرافیایی" type="number" min={-90} max={90} step={0.000001} value={details.latitude} required onChange={v=>setDetail('latitude',v)}/>
+      <Field label="طول جغرافیایی" type="number" min={-180} max={180} step={0.000001} value={details.longitude} required onChange={v=>setDetail('longitude',v)}/>
+      <Field label="نشانی محل تولید" value={details.siteAddress} wide onChange={v=>setDetail('siteAddress',v)}/>
+    </>;
+    if (selectedRole === 'inspector') return <>
+      <div className="qualification-section-label">اطلاعات هویتی و تحصیلی</div>
+      <Field label="کد ملی" value={details.nationalId} required onChange={v=>setDetail('nationalId',v)}/>
+      <Field label="تاریخ تولد" type="date" value={details.birthDate} required onChange={v=>setDetail('birthDate',v)}/>
+      <SelectField label="مقطع تحصیلی" value={details.educationLevel} required onChange={v=>setDetail('educationLevel',v)} options={[
+        ['diploma','دیپلم'],['associate','کاردانی'],['bachelor','کارشناسی'],['master','کارشناسی ارشد'],['doctorate','دکتری'],['other','سایر'],
+      ]}/>
+      <Field label="رشته تحصیلی" value={details.fieldOfStudy} required onChange={v=>setDetail('fieldOfStudy',v)}/>
+      <Field label="سابقه کاری (سال)" type="number" min={0} max={60} value={details.experienceYears} required onChange={v=>setDetail('experienceYears',v)}/>
+      <TextAreaField label="حوزه‌های صلاحیت بازرسی" value={details.specialties} required onChange={v=>setDetail('specialties',v)}/>
+      <div className="qualification-section-label">پروانه و محدوده فعالیت</div>
+      <Field label="شماره پروانه یا گواهی صلاحیت" value={details.professionalLicenseNumber} onChange={v=>setDetail('professionalLicenseNumber',v)}/>
+      <Field label="مرجع صادرکننده" value={details.licenseIssuer} onChange={v=>setDetail('licenseIssuer',v)}/>
+      <Field label="تاریخ اعتبار پروانه" type="date" value={details.licenseExpiresAt} onChange={v=>setDetail('licenseExpiresAt',v)}/>
+      <TextAreaField label="کد استان‌های تحت پوشش (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)}/>
+      <TextAreaField label="کد شهرهای تحت پوشش (اختیاری)" value={details.serviceCityCodes} onChange={v=>setDetail('serviceCityCodes',v)}/>
+    </>;
+    if (selectedRole === 'service_provider') return <>
+      <div className="qualification-section-label">حوزه تخصص و رزومه</div>
+      <TextAreaField label="حوزه‌های تخصصی خدمات (با کاما جدا کنید)" value={details.serviceCategoryCodes} required onChange={v=>setDetail('serviceCategoryCodes',v)}/>
+      <Field label="سابقه کاری (سال)" type="number" min={0} max={60} value={details.yearsExperience} required onChange={v=>setDetail('yearsExperience',v)}/>
+      <TextAreaField label="خلاصه رزومه و سوابق کاری" value={details.resumeSummary} required onChange={v=>setDetail('resumeSummary',v)} rows={5} hint="حداقل ۳۰ نویسه؛ سوابق، مسئولیت‌ها و پروژه‌های مرتبط را بنویسید."/>
+      <TextAreaField label="مهارت‌ها و توانمندی‌ها (با کاما جدا کنید)" value={details.skills} required onChange={v=>setDetail('skills',v)}/>
+      <TextAreaField label="استان‌های قابل ارائه خدمت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)}/>
+      <TextAreaField label="شهرهای قابل ارائه خدمت (اختیاری)" value={details.serviceCityCodes} onChange={v=>setDetail('serviceCityCodes',v)}/>
+      <TextAreaField label="پروژه‌ها و نمونه سوابق قابل استناد" value={details.projects} onChange={v=>setDetail('projects',v)}/>
+      <TextAreaField label="تحصیلات و دوره‌های تخصصی" value={details.education} onChange={v=>setDetail('education',v)}/>
+    </>;
+    return <>
+      <div className="qualification-section-label">اطلاعات ثبتی و حقوقی</div>
+      <Field label="نام رسمی شرکت یا واحد اقتصادی" value={details.legalName} required onChange={v=>setDetail('legalName',v)}/>
+      <SelectField label="نوع شخصیت" value={details.organizationType} required onChange={v=>setDetail('organizationType',v)} options={[
+        ['company','شرکت'],['sole_proprietor','شخص حقیقی / کسب‌وکار انفرادی'],['cooperative','تعاونی'],
+      ]}/>
+      <Field label="شناسه ملی یا کد ملی صاحب کسب‌وکار" value={details.nationalId} required onChange={v=>setDetail('nationalId',v)}/>
+      <Field label="شماره ثبت" value={details.registrationNumber} required={details.organizationType !== 'sole_proprietor'} onChange={v=>setDetail('registrationNumber',v)}/>
+      <Field label="تاریخ ثبت" type="date" value={details.registrationDate} onChange={v=>setDetail('registrationDate',v)}/>
+      <Field label="شناسه اقتصادی / مالیاتی" value={details.economicCode} onChange={v=>setDetail('economicCode',v)}/>
+      <div className="qualification-section-label">نماینده، محصولات و ظرفیت فعالیت</div>
+      <Field label="نام مدیر یا نماینده قانونی" value={details.representativeName} required onChange={v=>setDetail('representativeName',v)}/>
+      <Field label="کد ملی نماینده" value={details.representativeNationalId} onChange={v=>setDetail('representativeNationalId',v)}/>
+      <TextAreaField label="دسته‌بندی محصولات قابل عرضه (با کاما جدا کنید)" value={details.productCategoryCodes} required onChange={v=>setDetail('productCategoryCodes',v)}/>
+      <TextAreaField label="کد یا نام محصولات (اختیاری)" value={details.productCodes} onChange={v=>setDetail('productCodes',v)}/>
+      <Field label="ظرفیت تأمین سالانه" type="number" min={0} value={details.annualSupplyCapacity} onChange={v=>setDetail('annualSupplyCapacity',v)}/>
+      <Field label="واحد ظرفیت" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
+      <Field label="تعداد شعب" type="number" min={1} max={1000} value={details.branchCount} onChange={v=>setDetail('branchCount',v)}/>
+      <Field label="وب‌سایت" value={details.website} onChange={v=>setDetail('website',v)}/>
+      <TextAreaField label="استان‌های محل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} onChange={v=>setDetail('serviceProvinceCodes',v)}/>
+    </>;
+  }
 
-      <div className="upgrade-section-title upgrade-services-title">
-        <b>انتخاب خدمت</b>
-        <small>وضعیت هر مجوز به‌صورت مستقل نمایش داده می‌شود.</small>
-      </div>
-      <div className="upgrade-role-grid">
-        {roleOptions.map(({ code, title, description, icon: Icon }) => {
-          const state = getRoleState(code);
-          const selected = selectedRole === code;
-          const disabled = !canRequest(state);
-          return (
-            <article className={'upgrade-role-option upgrade-service-option ' + (selected ? 'selected' : '') + (disabled ? ' disabled' : '')} key={code}>
-              <span className="upgrade-role-check"><Icon size={20}/></span>
-              <span className="upgrade-role-copy">
-                <b>{title}</b>
-                <small>{description}</small>
-                <span className={'upgrade-service-state ' + state}>{stateLabel(state)}</span>
-              </span>
-              <button type="button" className="upgrade-service-select" disabled={disabled} onClick={() => chooseRole(code)}>
-                {selected ? 'انتخاب شد' : state === 'rejected' ? 'درخواست مجدد' : state === 'active' ? 'فعال' : state === 'pending' || state === 'approved_scope_pending' ? 'در حال بررسی' : 'درخواست مجوز'}
+  const modalRole = selectedRole;
+  const slots = modalRole ? documentSlots[modalRole] : [];
+  const hasProducerLandProof = documents.some(doc => ['land_ownership','land_lease','farm_permit'].includes(doc.documentType));
+  const hasBusinessRegistration = documents.some(doc => ['company_registration','business_license'].includes(doc.documentType));
+  const missingLocalRequired = modalRole ? slots.filter(slot => slot.required && !documents.some(doc => doc.documentType === slot.type)) : [];
+  const roleSpecificReady = modalRole !== 'producer' || hasProducerLandProof;
+  const businessDocsReady = modalRole !== 'business_owner' || details.organizationType === 'sole_proprietor' || hasBusinessRegistration;
+
+  return <section className="upgrade-card">
+    <header className="upgrade-card-header">
+      <span className="upgrade-card-icon"><BadgeCheck size={23}/></span>
+      <div><small>خدمات و مجوزهای دهات</small><h2>دریافت و مدیریت مجوزها</h2><p>هر مجوز پرونده، اطلاعات تخصصی و مدارک مستقل دارد. انتخاب خدمت، فرم اختصاصی آن را در پنجره جداگانه باز می‌کند.</p></div>
+      <button type="button" className="upgrade-refresh-button" onClick={refreshStatus} disabled={refreshing}>
+        <RefreshCw size={14} className={refreshing ? 'spin' : ''}/>{refreshing ? 'در حال بررسی' : 'بروزرسانی وضعیت'}
+      </button>
+    </header>
+    <div className="upgrade-section-title upgrade-services-title"><b>مجوزهای قابل دریافت</b><small>وضعیت هر مجوز مستقل است.</small></div>
+    <div className="upgrade-role-grid">
+      {roleOptions.map(({ code, title, description, icon: Icon }) => {
+        const state = getRoleState(code);
+        const latest = latestByRole.get(code);
+        const disabled = state === 'pending';
+        return <article className={'upgrade-role-option upgrade-service-option ' + (state === 'active' ? 'approved' : '')} key={code}>
+          <span className="upgrade-role-check"><Icon size={20}/></span>
+          <span className="upgrade-role-copy"><b>{title}</b><small>{description}</small><span className={'upgrade-service-state ' + state}>{stateLabel(state)}</span>
+            {latest?.reviewNote && state !== 'active' && <small className="upgrade-card-review-note">توضیح مدیریت: {latest.reviewNote}</small>}
+          </span>
+          <button type="button" className="upgrade-service-select" disabled={disabled} onClick={() => openForm(code)}>
+            {state === 'active' ? 'ویرایش پرونده' : state === 'changes_requested' ? 'اصلاح و ارسال مجدد' : state === 'rejected' ? 'ثبت مجدد' : state === 'pending' ? 'در انتظار بررسی' : 'درخواست مجوز'}
+          </button>
+        </article>;
+      })}
+    </div>
+    {notice && <div className="upgrade-alert success"><CheckCircle2 size={16}/>{notice}</div>}
+    {error && !selectedRole && <div className="upgrade-alert error"><XCircle size={16}/>{error}</div>}
+    {!!snapshot?.requests.length && <div className="upgrade-request-history">
+      <div className="upgrade-section-title"><b>سوابق پرونده‌ها</b><small>{snapshot.requests.length} نسخه اخیر</small></div>
+      {snapshot.requests.map(request => <article className="upgrade-history-row" key={request._id}>
+        <div><b>{request.organization?.name || 'پرونده صلاحیت فعالیت'}</b>
+          <small>{request.requestedRoles.map(role => roleLabels[role] || role).join('، ')} · نسخه {request.version || 1}{request.isAmendment ? ' · ویرایش' : ''}</small>
+          <small>{(request.documents ?? []).length} مدرک مستند · {request.submittedAt ? new Date(request.submittedAt).toLocaleDateString('fa-IR') : '—'}</small>
+          {request.reviewNote && <small className="upgrade-review-note">نظر مدیریت: {request.reviewNote}</small>}
+        </div>
+        <span className={'upgrade-status ' + request.status}>{request.status === 'approved' ? <CheckCircle2 size={14}/> : request.status === 'rejected' ? <XCircle size={14}/> : <ClipboardList size={14}/>}
+          {statusLabels[request.status] || request.status}</span>
+      </article>)}
+    </div>}
+
+    {modalRole && <div className="qualification-modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeForm(); }}>
+      <section className="qualification-modal" role="dialog" aria-modal="true" aria-labelledby="qualification-modal-title">
+        <header className="qualification-modal-header">
+          <div><small>پرونده صلاحیت فعالیت</small><h2 id="qualification-modal-title">{editingRequest ? 'ویرایش و ارسال مجدد: ' : 'درخواست مجوز: '}{roleLabels[modalRole]}</h2>
+            <p>{editingRequest ? 'نسخه جدید بر اساس پرونده قبلی ثبت می‌شود و پس از تأیید مدیریت جایگزین نسخه معتبر خواهد شد.' : 'اطلاعات را دقیق وارد و مدارک پشتیبان را بارگذاری کنید.'}</p>
+          </div>
+          <button type="button" className="qualification-modal-close" onClick={closeForm} disabled={busy || uploading.length > 0} aria-label="بستن"><X size={20}/></button>
+        </header>
+        <form onSubmit={submit}>
+          <div className="qualification-modal-body">
+            <div className="qualification-section-label">اطلاعات پایه پرونده</div>
+            <div className="qualification-form-grid">
+              <Field label="عنوان فعالیت یا نام مجموعه" value={organizationName} required onChange={setOrganizationName} wide/>
+              <Field label="کد استان" value={provinceCode} onChange={setProvinceCode}/>
+              <Field label="کد شهر" value={cityCode} onChange={setCityCode}/>
+              <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
+            </div>
+            <div className="qualification-form-grid">{renderRoleFields()}</div>
+            <div className="qualification-section-label">مدارک و مستندات قابل استناد</div>
+            <p className="qualification-evidence-note"><ShieldCheck size={15}/> فایل‌ها به‌صورت خصوصی ذخیره می‌شوند. فرمت مجاز PDF، JPG، PNG و WEBP و حداکثر حجم هر فایل ۱۰ مگابایت است. مدارک باید خوانا، معتبر و متعلق به متقاضی یا مجموعه باشند.</p>
+            <div className="qualification-doc-grid">
+              {slots.map(slot => {
+                const existing = documents.find(doc => doc.documentType === slot.type);
+                const busyUpload = uploading.includes(slot.type);
+                return <label className={'qualification-doc-slot ' + (existing ? 'has-file' : '')} key={slot.type}>
+                  <span className="qualification-doc-icon">{busyUpload ? <LoaderCircle className="spin" size={18}/> : existing ? <CheckCircle2 size={18}/> : <UploadCloud size={18}/>}</span>
+                  <span className="qualification-doc-copy"><b>{documentLabels[slot.type]}{slot.required && <i> *</i>}</b><small>{existing ? existing.fileName : slot.hint || 'انتخاب فایل برای بارگذاری'}</small>
+                    {existing && <em>{existing.verificationStatus === 'verified' ? 'تأییدشده در نسخه قبلی' : 'بارگذاری‌شده؛ در انتظار بررسی'}</em>}
+                  </span>
+                  <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" disabled={busy || busyUpload} onChange={event => void uploadDocument(slot.type,event)}/>
+                </label>;
+              })}
+            </div>
+            {missingLocalRequired.length > 0 && <small className="qualification-validation-hint">مدارک ستاره‌دار الزامی هستند.</small>}
+            {modalRole === 'producer' && !hasProducerLandProof && <small className="qualification-validation-hint">حداقل یکی از سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری باید بارگذاری شود.</small>}
+            {modalRole === 'business_owner' && details.organizationType !== 'sole_proprietor' && !businessDocsReady && <small className="qualification-validation-hint">برای شرکت یا تعاونی، آگهی ثبت یا مجوز فعالیت الزامی است.</small>}
+            <div className="qualification-form-grid">
+              <TextAreaField label="شرح فعالیت و زمینه همکاری" value={activityDescription} required onChange={setActivityDescription} rows={4} hint="حداقل ۱۰ نویسه؛ توضیح دقیق فعالیت، ظرفیت و محدوده خدمات."/>
+              <TextAreaField label="توضیحات تکمیلی برای مدیریت (اختیاری)" value={applicantNote} onChange={setApplicantNote} rows={2}/>
+            </div>
+            {error && <div className="upgrade-alert error"><XCircle size={16}/>{error}</div>}
+          </div>
+          <footer className="qualification-modal-footer">
+            <p><ShieldCheck size={15}/> {editingRequest ? 'نسخه تأییدشده قبلی تا تصمیم مدیریت معتبر می‌ماند.' : 'ثبت درخواست به معنی صدور مجوز نیست؛ دسترسی فقط پس از تأیید مدیریت فعال می‌شود.'}</p>
+            <div><button type="button" className="qualification-cancel" onClick={closeForm} disabled={busy || uploading.length > 0}>انصراف</button>
+              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady}>
+                {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
+                {busy ? 'در حال ثبت پرونده...' : editingRequest ? 'ثبت نسخه جدید برای تأیید' : 'ارسال پرونده برای بررسی'}
               </button>
-            </article>
-          );
-        })}
-      </div>
-
-      {selectedRole && (
-        <form className="upgrade-form" onSubmit={submit}>
-          <div className="upgrade-section-title">
-            <b>ثبت درخواست: {roleLabels[selectedRole]}</b>
-            <small>اطلاعات فعالیت برای بررسی مدیریت</small>
-          </div>
-          <div className="upgrade-form-grid">
-            <label className="wide">
-              <span>نام مجموعه یا عنوان فعالیت</span>
-              <input value={organizationName} onChange={event => setOrganizationName(event.target.value)} minLength={2} maxLength={160} required placeholder="نام کسب‌وکار، مزرعه یا فعالیت شما"/>
-            </label>
-            {selectedRole !== 'producer' && (
-              <label>
-                <span>نوع شخصیت حقوقی</span>
-                <select value={organizationType} onChange={event => setOrganizationType(event.target.value)}>
-                  <option value="sole_proprietor">شخص حقیقی / کسب‌وکار انفرادی</option>
-                  <option value="company">شرکت</option>
-                  <option value="cooperative">تعاونی</option>
-                </select>
-              </label>
-            )}
-            <label>
-              <span>شناسه ملی (اختیاری)</span>
-              <input value={nationalId} onChange={event => setNationalId(event.target.value)} maxLength={32} placeholder="شناسه ملی یا کد مرتبط"/>
-            </label>
-            <label>
-              <span>کد استان (اختیاری)</span>
-              <input value={provinceCode} onChange={event => setProvinceCode(event.target.value)} maxLength={10}/>
-            </label>
-            <label>
-              <span>کد شهر (اختیاری)</span>
-              <input value={cityCode} onChange={event => setCityCode(event.target.value)} maxLength={10}/>
-            </label>
-            <label className="wide">
-              <span>نشانی محل فعالیت (اختیاری)</span>
-              <input value={address} onChange={event => setAddress(event.target.value)} maxLength={500}/>
-            </label>
-            <label className="wide">
-              <span>شرح فعالیت و زمینه همکاری</span>
-              <textarea value={activityDescription} onChange={event => setActivityDescription(event.target.value)} minLength={10} maxLength={4000} required rows={4} placeholder="نوع فعالیت، ظرفیت، خدمات یا محصولات قابل ارائه را توضیح دهید."/>
-            </label>
-            <label className="wide">
-              <span>توضیحات تکمیلی (اختیاری)</span>
-              <textarea value={applicantNote} onChange={event => setApplicantNote(event.target.value)} maxLength={2000} rows={2}/>
-            </label>
-          </div>
-          <div className="upgrade-form-footer">
-            <p><ShieldCheck size={15}/> ثبت درخواست به‌تنهایی دسترسی ایجاد نمی‌کند. لینک خدمت پس از تأیید و فعال‌شدن مجوز نمایش داده می‌شود.</p>
-            <button type="submit" disabled={busy}>
-              {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
-              {busy ? 'در حال ثبت...' : 'ارسال درخواست'}
-            </button>
-          </div>
+            </div>
+          </footer>
         </form>
-      )}
-
-      {error && <div className="upgrade-alert error"><XCircle size={16}/>{error}</div>}
-      {notice && <div className="upgrade-alert success"><CheckCircle2 size={16}/>{notice}</div>}
-
-      {!!snapshot?.requests.length && (
-        <div className="upgrade-request-history">
-          <div className="upgrade-section-title"><b>سوابق درخواست‌ها</b><small>{snapshot.requests.length} درخواست اخیر</small></div>
-          {snapshot.requests.map(request => (
-            <article className="upgrade-history-row" key={request._id}>
-              <div>
-                <b>{request.organization?.name || 'درخواست مجوز'}</b>
-                <small>{request.requestedRoles.map(role => roleLabels[role] || role).join('، ')}</small>
-                {request.reviewNote && <small className="upgrade-review-note">توضیح مدیریت: {request.reviewNote}</small>}
-              </div>
-              <span className={'upgrade-status ' + request.status}>
-                {request.status === 'approved' ? <CheckCircle2 size={14}/> : request.status === 'rejected' ? <XCircle size={14}/> : <ClipboardList size={14}/>}
-                {statusLabels[request.status] || request.status}
-              </span>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
-  );
+      </section>
+    </div>}
+  </section>;
 }
