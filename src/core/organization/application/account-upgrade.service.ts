@@ -179,7 +179,7 @@ export class AccountUpgradeService {
     const databaseAlias = 'dehaat_' + code.toLowerCase();
     const [organization, tenant] = await Promise.all([
       this.organizations.findOne({ code: code.toLowerCase() }).select('_id').lean().exec(),
-      this.tenants.findOne({ databaseAlias }).select('organizationId').lean().exec(),
+      this.tenants.findOne({ $or: [{ databaseAlias }, { tenantKey: 'dehaat-' + code.toLowerCase() }] }).select('organizationId').lean().exec(),
     ]);
     const sameOrganization = (id: any) => Boolean(organizationId && id && String(id) === organizationId);
     const available = (!organization || sameOrganization(organization._id)) &&
