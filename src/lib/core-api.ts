@@ -1,4 +1,4 @@
-const API_BASE = (process.env.NEXT_PUBLIC_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
+const API_BASE = (process.env.NEXT_PUBLIC_CORE_API_URL || 'http://localhost:6030/api').replace(/\/+$/, '');
 
 export async function coreRequest<T = any>(path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(API_BASE + path, {
