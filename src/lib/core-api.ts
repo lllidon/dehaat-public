@@ -7,7 +7,7 @@ export async function coreRequest<T = any>(path: string, init: RequestInit = {})
     cache: 'no-store',
     headers: {
       Accept: 'application/json',
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init.body && !(init.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...init.headers,
     },
   });
@@ -19,12 +19,44 @@ export async function coreRequest<T = any>(path: string, init: RequestInit = {})
   return payload as T;
 }
 
+export async function coreUpload<T = any>(path: string, formData: FormData): Promise<T> {
+  const response = await fetch(API_BASE + path, {
+    method: 'POST',
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { Accept: 'application/json' },
+    body: formData,
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = payload?.message ?? 'بارگذاری مدرک ناموفق بود.';
+    throw new Error(Array.isArray(message) ? message.join('، ') : String(message));
+  }
+  return payload as T;
+}
+
 export type UpgradeRoleCode = 'producer' | 'business_owner' | 'service_provider' | 'driver' | 'inspector';
+export type AccountUpgradeDocument = {
+  fileId: string;
+  documentType: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  uploadedAt?: string;
+  verificationStatus?: 'pending' | 'verified' | 'rejected';
+  verificationNote?: string;
+};
 export type AccountUpgradeRequest = {
   _id: string;
-  status: 'submitted' | 'under_review' | 'approved' | 'rejected';
+  status: 'submitted' | 'under_review' | 'changes_requested' | 'approved' | 'rejected';
   requestedRoles: UpgradeRoleCode[];
   organization?: { name: string; type: string; provinceCode?: string; cityCode?: string };
+  details: Record<string, any>;
+  documents: AccountUpgradeDocument[];
+  version: number;
+  isAmendment: boolean;
+  amendsRequestId?: string;
   activityDescription: string;
   applicantNote?: string;
   reviewNote?: string;
@@ -37,4 +69,14 @@ export type AccountUpgradeSnapshot = {
   activeRoles: string[];
   workspaceAccess: boolean;
   organizations: Array<{ id: string; name: string; code: string; type: string; status: string }>;
+};
+export type UploadedAccountEvidence = {
+  id: string;
+  documentType: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  sha256: string;
+  uploadedAt: string;
+  verificationStatus: 'pending' | 'verified' | 'rejected';
 };
