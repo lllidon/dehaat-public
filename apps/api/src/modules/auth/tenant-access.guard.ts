@@ -36,7 +36,7 @@ export class TenantAccessGuard implements CanActivate {
       // Never log the token or secret. The JWT library error class/message is
       // sufficient to distinguish an invalid signature from an expired token.
       const reason = error instanceof Error ? error.name + ': ' + error.message : 'Unknown JWT verification error';
-      this.logger.warn('Business access-token verification failed (' + reason + ').');
+      this.logger.error('Business access-token verification failed (' + reason + ').');
       throw new UnauthorizedException('توکن دسترسی معتبر نیست یا منقضی شده است.');
     }
 
