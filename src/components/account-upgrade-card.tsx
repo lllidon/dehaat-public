@@ -311,7 +311,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       </>}
       <div className="qualification-section-label">صلاحیت راننده و محدوده فعالیت</div>
       <Field label="شماره گواهینامه" value={details.driverLicenseNumber} required onChange={v=>setDetail('driverLicenseNumber',v)}/>
-      <Field label="تاریخ اعتبار گواهینامه" type="date" value={details.driverLicenseExpiresAt} onChange={v=>setDetail('driverLicenseExpiresAt',v)}/>
+      <Field label="تاریخ اعتبار گواهینامه" type="date" value={details.driverLicenseExpiresAt} required onChange={v=>setDetail('driverLicenseExpiresAt',v)}/>
       <TextAreaField label="کد استان‌های قابل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)} rows={2}/>
     </>;
     if (selectedRole === 'producer') return <>
