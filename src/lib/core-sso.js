@@ -3,7 +3,7 @@ const CLIENT_ID = import.meta.env.VITE_CORE_OIDC_CLIENT_ID || 'business-panel';
 // Bind the PKCE callback to the origin currently serving this panel.
 // This supports both the Website proxy (localhost:3000) and direct Vite access
 // (localhost:4035) without a stale environment variable sending users elsewhere.
-const PANEL_BASE_PATH = new URL(import.meta.env.BASE_URL, window.location.origin).pathname.replace(/\\/$/, '');
+const PANEL_BASE_PATH = new URL(import.meta.env.BASE_URL, window.location.origin).pathname.replace(/\/$/, '');
 const REDIRECT_URI = new URL(PANEL_BASE_PATH + '/sso/callback', window.location.origin).toString();
 const MEMBER_LOGIN_URL = import.meta.env.VITE_CORE_MEMBER_LOGIN_URL || 'http://localhost:3000/member-login';
 const STORAGE = { verifier: 'dehaat.sso.verifier', state: 'dehaat.sso.state', organization: 'dehaat.sso.organization' };
