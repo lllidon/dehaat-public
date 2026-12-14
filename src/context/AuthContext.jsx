@@ -10,6 +10,9 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [business, setBusiness] = useState(null);
   const [loading, setLoading] = useState(true);
+  // The SSO authorization code is single-use. Share one exchange promise across
+  // React StrictMode's development-only effect replay to prevent double redemption.
+  const ssoCallbackPromise = useRef(null);
 
   const acceptSession = useCallback(async (session) => {
     setTokens(session);
@@ -24,15 +27,25 @@ export function AuthProvider({ children }) {
     async function restore() {
       if (window.location.pathname === SSO_CALLBACK_PATH) {
         try {
-          const { memberAccessToken, organizationCode } = await completeCoreMemberLogin();
-          const session = await api.post('/auth/sso-session', { memberAccessToken, organizationCode }, { auth: false });
-          if (active) await acceptSession(session);
-          window.history.replaceState({}, '', BASE_PATH + '/');
+          if (!ssoCallbackPromise.current) {
+            ssoCallbackPromise.current = (async () => {
+              const { memberAccessToken, organizationCode } = await completeCoreMemberLogin();
+              return api.post('/auth/sso-session', { memberAccessToken, organizationCode }, { auth: false });
+            })();
+          }
+          const session = await ssoCallbackPromise.current;
+          if (active) {
+            await acceptSession(session);
+            window.history.replaceState({}, '', BASE_PATH + '/');
+          }
         } catch (error) {
           clearTokens();
-          if (active) { setUser(null); setBusiness(null); }
-          window.sessionStorage.setItem('dehaat.sso.error', error instanceof Error ? error.message : 'ورود یکپارچه ناموفق بود.');
-          window.history.replaceState({}, '', BASE_PATH + '/login');
+          if (active) {
+            setUser(null);
+            setBusiness(null);
+            window.sessionStorage.setItem('dehaat.sso.error', error instanceof Error ? error.message : 'ورود یکپارچه ناموفق بود.');
+            window.history.replaceState({}, '', BASE_PATH + '/login');
+          }
         } finally { if (active) setLoading(false); }
         return;
       }
