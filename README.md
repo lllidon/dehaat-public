@@ -46,9 +46,10 @@ Business Panel برای فروشگاه‌ها، بنکداران، عمده‌ف
 
 - برنامه با Vite base برابر /workspace/business/ ساخته می‌شود.
 - مسیر عمومی ورود از وب‌سایت دهات /workspace/business است؛ وب‌سایت درخواست‌ها را server-side به این برنامه rewrite می‌کند.
-- بازگشت PKCE به‌صورت خودکار از origin فعلی پنل ساخته می‌شود: هنگام ورود از وب‌سایت، callback برابر `http://localhost:3000/workspace/business/sso/callback` و هنگام اجرای مستقیم پنل، برابر `http://localhost:4035/workspace/business/sso/callback` است.
-- ورود مرکزی از /member-login وب‌سایت عبور می‌کند؛ توکن هویت مرکزی در URL یا localStorage مشترک ذخیره نمی‌شود.
-- نیازی به تنظیم `VITE_CORE_OIDC_REDIRECT_URI` نیست؛ این متغیر نباید origin ثابت و اشتباه را به جریان SSO تحمیل کند.
+- آدرس بازگشت PKCE ابتدا از `VITE_CORE_OIDC_REDIRECT_URI` خوانده می‌شود؛ اگر تنظیم نشده باشد، از origin فعلی پنل و base path ساخته می‌شود.
+- برای ورود از طریق وب‌سایت، callback برابر `http://localhost:3000/workspace/business/sso/callback` و برای ورود مستقیم به پنل روی پورت 4035، برابر `http://localhost:4035/workspace/business/sso/callback` تنظیم شود.
+- ورود مرکزی از `VITE_CORE_MEMBER_LOGIN_URL` وب‌سایت عبور می‌کند؛ در هر دو حالت می‌تواند `http://localhost:3000/member-login` باشد. توکن هویت مرکزی در URL یا localStorage مشترک ذخیره نمی‌شود.
+- مقدار `VITE_CORE_OIDC_REDIRECT_URI` باید دقیقاً در `CORE_OIDC_CLIENTS` هسته ثبت شده باشد.
 - آدرس پنل مستقل نباید در رابط مشتری نمایش داده شود.
 
 
