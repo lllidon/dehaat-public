@@ -237,7 +237,9 @@ export default function MemberAccessManagement({ session, language }: { session:
       <div className="producer-review-list">{accountUpgrades.map(row=>{
         const role = row.requestedRoles?.[0] || '';
         const details = row.details || {};
+        const previousDetails = row.previousVersion?.details || {};
         const detailEntries = Object.entries(details).filter(([key]) => !['siteName','siteProvinceCode','siteCityCode','siteAddress','latitude','longitude','areaHectares'].includes(key));
+        const changedKeys = [...new Set([...Object.keys(previousDetails), ...Object.keys(details)])].filter(key => JSON.stringify(previousDetails[key]) !== JSON.stringify(details[key]));
         const sites = Array.isArray(details.sites) ? details.sites : [];
         return <article className="qualification-review-card" key={row._id}>
           <div className="qualification-review-main">
@@ -252,6 +254,10 @@ export default function MemberAccessManagement({ session, language }: { session:
               {detailEntries.map(([key,value])=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><b>{qualificationValue(value)}</b></div>)}
               {sites.map((site:any,index:number)=><div key={'site-'+index}><small>محل تولید {index+1}</small><b>{[site.name,site.provinceCode,site.cityCode,site.areaHectares ? site.areaHectares+' هکتار' : '',site.latitude && site.longitude ? site.latitude+', '+site.longitude : ''].filter(Boolean).join(' · ')}</b></div>)}
             </div>
+            {row.isAmendment && <div className="qualification-version-diff">
+              <b>مقایسه با نسخه قبلی</b>
+              {changedKeys.length ? changedKeys.map(key=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><span>{qualificationValue(previousDetails[key])}</span><em>←</em><strong>{qualificationValue(details[key])}</strong></div>) : <small>فیلد ساختاریافته‌ای تغییر نکرده است؛ مدارک یا توضیحات پرونده را بررسی کنید.</small>}
+            </div>}
             <p>{row.activityDescription || 'بدون شرح فعالیت'}</p>
             {row.applicantNote && <small>توضیح متقاضی: {row.applicantNote}</small>}
             {row.reviewNote && <small className="qualification-review-note">نظر قبلی مدیریت: {row.reviewNote}</small>}
