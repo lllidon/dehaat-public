@@ -14,7 +14,7 @@ import {
 } from './dto/customer-auth.dto';
 
 const COOKIE_NAME = 'dehaat_customer_session';
-const COOKIE_PATH = '/api/customer/auth';
+const COOKIE_PATH = '/api/customer';
 const MEMBER_COOKIE_NAME = 'dehaat_member_session';
 const MEMBER_COOKIE_PATH = '/api/identity/member';
 
@@ -172,6 +172,7 @@ export class CustomerAuthController {
   logout(@Res({ passthrough: true }) response: Response) {
     const { maxAge: _maxAge, ...clearOptions } = this.cookieOptions();
     response.clearCookie(COOKIE_NAME, clearOptions);
+    response.clearCookie(COOKIE_NAME, { ...clearOptions, path: '/api/customer/auth' });
     response.clearCookie(MEMBER_COOKIE_NAME, { ...clearOptions, path: MEMBER_COOKIE_PATH });
     return { success: true };
   }
