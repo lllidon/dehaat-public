@@ -47,25 +47,25 @@ const documentSlots: Record<UpgradeRoleCode, Array<{ type: string; required?: bo
     { type: 'vehicle_card_front', required: true }, { type: 'vehicle_card_back', required: true },
     { type: 'driver_license_front', required: true }, { type: 'driver_license_back', required: true },
     { type: 'vehicle_insurance', required: true }, { type: 'vehicle_technical_inspection', hint: 'در صورت الزام یا وجود معاینه فنی' },
-    { type: 'vehicle_ownership' },
+    { type: 'vehicle_ownership' }, { type: 'other_supporting_document' },
   ],
   producer: [
     { type: 'site_photo', required: true },
     { type: 'land_ownership', hint: 'یکی از سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری لازم است.' },
-    { type: 'land_lease' }, { type: 'farm_permit' }, { type: 'production_certificate' },
+    { type: 'land_lease' }, { type: 'farm_permit' }, { type: 'production_certificate' }, { type: 'other_supporting_document' },
   ],
   inspector: [
     { type: 'national_id_front', required: true }, { type: 'national_id_back', required: true },
-    { type: 'education_certificate', required: true }, { type: 'professional_license' }, { type: 'course_certificate' },
+    { type: 'education_certificate', required: true }, { type: 'professional_license' }, { type: 'course_certificate' }, { type: 'other_supporting_document' },
   ],
   service_provider: [
     { type: 'resume', required: true }, { type: 'course_certificate' },
-    { type: 'education_certificate' }, { type: 'professional_license' }, { type: 'work_sample' },
+    { type: 'education_certificate' }, { type: 'professional_license' }, { type: 'work_sample' }, { type: 'other_supporting_document' },
   ],
   business_owner: [
     { type: 'representative_identity', required: true },
     { type: 'company_registration', hint: 'برای شرکت و تعاونی الزامی است.' },
-    { type: 'latest_gazette' }, { type: 'business_license' }, { type: 'tax_certificate' }, { type: 'premises_evidence' },
+    { type: 'latest_gazette' }, { type: 'business_license' }, { type: 'tax_certificate' }, { type: 'premises_evidence' }, { type: 'other_supporting_document' },
   ],
 };
 
