@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { IdentityModule } from '../identity/identity.module';
+import { CatalogModule } from '../catalog/catalog.module';
 import { MemberAccessGuard } from '../identity/presentation/http/guards/member-access.guard';
 import { CoreIntegrationGuard } from '../../platform/http/guards/core-integration.guard';
 import {
@@ -11,6 +12,7 @@ import { OrganizationApplicationIntegrationController, OrganizationReviewControl
 import { MemberOrganizationsController } from './presentation/http/member-organizations.controller';
 import { AccountUpgradeRequestRecord, AccountUpgradeRequestSchema } from './infrastructure/persistence/account-upgrade.schema';
 import { AccountUpgradeService } from './application/account-upgrade.service';
+import { AccountUpgradeDocumentStorage } from './application/account-upgrade-document.storage';
 import { CustomerAccountUpgradeController } from './presentation/http/account-upgrade.controller';
 import { PanelAccountUpgradeController } from './presentation/http/account-upgrade-admin.controller';
 import { RoleRecord, RoleSchema, CustomerRoleRecord, CustomerRoleSchema } from '../identity/infrastructure/persistence/iam.schema';
@@ -21,6 +23,7 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
 @Module({
   imports: [
     IdentityModule,
+    CatalogModule,
     MongooseModule.forFeature([
       { name: OrganizationRecord.name, schema: OrganizationSchema },
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
@@ -34,7 +37,7 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
     ]),
   ],
   controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController, CustomerAccountUpgradeController, PanelAccountUpgradeController],
-  providers: [MemberAccessGuard, PanelAccessGuard, CoreIntegrationGuard, AccountUpgradeService],
+  providers: [MemberAccessGuard, PanelAccessGuard, CoreIntegrationGuard, AccountUpgradeService, AccountUpgradeDocumentStorage],
   exports: [MongooseModule],
 })
 export class OrganizationModule {}

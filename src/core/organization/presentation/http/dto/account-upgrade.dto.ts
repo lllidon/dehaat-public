@@ -1,11 +1,23 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsOptional, IsString, Length, MaxLength, Matches } from 'class-validator';
+import {
+  ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsIn, IsMongoId, IsObject,
+  IsOptional, IsString, Length, MaxLength, Matches,
+} from 'class-validator';
 
-const requestedRoleCodes = ['producer', 'business_owner', 'service_provider', 'driver', 'inspector'];
+export const requestedRoleCodes = ['producer', 'business_owner', 'service_provider', 'driver', 'inspector'];
+export const accountUpgradeDocumentTypes = [
+  'vehicle_card_front', 'vehicle_card_back', 'driver_license_front', 'driver_license_back',
+  'vehicle_insurance', 'vehicle_technical_inspection', 'vehicle_ownership',
+  'land_ownership', 'land_lease', 'farm_permit', 'site_photo', 'production_certificate',
+  'national_id_front', 'national_id_back', 'education_certificate', 'professional_license',
+  'resume', 'course_certificate', 'work_sample', 'company_registration', 'latest_gazette',
+  'business_license', 'tax_certificate', 'representative_identity', 'premises_evidence',
+  'other_supporting_document',
+];
 
 export class CreateAccountUpgradeDto {
   @ApiProperty({ type: [String], enum: requestedRoleCodes, example: ['producer'] })
-  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(5) @ArrayUnique() @IsIn(requestedRoleCodes, { each: true })
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(1) @ArrayUnique() @IsIn(requestedRoleCodes, { each: true })
   requestedRoles!: string[];
 
   @ApiProperty({ maxLength: 160 })
@@ -36,15 +48,37 @@ export class CreateAccountUpgradeDto {
   @IsString() @Length(10, 4000)
   activityDescription!: string;
 
+  @ApiProperty({ type: Object, description: 'Role-specific structured application fields.' })
+  @IsObject()
+  details!: Record<string, unknown>;
+
+  @ApiPropertyOptional({ type: [String], description: 'IDs of uploaded evidence documents.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @ArrayUnique() @IsMongoId({ each: true })
+  documentIds?: string[];
+
+  @ApiPropertyOptional({ description: 'Approved request ID when submitting an amendment.' })
+  @IsOptional() @IsMongoId()
+  amendsRequestId?: string;
+
   @ApiPropertyOptional({ maxLength: 2000 })
   @IsOptional() @IsString() @MaxLength(2000)
   applicantNote?: string;
 }
 
+export class UploadAccountUpgradeDocumentDto {
+  @ApiProperty({ enum: requestedRoleCodes })
+  @IsIn(requestedRoleCodes)
+  roleCode!: string;
+
+  @ApiProperty({ enum: accountUpgradeDocumentTypes })
+  @IsIn(accountUpgradeDocumentTypes)
+  documentType!: string;
+}
+
 export class ReviewAccountUpgradeDto {
-  @ApiProperty({ enum: ['approved', 'rejected'] })
-  @IsIn(['approved', 'rejected'])
-  decision!: 'approved' | 'rejected';
+  @ApiProperty({ enum: ['approved', 'rejected', 'changes_requested'] })
+  @IsIn(['approved', 'rejected', 'changes_requested'])
+  decision!: 'approved' | 'rejected' | 'changes_requested';
 
   @ApiPropertyOptional({ maxLength: 1500 })
   @IsOptional() @IsString() @MaxLength(1500)
