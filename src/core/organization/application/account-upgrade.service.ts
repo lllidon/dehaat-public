@@ -599,8 +599,12 @@ export class AccountUpgradeService {
       ).lean().exec();
       if (!reviewed) throw new ConflictException('ثبت نتیجه بررسی درخواست ناموفق بود.');
       return reviewed;
-    } catch (error) {
+    } catch (error: any) {
       await this.requests.updateOne({ _id: request._id, status: 'under_review' }, { $set: { status: 'submitted' } }).exec();
+      const duplicateKey = Object.keys(error?.keyPattern ?? {})[0];
+      if (error?.code === 11000 && ['code', 'tenantKey', 'databaseAlias'].includes(duplicateKey)) {
+        throw new ConflictException('این کد کسب‌وکار هم‌زمان به سازمان دیگری اختصاص یافت؛ کد دیگری انتخاب کنید.');
+      }
       throw error;
     }
   }
