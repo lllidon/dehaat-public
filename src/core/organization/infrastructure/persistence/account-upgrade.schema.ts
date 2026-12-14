@@ -23,6 +23,7 @@ export class AccountUpgradeRequestRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) organizationId?: Types.ObjectId | null;
   @Prop({ required: true, enum: ['submitted', 'under_review', 'approved', 'rejected'], default: 'submitted', index: true }) status!: string;
   @Prop({ type: String, trim: true, select: false }) activeRequestKey?: string;
+  @Prop({ type: [String], select: false }) activeRoleKeys?: string[];
   @Prop({ type: MongoSchema.Types.ObjectId, default: null }) reviewedBy?: Types.ObjectId | null;
   @Prop({ type: Date, default: null }) reviewedAt?: Date | null;
   @Prop({ trim: true, maxlength: 1500 }) reviewNote?: string;
@@ -34,3 +35,4 @@ export class AccountUpgradeRequestRecord {
 export const AccountUpgradeRequestSchema = SchemaFactory.createForClass(AccountUpgradeRequestRecord);
 AccountUpgradeRequestSchema.index({ customerId: 1, createdAt: -1 }, { name: 'account_upgrade_customer_history' });
 AccountUpgradeRequestSchema.index({ activeRequestKey: 1 }, { unique: true, sparse: true, name: 'uniq_active_account_upgrade_request' });
+AccountUpgradeRequestSchema.index({ activeRoleKeys: 1 }, { unique: true, sparse: true, name: 'uniq_active_account_upgrade_role_request' });
