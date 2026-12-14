@@ -9,6 +9,7 @@ import {
   coreRequest, coreUpload, type AccountUpgradeDocument, type AccountUpgradeRequest,
   type AccountUpgradeSnapshot, type UpgradeRoleCode, type UploadedAccountEvidence,
 } from '@/lib/core-api';
+import AddressMapPicker, { type GeoPoint } from './address-map-picker';
 
 const roleOptions: Array<{ code: UpgradeRoleCode; title: string; description: string; icon: typeof Building2 }> = [
   { code: 'producer', title: 'تولید و عرضه محصولات', description: 'کشاورز، باغدار، دامدار یا واحد تولیدی', icon: Wheat },
@@ -70,6 +71,13 @@ const documentSlots: Record<UpgradeRoleCode, Array<{ type: string; required?: bo
 };
 
 type RoleState = 'active' | 'pending' | 'changes_requested' | 'rejected' | 'available';
+type GeographyOption = { code: string; name: string; latitude?: number; longitude?: number };
+function toGeoPoint(latitude: unknown, longitude: unknown): GeoPoint | undefined {
+  if (latitude === '' || longitude === '' || latitude == null || longitude == null) return undefined;
+  const lat = Number(latitude); const lng = Number(longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined;
+  return { type: 'Point', coordinates: [lng, lat] };
+}
 type ModalFieldProps = { label: string; value: string | number; onChange: (value: string) => void; type?: string; required?: boolean; placeholder?: string; min?: number; max?: number; step?: number; wide?: boolean; hint?: string };
 function Field({ label, value, onChange, type = 'text', required, placeholder, min, max, step, wide, hint }: ModalFieldProps) {
   return <label className={wide ? 'qualification-field wide' : 'qualification-field'}>
@@ -98,7 +106,7 @@ function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
   if (role === 'producer') return { producerKind: '', productCategoryCodes: '', siteName: '', siteProvinceCode: '', siteCityCode: '', siteAddress: '', latitude: '', longitude: '', areaHectares: '', annualCapacity: '', capacityUnitCode: 'kg', productionMethods: '', harvestMonths: '' };
   if (role === 'inspector') return { nationalId: '', birthDate: '', educationLevel: '', fieldOfStudy: '', experienceYears: '', specialties: '', professionalLicenseNumber: '', licenseIssuer: '', licenseExpiresAt: '', serviceProvinceCodes: '', serviceCityCodes: '' };
   if (role === 'service_provider') return { serviceCategoryCodes: '', resumeSummary: '', yearsExperience: '', skills: '', serviceProvinceCodes: '', serviceCityCodes: '', projects: '', education: '' };
-  return { legalName: '', organizationType: 'company', nationalId: '', registrationNumber: '', registrationDate: '', economicCode: '', representativeName: '', representativeNationalId: '', productCategoryCodes: '', productCodes: '', annualSupplyCapacity: '', capacityUnitCode: 'kg', branchCount: '1', serviceProvinceCodes: '', website: '' };
+  return { legalName: '', organizationType: 'company', nationalId: '', registrationNumber: '', registrationDate: '', economicCode: '', officeLatitude: '', officeLongitude: '', warehouseSameAsOffice: 'true', warehouseProvinceCode: '', warehouseCityCode: '', warehouseAddress: '', warehouseLatitude: '', warehouseLongitude: '', representativeName: '', representativeNationalId: '', productCategoryCodes: '', productCodes: '', annualSupplyCapacity: '', capacityUnitCode: 'kg', branchCount: '1', serviceProvinceCodes: '', website: '' };
 }
 function splitList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : String(value ?? '').split(/[،,]/).map(item => item.trim()).filter(Boolean);
@@ -138,13 +146,15 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [provinces, setProvinces] = useState<Array<{ code: string; name: string }>>([]);
-  const [cities, setCities] = useState<Array<{ code: string; name: string }>>([]);
+  const [provinces, setProvinces] = useState<GeographyOption[]>([]);
+  const [cities, setCities] = useState<GeographyOption[]>([]);
+  const [officeCities, setOfficeCities] = useState<GeographyOption[]>([]);
+  const [warehouseCities, setWarehouseCities] = useState<GeographyOption[]>([]);
   const [productCategories, setProductCategories] = useState<ProductCategoryOption[]>([]);
 
   useEffect(() => {
     let active = true;
-    coreRequest<Array<{ code: string; name: string }>>('/geography/provinces').then(data => {
+    coreRequest<GeographyOption[]>('/geography/provinces').then(data => {
       if (active) setProvinces(Array.isArray(data) ? data : []);
     }).catch(() => { if (active) setProvinces([]); });
     return () => { active = false; };
@@ -159,11 +169,28 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   useEffect(() => {
     let active = true;
     if (!details.siteProvinceCode) { setCities([]); return () => { active = false; }; }
-    coreRequest<Array<{ code: string; name: string }>>('/geography/provinces/' + encodeURIComponent(String(details.siteProvinceCode)) + '/cities').then(data => {
+    coreRequest<GeographyOption[]>('/geography/provinces/' + encodeURIComponent(String(details.siteProvinceCode)) + '/cities').then(data => {
       if (active) setCities(Array.isArray(data) ? data : []);
     }).catch(() => { if (active) setCities([]); });
     return () => { active = false; };
   }, [details.siteProvinceCode]);
+
+  useEffect(() => {
+    let active = true;
+    if (!provinceCode) { setOfficeCities([]); return () => { active = false; }; }
+    coreRequest<GeographyOption[]>('/geography/provinces/' + encodeURIComponent(provinceCode) + '/cities').then(data => {
+      if (active) setOfficeCities(Array.isArray(data) ? data : []);
+    }).catch(() => { if (active) setOfficeCities([]); });
+    return () => { active = false; };
+  }, [provinceCode]);
+  useEffect(() => {
+    let active = true;
+    if (!details.warehouseProvinceCode) { setWarehouseCities([]); return () => { active = false; }; }
+    coreRequest<GeographyOption[]>('/geography/provinces/' + encodeURIComponent(String(details.warehouseProvinceCode)) + '/cities').then(data => {
+      if (active) setWarehouseCities(Array.isArray(data) ? data : []);
+    }).catch(() => { if (active) setWarehouseCities([]); });
+    return () => { active = false; };
+  }, [details.warehouseProvinceCode]);
 
   const latestByRole = useMemo(() => {
     const map = new Map<UpgradeRoleCode, AccountUpgradeRequest>();
@@ -301,7 +328,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       : selectedRole === 'producer' ? ['latitude','longitude','areaHectares','annualCapacity']
       : selectedRole === 'inspector' ? ['experienceYears']
       : selectedRole === 'service_provider' ? ['yearsExperience']
-      : ['annualSupplyCapacity','branchCount'];
+      : selectedRole === 'business_owner'
+        ? ['annualSupplyCapacity','branchCount','officeLatitude','officeLongitude', ...(result.warehouseSameAsOffice === 'true' ? [] : ['warehouseLatitude','warehouseLongitude'])]
+        : ['annualSupplyCapacity','branchCount'];
     for (const key of numberKeys) {
       if (result[key] === '' || result[key] == null) delete result[key];
       else result[key] = Number(result[key]);
@@ -309,6 +338,12 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
     if (selectedRole === 'driver') {
       result.refrigerated = result.refrigerated === 'true';
       result.insulated = result.insulated === 'true';
+    }
+    if (selectedRole === 'business_owner') {
+      result.warehouseSameAsOffice = result.warehouseSameAsOffice === 'true';
+      if (result.warehouseSameAsOffice) {
+        for (const key of ['warehouseProvinceCode','warehouseCityCode','warehouseAddress','warehouseLatitude','warehouseLongitude']) delete result[key];
+      }
     }
     if (selectedRole === 'producer') {
       result.sites = [{
@@ -429,6 +464,12 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <TextAreaField label="پروژه‌ها و نمونه سوابق قابل استناد" value={details.projects} onChange={v=>setDetail('projects',v)}/>
       <TextAreaField label="تحصیلات و دوره‌های تخصصی" value={details.education} onChange={v=>setDetail('education',v)}/>
     </>;
+    const officeProvince = provinces.find(item => item.code === provinceCode);
+    const officeCity = officeCities.find(item => item.code === cityCode);
+    const warehouseProvince = provinces.find(item => item.code === details.warehouseProvinceCode);
+    const warehouseCity = warehouseCities.find(item => item.code === details.warehouseCityCode);
+    const officeLocation = toGeoPoint(details.officeLatitude, details.officeLongitude);
+    const warehouseLocation = toGeoPoint(details.warehouseLatitude, details.warehouseLongitude);
     return <>
       <div className="qualification-section-label">اطلاعات ثبتی و حقوقی</div>
       <Field label="نام رسمی شرکت یا واحد اقتصادی" value={details.legalName} required onChange={v=>setDetail('legalName',v)}/>
@@ -439,6 +480,31 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <Field label="شماره ثبت" value={details.registrationNumber} required={details.organizationType !== 'sole_proprietor'} onChange={v=>setDetail('registrationNumber',v)}/>
       <Field label="تاریخ ثبت" type="date" value={details.registrationDate} onChange={v=>setDetail('registrationDate',v)}/>
       <Field label="شناسه اقتصادی / مالیاتی" value={details.economicCode} onChange={v=>setDetail('economicCode',v)}/>
+      <div className="qualification-section-label">نشانی دفتر کسب‌وکار و موقعیت جغرافیایی</div>
+      <SelectField label="استان دفتر" value={provinceCode} required onChange={v=>{setProvinceCode(v);setCityCode('');setDetail('officeLatitude','');setDetail('officeLongitude','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
+      <SelectField label="شهر دفتر" value={cityCode} required disabled={!provinceCode || officeCities.length===0} onChange={v=>{setCityCode(v);setDetail('officeLatitude','');setDetail('officeLongitude','');}} options={officeCities.map(item=>[item.code,item.name] as [string,string])}/>
+      <Field label="نشانی کامل دفتر" value={address} required wide onChange={setAddress}/>
+      <div className="qualification-map-field wide">
+        <div className="qualification-map-heading"><b>موقعیت دقیق دفتر روی نقشه <i>*</i></b><small>پس از انتخاب استان و شهر، نقشه روی شهر متمرکز می‌شود. نقطه دقیق محل دفتر را انتخاب کنید.</small></div>
+        <AddressMapPicker cityKey={provinceCode+':'+cityCode} centerLatitude={officeCity?.latitude} centerLongitude={officeCity?.longitude} fallbackLatitude={officeProvince?.latitude} fallbackLongitude={officeProvince?.longitude} zoom={Number.isFinite(officeCity?.latitude)&&Number.isFinite(officeCity?.longitude)?14:9} location={officeLocation} disabled={!cityCode} onChange={point=>{setDetail('officeLatitude',point.coordinates[1].toFixed(6));setDetail('officeLongitude',point.coordinates[0].toFixed(6));}}/>
+        {!cityCode&&<small className="qualification-map-help">برای فعال شدن نقشه ابتدا استان و شهر دفتر را انتخاب کنید.</small>}
+        {cityCode&&!officeLocation&&<small className="qualification-map-help">برای ثبت پرونده، انتخاب نقطه دقیق دفتر روی نقشه الزامی است.</small>}
+      </div>
+      <div className="qualification-section-label">انبار بارگیری</div>
+      <SelectField label="محل انبار بارگیری" value={details.warehouseSameAsOffice} required onChange={v=>setDetail('warehouseSameAsOffice',v)} options={[
+        ['true','همان آدرس دفتر'],['false','آدرس انبار متفاوت است'],
+      ]}/>
+      {details.warehouseSameAsOffice === 'false' && <>
+        <SelectField label="استان انبار" value={details.warehouseProvinceCode} required onChange={v=>{setDetail('warehouseProvinceCode',v);setDetail('warehouseCityCode','');setDetail('warehouseLatitude','');setDetail('warehouseLongitude','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
+        <SelectField label="شهر انبار" value={details.warehouseCityCode} required disabled={!details.warehouseProvinceCode || warehouseCities.length===0} onChange={v=>{setDetail('warehouseCityCode',v);setDetail('warehouseLatitude','');setDetail('warehouseLongitude','');}} options={warehouseCities.map(item=>[item.code,item.name] as [string,string])}/>
+        <Field label="نشانی کامل انبار بارگیری" value={details.warehouseAddress} required wide onChange={v=>setDetail('warehouseAddress',v)}/>
+        <div className="qualification-map-field wide">
+          <div className="qualification-map-heading"><b>موقعیت دقیق انبار روی نقشه <i>*</i></b><small>نقطه واقعی محل بارگیری را انتخاب کنید؛ این مختصات برای مسیریابی رانندگان استفاده می‌شود.</small></div>
+          <AddressMapPicker cityKey={details.warehouseProvinceCode+':'+details.warehouseCityCode} centerLatitude={warehouseCity?.latitude} centerLongitude={warehouseCity?.longitude} fallbackLatitude={warehouseProvince?.latitude} fallbackLongitude={warehouseProvince?.longitude} zoom={Number.isFinite(warehouseCity?.latitude)&&Number.isFinite(warehouseCity?.longitude)?14:9} location={warehouseLocation} disabled={!details.warehouseCityCode} onChange={point=>{setDetail('warehouseLatitude',point.coordinates[1].toFixed(6));setDetail('warehouseLongitude',point.coordinates[0].toFixed(6));}}/>
+          {!details.warehouseCityCode&&<small className="qualification-map-help">برای فعال شدن نقشه ابتدا استان و شهر انبار را انتخاب کنید.</small>}
+          {details.warehouseCityCode&&!warehouseLocation&&<small className="qualification-map-help">انتخاب نقطه دقیق انبار روی نقشه الزامی است.</small>}
+        </div>
+      </>}
       <div className="qualification-section-label">نماینده، محصولات و ظرفیت فعالیت</div>
       <Field label="نام مدیر یا نماینده قانونی" value={details.representativeName} required onChange={v=>setDetail('representativeName',v)}/>
       <Field label="کد ملی نماینده" value={details.representativeNationalId} onChange={v=>setDetail('representativeNationalId',v)}/>
@@ -460,6 +526,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const roleSpecificReady = modalRole !== 'producer' || hasProducerLandProof;
   const businessDocsReady = modalRole !== 'business_owner' || details.organizationType === 'sole_proprietor' || hasBusinessRegistration;
   const businessCodeReady = modalRole !== 'business_owner' || Boolean(editingRequest) || /^[A-Z]{4}$/.test(requestedBusinessCode.trim().toUpperCase());
+  const businessLocationReady = modalRole !== 'business_owner' || Boolean(provinceCode && cityCode && address.trim() && String(details.officeLatitude ?? '').trim() && String(details.officeLongitude ?? '').trim());
+  const businessWarehouseReady = modalRole !== 'business_owner' || details.warehouseSameAsOffice === 'true' || Boolean(details.warehouseProvinceCode && details.warehouseCityCode && String(details.warehouseAddress ?? '').trim() && String(details.warehouseLatitude ?? '').trim() && String(details.warehouseLongitude ?? '').trim());
   const categorySelectionReady = (modalRole !== 'producer' && modalRole !== 'business_owner') || (productCategories.length > 0 && splitList(details.productCategoryCodes).length > 0);
 
   return <section className="upgrade-card">
@@ -523,9 +591,11 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
                 <small>این کد پیشنهادی شماست؛ مدیریت دهات پس از بررسی یکتایی آن را تأیید یا اصلاح می‌کند. پس از تخصیص، کد ثابت خواهد بود.</small>
               </label>}
               {modalRole === 'business_owner' && editingRequest && <small className="qualification-validation-hint">شناسه نهایی کسب‌وکار پس از تخصیص توسط مدیریت ثابت است و در ویرایش پرونده تغییر نمی‌کند.</small>}
-              <Field label="کد استان" value={provinceCode} onChange={setProvinceCode}/>
-              <Field label="کد شهر" value={cityCode} onChange={setCityCode}/>
-              <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
+              {modalRole !== 'business_owner' && <>
+                <Field label="کد استان" value={provinceCode} onChange={setProvinceCode}/>
+                <Field label="کد شهر" value={cityCode} onChange={setCityCode}/>
+                <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
+              </>}
             </div>
             <div className="qualification-form-grid">{renderRoleFields()}</div>
             <div className="qualification-section-label">مدارک و مستندات قابل استناد</div>
@@ -548,6 +618,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
             {modalRole === 'business_owner' && details.organizationType !== 'sole_proprietor' && !businessDocsReady && <small className="qualification-validation-hint">برای شرکت یا تعاونی، آگهی ثبت یا مجوز فعالیت الزامی است.</small>}
             {(modalRole === 'producer' || modalRole === 'business_owner') && !categorySelectionReady && <small className="qualification-validation-hint">حداقل یک دسته‌بندی فعال از فهرست مرکزی انتخاب کنید.</small>}
             {modalRole === 'business_owner' && !businessCodeReady && <small className="qualification-validation-hint">اختصار کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد؛ مانند EAGL.</small>}
+            {modalRole === 'business_owner' && !businessLocationReady && <small className="qualification-validation-hint">استان، شهر، نشانی و نقطه دقیق دفتر روی نقشه الزامی است.</small>}
+            {modalRole === 'business_owner' && !businessWarehouseReady && <small className="qualification-validation-hint">برای انبار متفاوت، استان، شهر، نشانی و نقطه دقیق انبار روی نقشه را تکمیل کنید.</small>}
             <div className="qualification-form-grid">
               <TextAreaField label="شرح فعالیت و زمینه همکاری" value={activityDescription} required onChange={setActivityDescription} rows={4} hint="حداقل ۱۰ نویسه؛ توضیح دقیق فعالیت، ظرفیت و محدوده خدمات."/>
               <TextAreaField label="توضیحات تکمیلی برای مدیریت (اختیاری)" value={applicantNote} onChange={setApplicantNote} rows={2}/>
@@ -557,7 +629,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
           <footer className="qualification-modal-footer">
             <p><ShieldCheck size={15}/> {editingRequest ? 'نسخه تأییدشده قبلی تا تصمیم مدیریت معتبر می‌ماند.' : 'ثبت درخواست به معنی صدور مجوز نیست؛ دسترسی فقط پس از تأیید مدیریت فعال می‌شود.'}</p>
             <div><button type="button" className="qualification-cancel" onClick={closeForm} disabled={busy || uploading.length > 0}>انصراف</button>
-              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady}>
+              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady || !businessLocationReady || !businessWarehouseReady}>
                 {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
                 {busy ? 'در حال ثبت پرونده...' : editingRequest ? 'ثبت نسخه جدید برای تأیید' : 'ارسال پرونده برای بررسی'}
               </button>
