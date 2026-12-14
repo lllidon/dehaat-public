@@ -175,6 +175,7 @@ export class AccountUpgradeService {
   async checkBusinessCodeAvailability(rawCode: string, organizationId?: string) {
     const code = String(rawCode ?? '').trim().toUpperCase();
     if (!/^[A-Z]{4}$/.test(code)) throw new BadRequestException('کد کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
+    if (organizationId && !Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان برای بررسی کد معتبر نیست.');
     const databaseAlias = 'dehaat_' + code.toLowerCase();
     const [organization, tenant] = await Promise.all([
       this.organizations.findOne({ code: code.toLowerCase() }).select('_id').lean().exec(),
