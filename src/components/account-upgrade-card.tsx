@@ -54,6 +54,7 @@ export default function AccountUpgradeCard({
   const isPending = latest?.status === 'submitted' || latest?.status === 'under_review';
 
   function toggleRole(code: UpgradeRoleCode) {
+    if (snapshot?.activeRoles.includes(code)) return;
     setRoles(current => current.includes(code) ? current.filter(item => item !== code) : [...current, code]);
   }
 
@@ -143,13 +144,14 @@ export default function AccountUpgradeCard({
             <small>امکان انتخاب چند مورد وجود دارد.</small>
           </div>
           <div className="upgrade-role-grid">
-            {roleOptions.map(({ code, title, description, icon: Icon }) => (
-              <label className={'upgrade-role-option ' + (roles.includes(code) ? 'selected' : '')} key={code}>
-                <input type="checkbox" checked={roles.includes(code)} onChange={() => toggleRole(code)}/>
+            {roleOptions.map(({ code, title, description, icon: Icon }) => {
+              const active = snapshot?.activeRoles.includes(code) ?? false;
+              return <label className={'upgrade-role-option ' + (roles.includes(code) || active ? 'selected' : '')} key={code}>
+                <input type="checkbox" checked={roles.includes(code) || active} disabled={active} onChange={() => toggleRole(code)}/>
                 <span className="upgrade-role-check"><Icon size={20}/></span>
-                <span className="upgrade-role-copy"><b>{title}</b><small>{description}</small></span>
-              </label>
-            ))}
+                <span className="upgrade-role-copy"><b>{title}</b><small>{active ? 'این دسترسی قبلاً تأیید و فعال شده است.' : description}</small></span>
+              </label>;
+            })}
           </div>
 
           <div className="upgrade-section-title"><b>اطلاعات مجموعه یا فعالیت</b></div>
