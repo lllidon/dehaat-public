@@ -62,6 +62,19 @@ function stringArray(value: unknown, min = 1, max = 100): value is string[] {
   return Array.isArray(value) && value.length >= min && value.length <= max &&
     value.every(item => typeof item === 'string' && item.trim().length > 0 && item.length <= 100);
 }
+function validIranianNationalCode(value: string): boolean {
+  if (!/^\\d{10}$/.test(value) || /^([0-9])\\1{9}$/.test(value)) return false;
+  const sum = value.slice(0, 9).split('').reduce((total, digit, index) => total + Number(digit) * (10 - index), 0);
+  const remainder = sum % 11;
+  const expected = remainder < 2 ? remainder : 11 - remainder;
+  return Number(value[9]) === expected;
+}
+function isValidFutureDate(value: unknown): boolean {
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) return false;
+  const date = new Date(value);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return date >= today;
+}
 function assertOnlyKeys(details: Record<string, unknown>, allowed: string[]) {
   const unknown = Object.keys(details).filter(key => !allowed.includes(key));
   if (unknown.length) throw new BadRequestException('فیلدهای نامعتبر در پرونده وجود دارد: ' + unknown.join('، '));
@@ -78,6 +91,7 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
     if (!textField(d.plateNumber, 5, 24) || !textField(d.driverLicenseNumber, 5, 40)) throw new BadRequestException('شماره پلاک و شماره گواهینامه الزامی است.');
     if (!numberField(d.capacityKg, 1, 100000) || !numberField(d.cargoVolumeM3, 0.1, 500)) throw new BadRequestException('ظرفیت وزنی و حجم فضای بار باید به‌درستی وارد شود.');
     if (typeof d.refrigerated !== 'boolean' || typeof d.insulated !== 'boolean') throw new BadRequestException('وضعیت یخچال‌دار و عایق‌دار بودن خودرو مشخص شود.');
+    if (!isValidFutureDate(d.driverLicenseExpiresAt)) throw new BadRequestException('گواهینامه باید تاریخ اعتبار معتبر و منقضی‌نشده داشته باشد.');
     if (d.refrigerated && (!numberField(d.minTemperatureC, -40, 20) || !numberField(d.maxTemperatureC, -20, 30) || Number(d.minTemperatureC) > Number(d.maxTemperatureC))) {
       throw new BadRequestException('بازه دمایی خودروی یخچال‌دار معتبر نیست.');
     }
@@ -213,6 +227,10 @@ export class AccountUpgradeService {
         requestedRoles: roleCode, status: { $in: ['approved', 'changes_requested', 'rejected'] },
       }).lean().exec();
       if (!previous || (previous.status === 'rejected' && !previous.isAmendment)) throw new ConflictException('فقط پرونده تأییدشده یا در انتظار اصلاح همین خدمت قابل ویرایش است.');
+      const latestVersion = await this.requests.findOne({
+        memberId: memberObjectId, customerId: customerObjectId, requestedRoles: roleCode,
+      }).sort({ createdAt: -1 }).select('_id').lean().exec();
+      if (!latestVersion || String(latestVersion._id) !== String(previous._id)) throw new ConflictException('برای ویرایش باید آخرین نسخه پرونده را انتخاب کنید.');
     }
 
     const activeRoleKeys = [customerId + ':' + roleCode];
