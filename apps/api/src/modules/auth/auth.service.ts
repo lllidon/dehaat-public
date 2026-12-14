@@ -60,7 +60,7 @@ export class AuthService {
   }
 
   async login(input: BusinessLoginDto, userAgent?: string) {
-    if (this.core.isCoreIntegrationEnabled() && Boolean(input.businessId) === Boolean(input.businessCode)) throw new BadRequestException('کد سه‌حرفی کسب‌وکار را وارد کنید.');
+    if (this.core.isCoreIntegrationEnabled() && Boolean(input.businessId) === Boolean(input.businessCode)) throw new BadRequestException('کد چهارحرفی کسب‌وکار را وارد کنید.');
     const descriptor = await this.core.resolveTenant(input.businessId
       ? { businessId: input.businessId }
       : input.businessCode ? { businessCode: input.businessCode } : {});
@@ -80,7 +80,7 @@ export class AuthService {
   async lookupBusiness(input: BusinessLookupDto) {
     if (!this.core.isCoreIntegrationEnabled()) throw new ForbiddenException('در حالت مستقل، انتخاب کسب‌وکار مرکزی غیرفعال است.');
     const identifier = input.identifier.trim();
-    const descriptor = /^[A-Za-z]{3}$/.test(identifier)
+    const descriptor = /^(?:[A-Za-z]{3}|[A-Za-z]{4})$/.test(identifier)
       ? await this.core.resolveTenant({ businessCode: identifier.toUpperCase() })
       : /^[a-f\d]{24}$/i.test(identifier)
         ? await this.core.resolveTenant({ businessId: identifier })
