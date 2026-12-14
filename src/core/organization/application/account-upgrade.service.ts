@@ -296,6 +296,9 @@ export class AccountUpgradeService {
       ? await this.roles.find({ _id: { $in: existingRoleIds } }).select('code').lean().exec()
       : [];
     const hasRole = existingRoles.some(item => item.code === roleCode);
+    if (roleCode === 'business_owner' && !previous && !/^[A-Z]{4}$/.test(String(input.requestedBusinessCode ?? '').trim().toUpperCase())) {
+      throw new BadRequestException('اختصار پیشنهادی کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
+    }
     if (hasRole && !previous) throw new ConflictException('این مجوز از قبل فعال است؛ برای تغییر اطلاعات از گزینه ویرایش پرونده استفاده کنید.');
     if (!hasRole && previous?.status === 'approved' && roleCode !== 'inspector') throw new ConflictException('مجوز این پرونده دیگر فعال نیست و قابل ویرایش نیست.');
 
@@ -351,6 +354,9 @@ export class AccountUpgradeService {
           registrationNumber: (details.registrationNumber as string | undefined) ?? undefined,
           provinceCode: input.provinceCode, cityCode: input.cityCode,
           address: input.address?.trim() || undefined,
+          requestedBusinessCode: roleCode === 'business_owner'
+            ? (String(input.requestedBusinessCode ?? previous?.organization?.requestedBusinessCode ?? '').trim().toUpperCase() || undefined)
+            : undefined,
         },
         details,
         documents,
