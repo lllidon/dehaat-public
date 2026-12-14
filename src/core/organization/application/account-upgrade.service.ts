@@ -191,7 +191,7 @@ export class AccountUpgradeService {
     const roleCode = requestedRoles[0];
     const details = validateRoleDetails(roleCode, input.details);
     const documentIds = [...new Set(input.documentIds ?? [])];
-    const documents = await this.evidence.assertOwnedFiles(member.id, roleCode, documentIds, roleDocumentTypes[roleCode]);
+    const documents = await this.evidence.assertOwnedFiles(member.id, roleCode, documentIds, roleDocumentTypes[roleCode], input.amendsRequestId);
     const presentTypes = new Set(documents.map(document => document.documentType));
     const missingDocuments = requiredDocuments[roleCode].filter(type => !presentTypes.has(type));
     if (roleCode === 'producer' && !['land_ownership','land_lease','farm_permit'].some(type => presentTypes.has(type))) {
