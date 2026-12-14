@@ -49,7 +49,6 @@ export default function WorkspaceHub() {
   const hasServiceAccess = roles.some(role => serviceRoles.includes(role));
   const hasBusinessAccess = roles.some(role => ['producer', 'business_owner', 'service_provider', 'driver'].includes(role));
   const inspectorNeedsScope = snapshot.requests.some(request => request.status === 'approved' && request.requestedRoles.includes('inspector') && !roles.includes('inspector'));
-  const organization = approvedOrganizations[0];
 
   return (
     <main className="workspace-hub">
@@ -70,13 +69,13 @@ export default function WorkspaceHub() {
         <div className="workspace-role-tags">{roles.map(role => <span key={role}>{roleLabels[role] || role}</span>)}</div>
 
         <div className="workspace-module-grid">
-          {organization && hasBusinessAccess && (
-            <a className="workspace-module-card" href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)}>
+          {hasBusinessAccess && approvedOrganizations.map(organization => (
+            <a className="workspace-module-card" key={organization.id} href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)}>
               <span><Building2 size={25}/></span>
               <div><small>کسب‌وکار و تولید</small><b>مدیریت کالا، سفارش و انبار</b><p>{organization.name}</p></div>
               <ArrowLeft size={18}/>
             </a>
-          )}
+          ))}
           {hasServiceAccess && (
             <a className="workspace-module-card" href="/workspace/services">
               <span><Truck size={25}/></span>
