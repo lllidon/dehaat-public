@@ -42,7 +42,7 @@ const roleDocumentTypes: Record<string, string[]> = {
 };
 
 const requiredDocuments: Record<string, string[]> = {
-  driver: ['vehicle_card_front', 'vehicle_card_back', 'driver_license_front', 'driver_license_back'],
+  driver: ['vehicle_card_front', 'vehicle_card_back', 'driver_license_front', 'driver_license_back', 'vehicle_insurance'],
   producer: ['site_photo'],
   inspector: ['national_id_front', 'national_id_back', 'education_certificate'],
   service_provider: ['resume'],
@@ -84,7 +84,7 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
   if (!isRecord(value)) throw new BadRequestException('اطلاعات اختصاصی خدمت باید تکمیل شود.');
   const d = value;
   if (role === 'driver') {
-    assertOnlyKeys(d, ['vehicleType','vehicleMake','vehicleModel','manufactureYear','plateNumber','chassisNumber','engineNumber','capacityKg','cargoVolumeM3','refrigerated','insulated','minTemperatureC','maxTemperatureC','driverLicenseNumber','driverLicenseExpiresAt','serviceProvinceCodes','serviceCityCodes','notes']);
+    assertOnlyKeys(d, ['vehicleType','vehicleMake','vehicleModel','manufactureYear','plateNumber','chassisNumber','engineNumber','capacityKg','cargoVolumeM3','refrigerated','insulated','minTemperatureC','maxTemperatureC','driverLicenseNumber','driverLicenseExpiresAt','insuranceExpiresAt','technicalInspectionExpiresAt','serviceProvinceCodes','serviceCityCodes','notes']);
     const year = new Date().getFullYear() + 1;
     if (!['motorcycle','pickup','van','light_truck','truck','semi_trailer','refrigerated_truck','other'].includes(String(d.vehicleType))) throw new BadRequestException('نوع وسیله نقلیه معتبر نیست.');
     if (!numberField(d.manufactureYear, 1950, year) || !Number.isInteger(d.manufactureYear)) throw new BadRequestException('سال ساخت خودرو معتبر نیست.');
@@ -92,6 +92,8 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
     if (!numberField(d.capacityKg, 1, 100000) || !numberField(d.cargoVolumeM3, 0.1, 500)) throw new BadRequestException('ظرفیت وزنی و حجم فضای بار باید به‌درستی وارد شود.');
     if (typeof d.refrigerated !== 'boolean' || typeof d.insulated !== 'boolean') throw new BadRequestException('وضعیت یخچال‌دار و عایق‌دار بودن خودرو مشخص شود.');
     if (!isValidFutureDate(d.driverLicenseExpiresAt)) throw new BadRequestException('گواهینامه باید تاریخ اعتبار معتبر و منقضی‌نشده داشته باشد.');
+    if (!isValidFutureDate(d.insuranceExpiresAt)) throw new BadRequestException('تاریخ اعتبار بیمه شخص ثالث باید معتبر و منقضی‌نشده باشد.');
+    if (d.technicalInspectionExpiresAt && !isValidFutureDate(d.technicalInspectionExpiresAt)) throw new BadRequestException('تاریخ اعتبار معاینه فنی معتبر نیست.');
     if (d.refrigerated && (!numberField(d.minTemperatureC, -40, 20) || !numberField(d.maxTemperatureC, -20, 30) || Number(d.minTemperatureC) > Number(d.maxTemperatureC))) {
       throw new BadRequestException('بازه دمایی خودروی یخچال‌دار معتبر نیست.');
     }
