@@ -75,3 +75,11 @@ Service مالک پروفایل ارائه‌دهنده، مهارت‌ها، م
 ## وضعیت تکمیل
 
 API و پنل اولیه ایجاد شده‌اند؛ پیش از استقرار عملیاتی باید npm install، npm run build، تست‌های integration، بررسی تنظیمات Core، ذخیره امن فایل‌های مدارک و تست امنیتی end-to-end اجرا شوند.
+
+
+## مسیر یکپارچه فضای کاری دهات
+
+- پنل Service با Vite base برابر /workspace/services/ ساخته می‌شود.
+- Website مسیر /workspace/services را به‌صورت server-side proxy ارائه می‌کند.
+- PKCE callback روی /workspace/services/sso/callback و شروع ورود روی /member-login وب‌سایت انجام می‌شود.
+- سرویس‌دهنده پس از ورود می‌تواند از داخل پنل به /workspace بازگردد؛ هیچ دامنه پنل مستقلی در UI لازم نیست.

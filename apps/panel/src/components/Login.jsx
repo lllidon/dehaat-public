@@ -1,10 +1,20 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Leaf, ShieldCheck } from 'lucide-react';
 import { startCoreMemberLogin } from '../lib/sso';
 
 export default function Login({ onLogin }) {
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
+  const autoStarted = useRef(false);
+  useEffect(() => {
+    if (autoStarted.current) return undefined;
+    autoStarted.current = true;
+    let active = true;
+    startCoreMemberLogin().catch(reason => {
+      if (active) setError(reason.message || 'شروع ورود مرکزی ناموفق بود.');
+    });
+    return () => { active = false; };
+  }, []);
   async function submit() {
     setBusy(true);setError('');
     try { await startCoreMemberLogin(); }
