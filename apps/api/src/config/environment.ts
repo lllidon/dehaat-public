@@ -23,13 +23,13 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
       if (!['http:', 'https:'].includes(parsedCoreUrl.protocol) || parsedCoreUrl.search || parsedCoreUrl.hash) {
         throw new Error();
       }
-      const pathWithoutTrailingSlash = parsedCoreUrl.pathname.replace(/\\/+$/, '');
-      if (!/(^|\\/)api$/i.test(pathWithoutTrailingSlash)) {
-        parsedCoreUrl.pathname = (pathWithoutTrailingSlash + '/api').replace(/^\\/\\//, '/');
+      const pathWithoutTrailingSlash = parsedCoreUrl.pathname.replace(/\/+$/, '');
+      if (!/(^|\/)api$/i.test(pathWithoutTrailingSlash)) {
+        parsedCoreUrl.pathname = (pathWithoutTrailingSlash + '/api').replace(/^\/\//, '/');
       } else {
         parsedCoreUrl.pathname = pathWithoutTrailingSlash;
       }
-      coreApiUrl = parsedCoreUrl.toString().replace(/\\/+$/, '');
+      coreApiUrl = parsedCoreUrl.toString().replace(/\/+$/, '');
     } catch {
       throw new Error('CORE_API_URL must be a valid HTTP(S) origin or API base URL without query/hash.');
     }
