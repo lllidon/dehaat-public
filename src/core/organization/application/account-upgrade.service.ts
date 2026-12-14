@@ -493,7 +493,7 @@ export class AccountUpgradeService {
           const currentOrganization = await this.organizations.findOne({
             _id: organizationId, ownerUserId: request.memberId,
             status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] },
-          }).select('_id code status').lean().exec();
+          }).select('_id code status name ownerUserId contact').lean().exec();
           if (!currentOrganization) throw new ConflictException('سازمان مرتبط با پرونده در وضعیت قابل تأیید نیست.');
 
           let normalizedCode = String(currentOrganization.code ?? '').toUpperCase();
