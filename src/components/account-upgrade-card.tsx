@@ -134,7 +134,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
     const latest = latestByRole.get(code);
     if (latest?.status === 'submitted' || latest?.status === 'under_review') return 'pending';
     if (latest?.status === 'changes_requested') return 'changes_requested';
-    if (latest?.status === 'rejected') return 'rejected';
+    if (latest?.status === 'rejected') return latest.isAmendment && snapshot?.activeRoles.includes(code) ? 'active' : 'rejected';
     if (latest?.status === 'approved' || snapshot?.activeRoles.includes(code)) return 'active';
     return 'available';
   }
@@ -147,7 +147,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   }
   function openForm(code: UpgradeRoleCode) {
     const latest = latestByRole.get(code) ?? null;
-    const canAmend = latest && (latest.status === 'approved' || latest.status === 'changes_requested');
+    const canAmend = latest && (latest.status === 'approved' || latest.status === 'changes_requested' || (latest.status === 'rejected' && latest.isAmendment));
     setSelectedRole(code);
     setEditingRequest(canAmend ? latest : null);
     setOrganizationName(canAmend ? latest.organization?.name ?? '' : '');
