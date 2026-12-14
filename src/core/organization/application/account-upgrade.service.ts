@@ -217,6 +217,7 @@ export class AccountUpgradeService {
       assignedBusinessCode: request.organizationId
         ? String(organizationsById.get(String(request.organizationId))?.code ?? '').match(/^[a-z]{4}$/i)?.[0]?.toUpperCase() ?? null
         : null,
+      organizationStatus: request.organizationId ? organizationsById.get(String(request.organizationId))?.status ?? null : null,
     }));
     return {
       requests: requestsWithBusinessCodes,
