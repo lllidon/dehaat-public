@@ -1,4 +1,4 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { isObjectIdOrHexString } from 'mongoose';
@@ -13,6 +13,8 @@ interface BusinessTokenClaims { sub?: unknown; businessId?: unknown; sid?: unkno
 
 @Injectable()
 export class TenantAccessGuard implements CanActivate {
+  private readonly logger = new Logger(TenantAccessGuard.name);
+
   constructor(
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
@@ -28,8 +30,15 @@ export class TenantAccessGuard implements CanActivate {
     if (!token) throw new UnauthorizedException('توکن دسترسی ارسال نشده است.');
 
     let claims: BusinessTokenClaims;
-    try { claims = await this.jwt.verifyAsync<BusinessTokenClaims>(token, { secret, algorithms: ['HS256'] }); }
-    catch { throw new UnauthorizedException('توکن دسترسی معتبر نیست یا منقضی شده است.'); }
+    try {
+      claims = await this.jwt.verifyAsync<BusinessTokenClaims>(token, { secret, algorithms: ['HS256'] });
+    } catch (error) {
+      // Never log the token or secret. The JWT library error class/message is
+      // sufficient to distinguish an invalid signature from an expired token.
+      const reason = error instanceof Error ? error.name + ': ' + error.message : 'Unknown JWT verification error';
+      this.logger.warn('Business access-token verification failed (' + reason + ').');
+      throw new UnauthorizedException('توکن دسترسی معتبر نیست یا منقضی شده است.');
+    }
 
     if (
       typeof claims.sub !== 'string' || !isObjectIdOrHexString(claims.sub) ||
