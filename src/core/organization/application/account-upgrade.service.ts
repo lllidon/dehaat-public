@@ -462,7 +462,7 @@ export class AccountUpgradeService {
     }
   }
 
-  async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string) {
+  async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string, businessCode?: string) {
     if (!Types.ObjectId.isValid(requestId) || !Types.ObjectId.isValid(reviewerId)) {
       throw new BadRequestException('شناسه درخواست یا مدیر بررسی‌کننده معتبر نیست.');
     }
@@ -483,6 +483,92 @@ export class AccountUpgradeService {
     let finalReviewNote = reviewNote?.trim() || '';
     try {
       if (decision === 'approved') {
+        const isBusinessOwner = request.requestedRoles.includes('business_owner');
+        if (isBusinessOwner && !organizationId) {
+          throw new ConflictException('پرونده کسب‌وکار به سازمان معتبر متصل نیست.');
+        }
+
+        if (organizationId) {
+          let organization: any = null;
+          if (request.isAmendment) {
+            organization = await this.organizations.findOneAndUpdate(
+              { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] } },
+              { $set: {
+                name: request.organization.name,
+                type: request.organization.type as OrganizationType,
+                nationalId: request.organization.nationalId,
+                registrationNumber: request.organization.registrationNumber,
+                description: request.activityDescription,
+                status: OrganizationStatus.APPROVED,
+                approvedAt: now,
+                approvedBy: reviewerObjectId,
+                updatedBy: reviewerObjectId,
+              } },
+              { new: true },
+            ).exec();
+            if (isBusinessOwner && /^[a-z]{4}$/i.test(String(organization?.code ?? ''))) {
+              await this.businessTenantProvisioning.ensureProvisioned(organization, organization.code, reviewerObjectId);
+            }
+          } else if (isBusinessOwner) {
+            const normalizedCode = String(businessCode ?? '').trim().toUpperCase();
+            if (!/^[A-Z]{4}$/.test(normalizedCode)) {
+              throw new BadRequestException('برای تأیید کسب‌وکار، مدیر باید کد چهارحرفی انگلیسی را تعیین کند.');
+            }
+            const availability = await this.checkBusinessCodeAvailability(normalizedCode, String(organizationId));
+            if (!availability.available) {
+              throw new ConflictException('کد ' + normalizedCode + ' قبلاً به کسب‌وکار دیگری اختصاص یافته است.');
+            }
+            const currentOrganization = await this.organizations.findOne({
+              _id: organizationId, ownerUserId: request.memberId,
+            }).select('code').lean().exec();
+            if (!currentOrganization) throw new ConflictException('سازمان مرتبط با پرونده پیدا نشد.');
+            const previouslyAssignedCode = String(currentOrganization.code ?? '').toUpperCase();
+            if (/^[A-Z]{4}$/.test(previouslyAssignedCode) && previouslyAssignedCode !== normalizedCode) {
+              throw new ConflictException('کد کسب‌وکار قبلاً رزرو شده است و در زمان تأیید مجدد قابل تغییر نیست.');
+            }
+
+            const reserved = await this.organizations.findOneAndUpdate(
+              { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
+              { $set: {
+                name: request.organization.name,
+                type: request.organization.type as OrganizationType,
+                code: normalizedCode.toLowerCase(),
+                slug: 'dehaat-' + normalizedCode.toLowerCase(),
+                nationalId: request.organization.nationalId,
+                registrationNumber: request.organization.registrationNumber,
+                description: request.activityDescription,
+                updatedBy: reviewerObjectId,
+              } },
+              { new: true },
+            ).exec();
+            if (!reserved) throw new ConflictException('رزرو کد و به‌روزرسانی سازمان ناموفق بود.');
+
+            await this.businessTenantProvisioning.ensureProvisioned(reserved, normalizedCode, reviewerObjectId);
+            organization = await this.organizations.findOneAndUpdate(
+              { _id: organizationId, ownerUserId: request.memberId, code: normalizedCode.toLowerCase(), status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
+              { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
+              { new: true },
+            ).exec();
+          } else {
+            organization = await this.organizations.findOneAndUpdate(
+              { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
+              { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
+              { new: true },
+            ).exec();
+          }
+
+          if (!organization) throw new ConflictException('سازمان مرتبط با درخواست در وضعیت قابل تأیید نیست.');
+          await this.organizationReviews.create({
+            organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
+            decision: 'approved',
+            reason: [reviewNote?.trim(), isBusinessOwner ? 'کد کسب‌وکار: ' + String(organization.code).toUpperCase() : ''].filter(Boolean).join('\n') || 'تأیید پرونده صلاحیت فعالیت',
+            documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
+          });
+          if (request.requestedRoles.some(code => ['producer', 'business_owner'].includes(code))) {
+            await this.grantProductCapabilities(request.memberId, organizationId, reviewerObjectId, now);
+          }
+        }
+
         await this.grantRole(request.customerId, 'dehaat_workspace', reviewerObjectId, now);
         for (const roleCode of request.requestedRoles) {
           const granted = await this.grantRole(request.customerId, roleCode, reviewerObjectId, now);
@@ -491,38 +577,6 @@ export class AccountUpgradeService {
         if (deferredRoles.length) {
           const deferredLabels = deferredRoles.map(code => code === 'inspector' ? 'ناظر و بازرس' : code).join('، ');
           finalReviewNote = [finalReviewNote, 'تخصیص نقش ' + deferredLabels + ' پس از تعیین محدوده جغرافیایی در IAM انجام می‌شود.'].filter(Boolean).join('\n');
-        }
-        if (organizationId) {
-          const organization = request.isAmendment
-            ? await this.organizations.findOneAndUpdate(
-                { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] } },
-                { $set: {
-                  name: request.organization.name,
-                  type: request.organization.type as OrganizationType,
-                  nationalId: request.organization.nationalId,
-                  registrationNumber: request.organization.registrationNumber,
-                  description: request.activityDescription,
-                  status: OrganizationStatus.APPROVED,
-                  approvedAt: now,
-                  approvedBy: reviewerObjectId,
-                  updatedBy: reviewerObjectId,
-                } },
-                { new: true },
-              ).exec()
-            : await this.organizations.findOneAndUpdate(
-                { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
-                { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
-                { new: true },
-              ).exec();
-          if (!organization) throw new ConflictException('سازمان مرتبط با درخواست در وضعیت قابل تأیید نیست.');
-          await this.organizationReviews.create({
-            organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
-            decision: 'approved', reason: reviewNote?.trim() || 'تأیید پرونده صلاحیت فعالیت',
-            documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
-          });
-          if (request.requestedRoles.some(code => ['producer', 'business_owner'].includes(code))) {
-            await this.grantProductCapabilities(request.memberId, organizationId, reviewerObjectId, now);
-          }
         }
       } else if (!request.isAmendment && organizationId && decision === 'rejected') {
         await this.organizations.findOneAndUpdate(
