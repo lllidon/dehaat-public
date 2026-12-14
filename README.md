@@ -23,8 +23,8 @@
 ## تنظیم فضای کاری یکپارچه
     NEXT_PUBLIC_SITE_URL=https://YOUR-WEBSITE-DOMAIN
     NEXT_PUBLIC_CORE_API_URL=https://YOUR-CORE-API-DOMAIN/api
-    BUSINESS_PANEL_ORIGIN=http://127.0.0.1:3002
-    SERVICE_PANEL_ORIGIN=http://127.0.0.1:5174
+    BUSINESS_PANEL_ORIGIN=http://127.0.0.1:4035
+    SERVICE_PANEL_ORIGIN=http://127.0.0.1:5035
 
 Business Panel و Service Panel از مسیرهای داخلی /workspace/business و /workspace/services عبور می‌کنند. این originها فقط مقصد server-side rewrite هستند و به مرورگر نمایش داده نمی‌شوند.
 
@@ -50,3 +50,16 @@ Business Panel و Service Panel از مسیرهای داخلی /workspace/busine
     src/app
     src/components
     public/images
+
+
+
+## پورت‌های استاندارد توسعه محلی
+
+| سامانه | پورت |
+|---|---:|
+| Website (این مخزن) | 3000 |
+| Core API / Panel | 6030 / 6035 |
+| Business API / Panel | 4030 / 4035 |
+| Service API / Panel | 5030 / 5035 |
+
+وب‌سایت روی 3000 اجرا می‌شود. متغیر `NEXT_PUBLIC_CORE_API_URL` باید به Core API روی 6030 اشاره کند. متغیرهای `BUSINESS_PANEL_ORIGIN` و `SERVICE_PANEL_ORIGIN` مقصدهای server-side rewrite هستند و به‌ترتیب باید به پنل‌های 4035 و 5035 اشاره کنند. مسیرهای workspace و SSO از دامنه وب‌سایت عبور می‌کنند.
