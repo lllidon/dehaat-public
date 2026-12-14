@@ -136,6 +136,7 @@ export class TenantRegistryRecord {
 }
 export const TenantRegistrySchema = SchemaFactory.createForClass(TenantRegistryRecord);
 TenantRegistrySchema.index({ tenantKey: 1 }, { unique: true, name: 'uniq_tenant_key' });
+TenantRegistrySchema.index({ databaseAlias: 1 }, { unique: true, name: 'uniq_tenant_database_alias' });
 TenantRegistrySchema.index({ status: 1, region: 1 }, { name: 'tenant_status_region' });
 
 @Schema({ collection: 'organization_reviews', timestamps: true, versionKey: false, strict: 'throw' })
