@@ -51,7 +51,7 @@ export type AccountUpgradeRequest = {
   _id: string;
   status: 'submitted' | 'under_review' | 'changes_requested' | 'approved' | 'rejected';
   requestedRoles: UpgradeRoleCode[];
-  organization?: { name: string; type: string; provinceCode?: string; cityCode?: string };
+  organization?: { name: string; type: string; provinceCode?: string; cityCode?: string; address?: string; registrationNumber?: string; nationalId?: string };
   details: Record<string, any>;
   documents: AccountUpgradeDocument[];
   version: number;
