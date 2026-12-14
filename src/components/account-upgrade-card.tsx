@@ -495,7 +495,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
         <div><b>{request.organization?.name || 'پرونده صلاحیت فعالیت'}</b>
           <small>{request.requestedRoles.map(role => roleLabels[role] || role).join('، ')} · نسخه {request.version || 1}{request.isAmendment ? ' · ویرایش' : ''}</small>
           <small>{(request.documents ?? []).length} مدرک مستند · {request.submittedAt ? new Date(request.submittedAt).toLocaleDateString('fa-IR') : '—'}</small>
-          {request.assignedBusinessCode && <small className="upgrade-business-code">کد شناسایی کسب‌وکار: <bdi>{request.assignedBusinessCode}</bdi></small>}
+          {request.assignedBusinessCode && <small className="upgrade-business-code">{request.status === 'approved' && request.organizationStatus === 'approved' ? 'کد شناسایی کسب‌وکار:' : 'کد رزرو شده؛ در انتظار تکمیل تأیید:'} <bdi>{request.assignedBusinessCode}</bdi></small>}
           {!request.assignedBusinessCode && request.organization?.requestedBusinessCode && <small>کد پیشنهادی شما: <bdi>{request.organization.requestedBusinessCode}</bdi> · در انتظار تخصیص مدیریت</small>}
           {request.reviewNote && <small className="upgrade-review-note">نظر مدیریت: {request.reviewNote}</small>}
         </div>
