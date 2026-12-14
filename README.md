@@ -27,10 +27,10 @@ apps/
 
 ## API و Swagger
 
-API روی پورت پیش‌فرض 3103 و با پیشوند /api اجرا می‌شود.
+API روی پورت پیش‌فرض 5030 و با پیشوند /api اجرا می‌شود.
 
-- Swagger UI: http://localhost:3103/api/docs
-- OpenAPI JSON: http://localhost:3103/api/docs-json
+- Swagger UI: http://localhost:5030/api/docs
+- OpenAPI JSON: http://localhost:5030/api/docs-json
 - Health: GET /api/health
 
 برای اجرای API به‌تنهایی از ریشه مخزن:
@@ -83,3 +83,17 @@ API و پنل اولیه ایجاد شده‌اند؛ پیش از استقرار
 - Website مسیر /workspace/services را به‌صورت server-side proxy ارائه می‌کند.
 - PKCE callback روی /workspace/services/sso/callback و شروع ورود روی /member-login وب‌سایت انجام می‌شود.
 - سرویس‌دهنده پس از ورود می‌تواند از داخل پنل به /workspace بازگردد؛ هیچ دامنه پنل مستقلی در UI لازم نیست.
+
+
+
+## پورت‌های استاندارد توسعه محلی
+
+| سامانه | پورت |
+|---|---:|
+| Core API / Panel | 6030 / 6035 |
+| Website | 3000 |
+| Business API / Panel | 4030 / 4035 |
+| Service API (این مخزن) | 5030 |
+| Service Panel | 5035 |
+
+Service API با `PORT=5030` و پنل با `VITE_PORT=5035` اجرا می‌شوند. Core API روی 6030 است. callback استاندارد از طریق وب‌سایت `http://localhost:3000/workspace/services/sso/callback` انجام می‌شود؛ اجرای مستقیم پنل باید از callback دارای base path یعنی `/workspace/services/sso/callback` و origin پورت 5035 استفاده کند. CORS سرویس باید originهای 3000 و 5035 را مجاز کند.
