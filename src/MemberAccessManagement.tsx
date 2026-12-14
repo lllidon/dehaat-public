@@ -59,6 +59,8 @@ export default function MemberAccessManagement({ session, language }: { session:
   const [producers, setProducers] = useState<Row[]>([]);
   const [serviceProviders, setServiceProviders] = useState<Row[]>([]);
   const [accountUpgrades, setAccountUpgrades] = useState<Row[]>([]);
+  const [businessCodeDrafts, setBusinessCodeDrafts] = useState<Record<string,string>>({});
+  const [businessCodeChecks, setBusinessCodeChecks] = useState<Record<string,{available:boolean;code:string}>>({});
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -73,7 +75,19 @@ export default function MemberAccessManagement({ session, language }: { session:
       if (tab === 'grants') { const data = await request('/panel/capability-grants', session.accessToken); setGrants(Array.isArray(data) ? data : []); }
       if (tab === 'producers') { const data = await request('/panel/producers?status=pending_review', session.accessToken); setProducers(Array.isArray(data) ? data : []); }
       if (tab === 'serviceProviders') { const data = await request('/panel/service-providers?status=pending_review', session.accessToken); setServiceProviders(Array.isArray(data) ? data : []); }
-      if (tab === 'accountUpgrades') { const data = await request('/panel/account-upgrade-requests?status=submitted', session.accessToken); setAccountUpgrades(Array.isArray(data) ? data : []); }
+      if (tab === 'accountUpgrades') {
+        const data = await request('/panel/account-upgrade-requests?status=submitted', session.accessToken);
+        const rows = Array.isArray(data) ? data : [];
+        setAccountUpgrades(rows);
+        setBusinessCodeDrafts(previous => {
+          const next = { ...previous };
+          for (const row of rows) {
+            if (row.assignedBusinessCode) next[row._id] = row.assignedBusinessCode;
+            else if (!next[row._id]) next[row._id] = row.organization?.requestedBusinessCode || '';
+          }
+          return next;
+        });
+      }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات ناموفق بود.'); }
     finally { setLoading(false); }
   }, [tab, session.accessToken]);
@@ -163,17 +177,45 @@ export default function MemberAccessManagement({ session, language }: { session:
     }
   }
 
+  async function checkBusinessCodeAvailability(id: string) {
+    const row = accountUpgrades.find(item => item._id === id);
+    const code = String(businessCodeDrafts[id] || '').trim().toUpperCase();
+    if (!/^[A-Z]{4}$/.test(code)) {
+      setError('کد کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد.');
+      return;
+    }
+    setError(''); setNotice('');
+    try {
+      const query = new URLSearchParams({ code, ...(row?.organizationId ? { organizationId: String(row.organizationId) } : {}) });
+      const result = await request('/panel/account-upgrade-requests/business-code-availability?' + query.toString(), session.accessToken);
+      setBusinessCodeChecks(previous => ({ ...previous, [id]: { available: result.available === true, code } }));
+      setNotice(result.available === true ? 'کد ' + code + ' آزاد است و می‌تواند به این کسب‌وکار اختصاص یابد.' : 'کد ' + code + ' قبلاً به کسب‌وکار دیگری اختصاص یافته است.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'بررسی یکتایی کد ناموفق بود.');
+    }
+  }
+
   async function reviewAccountUpgrade(id: string, decision: 'approved' | 'rejected' | 'changes_requested') {
+    const row = accountUpgrades.find(item => item._id === id);
     const reviewNote = decision === 'approved' ? '' : window.prompt(decision === 'changes_requested' ? 'موارد لازم برای اصلاح پرونده را وارد کنید:' : 'دلیل رد درخواست را وارد کنید:');
     if (decision !== 'approved' && !reviewNote?.trim()) return;
     setSaving(true); setError(''); setNotice('');
     try {
+      let businessCode: string | undefined;
+      if (decision === 'approved' && row?.requestedRoles?.includes('business_owner') && !row.isAmendment) {
+        businessCode = String(row.assignedBusinessCode || businessCodeDrafts[id] || '').trim().toUpperCase();
+        if (!/^[A-Z]{4}$/.test(businessCode)) throw new Error('برای تأیید کسب‌وکار، یک کد چهارحرفی انگلیسی وارد کنید.');
+        const query = new URLSearchParams({ code: businessCode, ...(row.organizationId ? { organizationId: String(row.organizationId) } : {}) });
+        const availability = await request('/panel/account-upgrade-requests/business-code-availability?' + query.toString(), session.accessToken);
+        setBusinessCodeChecks(previous => ({ ...previous, [id]: { available: availability.available === true, code: businessCode! } }));
+        if (availability.available !== true) throw new Error('کد ' + businessCode + ' قبلاً به کسب‌وکار دیگری اختصاص یافته است. کد دیگری انتخاب کنید.');
+      }
       await request('/panel/account-upgrade-requests/' + id + '/review', session.accessToken, {
         method: 'POST',
-        body: JSON.stringify({ decision, ...(reviewNote ? { reviewNote: reviewNote.trim() } : {}) }),
+        body: JSON.stringify({ decision, ...(businessCode ? { businessCode } : {}), ...(reviewNote ? { reviewNote: reviewNote.trim() } : {}) }),
       });
       setNotice(decision === 'approved'
-        ? 'درخواست مجوز خدمت تأیید شد؛ دسترسی مربوط فعال و لینک همان بخش در حساب مشتری نمایش داده می‌شود.'
+        ? (businessCode ? 'کسب‌وکار با کد ' + businessCode + ' تأیید و دیتابیس اختصاصی آن آماده شد.' : 'درخواست مجوز خدمت تأیید شد؛ دسترسی مربوط فعال شد.')
         : decision === 'changes_requested' ? 'پرونده برای اصلاح به متقاضی بازگردانده شد.' : 'درخواست مجوز رد شد.');
       await load();
     } catch (reason) {
@@ -252,6 +294,21 @@ export default function MemberAccessManagement({ session, language }: { session:
             <small>نسخه {row.version || 1}{row.isAmendment ? ' · درخواست ویرایش' : ' · درخواست اولیه'} · ثبت: {dateLabel(row.submittedAt)}</small>
             <div className="qualification-review-details">
               {detailEntries.map(([key,value])=><div key={key}><small>{qualificationFieldLabels[key] || key}</small><b>{qualificationValue(value)}</b></div>)}
+            {role === 'business_owner' && !row.isAmendment && <div className="qualification-business-code-admin">
+              <label>
+                <span>اختصار نهایی کسب‌وکار (۴ حرف انگلیسی)</span>
+                <input value={businessCodeDrafts[row._id] ?? row.organization?.requestedBusinessCode ?? ''} maxLength={4} disabled={Boolean(row.assignedBusinessCode)} placeholder="مثلاً EAGL" onChange={event => {
+                  const value = event.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0,4);
+                  setBusinessCodeDrafts(previous => ({ ...previous, [row._id]: value }));
+                  setBusinessCodeChecks(previous => { const next = { ...previous }; delete next[row._id]; return next; });
+                }}/>
+              </label>
+              <button type="button" disabled={saving || Boolean(row.assignedBusinessCode)} onClick={() => void checkBusinessCodeAvailability(row._id)}>بررسی یکتایی کد</button>
+              {row.assignedBusinessCode && <small className="code-reserved">کد {row.assignedBusinessCode} رزرو شده است؛ برای تکمیل ایجاد دیتابیس از همین کد استفاده می‌شود.</small>}
+              {!row.assignedBusinessCode && row.organization?.requestedBusinessCode && <small>کد پیشنهادی مشتری: {row.organization.requestedBusinessCode}</small>}
+              {businessCodeChecks[row._id] && <small className={businessCodeChecks[row._id].available ? 'code-available' : 'code-unavailable'}>{businessCodeChecks[row._id].code}: {businessCodeChecks[row._id].available ? 'آزاد و قابل تخصیص' : 'قبلاً استفاده شده'}</small>}
+            </div>}
+            {role === 'business_owner' && row.isAmendment && row.assignedBusinessCode && <div className="qualification-business-code-admin"><span>کد ثابت کسب‌وکار</span><bdi>{row.assignedBusinessCode}</bdi><small>کد در ویرایش پرونده تغییر نمی‌کند.</small></div>}
               {sites.map((site:any,index:number)=><div key={'site-'+index}><small>محل تولید {index+1}</small><b>{[site.name,site.provinceCode,site.cityCode,site.areaHectares ? site.areaHectares+' هکتار' : '',site.latitude && site.longitude ? site.latitude+', '+site.longitude : ''].filter(Boolean).join(' · ')}</b></div>)}
             </div>
             {row.isAmendment && <div className="qualification-version-diff">
