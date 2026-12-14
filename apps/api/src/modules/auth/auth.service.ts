@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes } from 'node:crypto';
@@ -14,6 +14,8 @@ import { BusinessLoginDto, BusinessLookupDto, CoreAccountLoginDto, ChangeBusines
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
@@ -123,32 +125,47 @@ export class AuthService {
 
 
   async ssoSession(input: MemberSsoSessionDto, userAgent?: string) {
-    const descriptor = await this.core.resolveTenantForMember(input.memberAccessToken, input.organizationCode);
-    const connection = await this.connections.getTenantConnection(descriptor);
-    await this.bootstrap.ensure(connection, descriptor.business.name, descriptor.business.code ?? descriptor.businessCode);
-    const { users } = this.models(connection);
-    const memberId = descriptor.member!.id;
-    const role = descriptor.membership!.businessRole;
-    let user = await users.findOne({ coreMemberId: memberId }).exec();
-    if (!user) {
-      user = await users.create({
-        coreMemberId: memberId, coreOrganizationId: descriptor.businessId,
-        username: 'member_' + memberId.slice(-10), name: descriptor.member!.name || descriptor.business.name,
-        phone: descriptor.member!.phone || descriptor.business.phone, email: descriptor.member!.email || descriptor.business.email,
-        role, platformCapabilities: descriptor.capabilities ?? [], authMethod: 'sso', isActive: true,
-      });
-    } else {
-      if (user.isActive === false) throw new ForbiddenException('دسترسی این عضو در کسب‌وکار غیرفعال شده است.');
-      user.coreOrganizationId = descriptor.businessId;
-      user.name = descriptor.member!.name || descriptor.business.name;
-      user.phone = descriptor.member!.phone || descriptor.business.phone;
-      user.email = descriptor.member!.email || descriptor.business.email;
-      user.role = role;
-      user.platformCapabilities = descriptor.capabilities ?? [];
-      user.authMethod = 'sso';
-      await user.save();
+    let stage = 'resolve-core-member-and-organization';
+    try {
+      const descriptor = await this.core.resolveTenantForMember(input.memberAccessToken, input.organizationCode);
+      stage = 'connect-tenant-database';
+      const connection = await this.connections.getTenantConnection(descriptor);
+      stage = 'bootstrap-tenant';
+      await this.bootstrap.ensure(connection, descriptor.business.name, descriptor.business.code ?? descriptor.businessCode);
+      stage = 'resolve-or-create-business-member';
+      const { users } = this.models(connection);
+      const memberId = descriptor.member!.id;
+      const role = descriptor.membership!.businessRole;
+      let user = await users.findOne({ coreMemberId: memberId }).exec();
+      if (!user) {
+        user = await users.create({
+          coreMemberId: memberId, coreOrganizationId: descriptor.businessId,
+          username: 'member_' + memberId.slice(-10), name: descriptor.member!.name || descriptor.business.name,
+          phone: descriptor.member!.phone || descriptor.business.phone, email: descriptor.member!.email || descriptor.business.email,
+          role, platformCapabilities: descriptor.capabilities ?? [], authMethod: 'sso', isActive: true,
+        });
+      } else {
+        if (user.isActive === false) throw new ForbiddenException('دسترسی این عضو در کسب‌وکار غیرفعال شده است.');
+        user.coreOrganizationId = descriptor.businessId;
+        user.name = descriptor.member!.name || descriptor.business.name;
+        user.phone = descriptor.member!.phone || descriptor.business.phone;
+        user.email = descriptor.member!.email || descriptor.business.email;
+        user.role = role;
+        user.platformCapabilities = descriptor.capabilities ?? [];
+        user.authMethod = 'sso';
+        await user.save();
+      }
+      stage = 'issue-business-session';
+      return await this.issueSession(descriptor, connection, user, 'sso', userAgent);
+    } catch (error) {
+      const status = typeof error === 'object' && error !== null && 'getStatus' in error &&
+        typeof (error as { getStatus?: unknown }).getStatus === 'function'
+        ? (error as { getStatus: () => number }).getStatus()
+        : 500;
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      this.logger.error('SSO session failed at stage=' + stage + ' status=' + status + ': ' + message);
+      throw error;
     }
-    return this.issueSession(descriptor, connection, user, 'sso', userAgent);
   }
 
   async refresh(rawToken: string, userAgent?: string) {
