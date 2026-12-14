@@ -78,15 +78,19 @@ export class AccountUpgradeService {
     }
 
     const activeRoleKeys = requestedRoles.map(code => customerId + ':' + code);
-    const activeRequest = await this.requests.findOne({
-      status: { $in: ['submitted', 'under_review'] },
-      $or: [
-        { activeRoleKeys: { $in: activeRoleKeys } },
-        // Backward compatibility: finish old all-account requests before allowing new service requests.
-        { activeRequestKey: customerId, activeRoleKeys: { $exists: false } },
-      ],
-    }).lean().exec();
-    if (activeRequest) {
+    const [activeRoleRequest, legacyActiveRequest] = await Promise.all([
+      this.requests.findOne({
+        status: { $in: ['submitted', 'under_review'] },
+        activeRoleKeys: { $in: activeRoleKeys },
+      }).lean().exec(),
+      this.requests.findOne({
+        activeRequestKey: customerId,
+        activeRoleKeys: { $exists: false },
+        status: { $in: ['submitted', 'under_review'] },
+      }).select('requestedRoles').lean().exec(),
+    ]);
+    const legacyRoleConflict = legacyActiveRequest?.requestedRoles.some(code => requestedRoles.includes(code)) ?? false;
+    if (activeRoleRequest || legacyRoleConflict) {
       throw new ConflictException('برای یکی از خدمات انتخاب‌شده، درخواست فعالی دارید. وضعیت درخواست‌های قبلی را بررسی کنید.');
     }
 
