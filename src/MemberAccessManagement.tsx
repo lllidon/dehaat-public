@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { Check, KeyRound, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
+import { Check, ClipboardCheck, KeyRound, Plus, RefreshCw, ShieldCheck, UserPlus, Users, X } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 
-type Tab = 'members' | 'grants' | 'producers' | 'serviceProviders';
+type Tab = 'members' | 'grants' | 'producers' | 'serviceProviders' | 'accountUpgrades';
 type Row = Record<string, any>;
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
 async function request(path: string, token: string, init: RequestInit = {}) {
@@ -20,6 +20,7 @@ export default function MemberAccessManagement({ session, language }: { session:
   const [grants, setGrants] = useState<Row[]>([]);
   const [producers, setProducers] = useState<Row[]>([]);
   const [serviceProviders, setServiceProviders] = useState<Row[]>([]);
+  const [accountUpgrades, setAccountUpgrades] = useState<Row[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -34,6 +35,7 @@ export default function MemberAccessManagement({ session, language }: { session:
       if (tab === 'grants') { const data = await request('/panel/capability-grants', session.accessToken); setGrants(Array.isArray(data) ? data : []); }
       if (tab === 'producers') { const data = await request('/panel/producers?status=pending_review', session.accessToken); setProducers(Array.isArray(data) ? data : []); }
       if (tab === 'serviceProviders') { const data = await request('/panel/service-providers?status=pending_review', session.accessToken); setServiceProviders(Array.isArray(data) ? data : []); }
+      if (tab === 'accountUpgrades') { const data = await request('/panel/account-upgrade-requests?status=submitted', session.accessToken); setAccountUpgrades(Array.isArray(data) ? data : []); }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات ناموفق بود.'); }
     finally { setLoading(false); }
   }, [tab, session.accessToken]);
@@ -99,11 +101,32 @@ export default function MemberAccessManagement({ session, language }: { session:
     finally { setSaving(false); }
   }
 
+  async function reviewAccountUpgrade(id: string, decision: 'approved' | 'rejected') {
+    const reviewNote = decision === 'rejected' ? window.prompt('دلیل رد درخواست را وارد کنید:') : '';
+    if (decision === 'rejected' && !reviewNote?.trim()) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      await request('/panel/account-upgrade-requests/' + id + '/review', session.accessToken, {
+        method: 'POST',
+        body: JSON.stringify({ decision, ...(reviewNote ? { reviewNote: reviewNote.trim() } : {}) }),
+      });
+      setNotice(decision === 'approved'
+        ? 'درخواست ارتقای حساب تأیید شد؛ سازمان و دسترسی پایه پنل دهات فعال شدند.'
+        : 'درخواست ارتقای حساب رد شد.');
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'بررسی درخواست ارتقا ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const tabs: { id: Tab; label: string; Icon: any }[] = [
     { id: 'members', label: 'حساب اعضا', Icon: Users },
     { id: 'grants', label: 'مجوزهای پلتفرمی', Icon: KeyRound },
     { id: 'producers', label: 'بررسی تولیدکنندگان', Icon: ShieldCheck },
     { id: 'serviceProviders', label: 'بررسی سرویس‌دهندگان', Icon: ShieldCheck },
+    { id: 'accountUpgrades', label: 'درخواست ارتقای حساب', Icon: ClipboardCheck },
   ];
   return <div className="content member-access-page">
     <div className="page-title"><div><small>مدیریت هویت و صلاحیت</small><h1>اعضای اکوسیستم و مجوزها</h1><p>حساب مرکزی، عضویت سازمانی و قابلیت‌های مستقل هر عضو را مدیریت کنید.</p></div><button className="outline" onClick={load} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button></div>
@@ -148,6 +171,22 @@ export default function MemberAccessManagement({ session, language }: { session:
         </tbody></table></div>
       </section>
     </>}
+    {tab==='accountUpgrades' && <section className="member-card"><header><div><b>درخواست‌های ارتقای حساب</b><small>{accountUpgrades.length} درخواست در انتظار بررسی</small></div><ClipboardCheck size={19}/></header>
+      <div className="producer-review-list">{accountUpgrades.map(row=><article key={row._id}>
+        <div>
+          <b>{row.organization?.name || 'سازمان جدید'} · {row.organization?.type || '—'}</b>
+          <small>عضو: {String(row.memberId)} · مشتری: {String(row.customerId)}</small>
+          <p>نقش‌های درخواستی: {(row.requestedRoles || []).map((code: string) => code === 'producer' ? 'تولیدکننده' : code === 'business_owner' ? 'مالک کسب‌وکار' : code === 'service_provider' ? 'ارائه‌دهنده خدمات' : code === 'driver' ? 'راننده' : code === 'inspector' ? 'ناظر و بازرس' : code).join('، ')}</p>
+          <small>{row.activityDescription || 'بدون شرح فعالیت'}</small>
+          {row.applicantNote && <small>توضیح متقاضی: {row.applicantNote}</small>}
+          {row.organization?.provinceCode && <small>محدوده: {row.organization.provinceCode}{row.organization.cityCode ? ' / ' + row.organization.cityCode : ''}</small>}
+        </div>
+        <div className="producer-actions">
+          <button className="small-success" disabled={saving} onClick={()=>reviewAccountUpgrade(row._id,'approved')}><Check size={14}/> تأیید و فعال‌سازی</button>
+          <button className="small-danger" disabled={saving} onClick={()=>reviewAccountUpgrade(row._id,'rejected')}><X size={14}/> رد درخواست</button>
+        </div>
+      </article>)}{!accountUpgrades.length&&<p className="member-empty">درخواست جدیدی در انتظار بررسی نیست.</p>}</div>
+    </section>}
     {tab==='serviceProviders' && <section className="member-card"><header><div><b>صف بررسی ارائه‌دهندگان خدمات</b><small>{serviceProviders.length} پرونده در انتظار بررسی</small></div></header>
       <div className="producer-review-list">{serviceProviders.map(row=><article key={row._id}><div><b>{row.displayName} · {row.providerKind==='person'?'شخص':'سازمان'}</b><small>عضو مرکزی: {row.subjectId}{row.organizationId ? ' · سازمان: '+row.organizationId : ''}</small><p>خدمات: {(row.serviceTypes||[]).join('، ')}</p><small>مهارت‌ها: {(row.skills||[]).join('، ') || 'ثبت نشده'}</small></div><div className="producer-actions"><button className="small-success" disabled={saving} onClick={()=>reviewServiceProvider(row._id,'approved')}><Check size={14}/> تأیید</button><button className="small-danger" disabled={saving} onClick={()=>reviewServiceProvider(row._id,'rejected')}><X size={14}/> رد / اصلاح</button></div></article>)}{!serviceProviders.length&&<p className="member-empty">پرونده‌ای در انتظار بررسی نیست.</p>}</div>
     </section>}
