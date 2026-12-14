@@ -76,7 +76,7 @@ export class AccountUpgradeDocumentStorage {
     };
   }
 
-  async assertOwnedFiles(memberId: string, roleCode: string, ids: string[], allowedTypes: string[]) {
+  async assertOwnedFiles(memberId: string, roleCode: string, ids: string[], allowedTypes: string[], amendsRequestId?: string) {
     const uniqueIds = [...new Set(ids)];
     if (uniqueIds.some(id => !Types.ObjectId.isValid(id))) {
       throw new BadRequestException('شناسه یکی از مدارک معتبر نیست.');
@@ -86,7 +86,10 @@ export class AccountUpgradeDocumentStorage {
       _id: { $in: uniqueIds.map(id => new ObjectId(id)) },
       'metadata.ownerMemberId': memberId,
       'metadata.roleCode': roleCode,
-      'metadata.linkedAt': null,
+      $or: [
+        { 'metadata.linkedAt': null },
+        ...(amendsRequestId ? [{ 'metadata.requestId': amendsRequestId }] : []),
+      ],
     }).toArray();
     if (files.length !== uniqueIds.length) {
       throw new BadRequestException('یکی از مدارک بارگذاری‌شده متعلق به این پرونده نیست یا قبلاً استفاده شده است.');
