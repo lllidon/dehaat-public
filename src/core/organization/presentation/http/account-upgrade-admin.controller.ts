@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
@@ -16,13 +17,25 @@ export class PanelAccountUpgradeController {
   constructor(private readonly upgrades: AccountUpgradeService) {}
 
   @Get()
-  @ApiOperation({ summary: 'List customer account upgrade requests for platform review.' })
+  @ApiOperation({ summary: 'List customer service qualification requests for platform review.' })
   list(@Query('status') status = 'submitted') {
     return this.upgrades.listForReview(status);
   }
 
+  @Get('documents/:id')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOperation({ summary: 'View a private evidence document for an administrator.' })
+  async getDocument(@Param('id', ParseObjectIdPipe) id: string, @Res() response: Response) {
+    const result = await this.upgrades.getEvidence(id);
+    response.setHeader('Content-Type', result.file.contentType || 'application/octet-stream');
+    response.setHeader('Content-Disposition', 'inline; filename*=UTF-8\'\'' + encodeURIComponent(String(result.file.metadata?.originalName ?? result.file.filename)));
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    result.stream.on('error', () => { if (!response.headersSent) response.status(404).end(); });
+    result.stream.pipe(response);
+  }
+
   @Post(':id/review')
-  @ApiOperation({ summary: 'Approve or reject an account upgrade request and activate the corresponding platform access.' })
+  @ApiOperation({ summary: 'Approve, reject or request amendments to a service qualification application.' })
   review(@Param('id', ParseObjectIdPipe) id: string, @Body() input: ReviewAccountUpgradeDto, @Req() request: PanelRequest) {
     return this.upgrades.review(id, request.user.userId, input.decision, input.reviewNote);
   }
