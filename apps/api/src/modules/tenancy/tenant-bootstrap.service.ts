@@ -100,6 +100,7 @@ export class TenantBootstrapService {
       { _id: 'default' },
       { $setOnInsert: {
         businessName,
+        ...(businessCode && /^[A-Z]{4}$/.test(businessCode) ? { businessCode } : {}),
         storeCode,
         currencyCode: this.config.get<string>('BUSINESS_DEFAULT_CURRENCY', 'IRR'),
         currencyScale: 1,
@@ -113,6 +114,12 @@ export class TenantBootstrapService {
       } },
       { upsert: true },
     );
+    if (businessCode && /^[A-Z]{4}$/.test(businessCode)) {
+      await settings.updateOne(
+        { _id: 'default', $or: [{ businessCode: { $exists: false } }, { businessCode: '' }] },
+        { $set: { businessCode, updatedAt: new Date() } },
+      );
+    }
     await settings.updateOne(
       { _id: 'default', $or: [{ storeCode: { $exists: false } }, { storeCode: '' }] },
       { $set: { storeCode, updatedAt: new Date() } },
