@@ -1,10 +1,11 @@
 const CORE_API = (import.meta.env.VITE_CORE_API_URL || 'http://localhost:6030/api').replace(/\/+$/, '');
 const CLIENT_ID = import.meta.env.VITE_CORE_OIDC_CLIENT_ID || 'business-panel';
-// Bind the PKCE callback to the origin currently serving this panel.
-// This supports both the Website proxy (localhost:3000) and direct Vite access
-// (localhost:4035) without a stale environment variable sending users elsewhere.
+// An explicit redirect URI takes precedence. This is required when the panel
+// is opened directly on :4035 while the central login page remains on Website :3000.
+// If unset, derive the callback from the current origin (Website proxy or direct panel).
 const PANEL_BASE_PATH = new URL(import.meta.env.BASE_URL, window.location.origin).pathname.replace(/\/$/, '');
-const REDIRECT_URI = new URL(PANEL_BASE_PATH + '/sso/callback', window.location.origin).toString();
+const DEFAULT_REDIRECT_URI = new URL(PANEL_BASE_PATH + '/sso/callback', window.location.origin).toString();
+const REDIRECT_URI = import.meta.env.VITE_CORE_OIDC_REDIRECT_URI?.trim() || DEFAULT_REDIRECT_URI;
 const MEMBER_LOGIN_URL = import.meta.env.VITE_CORE_MEMBER_LOGIN_URL || 'http://localhost:3000/member-login';
 const STORAGE = { verifier: 'dehaat.sso.verifier', state: 'dehaat.sso.state', organization: 'dehaat.sso.organization' };
 let loginRedirectStarted = false;
