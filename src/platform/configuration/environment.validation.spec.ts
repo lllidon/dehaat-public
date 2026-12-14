@@ -3,6 +3,7 @@ import { validateEnvironment } from './environment.validation';
 describe('validateEnvironment', () => {
   const validEnvironment = {
     JWT_SECRET: 'a-secure-test-secret-with-more-than-32-bytes',
+    MEMBER_ACCESS_TOKEN_SECRET: 'a-different-member-session-secret-with-over-32-bytes',
     MONGODB_URI: 'mongodb://127.0.0.1:27017',
     MONGODB_DATABASE: 'dehaat_core_test',
     PORT: '124',

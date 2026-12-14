@@ -1,11 +1,11 @@
-import { Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
-import { MemberAccountRecord, MemberAuthorizationCodeRecord } from '../infrastructure/persistence/member-identity.schema';
+import { MemberAccountRecord, MemberAuthorizationCodeRecord, MemberPhoneOtpRecord } from '../infrastructure/persistence/member-identity.schema';
 
 interface OidcClientConfig { clientId: string; audience: string; redirectUris: string[]; scopes: string[]; }
 export interface MemberPrincipal { sub: string; clientId: string; audience: string; scope: string[]; name?: string; email?: string; phone?: string; tokenVersion: number; }
@@ -17,6 +17,7 @@ export class MemberIdentityService {
     private readonly config: ConfigService,
     @InjectModel(MemberAccountRecord.name) private readonly members: Model<MemberAccountRecord>,
     @InjectModel(MemberAuthorizationCodeRecord.name) private readonly codes: Model<MemberAuthorizationCodeRecord>,
+    @InjectModel(MemberPhoneOtpRecord.name) private readonly phoneOtps: Model<MemberPhoneOtpRecord>,
   ) {}
 
   private clients(): OidcClientConfig[] {
@@ -39,11 +40,151 @@ export class MemberIdentityService {
 
   private sha256(value: string): string { return createHash('sha256').update(value, 'utf8').digest('base64url'); }
   private hashCode(value: string): string { return createHash('sha256').update(value, 'utf8').digest('hex'); }
+  private hashPhoneOtp(phone: string, purpose: 'register' | 'login', code: string): string {
+    return createHmac('sha256', this.config.getOrThrow<string>('JWT_SECRET')).update(phone + ':' + purpose + ':' + code, 'utf8').digest('hex');
+  }
+
+  normalizeIranianPhone(value: string): string {
+    if (typeof value !== 'string') throw new BadRequestException('شماره موبایل الزامی است.');
+    const digits = value.trim()
+      .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+      .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+    let phone = digits.replace(/[\s().-]/g, '').replace(/^00/, '+');
+    if (/^09\d{9}$/.test(phone)) phone = '+98' + phone.slice(1);
+    else if (/^98\d{10}$/.test(phone)) phone = '+' + phone;
+    else if (/^9\d{9}$/.test(phone)) phone = '+98' + phone;
+    if (!/^\+989\d{9}$/.test(phone)) throw new BadRequestException('شماره موبایل معتبر ایران را وارد کنید.');
+    return phone;
+  }
+
+  private memberIdentifierQuery(identifierInput: string): Record<string, any> {
+    const raw = identifierInput.trim();
+    if (/^[+0-9۰-۹٠-٩\s().-]+$/.test(raw)) {
+      try {
+        const phone = this.normalizeIranianPhone(raw);
+        return { $or: [{ phone }, { phone: raw }] };
+      } catch {
+        return { $or: [{ email: raw.toLowerCase() }, { username: raw.toLowerCase() }] };
+      }
+    }
+    const identifier = raw.toLowerCase();
+    return { $or: [{ email: identifier }, { username: identifier }] };
+  }
+
+  async requestPhoneOtp(phoneInput: string, purpose: 'register' | 'login') {
+    const nodeEnv = this.config.get<string>('NODE_ENV', 'development');
+    const mode = this.config.get<string>('MEMBER_OTP_MODE', 'development');
+    if (nodeEnv === 'production' || mode !== 'development') {
+      throw new ServiceUnavailableException('درگاه پیامک هنوز به هویت مرکزی متصل نشده است.');
+    }
+    const phone = this.normalizeIranianPhone(phoneInput);
+    if (purpose === 'register' && await this.members.exists({ phone })) {
+      throw new ConflictException('این شماره قبلاً حساب کاربری دارد؛ از بخش ورود استفاده کنید.');
+    }
+    const now = new Date();
+    const cooldownMs = 60_000;
+    const recent = await this.phoneOtps.findOne({
+      phone, purpose, consumedAt: null, expiresAt: { $gt: now }, createdAt: { $gt: new Date(now.getTime() - cooldownMs) },
+    }).sort({ createdAt: -1 }).exec();
+    const developmentCode = this.config.get<string>('MEMBER_OTP_DEVELOPMENT_CODE', '123456');
+    if (!/^\d{6}$/.test(developmentCode)) {
+      throw new ServiceUnavailableException('کد آزمایشی OTP باید دقیقاً شش رقم باشد.');
+    }
+    const autoFill = this.config.get<string>('MEMBER_OTP_AUTOFILL', 'false') === 'true';
+    if (recent) {
+      return {
+        phone,
+        expiresIn: Math.max(0, Math.ceil((recent.expiresAt.getTime() - now.getTime()) / 1000)),
+        resendAfter: Math.max(1, Math.ceil((recent.createdAt.getTime() + cooldownMs - now.getTime()) / 1000)),
+        message: 'کد تأیید برای این شماره آماده است.',
+        ...(autoFill ? { debugCode: developmentCode } : {}),
+      };
+    }
+    await this.phoneOtps.create({
+      phone, purpose, codeHash: this.hashPhoneOtp(phone, purpose, developmentCode),
+      expiresAt: new Date(now.getTime() + 5 * 60_000), consumedAt: null, attempts: 0,
+    });
+    return {
+      phone, expiresIn: 300, resendAfter: 60,
+      message: 'کد تأیید با موفقیت آماده شد.',
+      ...(autoFill ? { debugCode: developmentCode } : {}),
+    };
+  }
+
+  async verifyPhoneOtp(phoneInput: string, codeInput: string, purpose: 'register' | 'login'): Promise<string> {
+    const phone = this.normalizeIranianPhone(phoneInput);
+    const code = typeof codeInput === 'string' ? codeInput.trim() : '';
+    if (!/^\d{6}$/.test(code)) throw new BadRequestException('کد تأیید باید شش رقم باشد.');
+    const now = new Date();
+    const record = await this.phoneOtps.findOne({
+      phone, purpose, expiresAt: { $gt: now }, consumedAt: null,
+    }).sort({ createdAt: -1 }).select('+codeHash').exec();
+    if (!record || record.attempts >= 5) throw new UnauthorizedException('کد تأیید معتبر نیست یا منقضی شده است.');
+    if (record.codeHash !== this.hashPhoneOtp(phone, purpose, code)) {
+      await this.phoneOtps.updateOne({ _id: record._id, consumedAt: null }, { $inc: { attempts: 1 } }).exec();
+      throw new UnauthorizedException('کد تأیید صحیح نیست.');
+    }
+    const consumed = await this.phoneOtps.findOneAndUpdate({
+      _id: record._id, consumedAt: null, expiresAt: { $gt: now }, attempts: { $lt: 5 },
+    }, { $set: { consumedAt: now }, $inc: { attempts: 1 } }, { new: true }).exec();
+    if (!consumed) throw new UnauthorizedException('کد تأیید قبلاً استفاده شده یا منقضی شده است.');
+    if (purpose === 'register' && await this.members.exists({ phone })) {
+      throw new ConflictException('این شماره قبلاً ثبت‌نام کرده است؛ وارد حساب خود شوید.');
+    }
+    if (purpose === 'login' && !await this.members.exists({ phone, status: 'active' })) {
+      throw new UnauthorizedException('برای این شماره حساب فعالی پیدا نشد.');
+    }
+    return phone;
+  }
+
+  async createCustomerMemberAccount(input: { name: string; phone: string; email?: string; password: string }) {
+    const phone = this.normalizeIranianPhone(input.phone);
+    if (await this.members.exists({ $or: [
+      { phone },
+      ...(input.email ? [{ email: input.email.trim().toLowerCase() }] : []),
+    ] })) throw new ConflictException('این شماره موبایل یا ایمیل قبلاً در دهات ثبت شده است.');
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    try {
+      const member = await this.members.create({
+        name: input.name.trim(), phone,
+        ...(input.email?.trim() ? { email: input.email.trim().toLowerCase() } : {}),
+        passwordHash, status: 'active', phoneVerifiedAt: new Date(), customerId: null, createdBy: null,
+      });
+      return { id: String(member._id), name: member.name, email: member.email, phone: member.phone };
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as {code?:number}).code === 11000) {
+        throw new ConflictException('این شماره موبایل یا ایمیل قبلاً در دهات ثبت شده است.');
+      }
+      throw error;
+    }
+  }
+
+  async linkCustomerProfile(memberId: string, customerId: string) {
+    if (!Types.ObjectId.isValid(memberId) || !Types.ObjectId.isValid(customerId)) {
+      throw new BadRequestException('شناسه حساب یا پروفایل مشتری معتبر نیست.');
+    }
+    const member = await this.members.findByIdAndUpdate(
+      memberId, { $set: { customerId: new Types.ObjectId(customerId) } }, { new: true, runValidators: true },
+    ).select('_id name email phone customerId').lean().exec();
+    if (!member) throw new NotFoundException('حساب عضو پیدا نشد.');
+    return {
+      id: String(member._id), name: member.name, email: member.email, phone: member.phone,
+      customerId: member.customerId ? String(member.customerId) : null,
+    };
+  }
+
+  async deleteUnlinkedMemberAccount(memberId: string) {
+    if (!Types.ObjectId.isValid(memberId)) return;
+    await this.members.deleteOne({
+      _id: memberId, $or: [{ customerId: null }, { customerId: { $exists: false } }],
+    }).exec();
+  }
+
 
   async login(input: { identifier: string; password: string; clientId: string; redirectUri: string; codeChallenge: string; state: string; scope?: string }) {
     const client = this.client(input.clientId, input.redirectUri);
     const identifier = input.identifier.trim().toLowerCase();
-    const user = await this.members.findOne({ $or: [{ email: identifier }, { username: identifier }, { phone: input.identifier.trim() }] })
+    const user = await this.members.findOne(this.memberIdentifierQuery(input.identifier))
       .select('+passwordHash').exec();
     const passwordValid = user?.passwordHash ? await bcrypt.compare(input.password, user.passwordHash) : false;
     if (!user || user.status !== 'active' || !passwordValid) throw new UnauthorizedException('نام کاربری یا رمز عبور صحیح نیست یا حساب فعال نیست.');
@@ -61,12 +202,7 @@ export class MemberIdentityService {
     return { code, state: input.state, expiresIn: 90 };
   }
 
-  async createBrowserSession(identifierInput: string, password: string) {
-    const identifier = identifierInput.trim().toLowerCase();
-    const user = await this.members.findOne({ $or: [{ email: identifier }, { username: identifier }, { phone: identifierInput.trim() }] })
-      .select('+passwordHash').exec();
-    const passwordValid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
-    if (!user || user.status !== 'active' || !passwordValid) throw new UnauthorizedException('نام کاربری یا رمز عبور صحیح نیست یا حساب فعال نیست.');
+  private async issueBrowserSession(user: MemberAccountRecord) {
     user.lastLoginAt = new Date();
     await user.save();
     const sessionToken = await this.jwt.signAsync({
@@ -75,7 +211,37 @@ export class MemberIdentityService {
       secret: this.config.getOrThrow<string>('MEMBER_ACCESS_TOKEN_SECRET'),
       issuer: 'dehaat-core', audience: 'dehaat-core-session', expiresIn: 28800, algorithm: 'HS256',
     });
-    return { sessionToken, member: { id: String(user._id), name: user.name, email: user.email, phone: user.phone } };
+    return {
+      sessionToken,
+      member: {
+        id: String(user._id), name: user.name, email: user.email, phone: user.phone,
+        customerId: user.customerId ? String(user.customerId) : null,
+      },
+    };
+  }
+
+  async createBrowserSession(identifierInput: string, password: string) {
+    const user = await this.members.findOne(this.memberIdentifierQuery(identifierInput))
+      .select('+passwordHash').exec();
+    const passwordValid = user?.passwordHash ? await bcrypt.compare(password, user.passwordHash) : false;
+    if (!user || user.status !== 'active' || !passwordValid) {
+      throw new UnauthorizedException('شماره موبایل یا رمز عبور صحیح نیست یا حساب فعال نیست.');
+    }
+    return this.issueBrowserSession(user);
+  }
+
+  async createBrowserSessionByPhone(phoneInput: string) {
+    const phone = this.normalizeIranianPhone(phoneInput);
+    const user = await this.members.findOne({ phone, status: 'active' }).exec();
+    if (!user) throw new UnauthorizedException('برای این شماره حساب فعالی پیدا نشد.');
+    return this.issueBrowserSession(user);
+  }
+
+  async createBrowserSessionForMember(memberId: string) {
+    if (!Types.ObjectId.isValid(memberId)) throw new UnauthorizedException('حساب عضو معتبر نیست.');
+    const user = await this.members.findOne({ _id: memberId, status: 'active' }).exec();
+    if (!user) throw new UnauthorizedException('حساب عضو فعال نیست.');
+    return this.issueBrowserSession(user);
   }
 
   async getBrowserSession(sessionToken: string) {
@@ -87,9 +253,9 @@ export class MemberIdentityService {
       });
     } catch { throw new UnauthorizedException('نشست مرکزی معتبر نیست یا منقضی شده است.'); }
     if (!Types.ObjectId.isValid(payload.sub) || typeof payload.ver !== 'number') throw new UnauthorizedException('نشست مرکزی معتبر نیست.');
-    const user = await this.members.findOne({ _id: payload.sub, status: 'active' }).select('_id name email phone tokenVersion').lean().exec();
+    const user = await this.members.findOne({ _id: payload.sub, status: 'active' }).select('_id name email phone customerId tokenVersion').lean().exec();
     if (!user || Number(user.tokenVersion ?? 0) !== payload.ver) throw new UnauthorizedException('نشست مرکزی لغو شده است.');
-    return { id: String(user._id), name: user.name, email: user.email, phone: user.phone };
+    return { id: String(user._id), name: user.name, email: user.email, phone: user.phone, customerId: user.customerId ? String(user.customerId) : null };
   }
 
   async authorizeBrowserSession(sessionToken: string, input: { clientId: string; redirectUri: string; codeChallenge: string; state: string; scope?: string }) {

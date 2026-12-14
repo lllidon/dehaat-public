@@ -32,6 +32,77 @@ async function readJson(response) {
 
 await waitUntilReady();
 
+
+const customerPhone = '+989991112233';
+const otpRequestResponse = await fetch(baseUrl + '/customer/auth/otp/request', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ phone: customerPhone, purpose: 'register' }),
+});
+assert.equal(otpRequestResponse.status, 201, 'Public customer registration OTP request must succeed.');
+const otpRequest = await readJson(otpRequestResponse);
+assert.equal(otpRequest.debugCode, '123456', 'Development OTP autofill must return the configured test code.');
+
+const customerRegisterResponse = await fetch(baseUrl + '/customer/auth/register', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    firstName: 'Customer', lastName: 'Smoke', phone: customerPhone,
+    email: 'customer-smoke@dehaat.test', password: 'Dehaat-Test-2026!', code: otpRequest.debugCode,
+  }),
+});
+assert.equal(customerRegisterResponse.status, 201, 'Public customer registration must create an account.');
+const registeredCustomer = await readJson(customerRegisterResponse);
+assert.ok(registeredCustomer.member.id);
+assert.ok(registeredCustomer.customer.id);
+const registrationCookie = customerRegisterResponse.headers.get('set-cookie')?.split(';')[0];
+assert.ok(registrationCookie?.startsWith('dehaat_customer_session='), 'Registration must issue an HttpOnly customer session cookie.');
+
+const customerMeResponse = await fetch(baseUrl + '/customer/auth/me', {
+  headers: { Cookie: registrationCookie },
+});
+assert.equal(customerMeResponse.status, 200, 'New customer session must resolve its profile.');
+assert.equal((await readJson(customerMeResponse)).customer.mobile, customerPhone);
+
+const customerPasswordLoginResponse = await fetch(baseUrl + '/customer/auth/login/password', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ phone: customerPhone, password: 'Dehaat-Test-2026!' }),
+});
+assert.equal(customerPasswordLoginResponse.status, 201, 'Customer password login must succeed.');
+assert.ok(customerPasswordLoginResponse.headers.get('set-cookie')?.includes('dehaat_customer_session='));
+
+const customerOtpRequestResponse = await fetch(baseUrl + '/customer/auth/otp/request', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ phone: customerPhone, purpose: 'login' }),
+});
+assert.equal(customerOtpRequestResponse.status, 201, 'Customer OTP login request must succeed.');
+const customerOtpRequest = await readJson(customerOtpRequestResponse);
+assert.equal(customerOtpRequest.debugCode, '123456');
+
+const customerOtpLoginResponse = await fetch(baseUrl + '/customer/auth/login/otp', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ phone: customerPhone, code: '000000' }),
+});
+assert.equal(customerOtpLoginResponse.status, 401, 'An incorrect customer OTP must be rejected.');
+
+const validCustomerOtpLoginResponse = await fetch(baseUrl + '/customer/auth/login/otp', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ phone: customerPhone, code: customerOtpRequest.debugCode }),
+});
+assert.equal(validCustomerOtpLoginResponse.status, 201, 'A verified customer OTP must create a session.');
+assert.ok(validCustomerOtpLoginResponse.headers.get('set-cookie')?.includes('dehaat_customer_session='));
+
+const customerLogoutResponse = await fetch(baseUrl + '/customer/auth/logout', {
+  method: 'POST',
+});
+assert.equal(customerLogoutResponse.status, 201, 'Customer logout endpoint must succeed.');
+assert.ok(customerLogoutResponse.headers.get('set-cookie')?.includes('dehaat_customer_session='));
+
+
 const landingResponse = await fetch(origin + '/');
 assert.equal(landingResponse.status, 200, 'The root landing page must be available.');
 const landingHtml = await landingResponse.text();

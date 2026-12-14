@@ -41,6 +41,7 @@ import { OrganizationMembershipRecord, OrganizationMembershipSchema, Organizatio
       { name: StaffAssignmentRecord.name, schema: StaffAssignmentSchema },
       { name: MemberAccountRecord.name, schema: MemberAccountSchema },
       { name: MemberAuthorizationCodeRecord.name, schema: MemberAuthorizationCodeSchema },
+      { name: MemberPhoneOtpRecord.name, schema: MemberPhoneOtpSchema },
       { name: CapabilityGrantRecord.name, schema: CapabilityGrantSchema },
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
       { name: OrganizationRecord.name, schema: OrganizationSchema },

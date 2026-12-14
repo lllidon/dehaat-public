@@ -29,6 +29,10 @@ jobs:
       BOOTSTRAP_ADMIN_EMAIL: ci-admin@dehaat.test
       BOOTSTRAP_ADMIN_PASSWORD: Ci-Test-Password-12345
       CORE_INTEGRATION_API_KEY: ci-core-integration-key-for-smoke-tests-2026
+      MEMBER_ACCESS_TOKEN_SECRET: ci-member-access-token-secret-at-least-32-bytes
+      MEMBER_OTP_MODE: development
+      MEMBER_OTP_DEVELOPMENT_CODE: '123456'
+      MEMBER_OTP_AUTOFILL: 'true'
     steps:
       - name: Checkout
         uses: actions/checkout@v4

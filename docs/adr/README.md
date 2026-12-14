@@ -9,6 +9,7 @@
 - ADR-0003: مالکیت سبد B2C — Superseded by ADR-0005
 - ADR-0004: شروع Greenfield و استاندارد پیاده‌سازی Core
 - [ADR-0005: هویت یکپارچه اعضا و محدوده فعال پلتفرم](0005-unified-member-identity-and-platform-scope.md)
+- [ADR-0006: ثبت‌نام و ورود آزاد مشتری در دهات](0006-customer-registration-and-authentication.md)
 
 ## قالب ADR
 
