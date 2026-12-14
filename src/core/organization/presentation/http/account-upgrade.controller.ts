@@ -62,7 +62,7 @@ export class CustomerAccountUpgradeController {
   async getDocument(@Req() request: Request, @Param('id') id: string, @Res() response: Response) {
     const { member } = await this.customerContext(request);
     const result = await this.upgrades.getEvidence(id, member.id);
-    response.setHeader('Content-Type', result.file.contentType || 'application/octet-stream');
+    response.setHeader('Content-Type', result.file.metadata?.mimeType || 'application/octet-stream');
     response.setHeader('Content-Disposition', "inline; filename*=UTF-8''" + encodeURIComponent(String(result.file.metadata?.originalName ?? result.file.filename)));
     response.setHeader('X-Content-Type-Options', 'nosniff');
     result.stream.on('error', () => { if (!response.headersSent) response.status(404).end(); });
