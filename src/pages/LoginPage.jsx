@@ -262,8 +262,8 @@ export default function LoginPage() {
             <>
             <label className="form-field">
               <span>کد سازمان یا کسب‌وکار</span>
-              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40))} placeholder="کد سازمان تأییدشده" maxLength={40} autoComplete="off" />
-              <small>کد سازمانی را وارد کنید که عضویت فعال و تأییدشده در آن دارید.</small>
+              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40))} placeholder="مثلاً EAGL یا کد سازمان قدیمی" maxLength={40} autoComplete="off" />
+              <small>برای کسب‌وکارهای جدید، کد چهارحرفی انگلیسی وارد کنید؛ کد سازمان‌های قدیمی نیز پذیرفته می‌شود.</small>
             </label>
             <div className="login-hint"><ShieldCheck size={17} /><span>در صفحه امن هویت مرکزی دهات احراز هویت کنید. اگر قبلاً وارد شده باشید، بدون درخواست مجدد رمز عبور به این پنل بازمی‌گردید.</span></div>
             </>
