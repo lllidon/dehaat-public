@@ -174,8 +174,9 @@ export default function MemberAccessManagement({ session, language }: { session:
     {tab==='accountUpgrades' && <section className="member-card"><header><div><b>درخواست‌های ارتقای حساب</b><small>{accountUpgrades.length} درخواست در انتظار بررسی</small></div><ClipboardCheck size={19}/></header>
       <div className="producer-review-list">{accountUpgrades.map(row=><article key={row._id}>
         <div>
-          <b>{row.organization?.name || 'سازمان جدید'} · {row.organization?.type || '—'}</b>
-          <small>عضو: {String(row.memberId)} · مشتری: {String(row.customerId)}</small>
+          <b>{row.applicant?.name || 'متقاضی'} · {row.organization?.name || 'سازمان جدید'}</b>
+          <small>{row.applicant?.phone || 'بدون شماره تماس'} · {row.applicant?.email || 'بدون ایمیل'}</small>
+          <small>شناسه عضو: {String(row.memberId)} · نوع سازمان: {row.organization?.type || '—'}</small>
           <p>نقش‌های درخواستی: {(row.requestedRoles || []).map((code: string) => code === 'producer' ? 'تولیدکننده' : code === 'business_owner' ? 'مالک کسب‌وکار' : code === 'service_provider' ? 'ارائه‌دهنده خدمات' : code === 'driver' ? 'راننده' : code === 'inspector' ? 'ناظر و بازرس' : code).join('، ')}</p>
           <small>{row.activityDescription || 'بدون شرح فعالیت'}</small>
           {row.applicantNote && <small>توضیح متقاضی: {row.applicantNote}</small>}
