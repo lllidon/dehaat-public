@@ -147,8 +147,8 @@ export default function MemberAccessManagement({ session, language }: { session:
   }
 
   async function reviewAccountUpgrade(id: string, decision: 'approved' | 'rejected' | 'changes_requested') {
-    const reviewNote = decision === 'rejected' ? window.prompt('دلیل رد درخواست را وارد کنید:') : '';
-    if (decision === 'rejected' && !reviewNote?.trim()) return;
+    const reviewNote = decision === 'approved' ? '' : window.prompt(decision === 'changes_requested' ? 'موارد لازم برای اصلاح پرونده را وارد کنید:' : 'دلیل رد درخواست را وارد کنید:');
+    if (decision !== 'approved' && !reviewNote?.trim()) return;
     setSaving(true); setError(''); setNotice('');
     try {
       await request('/panel/account-upgrade-requests/' + id + '/review', session.accessToken, {
