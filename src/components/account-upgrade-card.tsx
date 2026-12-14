@@ -344,8 +344,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <TextAreaField label="ماه‌های برداشت (۱ تا ۱۲، با کاما جدا کنید)" value={details.harvestMonths} onChange={v=>setDetail('harvestMonths',v)} rows={2}/>
       <div className="qualification-section-label">موقعیت و مشخصات باغ، مزرعه یا محل تولید</div>
       <Field label="نام محل تولید" value={details.siteName} required onChange={v=>setDetail('siteName',v)}/>
-      <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');}} options={provinces.map(item=>[item.code,item.name])}/>
-      <SelectField label="شهر محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>setDetail('siteCityCode',v)} options={cities.map(item=>[item.code,item.name])}/>
+      <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
+      <SelectField label="شهر محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>setDetail('siteCityCode',v)} options={cities.map(item=>[item.code,item.name] as [string,string])}/>
       <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
       <Field label="عرض جغرافیایی" type="number" min={-90} max={90} step={0.000001} value={details.latitude} required onChange={v=>setDetail('latitude',v)}/>
       <Field label="طول جغرافیایی" type="number" min={-180} max={180} step={0.000001} value={details.longitude} required onChange={v=>setDetail('longitude',v)}/>
