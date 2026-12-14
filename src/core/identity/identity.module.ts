@@ -15,7 +15,7 @@ import { BcryptJsPasswordHasher } from './infrastructure/security/bcryptjs-passw
 import { JwtAccessTokenIssuer } from './infrastructure/security/jwt-access-token-issuer';
 import { JwtPanelTokenVerifier } from './infrastructure/security/jwt-panel-token-verifier';
 import { RoleRecord, RoleSchema, PermissionRecord, PermissionSchema, RolePermissionRecord, RolePermissionSchema, CustomerRoleRecord, CustomerRoleSchema, RoleRequestRecord, RoleRequestSchema, StaffAssignmentRecord, StaffAssignmentSchema } from './infrastructure/persistence/iam.schema';
-import { MemberAccountRecord, MemberAccountSchema, MemberAuthorizationCodeRecord, MemberAuthorizationCodeSchema, CapabilityGrantRecord, CapabilityGrantSchema } from './infrastructure/persistence/member-identity.schema';
+import { MemberAccountRecord, MemberAccountSchema, MemberAuthorizationCodeRecord, MemberAuthorizationCodeSchema, MemberPhoneOtpRecord, MemberPhoneOtpSchema, CapabilityGrantRecord, CapabilityGrantSchema } from './infrastructure/persistence/member-identity.schema';
 import { IamController } from './presentation/http/iam.controller';
 import { AdminUsersController } from './presentation/http/admin-users.controller';
 import { MemberIdentityController } from './presentation/http/member-identity.controller';

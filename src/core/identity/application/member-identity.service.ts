@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { Model, Types } from 'mongoose';
+import { HydratedDocument, Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
 import { MemberAccountRecord, MemberAuthorizationCodeRecord, MemberPhoneOtpRecord } from '../infrastructure/persistence/member-identity.schema';
 
@@ -202,7 +202,7 @@ export class MemberIdentityService {
     return { code, state: input.state, expiresIn: 90 };
   }
 
-  private async issueBrowserSession(user: MemberAccountRecord) {
+  private async issueBrowserSession(user: HydratedDocument<MemberAccountRecord>) {
     user.lastLoginAt = new Date();
     await user.save();
     const sessionToken = await this.jwt.signAsync({
