@@ -317,7 +317,7 @@ export class AccountUpgradeService {
     try {
       if (previous?.organizationId) {
         const existingOrganization = await this.organizations.findOne({
-          _id: previous.organizationId, ownerUserId: memberObjectId, status: OrganizationStatus.APPROVED,
+          _id: previous.organizationId, ownerUserId: memberObjectId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] },
         }).lean().exec();
         if (!existingOrganization) throw new ConflictException('سازمان مرتبط با پرونده قبلی دیگر فعال نیست.');
         organization = { _id: existingOrganization._id, code: existingOrganization.code, name: existingOrganization.name };
@@ -415,6 +415,7 @@ export class AccountUpgradeService {
       return {
         ...request,
         assignedBusinessCode: /^[A-Z]{4}$/.test(assignedCode) ? assignedCode : null,
+        organizationStatus: organization?.status ?? null,
         applicant: applicants.get(String(request.memberId)) ?? null,
         previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
       };
@@ -489,28 +490,18 @@ export class AccountUpgradeService {
         }
 
         if (organizationId) {
-          let organization: any = null;
-          if (request.isAmendment) {
-            organization = await this.organizations.findOneAndUpdate(
-              { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.APPROVED, OrganizationStatus.DRAFT] } },
-              { $set: {
-                name: request.organization.name,
-                type: request.organization.type as OrganizationType,
-                nationalId: request.organization.nationalId,
-                registrationNumber: request.organization.registrationNumber,
-                description: request.activityDescription,
-                status: OrganizationStatus.APPROVED,
-                approvedAt: now,
-                approvedBy: reviewerObjectId,
-                updatedBy: reviewerObjectId,
-              } },
-              { new: true },
-            ).exec();
-            if (isBusinessOwner && /^[a-z]{4}$/i.test(String(organization?.code ?? ''))) {
-              await this.businessTenantProvisioning.ensureProvisioned(organization, organization.code, reviewerObjectId);
-            }
-          } else if (isBusinessOwner) {
-            const normalizedCode = String(businessCode ?? '').trim().toUpperCase();
+          const currentOrganization = await this.organizations.findOne({
+            _id: organizationId, ownerUserId: request.memberId,
+            status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] },
+          }).select('_id code status').lean().exec();
+          if (!currentOrganization) throw new ConflictException('سازمان مرتبط با پرونده در وضعیت قابل تأیید نیست.');
+
+          let normalizedCode = String(currentOrganization.code ?? '').toUpperCase();
+          const hasFourLetterCode = /^[A-Z]{4}$/.test(normalizedCode);
+          const needsCodeAssignment = isBusinessOwner && currentOrganization.status === OrganizationStatus.DRAFT && !hasFourLetterCode;
+
+          if (needsCodeAssignment) {
+            normalizedCode = String(businessCode ?? '').trim().toUpperCase();
             if (!/^[A-Z]{4}$/.test(normalizedCode)) {
               throw new BadRequestException('برای تأیید کسب‌وکار، مدیر باید کد چهارحرفی انگلیسی را تعیین کند.');
             }
@@ -518,50 +509,42 @@ export class AccountUpgradeService {
             if (!availability.available) {
               throw new ConflictException('کد ' + normalizedCode + ' قبلاً به کسب‌وکار دیگری اختصاص یافته است.');
             }
-            const currentOrganization = await this.organizations.findOne({
-              _id: organizationId, ownerUserId: request.memberId,
-            }).select('code').lean().exec();
-            if (!currentOrganization) throw new ConflictException('سازمان مرتبط با پرونده پیدا نشد.');
-            const previouslyAssignedCode = String(currentOrganization.code ?? '').toUpperCase();
-            if (/^[A-Z]{4}$/.test(previouslyAssignedCode) && previouslyAssignedCode !== normalizedCode) {
-              throw new ConflictException('کد کسب‌وکار قبلاً رزرو شده است و در زمان تأیید مجدد قابل تغییر نیست.');
-            }
-
             const reserved = await this.organizations.findOneAndUpdate(
-              { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
+              { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
               { $set: {
-                name: request.organization.name,
-                type: request.organization.type as OrganizationType,
                 code: normalizedCode.toLowerCase(),
                 slug: 'dehaat-' + normalizedCode.toLowerCase(),
-                nationalId: request.organization.nationalId,
-                registrationNumber: request.organization.registrationNumber,
-                description: request.activityDescription,
                 updatedBy: reviewerObjectId,
               } },
               { new: true },
             ).exec();
             if (!reserved) throw new ConflictException('رزرو کد و به‌روزرسانی سازمان ناموفق بود.');
-
             await this.businessTenantProvisioning.ensureProvisioned(reserved, normalizedCode, reviewerObjectId);
-            organization = await this.organizations.findOneAndUpdate(
-              { _id: organizationId, ownerUserId: request.memberId, code: normalizedCode.toLowerCase(), status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
-              { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
-              { new: true },
-            ).exec();
-          } else {
-            organization = await this.organizations.findOneAndUpdate(
-              { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
-              { $set: { status: OrganizationStatus.APPROVED, approvedAt: now, approvedBy: reviewerObjectId, updatedBy: reviewerObjectId } },
-              { new: true },
-            ).exec();
+          } else if (isBusinessOwner && hasFourLetterCode) {
+            await this.businessTenantProvisioning.ensureProvisioned(currentOrganization as any, normalizedCode, reviewerObjectId);
           }
 
-          if (!organization) throw new ConflictException('سازمان مرتبط با درخواست در وضعیت قابل تأیید نیست.');
+          const organization = await this.organizations.findOneAndUpdate(
+            { _id: organizationId, ownerUserId: request.memberId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.APPROVED] } },
+            { $set: {
+              name: request.organization.name,
+              type: request.organization.type as OrganizationType,
+              nationalId: request.organization.nationalId,
+              registrationNumber: request.organization.registrationNumber,
+              description: request.activityDescription,
+              status: OrganizationStatus.APPROVED,
+              approvedAt: now,
+              approvedBy: reviewerObjectId,
+              updatedBy: reviewerObjectId,
+            } },
+            { new: true },
+          ).exec();
+          if (!organization) throw new ConflictException('تأیید نهایی سازمان ناموفق بود.');
+
           await this.organizationReviews.create({
             organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
             decision: 'approved',
-            reason: [reviewNote?.trim(), isBusinessOwner ? 'کد کسب‌وکار: ' + String(organization.code).toUpperCase() : ''].filter(Boolean).join('\n') || 'تأیید پرونده صلاحیت فعالیت',
+            reason: [reviewNote?.trim(), isBusinessOwner && hasFourLetterCode || needsCodeAssignment ? 'کد کسب‌وکار: ' + normalizedCode : ''].filter(Boolean).join('\n') || 'تأیید پرونده صلاحیت فعالیت',
             documentStorageKeys: request.documents.map(document => String(document.fileId)), occurredAt: now,
           });
           if (request.requestedRoles.some(code => ['producer', 'business_owner'].includes(code))) {
