@@ -76,3 +76,19 @@ OTP فعلی فقط برای توسعه محلی است: کد پیش‌فرض 12
 - هیچ فرانت‌اندی به MongoDB Core متصل نمی‌شود.
 - MongoDB standalone برای مسیر پایه پشتیبانی می‌شود؛ Replica Set اختیاری است.
 - وجود schema یا نام ماژول به معنی تکمیل API نیست.
+
+
+
+## پورت‌های استاندارد توسعه محلی
+
+| سامانه | پورت |
+|---|---:|
+| Dehaat Core API | 6030 |
+| Dehaat Core Panel | 6035 |
+| Dehaat Website | 3000 |
+| Dehaat Business API | 4030 |
+| Dehaat Business Panel | 4035 |
+| Dehaat Service API | 5030 |
+| Dehaat Service Panel | 5035 |
+
+Core API در پورت 6030 و با پیشوند `/api` اجرا می‌شود. در توسعه محلی، `CORS_ORIGINS` باید origin وب‌سایت (3000) و در صورت اجرای مستقیم پنل‌ها originهای 6035، 4035 و 5035 را مجاز کند. آدرس‌های callback در `CORE_OIDC_CLIENTS` باید دقیقاً با `VITE_CORE_OIDC_REDIRECT_URI` پنل مربوط یکسان باشند. آدرس داخلی provisioning کسب‌وکار به Business API روی پورت 4030 و اتصال بررسی سرویس‌دهنده به Service API روی پورت 5030 اشاره می‌کند.

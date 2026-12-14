@@ -94,7 +94,7 @@ async function bootstrap(): Promise<void> {
     },
   });
 
-  const port = config.get<number>('PORT', 3124);
+  const port = config.get<number>('PORT', 6030);
   await app.listen(port, '0.0.0.0');
   console.log(`Dehaat Core is running at http://localhost:${port} | Swagger: http://localhost:${port}/api/docs`);
 }
