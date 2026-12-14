@@ -396,7 +396,7 @@ export class AccountUpgradeService {
     const memberIds = [...new Set(requests.map(request => String(request.memberId)))];
     const previousIds = [...new Set(requests.map(request => request.amendsRequestId ? String(request.amendsRequestId) : '').filter(Boolean))];
     const organizationIds = [...new Set(requests.map(request => request.organizationId ? String(request.organizationId) : '').filter(Boolean))];
-    const [members, previousRequests, organizations] = await Promise.all([
+    const [members, previousRequests, organizations, tenants] = await Promise.all([
       memberIds.length
         ? this.members.find({ _id: { $in: memberIds } }).select('_id name phone email').lean().exec()
         : Promise.resolve([]),
@@ -404,7 +404,10 @@ export class AccountUpgradeService {
         ? this.requests.find({ _id: { $in: previousIds } }).select('details organization documents version status').lean().exec()
         : Promise.resolve([]),
       organizationIds.length
-        ? this.organizations.find({ _id: { $in: organizationIds } }).select('_id code').lean().exec()
+        ? this.organizations.find({ _id: { $in: organizationIds } }).select('_id code status').lean().exec()
+        : Promise.resolve([]),
+      organizationIds.length
+        ? this.tenants.find({ organizationId: { $in: organizationIds } }).select('organizationId status databaseAlias').lean().exec()
         : Promise.resolve([]),
     ]);
     const applicants = new Map(members.map(member => [String(member._id), {
@@ -412,6 +415,7 @@ export class AccountUpgradeService {
     }]));
     const previousById = new Map(previousRequests.map(previous => [String(previous._id), previous]));
     const organizationById = new Map(organizations.map(organization => [String(organization._id), organization]));
+    const tenantByOrganizationId = new Map(tenants.map(tenant => [String(tenant.organizationId), tenant]));
     return requests.map(request => {
       const organization = request.organizationId ? organizationById.get(String(request.organizationId)) : null;
       const assignedCode = String(organization?.code ?? '').toUpperCase();
@@ -419,6 +423,8 @@ export class AccountUpgradeService {
         ...request,
         assignedBusinessCode: /^[A-Z]{4}$/.test(assignedCode) ? assignedCode : null,
         organizationStatus: organization?.status ?? null,
+        tenantStatus: request.organizationId ? tenantByOrganizationId.get(String(request.organizationId))?.status ?? null : null,
+        databaseName: request.organizationId ? tenantByOrganizationId.get(String(request.organizationId))?.databaseAlias ?? null : null,
         applicant: applicants.get(String(request.memberId)) ?? null,
         previousVersion: request.amendsRequestId ? previousById.get(String(request.amendsRequestId)) ?? null : null,
       };
