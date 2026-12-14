@@ -14,7 +14,7 @@ import { AccountUpgradeService } from './application/account-upgrade.service';
 import { CustomerAccountUpgradeController } from './presentation/http/account-upgrade.controller';
 import { PanelAccountUpgradeController } from './presentation/http/account-upgrade-admin.controller';
 import { RoleRecord, RoleSchema, CustomerRoleRecord, CustomerRoleSchema } from '../identity/infrastructure/persistence/iam.schema';
-import { CapabilityGrantRecord, CapabilityGrantSchema } from '../identity/infrastructure/persistence/member-identity.schema';
+import { CapabilityGrantRecord, CapabilityGrantSchema, MemberAccountRecord, MemberAccountSchema } from '../identity/infrastructure/persistence/member-identity.schema';
 import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
 import { BusinessTenantIntegrationController } from './presentation/http/business-tenant-integration.controller';
 
@@ -30,6 +30,7 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
       { name: RoleRecord.name, schema: RoleSchema },
       { name: CustomerRoleRecord.name, schema: CustomerRoleSchema },
       { name: CapabilityGrantRecord.name, schema: CapabilityGrantSchema },
+      { name: MemberAccountRecord.name, schema: MemberAccountSchema },
     ]),
   ],
   controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController, CustomerAccountUpgradeController, PanelAccountUpgradeController],
