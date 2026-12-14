@@ -214,6 +214,15 @@ export class AccountUpgradeService {
     }
     const roleCode = requestedRoles[0];
     const details = validateRoleDetails(roleCode, input.details);
+    if (roleCode === 'producer' || roleCode === 'business_owner') {
+      const selectedCategoryCodes = [...new Set(details.productCategoryCodes as string[])];
+      const validCategories = await this.categories.find({
+        code: { $in: selectedCategoryCodes }, archivedAt: null, isActive: true,
+      }).select('code').lean().exec();
+      if (validCategories.length !== selectedCategoryCodes.length) {
+        throw new BadRequestException('یکی از دسته‌بندی‌های انتخاب‌شده معتبر یا فعال نیست؛ فهرست را به‌روزرسانی کنید.');
+      }
+    }
     const documentIds = [...new Set(input.documentIds ?? [])];
     const documents = await this.evidence.assertOwnedFiles(member.id, roleCode, documentIds, roleDocumentTypes[roleCode]);
     const presentTypes = new Set(documents.map(document => document.documentType));
