@@ -76,7 +76,7 @@ export default function CustomerAccount() {
   const joined = customer.createdAt ? new Date(customer.createdAt).toLocaleDateString('fa-IR') : '—';
   const activeRoles = upgrade?.activeRoles ?? [];
   const approvedOrganizations = upgrade?.organizations.filter(item => item.status === 'approved') ?? [];
-  const hasBusinessAccess = activeRoles.includes('producer') || activeRoles.includes('business_owner');
+  const hasBusinessAccess = (activeRoles.includes('producer') || activeRoles.includes('business_owner')) && approvedOrganizations.length > 0;
   const hasServiceAccess = activeRoles.includes('service_provider') || activeRoles.includes('driver');
   const inspectorApproved = upgrade?.requests.some(request =>
     request.status === 'approved' && request.requestedRoles.includes('inspector')
