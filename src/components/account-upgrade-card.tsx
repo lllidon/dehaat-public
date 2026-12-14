@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import {
   BadgeCheck, Building2, CheckCircle2, ClipboardList, FileCheck2, LoaderCircle,
   RefreshCw, ShieldCheck, Truck, Wheat, X, XCircle, UploadCloud,
@@ -78,10 +78,10 @@ function Field({ label, value, onChange, type = 'text', required, placeholder, m
     {hint && <small>{hint}</small>}
   </label>;
 }
-function SelectField({ label, value, onChange, options, required, wide }: { label: string; value: string; onChange: (value: string) => void; options: Array<[string,string]>; required?: boolean; wide?: boolean }) {
+function SelectField({ label, value, onChange, options, required, wide, disabled }: { label: string; value: string; onChange: (value: string) => void; options: Array<[string,string]>; required?: boolean; wide?: boolean; disabled?: boolean }) {
   return <label className={wide ? 'qualification-field wide' : 'qualification-field'}>
     <span>{label}{required && <i> *</i>}</span>
-    <select value={value} required={required} onChange={event => onChange(event.target.value)}>
+    <select value={value} required={required} disabled={disabled} onChange={event => onChange(event.target.value)}>
       <option value="">انتخاب کنید</option>{options.map(([code,title]) => <option key={code} value={code}>{title}</option>)}
     </select>
   </label>;
@@ -120,6 +120,24 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [provinces, setProvinces] = useState<Array<{ code: string; name: string }>>([]);
+  const [cities, setCities] = useState<Array<{ code: string; name: string }>>([]);
+
+  useEffect(() => {
+    let active = true;
+    coreRequest<Array<{ code: string; name: string }>>('/geography/provinces').then(data => {
+      if (active) setProvinces(Array.isArray(data) ? data : []);
+    }).catch(() => { if (active) setProvinces([]); });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    if (!details.siteProvinceCode) { setCities([]); return () => { active = false; }; }
+    coreRequest<Array<{ code: string; name: string }>>('/geography/provinces/' + encodeURIComponent(String(details.siteProvinceCode)) + '/cities').then(data => {
+      if (active) setCities(Array.isArray(data) ? data : []);
+    }).catch(() => { if (active) setCities([]); });
+    return () => { active = false; };
+  }, [details.siteProvinceCode]);
 
   const latestByRole = useMemo(() => {
     const map = new Map<UpgradeRoleCode, AccountUpgradeRequest>();
@@ -326,8 +344,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <TextAreaField label="ماه‌های برداشت (۱ تا ۱۲، با کاما جدا کنید)" value={details.harvestMonths} onChange={v=>setDetail('harvestMonths',v)} rows={2}/>
       <div className="qualification-section-label">موقعیت و مشخصات باغ، مزرعه یا محل تولید</div>
       <Field label="نام محل تولید" value={details.siteName} required onChange={v=>setDetail('siteName',v)}/>
-      <Field label="کد استان" value={details.siteProvinceCode} required onChange={v=>setDetail('siteProvinceCode',v)}/>
-      <Field label="کد شهر" value={details.siteCityCode} required onChange={v=>setDetail('siteCityCode',v)}/>
+      <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');}} options={provinces.map(item=>[item.code,item.name])}/>
+      <SelectField label="شهر محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>setDetail('siteCityCode',v)} options={cities.map(item=>[item.code,item.name])}/>
       <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
       <Field label="عرض جغرافیایی" type="number" min={-90} max={90} step={0.000001} value={details.latitude} required onChange={v=>setDetail('latitude',v)}/>
       <Field label="طول جغرافیایی" type="number" min={-180} max={180} step={0.000001} value={details.longitude} required onChange={v=>setDetail('longitude',v)}/>
