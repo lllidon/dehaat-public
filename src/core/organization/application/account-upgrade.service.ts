@@ -178,7 +178,7 @@ export class AccountUpgradeService {
     if (organizationId && !Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان برای بررسی کد معتبر نیست.');
     const databaseAlias = 'dehaat_' + code.toLowerCase();
     const [organization, tenant] = await Promise.all([
-      this.organizations.findOne({ code: code.toLowerCase() }).select('_id').lean().exec(),
+      this.organizations.findOne({ $or: [{ code: code.toLowerCase() }, { slug: 'dehaat-' + code.toLowerCase() }] }).select('_id').lean().exec(),
       this.tenants.findOne({ $or: [{ databaseAlias }, { tenantKey: 'dehaat-' + code.toLowerCase() }] }).select('organizationId').lean().exec(),
     ]);
     const sameOrganization = (id: any) => Boolean(organizationId && id && String(id) === organizationId);
@@ -602,7 +602,7 @@ export class AccountUpgradeService {
     } catch (error: any) {
       await this.requests.updateOne({ _id: request._id, status: 'under_review' }, { $set: { status: 'submitted' } }).exec();
       const duplicateKey = Object.keys(error?.keyPattern ?? {})[0];
-      if (error?.code === 11000 && ['code', 'tenantKey', 'databaseAlias'].includes(duplicateKey)) {
+      if (error?.code === 11000 && ['code', 'slug', 'tenantKey', 'databaseAlias'].includes(duplicateKey)) {
         throw new ConflictException('این کد کسب‌وکار هم‌زمان به سازمان دیگری اختصاص یافت؛ کد دیگری انتخاب کنید.');
       }
       throw error;
