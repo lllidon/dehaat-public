@@ -236,9 +236,17 @@ export class AccountUpgradeService {
 
   async getForCustomer(memberId: string, customerId: string) {
     const customerObjectId = new Types.ObjectId(customerId);
+    const now = new Date();
     const [requests, assignments, organizations] = await Promise.all([
       this.requests.find({ customerId: customerObjectId }).sort({ createdAt: -1 }).limit(50).lean().exec(),
-      this.assignments.find({ customerId: customerObjectId, status: 'active' }).lean().exec(),
+      this.assignments.find({
+        customerId: customerObjectId,
+        status: 'active',
+        $and: [
+          { $or: [{ validFrom: null }, { validFrom: { $exists: false } }, { validFrom: { $lte: now } }] },
+          { $or: [{ validUntil: null }, { validUntil: { $exists: false } }, { validUntil: { $gt: now } }] },
+        ],
+      }).lean().exec(),
       this.organizations.find({ ownerUserId: new Types.ObjectId(memberId), archivedAt: null })
         .select('name code type status').sort({ createdAt: -1 }).lean().exec(),
     ]);
