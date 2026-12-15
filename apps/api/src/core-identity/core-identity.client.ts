@@ -59,6 +59,7 @@ export class CoreIdentityClient {
 
   async getProducerAuthorization(subjectId: string, organizationId: string): Promise<{
     isProducer: boolean; approved: boolean; productCategoryCodes: string[];
+    productCategories: Array<{ code: string; name: string }>;
   }> {
     let response: Response;
     const url = this.baseUrl + '/integration/account-upgrades/producer-authorization/' +
@@ -77,6 +78,9 @@ export class CoreIdentityClient {
       approved: payload.approved === true,
       productCategoryCodes: Array.isArray(payload.productCategoryCodes)
         ? payload.productCategoryCodes.map((code: unknown) => String(code).toUpperCase())
+        : [],
+      productCategories: Array.isArray(payload.productCategories)
+        ? payload.productCategories.map((item: any) => ({ code: String(item.code ?? ''), name: String(item.name ?? item.code ?? '') }))
         : [],
     };
   }
