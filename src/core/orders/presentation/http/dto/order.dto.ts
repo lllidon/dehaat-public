@@ -48,11 +48,16 @@ export class CreateOrderItemDto {
   @MaxLength(120)
   sourceProductId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Base catalog SKU without the selected quality suffix.' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
   productSku?: string;
+
+  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1' })
+  @IsOptional()
+  @IsIn(['1', '2', '3'])
+  qualityCode?: '1' | '2' | '3';
 
   @ApiProperty()
   @IsString()
