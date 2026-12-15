@@ -43,6 +43,12 @@ async function bootstrap(): Promise<void> {
     origin: corsOrigins.length > 0 ? corsOrigins : false,
     credentials: true,
   });
+  const uploadRoot = resolve(process.cwd(), config.get<string>('UPLOAD_ROOT', './upload'));
+  for (const category of ['product', 'business', 'category', 'brand']) {
+    app.use('/upload/' + category, express.static(resolve(uploadRoot, category), {
+      index: false, immutable: true, maxAge: '30d', fallthrough: false,
+    }));
+  }
   app.setGlobalPrefix('api', {
     exclude: [{ path: '/', method: RequestMethod.GET }],
   });

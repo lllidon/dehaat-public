@@ -1,0 +1,44 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { Schema as MongoSchema, Types } from 'mongoose';
+
+export const CART_DELIVERY_METHODS = ['platform_logistics', 'seller_delivery', 'customer_pickup'] as const;
+export const CART_PAYMENT_METHODS = ['wallet', 'online', 'pay_on_delivery'] as const;
+
+@Schema({ _id: false, strict: 'throw' })
+export class CustomerCartItemRecord {
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  productId!: Types.ObjectId;
+
+  @Prop({ required: true, trim: true, lowercase: true, maxlength: 30 })
+  unitCode!: string;
+
+  @Prop({ required: true, type: Number, min: 1, max: 9999 })
+  quantity!: number;
+}
+export const CustomerCartItemSchema = SchemaFactory.createForClass(CustomerCartItemRecord);
+
+@Schema({ collection: 'customer_carts', timestamps: true, versionKey: 'revision', optimisticConcurrency: true, strict: 'throw' })
+export class CustomerCartRecord {
+  @Prop({ type: MongoSchema.Types.ObjectId, required: true })
+  customerId!: Types.ObjectId;
+
+  @Prop({ type: [CustomerCartItemSchema], default: [] })
+  items!: CustomerCartItemRecord[];
+
+  @Prop({ type: String, enum: [...CART_DELIVERY_METHODS], default: 'platform_logistics' })
+  deliveryMethod!: typeof CART_DELIVERY_METHODS[number];
+
+  @Prop({ type: String, enum: [...CART_PAYMENT_METHODS], default: 'wallet' })
+  paymentMethod!: typeof CART_PAYMENT_METHODS[number];
+
+  @Prop({ type: String, trim: true, maxlength: 1000, default: '' })
+  note!: string;
+
+  @Prop({ type: [String], default: [] })
+  processedMergeIds!: string[];
+
+  createdAt!: Date;
+  updatedAt!: Date;
+}
+export const CustomerCartSchema = SchemaFactory.createForClass(CustomerCartRecord);
+CustomerCartSchema.index({ customerId: 1 }, { unique: true, name: 'uniq_customer_cart_owner' });
