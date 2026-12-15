@@ -12,6 +12,13 @@ import WarehouseLocationPicker from '../components/WarehouseLocationPicker';
 
 const tabs=[{id:'stock',label:'مانده موجودی'},{id:'movements',label:'گردش کالا'},{id:'warehouses',label:'انبارها'}];
 const blankOperation={productId:'',warehouseId:'',toWarehouseId:'',quantity:'1',unitCode:'kg',unitCostMinor:'0',quantityDelta:'1',reason:''};
+const preferredUnitOrder = ['kg', 'basket', 'box', 'carton'];
+const sortUnitList = (items) => [...items].sort((a, b) => {
+  const ai = preferredUnitOrder.indexOf(a.code);
+  const bi = preferredUnitOrder.indexOf(b.code);
+  if (ai !== -1 || bi !== -1) return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) - (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+  return String(a.name || '').localeCompare(String(b.name || ''), 'fa');
+});
 const adjustmentReasonOptions=['موجودی اول دوره','افزودن دستی','شمارش دوره‌ای','اصلاح کسری','اصلاح اضافی','ضایعات / خرابی','برگشت کالا','سایر'];
 
 export default function InventoryPage(){
@@ -79,7 +86,7 @@ export default function InventoryPage(){
   const warehouseMap=useMemo(()=>new Map(warehouses.map(w=>[getId(w),w])),[warehouses]);
   const productOptions=products.map(p=>({value:getId(p),label:`${p.name} · ${p.sku}`}));
   const warehouseOptions=warehouses.filter(w=>w.isActive!==false).map(w=>({value:getId(w),label:w.name}));
-  const unitOptions=units.map(u=>({value:u.code,label:u.name}));
+  const unitOptions=sortUnitList(units).map(u=>({value:u.code,label:u.name}));
   if(!unitOptions.some(unit=>unit.value==='kg'))unitOptions.unshift({value:'kg',label:'کیلوگرم'});
   function change(key,value){setForm(current=>({...current,[key]:value}));}
   function changeProduct(value){
