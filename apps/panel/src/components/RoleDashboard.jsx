@@ -143,19 +143,37 @@ export default function RoleDashboard({
               <a className="secondary" href="/account">مشاهده وضعیت مجوزها <ArrowUpRight size={16}/></a>
             </div>
           )}
-          {producerOrganizations.map(({ organization, authorization }) => {
+          {producerOrganizations.map(({ organization, authorization, error }) => {
             const approved = authorization?.approved === true && (authorization.productCategoryCodes ?? []).length > 0;
+            const profileStatus = authorization?.profileStatus ?? 'missing';
+            const statusLabel = approved ? 'مجوز تولید فعال'
+              : error ? 'خطا در بررسی مجوز'
+                : profileStatus === 'missing' ? 'پرونده تخصصی ثبت نشده'
+                  : profileStatus === 'draft' ? 'پیش‌نویس پرونده'
+                    : profileStatus === 'pending_review' ? 'در انتظار تأیید مدیریت'
+                      : profileStatus === 'rejected' ? 'نیازمند اصلاح'
+                        : profileStatus === 'suspended' ? 'مجوز تعلیق شده'
+                          : profileStatus === 'approved' ? 'دسته‌بندی مجاز ثبت نشده'
+                            : 'مجوز تولیدکنندگی پیدا نشد';
+            const statusDescription = error || (profileStatus === 'missing'
+              ? 'برای این سازمان هنوز پرونده تخصصی تولیدکننده ثبت نشده است.'
+              : profileStatus === 'draft' ? 'پرونده تولیدکننده ذخیره شده اما هنوز برای بررسی ارسال نشده است.'
+                : profileStatus === 'pending_review' ? 'پرونده ارسال شده و در انتظار بررسی مدیریت است.'
+                  : profileStatus === 'rejected' ? 'پرونده تولیدکننده نیازمند اصلاح و ارسال مجدد است.'
+                    : profileStatus === 'suspended' ? 'مجوز پروفایل تولیدکننده تعلیق شده است.'
+                      : profileStatus === 'approved' ? 'پرونده تأیید شده است، اما دسته‌بندی قابل عرضه‌ای در آن ثبت نشده است.'
+                        : 'وضعیت پرونده تولیدکننده از هسته مرکزی دریافت نشد.');
             return <article className="panel producer-org-card" key={organization.id}>
               <div className="producer-org-heading">
                 <div className="producer-org-icon"><Package size={25}/></div>
                 <div><strong>{organization.name}</strong><small>کد کسب‌وکار: {organization.code || '—'}</small></div>
-                <span className={'status ' + (approved ? 'approved' : 'pending_review')}>{approved ? 'مجوز تولید فعال' : authorization?.isProducer ? 'دسته‌بندی در انتظار تأیید' : 'مجوز تولیدکنندگی پیدا نشد'}</span>
+                <span className={'status ' + (approved ? 'approved' : error ? 'rejected' : 'pending_review')}>{statusLabel}</span>
               </div>
               <div className="approved-categories">
                 <strong>دسته‌بندی‌های مجاز برای عرضه</strong>
                 {approved
                   ? <div className="category-chips">{(authorization.productCategories?.length ? authorization.productCategories : authorization.productCategoryCodes.map(code => ({ code, name: code }))).map(category => <span key={category.code}>{category.name}</span>)}</div>
-                  : <p>تا زمان تأیید پروفایل و دسته‌بندی‌ها، امکان ثبت محصول جدید فعال نمی‌شود.</p>}
+                  : <p>{statusDescription}</p>}
               </div>
               <div className="producer-actions">
                 <a className={approved ? 'primary' : 'secondary disabled-link'} href={approved ? businessWorkspaceUrl(organization) : undefined} aria-disabled={!approved} onClick={event => { if (!approved) event.preventDefault(); }}>
