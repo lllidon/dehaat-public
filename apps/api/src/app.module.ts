@@ -7,6 +7,7 @@ import { CoreIdentityModule } from './core-identity/core-identity.module';
 import { HealthController } from './health/health.controller';
 import { ProvidersModule } from './providers/providers.module';
 import { JobsModule } from './jobs/jobs.module';
+import { ProducerCatalogModule } from './producer-catalog/producer-catalog.module';
 
 @Module({
   imports: [
@@ -25,7 +26,7 @@ import { JobsModule } from './jobs/jobs.module';
         appName: 'dehaat-service-api',
       }),
     }),
-    CoreIdentityModule, ProvidersModule, JobsModule,
+    CoreIdentityModule, ProvidersModule, JobsModule, ProducerCatalogModule,
   ],
   controllers: [HealthController],
 })
