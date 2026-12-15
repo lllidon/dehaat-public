@@ -431,8 +431,8 @@ export class CoreIntegrationService {
 
   private async requestCatalog(collection: CoreCatalogCollection, id?: string, query?: { page: number; limit: number; search?: string }) {
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const serviceToken = this.config.get<string>('CORE_SERVICE_TOKEN');
-    if (!baseUrl || !serviceToken) throw new ServiceUnavailableException('اتصال امن به کاتالوگ دهات پیکربندی نشده است.');
+    const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
+    if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال امن به کاتالوگ دهات پیکربندی نشده است.');
     const path = '/internal/business-catalog/' + collection + (id ? '/' + encodeURIComponent(id) : '');
     const url = new URL(baseUrl + path);
     if (query) {
@@ -441,9 +441,21 @@ export class CoreIntegrationService {
       if (query.search) url.searchParams.set('search', query.search);
     }
     let response: Response;
-    try { response = await fetch(url, { headers: { 'x-internal-service-token': serviceToken }, signal: AbortSignal.timeout(7000) }); }
-    catch { throw new ServiceUnavailableException('دریافت کاتالوگ دهات ناموفق بود.'); }
-    if (response.status === 404) throw new ForbiddenException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');
+    try {
+      response = await fetch(url, {
+        headers: { 'x-core-integration-key': integrationKey },
+        signal: AbortSignal.timeout(7000),
+        cache: 'no-store',
+      });
+    } catch {
+      throw new ServiceUnavailableException('دریافت کاتالوگ دهات ناموفق بود؛ اتصال CORE_API_URL را بررسی کنید.');
+    }
+    if (response.status === 401) throw new UnauthorizedException('کلید ارتباط امن Business با هسته معتبر نیست؛ CORE_INTEGRATION_API_KEY دو سامانه را بررسی کنید.');
+    if (response.status === 403) throw new ForbiddenException('دسترسی سرویس Business به کاتالوگ مرکزی مجاز نیست.');
+    if (response.status === 404) {
+      if (id) throw new NotFoundException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');
+      throw new ServiceUnavailableException('مسیر دریافت کاتالوگ کسب‌وکار در Core پیدا نشد؛ هسته دهات را به آخرین نسخه main بروزرسانی و Restart کنید.');
+    }
     if (!response.ok) throw new ServiceUnavailableException('کاتالوگ دهات در دسترس نیست.');
     return response.json();
   }

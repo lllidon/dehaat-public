@@ -8,7 +8,32 @@ import { UnitDto } from './units.dto';
 export class UnitsService {
   async list(request: TenantRequest) {
     const units = tenantModel<any>(request.tenantConnection, 'BusinessUnit', BusinessUnitSchema, 'units');
-    return units.find({ isActive: true }).sort({ dimension: 1, name: 1 }).lean().exec();
+    const systemUnits = [
+      { code: 'kg', name: 'کیلوگرم', symbol: 'kg', dimension: 'mass' },
+      { code: 'basket', name: 'سبد', symbol: 'سبد', dimension: 'package' },
+      { code: 'box', name: 'جعبه', symbol: 'جعبه', dimension: 'package' },
+      { code: 'carton', name: 'کارتن', symbol: 'کارتن', dimension: 'package' },
+    ];
+    const now = new Date();
+    await units.init();
+    await units.bulkWrite(systemUnits.map((unit) => ({
+      updateOne: {
+        filter: { code: unit.code },
+        update: {
+          $set: { name: unit.name, symbol: unit.symbol, dimension: unit.dimension, isSystem: true, isActive: true, updatedAt: now },
+          $setOnInsert: { code: unit.code, createdAt: now },
+        },
+        upsert: true,
+      },
+    })), { ordered: false });
+    const rows = await units.find({ isActive: true }).lean().exec();
+    const priority = ['kg', 'basket', 'box', 'carton'];
+    return rows.sort((a: any, b: any) => {
+      const ai = priority.indexOf(a.code);
+      const bi = priority.indexOf(b.code);
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) - (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+      return String(a.dimension).localeCompare(String(b.dimension)) || String(a.name).localeCompare(String(b.name), 'fa');
+    });
   }
 
   async create(request: TenantRequest, input: UnitDto) {
