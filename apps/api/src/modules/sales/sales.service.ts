@@ -653,6 +653,8 @@ export class SalesService {
       }).lean().exec();
       if (!warehouse) throw new NotFoundException('انبار بارگیری سفارش در پنل کسب‌وکار پیدا نشد: ' + warehouseId);
 
+      const qualityCode = (line.qualityCode === '2' || line.qualityCode === '3' ? line.qualityCode : '1') as '1' | '2' | '3';
+      const qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
       const grossMinor = Math.round(quantity * unitPriceMinor);
       const commissionRateBps = Number(line.commissionRateBps ?? 0);
       const exchangeRateTomanPerKarsha = Number(line.exchangeRateTomanPerKarsha);
@@ -675,7 +677,10 @@ export class SalesService {
         productId: product._id,
         warehouseId: warehouse._id,
         name: product.name,
-        sku: product.sku,
+        productSku: product.sku,
+        sku: product.sku + qualityCode,
+        qualityCode,
+        qualityLabel,
         imageUrl: product.imageUrl,
         quantity,
         unitCode: product.baseUnitCode,
