@@ -67,9 +67,6 @@ export default function HomepageHeroSlider({ slides }: { slides: HomepageSlide[]
               <span className="placeholder-sprout"><Sprout size={48}/></span>
             </div>}
         </div>
-        <span className="home-slide-float float-a"><Leaf size={17}/> تولید تازه</span>
-        <span className="home-slide-float float-b"><ShoppingBasket size={17}/> بازار دهات</span>
-        <span className="home-slide-float float-c"><Truck size={17}/> ارسال و تحویل</span>
       </div>
     </div>
     <div className="container home-slider-controls">
