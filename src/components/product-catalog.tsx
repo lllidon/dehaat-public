@@ -8,6 +8,7 @@ import {
   Package, Search, SlidersHorizontal, X, ShoppingCart, Check,
 } from 'lucide-react';
 import { useStoreCart } from '@/components/store-cart-provider';
+import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
 import {
   CatalogBrand, CatalogCategory, CatalogList, CatalogProduct, catalogId,
   catalogName, catalogProductHref, catalogProductImage, catalogUnitName,
@@ -121,6 +122,7 @@ function ProductCard({ product, categories }: { product: CatalogProduct; categor
         <div className="store-product-bottom">
           <span><Package size={14}/>{catalogUnitName(product.baseUnitCode)}</span>
           <button type="button" className="store-product-add" disabled={!ready} onClick={() => { addItem(product, product.baseUnitCode); setAdded(true); }} aria-label={'افزودن ' + product.name + ' به سبد خرید'}>{added ? <><Check size={14}/> افزوده شد</> : <><ShoppingCart size={14}/> افزودن</>}</button>
+          <WeeklyBasketToggle productId={product._id} productName={product.name} compact/>
           <Link href={catalogProductHref(product)} aria-label={'مشاهده ' + product.name}>جزئیات <ArrowLeft size={15}/></Link>
         </div>
       </div>
