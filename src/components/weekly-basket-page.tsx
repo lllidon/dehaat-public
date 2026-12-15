@@ -204,7 +204,7 @@ export default function WeeklyBasketPage() {
           <div className="weekly-table-wrap">
             <table className="weekly-products-table">
               <thead><tr>
-                <th scope="col" className="weekly-th-select"><span className="sr-only">انتخاب</span></th>
+                <th scope="col" className="weekly-th-select">انتخاب</th>
                 <th scope="col">محصول</th><th scope="col">کد کالا</th><th scope="col">وضعیت موجودی</th>
                 <th scope="col">واحد</th><th scope="col">تعداد</th><th scope="col">قیمت</th><th scope="col">عملیات</th>
               </tr></thead>
