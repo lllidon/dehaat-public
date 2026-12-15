@@ -274,21 +274,6 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   function setDetail(key: string, value: string) {
     setDetails(current => ({ ...current, [key]: value }));
   }
-  function captureProducerCoordinates() {
-    if (!navigator.geolocation) {
-      setError('مرورگر امکان دریافت موقعیت جغرافیایی را فراهم نمی‌کند.');
-      return;
-    }
-    setError('');
-    navigator.geolocation.getCurrentPosition(
-      position => {
-        setDetail('latitude', position.coords.latitude.toFixed(6));
-        setDetail('longitude', position.coords.longitude.toFixed(6));
-      },
-      () => setError('دریافت موقعیت انجام نشد؛ اجازه دسترسی موقعیت را بررسی کنید یا مختصات را دستی وارد کنید.'),
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
-    );
-  }
   async function uploadDocument(documentType: string, event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     event.target.value = '';
