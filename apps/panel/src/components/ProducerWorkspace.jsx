@@ -53,7 +53,6 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
 
   function chooseProduct(coreProductId) {
-    const product = catalog.products.find(item => item.id === coreProductId);
     const existing = offers.find(item => item.coreProductId === coreProductId);
     setForm(current => ({
       ...current,
