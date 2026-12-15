@@ -130,8 +130,8 @@ export default function Workspace({ token, onLogout }) {
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
-  async function submitQuote(id) {
-    const draft = quoteDrafts[id] || {};
+  async function submitQuote(id, draftOverride) {
+    const draft = draftOverride || quoteDrafts[id] || {};
     if (!Number.isSafeInteger(Number(draft.amountMinor)) || Number(draft.amountMinor) <= 0) { setError('مبلغ پیشنهاد قیمت باید عدد صحیح مثبت باشد.'); return; }
     setBusy(true); setError(''); setMessage('');
     try {
@@ -233,6 +233,7 @@ export default function Workspace({ token, onLogout }) {
       onRefresh={load}
       onLogout={onLogout}
       onRespond={respond}
+      onSubmitQuote={submitQuote}
       onUpdateJob={updateJob}
       busy={busy}
     />;
