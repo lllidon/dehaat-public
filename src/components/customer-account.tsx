@@ -9,6 +9,7 @@ import {
   LoaderCircle, LogOut, Mail, Phone, ShieldCheck, Truck, UserRound,
 } from 'lucide-react';
 import AccountUpgradeCard from './account-upgrade-card';
+import CustomerProfileManager from './customer-profile-manager';
 import { coreRequest, type AccountUpgradeSnapshot } from '@/lib/core-api';
 import { useStoreCart } from '@/components/store-cart-provider';
 import { useWeeklyBasket } from '@/components/weekly-basket-provider';
@@ -117,6 +118,12 @@ export default function CustomerAccount() {
           <article className="account-info-card"><span className="account-card-icon"><Mail size={20}/></span><div><small>ایمیل</small><b>{customer.email || 'ثبت نشده'}</b></div></article>
           <article className="account-info-card"><span className="account-card-icon"><CalendarDays size={20}/></span><div><small>تاریخ عضویت</small><b>{joined}</b></div></article>
         </div>
+
+        <CustomerProfileManager onProfileUpdated={updated => setSession(current => current ? ({
+          ...current,
+          member: { ...current.member, name: updated.firstName + ' ' + updated.lastName, email: updated.email },
+          customer: { ...current.customer, ...updated },
+        }) : current)}/>
 
         {(hasBusinessAccess || hasServiceAccess || inspectorApproved) && (
           <section className="account-services">
