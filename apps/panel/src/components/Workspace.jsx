@@ -94,7 +94,7 @@ export default function Workspace({ token, onLogout }) {
 
   useEffect(() => {
     if (!hasRoleWorkspace) return;
-    const priority = ['producer', 'driver', 'inspector', 'serviceProvider'];
+    const priority = ['producer', 'driver', 'inspector', 'warehouse', 'serviceProvider'];
     if (!activeRole || !roleFlags[activeRole]) setActiveRole(priority.find(role => roleFlags[role]) || '');
   }, [access, profiles]);
 
