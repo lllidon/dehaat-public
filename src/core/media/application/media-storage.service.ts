@@ -79,7 +79,8 @@ export class MediaStorageService implements OnModuleInit {
     const safeOriginalName = String(file.originalname || 'image')
       .normalize('NFKC').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-180) || 'image';
     const isPublic = category !== 'customer';
-    const publicUrl = isPublic ? '/upload/' + category + '/' + fileName : null;
+    const mediaBase = this.config.get<string>('PUBLIC_MEDIA_BASE_URL', '').replace(/\/+$/, '');
+    const publicUrl = isPublic ? mediaBase + '/upload/' + category + '/' + fileName : null;
 
     await mkdir(resolve(this.root, category), { recursive: true });
     await writeFile(storedPath, file.buffer, { flag: 'wx' });
