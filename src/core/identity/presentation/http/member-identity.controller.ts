@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { IsString, Length, MaxLength } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
 import { MemberIdentityService } from '../../application/member-identity.service';
+import { AUTH_SESSION_TTL_MILLISECONDS, AUTH_SESSION_TTL_SECONDS } from '../../session-policy';
 import { MemberLoginDto, MemberTokenDto } from './dto/member-identity.dto';
 import { MemberAccessGuard } from './guards/member-access.guard';
 
@@ -35,9 +36,9 @@ export class MemberIdentityController {
     const result = await this.identity.createBrowserSession(input.identifier, input.password);
     response.cookie(COOKIE_NAME, result.sessionToken, {
       httpOnly: true, secure: this.config.get<string>('NODE_ENV') === 'production',
-      sameSite: 'lax', path: COOKIE_PATH, maxAge: 8 * 60 * 60 * 1000,
+      sameSite: 'lax', path: COOKIE_PATH, maxAge: AUTH_SESSION_TTL_MILLISECONDS,
     });
-    return { member: result.member, expiresIn: 28800 };
+    return { member: result.member, expiresIn: AUTH_SESSION_TTL_SECONDS };
   }
 
   @Get('member/session')
