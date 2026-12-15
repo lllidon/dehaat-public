@@ -16,13 +16,13 @@ export default defineConfig(({ mode }) => {
       host: '0.0.0.0',
       port,
       strictPort: true,
-      proxy: { '/api': { target: coreTarget, changeOrigin: true } },
+      proxy: { '/api': { target: coreTarget, changeOrigin: true }, '/upload': { target: coreTarget, changeOrigin: true } },
     },
     preview: {
       host: '0.0.0.0',
       port,
       strictPort: true,
-      proxy: { '/api': { target: coreTarget, changeOrigin: true } },
+      proxy: { '/api': { target: coreTarget, changeOrigin: true }, '/upload': { target: coreTarget, changeOrigin: true } },
     },
   };
 });

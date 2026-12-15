@@ -730,3 +730,19 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .qualification-business-code-admin .code-reserved,.qualification-business-code-admin .code-available{color:#a9e78c}
 .qualification-business-code-admin .code-unavailable{color:#f1a4a4}
 .qualification-business-code-admin>bdi{color:#c6f38d;font:900 15px ui-monospace,monospace;letter-spacing:2px}
+
+/* Categorized local media uploads in the master catalog editor */
+.catalog-media-field{display:grid;align-content:start;gap:8px;min-width:0}
+.catalog-media-field>b{font-size:10px;color:var(--text);font-weight:700}
+.catalog-media-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.catalog-media-picker{display:inline-flex!important;align-items:center;justify-content:center;gap:7px;min-height:34px;padding:7px 11px;border:1px dashed #9cb4df;border-radius:8px;background:rgba(70,128,255,.055);color:#4779d1!important;font-size:9px!important;font-weight:700;cursor:pointer}
+.catalog-media-picker input{display:none!important}
+.catalog-media-picker:has(input:disabled){opacity:.55;cursor:wait}
+.catalog-media-preview{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px;border:1px solid var(--line);border-radius:9px;background:var(--surface);min-width:0}
+.catalog-media-preview img{width:76px;height:66px;object-fit:contain;border-radius:6px;background:#f4f6fa}
+.catalog-media-preview code{flex:1;min-width:120px;overflow-wrap:anywhere;font-size:8px;color:var(--muted);direction:ltr;text-align:left}
+.catalog-media-clear{display:inline-flex;align-items:center;gap:5px;padding:6px 8px;border:1px solid #f0d7d7;border-radius:7px;background:#fff7f7;color:#b24b55;font-size:9px}
+.catalog-media-gallery{display:flex;flex-wrap:wrap;gap:8px}
+.catalog-media-gallery-item{position:relative;width:76px;height:68px;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.catalog-media-gallery-item img{width:100%;height:100%;object-fit:contain}
+.catalog-media-gallery-item button{position:absolute;top:2px;right:2px;display:grid;place-items:center;width:20px;height:20px;border:0;border-radius:50%;background:#a53e48;color:#fff}
