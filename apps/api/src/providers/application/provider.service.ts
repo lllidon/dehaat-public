@@ -17,6 +17,38 @@ export class ProviderService {
     return this.profiles.find({ subjectId: member.sub }).sort({ createdAt: -1 }).lean().exec();
   }
 
+  async getWorkspaceAccess(member: CoreMemberPrincipal) {
+    const capabilities = [
+      'service.producer.access',
+      'service.driver.access',
+      'service.inspection.access',
+      'service.provider.access',
+      'service.profile.manage',
+      'service.listing.manage',
+      'service.assignment.accept',
+      'service.job.update',
+    ] as const;
+    const checks = await Promise.all(capabilities.map(async capability => [
+      capability,
+      await this.identity.hasCapability(member.sub, capability),
+    ] as const));
+    const grants = Object.fromEntries(checks) as Record<(typeof capabilities)[number], boolean>;
+    return {
+      roles: {
+        producer: grants['service.producer.access'],
+        driver: grants['service.driver.access'],
+        inspector: grants['service.inspection.access'],
+        serviceProvider: grants['service.provider.access'],
+      },
+      permissions: {
+        manageProfile: grants['service.profile.manage'],
+        manageListings: grants['service.listing.manage'],
+        acceptAssignments: grants['service.assignment.accept'],
+        updateJobs: grants['service.job.update'],
+      },
+    };
+  }
+
   async saveProfile(member: CoreMemberPrincipal, input: UpdateProviderProfileDto) {
     await this.identity.assertCapability(member.sub, 'service.profile.manage', input.organizationId);
     const organizationId = input.organizationId ?? null;
