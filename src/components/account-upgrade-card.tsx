@@ -114,7 +114,7 @@ function splitList(value: unknown): string[] {
 type ProductCategoryOption = { _id: string; code: string; name: string; level: number; parentId?: string | null };
 function CategoryPicker({ label, categories, value, onChange }: { label: string; categories: ProductCategoryOption[]; value: unknown; onChange: (value: string) => void }) {
   const selected = splitList(value);
-  const rootCategories = categories.filter(category => category.level === 1 || !category.parentId);
+  const rootCategories = categories.filter(category => category.level === 1);
   return <div className="qualification-category-picker wide">
     <span>{label} <i>*</i></span>
     {rootCategories.length ? <div className="qualification-category-list">
