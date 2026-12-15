@@ -922,3 +922,22 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
  .organization-review-actions button{width:100%}
  .organization-review-confirm p{width:100%}
 }
+
+
+/* Customer directory: partner identity and address clarity */
+.customer-panel .customer-toolbar-compact{justify-content:flex-end}
+.customer-nature{display:inline-flex!important;align-items:center;width:max-content;max-width:100%;margin-top:2px!important;padding:2px 7px;border-radius:20px;font-size:9px!important;line-height:1.6;color:#68758a;background:#edf1f6}
+.customer-nature.partner{color:#237c68;background:#e4f5ef}
+.customer-nature.regular{color:#68758a;background:#edf1f6}
+.customer-table .customer-person .customer-city{direction:rtl}
+.customer-table .customer-address-location{display:block;color:var(--text,#29364b);font-size:10px;font-weight:600;line-height:1.8;white-space:normal;overflow-wrap:anywhere}
+.customer-table .customer-address-text{display:block;margin-top:3px;color:var(--muted);font-size:9px;line-height:1.8;white-space:normal;overflow-wrap:anywhere}
+.dark .customer-nature{background:#2b384a;color:#c1ccdc}
+.dark .customer-nature.partner{background:#173f3a;color:#83d6bd}
+.dark .customer-nature.regular{background:#2b384a;color:#c1ccdc}
+.dark .customer-table .customer-address-location{color:#e3eaf5}
+@media(max-width:680px){
+ .customer-panel .customer-toolbar-compact{justify-content:stretch}
+ .customer-table .customer-person-details{gap:3px}
+ .customer-table .customer-person .customer-nature{font-size:8px!important;padding:1px 6px}
+}
