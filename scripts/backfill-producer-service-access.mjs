@@ -14,12 +14,15 @@ try {
   const producerRole = await db.collection('roles').findOne({ code: 'producer', isActive: true });
   if (!producerRole) throw new Error('Active producer role was not found.');
 
+  const now = new Date();
   const assignments = db.collection('customer_roles').find({
     roleId: producerRole._id,
     scopeType: 'self',
     status: 'active',
-    validFrom: { $lte: new Date() },
-    $or: [{ validUntil: null }, { validUntil: { $exists: false } }, { validUntil: { $gt: new Date() } }],
+    $and: [
+      { $or: [{ validFrom: null }, { validFrom: { $exists: false } }, { validFrom: { $lte: now } }] },
+      { $or: [{ validUntil: null }, { validUntil: { $exists: false } }, { validUntil: { $gt: now } }] },
+    ],
   });
 
   let eligibleMembers = 0;
