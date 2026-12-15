@@ -43,7 +43,13 @@ type Physical = {
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const tr = (language: Language, fa: string, en: string) => language === 'fa' ? fa : en;
 const safeSlug = (value: string) => value.trim().toLowerCase().replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}-]/gu, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
-const unitDimensions: Record<string,string> = { mass:'جرم', volume:'حجم', length:'طول', area:'مساحت', count:'تعداد', time:'زمان', temperature:'دما' };
+const unitDimensions: Record<string,string> = { mass:'جرم', volume:'حجم', length:'طول', area:'مساحت', count:'تعداد', time:'زمان', temperature:'دما', package:'بسته‌بندی' };
+const preferredUnitOrder = ['kg','basket','box','carton'];
+const sortCatalogUnits = (items:Unit[]) => [...items].sort((a,b)=>{
+  const ai=preferredUnitOrder.indexOf(a.code),bi=preferredUnitOrder.indexOf(b.code);
+  if(ai!==-1||bi!==-1)return (ai===-1?Number.MAX_SAFE_INTEGER:ai)-(bi===-1?Number.MAX_SAFE_INTEGER:bi);
+  return a.dimension.localeCompare(b.dimension)||a.nameFa.localeCompare(b.nameFa,'fa');
+});
 const attrTypes: Array<{value:AttributeDef['type'];label:string}> = [
   {value:'text',label:'متن'}, {value:'number',label:'عدد'}, {value:'boolean',label:'بله / خیر'},
   {value:'select',label:'انتخاب تکی'}, {value:'multiselect',label:'انتخاب چندگانه'}, {value:'range',label:'مقدار عددی / بازه'},
@@ -114,7 +120,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       ]);
       Categories(Array.isArray(categoryRows)?categoryRows:[]);
       Brands(Array.isArray(brandRows)?brandRows:[]);
-      Units(Array.isArray(unitRows)?unitRows:[]);
+      Units(sortCatalogUnits(Array.isArray(unitRows)?unitRows:[]));
     } catch(e) { ErrorText(e instanceof Error?e.message:tx('دریافت اطلاعات پایه کاتالوگ ناموفق بود.','Could not load catalog reference data.')); }
   },[session.accessToken,language]);
 
