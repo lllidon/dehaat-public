@@ -30,7 +30,9 @@ type MarketplaceOffer = {
 type OfferResponse = { items?: MarketplaceOffer[]; total?: number; warnings?: string[] };
 
 function apiBase(value: string | undefined, fallback: string) {
-  const base = (value || fallback).trim().replace(/\/+$/, '');
+  const raw = (value || fallback).trim();
+  if (!raw) return '';
+  const base = raw.replace(/\/+$/, '');
   return /\/api$/i.test(base) ? base : base + '/api';
 }
 
@@ -38,7 +40,7 @@ async function readOffers(url: string, key: string): Promise<OfferResponse> {
   const response = await fetch(url, {
     headers: { Accept: 'application/json', 'x-service-integration-key': key },
     cache: 'no-store',
-    signal: AbortSignal.timeout(15000),
+    signal: AbortSignal.timeout(30000),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -63,11 +65,16 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const serviceBase = apiBase(process.env.SERVICE_API_URL, 'http://localhost:5030/api');
-  const businessBase = apiBase(process.env.BUSINESS_API_URL, 'http://localhost:4030/api');
+  const localDevelopment = process.env.NODE_ENV !== 'production';
+  const serviceBase = apiBase(process.env.SERVICE_API_URL, localDevelopment ? 'http://localhost:5030/api' : '');
+  const businessBase = apiBase(process.env.BUSINESS_API_URL, localDevelopment ? 'http://localhost:4030/api' : '');
   const [producerResult, businessResult] = await Promise.allSettled([
-    readOffers(serviceBase + '/integration/marketplace/producer-offers/' + encodeURIComponent(coreProductId), integrationKey),
-    readOffers(businessBase + '/integration/marketplace/business-offers/' + encodeURIComponent(coreProductId), integrationKey),
+    serviceBase
+      ? readOffers(serviceBase + '/integration/marketplace/producer-offers/' + encodeURIComponent(coreProductId), integrationKey)
+      : Promise.reject(new Error('آدرس API سرویس‌دهندگان در تنظیمات وب‌سایت تعریف نشده است.')),
+    businessBase
+      ? readOffers(businessBase + '/integration/marketplace/business-offers/' + encodeURIComponent(coreProductId), integrationKey)
+      : Promise.reject(new Error('آدرس API کسب‌وکارها در تنظیمات وب‌سایت تعریف نشده است.')),
   ]);
 
   const producerOk = producerResult.status === 'fulfilled';
