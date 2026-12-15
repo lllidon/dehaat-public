@@ -49,6 +49,7 @@ export default function RoleDashboard({
       <section className="panel role-tasks">
         <div className="section-title">
           <div><h2>{title}</h2><p>{description}</p></div>
+          {roleProfiles.length > 0 && <button className="secondary small" onClick={onOpenProfile}>ویرایش پرونده</button>}
           <ClipboardList size={20}/>
         </div>
         <div className="role-task-stats">
