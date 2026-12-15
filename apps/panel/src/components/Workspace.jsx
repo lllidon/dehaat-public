@@ -48,8 +48,10 @@ export default function Workspace({ token, onLogout }) {
         ? await Promise.all(approvedOrganizations.filter(item => item.type === 'producer').map(async organization => {
             try {
               const authorization = await api('/providers/me/producer-authorization/' + organization.id, { token });
-              return { organization, authorization };
-            } catch { return { organization, authorization: null }; }
+              return { organization, authorization, error: null };
+            } catch (reason) {
+              return { organization, authorization: null, error: reason.message || 'خطا در بررسی مجوز تولیدکنندگی' };
+            }
           }))
         : [];
       setProducerOrganizations(producerRows);
