@@ -18,6 +18,7 @@ try {
     roleId: producerRole._id,
     scopeType: 'self',
     status: 'active',
+    validFrom: { $lte: new Date() },
     $or: [{ validUntil: null }, { validUntil: { $exists: false } }, { validUntil: { $gt: new Date() } }],
   });
 
