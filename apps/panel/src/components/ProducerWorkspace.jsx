@@ -184,13 +184,11 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           {offers.length ? (
             <div className="producer-offers-table-wrap">
               <table className="producer-offers-table">
-                <thead><tr><th>محصول</th><th>قیمت واحد (ریال)</th><th>موجودی فیزیکی</th><th>رزروشده</th><th>قابل عرضه</th><th>عملیات</th></tr></thead>
+                <thead><tr><th>محصول</th><th>قیمت واحد (ریال)</th><th>موجودی فیزیکی</th><th>عملیات</th></tr></thead>
                 <tbody>{offers.map(offer => <tr key={offer._id}>
                   <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small></td>
                   <td>{formatNumber(offer.priceAmount)}</td>
                   <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
-                  <td>{formatNumber(offer.reservedQuantity)} {offer.unitCode}</td>
-                  <td>{formatNumber(offer.availableQuantity)} {offer.unitCode}</td>
                   <td><button className="secondary small" onClick={() => editOffer(offer)}>ویرایش</button></td>
                 </tr>)}</tbody>
               </table>
@@ -198,15 +196,13 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>
                 <div><span>قیمت واحد</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
                 <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
-                <div><span>رزروشده</span><b>{formatNumber(offer.reservedQuantity)} {offer.unitCode}</b></div>
-                <div><span>قابل عرضه</span><b>{formatNumber(offer.availableQuantity)} {offer.unitCode}</b></div>
                 <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش</button>
               </article>)}</div>
             </div>
           ) : <p className="empty">هنوز محصولی برای عرضه ثبت نشده است.</p>}
         </section>
       </div>
-      <footer>سامانه مستقل سرویس‌دهندگان دهات · کاتالوگ مرجع از هسته مرکزی · قیمت و موجودی در پایگاه داده سرویس‌دهندگان</footer>
+      <footer>سامانه مستقل سرویس‌دهندگان دهات · کاتالوگ مرجع از هسته مرکزی · قیمت و موجودی فیزیکی در پایگاه داده سرویس‌دهندگان ثبت می‌شود. اتصال رزرو و کسر خودکار موجودی به گردش سفارش، مرحله تکمیلی مستقلی است.</footer>
     </main>
   );
 }
