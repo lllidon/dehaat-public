@@ -1,11 +1,11 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList, MapPin, Minus, Plus, Star,
-  Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2,
+  Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2, Sprout, RefreshCw, Search,
 } from 'lucide-react';
 import { useStoreCart } from '@/components/store-cart-provider';
 import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
@@ -52,6 +52,161 @@ function ProductGallery({ product }: { product: CatalogProduct }) {
         <div className="store-image-lightbox" role="dialog" aria-modal="true" aria-label="تصویر بزرگ محصول" onClick={() => setZoom(false)}>
           <button type="button" onClick={() => setZoom(false)} aria-label="بستن تصویر">×</button>
           <Image src={current} alt={product.imageAlt || product.name} width={1200} height={1000} unoptimized/>
+        </div>
+      )}
+    </section>
+  );
+}
+
+type MarketplaceOffer = {
+  id: string;
+  sellerType: 'producer' | 'business';
+  sellerId: string;
+  sellerName: string;
+  sellerCode?: string;
+  productName: string;
+  productSku: string;
+  priceAmount: number;
+  currencyCode: string;
+  unitCode: string;
+  physicalQuantity: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+  location?: {
+    warehouseName?: string;
+    address?: string;
+    city?: string;
+    province?: string;
+  };
+};
+
+function SellerOffersPanel({ productId }: { productId: string }) {
+  const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [filter, setFilter] = useState<'all' | 'producer' | 'business'>('all');
+  const [selectedOfferId, setSelectedOfferId] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setError('');
+      try {
+        const response = await fetch('/api/marketplace/product-offers?coreProductId=' + encodeURIComponent(productId), {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload?.message || 'دریافت فهرست فروشندگان ناموفق بود.');
+        if (!active) return;
+        setOffers(Array.isArray(payload.items) ? payload.items : []);
+        setWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
+        setSelectedOfferId('');
+      } catch (reason) {
+        if (!active || controller.signal.aborted) return;
+        setError(reason instanceof Error ? reason.message : 'ارتباط با فهرست فروشندگان برقرار نشد.');
+        setOffers([]);
+        setWarnings([]);
+      } finally {
+        if (active && !controller.signal.aborted) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [productId]);
+
+  const visibleOffers = offers.filter(offer => filter === 'all' || offer.sellerType === filter);
+  const selectedOffer = offers.find(offer => offer.id === selectedOfferId);
+  const producerCount = offers.filter(offer => offer.sellerType === 'producer').length;
+  const businessCount = offers.filter(offer => offer.sellerType === 'business').length;
+
+  return (
+    <section className="store-detail-panel store-sellers-panel">
+      <div className="store-sellers-heading">
+        <div>
+          <span className="store-sellers-kicker">عرضه‌های فعال و قابل سفارش</span>
+          <h2>فروشندگان و شرایط عرضه</h2>
+          <p>قیمت و موجودی از اطلاعات ثبت‌شده تولیدکنندگان و پایگاه‌های اختصاصی کسب‌وکارها دریافت می‌شود.</p>
+        </div>
+        <div className="store-sellers-count"><strong>{number.format(offers.length)}</strong><small>عرضه فعال</small></div>
+      </div>
+
+      <div className="store-sellers-toolbar">
+        <div className="store-sellers-filter" role="group" aria-label="فیلتر نوع فروشنده">
+          <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>همه <b>{number.format(offers.length)}</b></button>
+          <button type="button" aria-pressed={filter === 'producer'} onClick={() => setFilter('producer')}>تولیدکنندگان <b>{number.format(producerCount)}</b></button>
+          <button type="button" aria-pressed={filter === 'business'} onClick={() => setFilter('business')}>کسب‌وکارها <b>{number.format(businessCount)}</b></button>
+        </div>
+        <span className="store-sellers-sort"><Search size={14}/> مرتب‌سازی بر اساس قیمت کمتر</span>
+      </div>
+
+      {warnings.map(warning => <p className="store-sellers-warning" key={warning}>{warning}</p>)}
+
+      {loading && (
+        <div className="store-sellers-state" role="status"><RefreshCw size={22}/> در حال جستجوی عرضه‌ها در سامانه تولیدکنندگان و دیتابیس‌های کسب‌وکار...</div>
+      )}
+      {!loading && error && (
+        <div className="store-sellers-state is-error" role="alert"><Store size={23}/><strong>دریافت فروشندگان ناموفق بود</strong><span>{error}</span></div>
+      )}
+      {!loading && !error && visibleOffers.length === 0 && (
+        <div className="store-sellers-state"><Package size={28}/><strong>{offers.length ? 'در این گروه عرضه فعالی وجود ندارد' : 'هنوز عرضه فعالی برای این محصول ثبت نشده است'}</strong><span>با ثبت قیمت معتبر و موجودی قابل عرضه توسط فروشنده، اطلاعات او در این قسمت نمایش داده می‌شود.</span></div>
+      )}
+
+      {!loading && !error && visibleOffers.length > 0 && (
+        <div className="store-sellers-grid">
+          {visibleOffers.map(offer => {
+            const isProducer = offer.sellerType === 'producer';
+            const selected = selectedOfferId === offer.id;
+            const location = [offer.location?.city, offer.location?.province].filter(Boolean).join('، ');
+            return (
+              <article className={selected ? 'store-seller-card selected' : 'store-seller-card'} key={offer.id}>
+                <div className="store-seller-card-heading">
+                  <span className={isProducer ? 'store-seller-icon producer' : 'store-seller-icon business'}>
+                    {isProducer ? <Sprout size={20}/> : <Store size={20}/>}
+                  </span>
+                  <div className="store-seller-identity">
+                    <small>{isProducer ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده'}</small>
+                    <strong>{offer.sellerName}</strong>
+                    <span>کد شناسایی: <bdi>{offer.sellerCode || '—'}</bdi></span>
+                  </div>
+                  <span className="store-seller-available"><CheckCircle2 size={13}/> موجود</span>
+                </div>
+
+                <div className="store-seller-commercial">
+                  <div><span>قیمت هر واحد</span><strong>{number.format(offer.priceAmount)} <small>ریال</small></strong></div>
+                  <div><span>موجودی قابل سفارش</span><strong>{number.format(offer.availableQuantity)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
+                </div>
+
+                {(location || offer.location?.warehouseName) && (
+                  <div className="store-seller-location">
+                    <MapPin size={14}/>
+                    <span>{[offer.location?.warehouseName, location].filter(Boolean).join(' · ')}</span>
+                  </div>
+                )}
+
+                <button type="button" className="store-seller-select" aria-pressed={selected} onClick={() => setSelectedOfferId(selected ? '' : offer.id)}>
+                  {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : 'انتخاب این عرضه'}
+                </button>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {selectedOffer && (
+        <div className="store-seller-selection" role="status">
+          <CheckCircle2 size={18}/>
+          <div>
+            <strong>عرضه «{selectedOffer.sellerName}» انتخاب شد.</strong>
+            <p>این انتخاب مشخص می‌کند قصد خرید از کدام فروشنده را دارید. اتصال انتخاب فروشنده به سبد خرید و ثبت سفارش اختصاصی، مرحله بعدی یکپارچه‌سازی سفارش‌هاست.</p>
+          </div>
+          <button type="button" onClick={() => setSelectedOfferId('')}>لغو انتخاب</button>
         </div>
       )}
     </section>
@@ -235,15 +390,7 @@ export default function ProductDetailView({
           </section>
         )}
 
-        {tab === 'sellers' && (
-          <section className="store-detail-panel store-sellers-placeholder">
-            <span><Store size={30}/></span>
-            <h2>فروشندگان و شرایط عرضه</h2>
-            <p>کاتالوگ مرکزی دهات مشخصات مرجع کالا را نگهداری می‌کند. قیمت، موجودی، بسته‌بندی قابل سفارش و شرایط تحویل باید از پیشنهادهای فعال کسب‌وکارهای عرضه‌کننده دریافت شود.</p>
-            <p>در این نسخه اطلاعات مرجع محصول نمایش داده می‌شود و پیشنهادهای فروشندگان هنوز به این صفحه متصل نشده‌اند.</p>
-            <Link href="/login">ورود به حساب مشتری <ArrowLeft size={15}/></Link>
-          </section>
-        )}
+        {tab === 'sellers' && <SellerOffersPanel productId={product._id}/ >}
 
         {tab === 'specifications' && (
           <section className="store-detail-panel">
