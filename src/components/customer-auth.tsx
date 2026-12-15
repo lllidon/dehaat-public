@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useStoreCart } from '@/components/store-cart-provider';
+import { useWeeklyBasket } from '@/components/weekly-basket-provider';
 import {
   ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole,
   Mail, Phone, ShieldCheck, UserRound, UserRoundPlus, XCircle,
@@ -42,6 +43,7 @@ function getSafeReturnTo() {
 export default function CustomerAuth() {
   const router = useRouter();
   const { syncWithAccount } = useStoreCart();
+  const { refreshSession } = useWeeklyBasket();
   const [mode, setMode] = useState<Mode>('login');
   const [method, setMethod] = useState<LoginMethod>('password');
   const [firstName, setFirstName] = useState('');
@@ -215,6 +217,7 @@ export default function CustomerAuth() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(data, 'ورود یا ثبت‌نام انجام نشد.'));
       await syncWithAccount();
+      await refreshSession();
       router.replace(getSafeReturnTo());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ارتباط با سامانه برقرار نشد.');
