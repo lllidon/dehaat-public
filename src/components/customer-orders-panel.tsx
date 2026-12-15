@@ -8,6 +8,7 @@ type CustomerOrder = {
   orderCode: string;
   channel: string;
   currencyCode: string;
+  currency?: { name: string; symbol: string; decimals: number } | null;
   itemsCount: number;
   grandTotalMinor: number;
   placedAt: string;
@@ -34,6 +35,7 @@ const PAYMENT_STATUS: Record<string, string> = {
   partially_refunded: 'بازپرداخت بخشی', refunded: 'بازپرداخت شده',
 };
 const formatNumber = (value: number) => new Intl.NumberFormat('fa-IR').format(value || 0);
+const formatMinor = (value: number, decimals = 0) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: Math.max(0, Math.min(6, decimals)) }).format((value || 0) / Math.pow(10, Math.max(0, Math.min(6, decimals))));
 const formatDate = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
@@ -72,7 +74,7 @@ export default function CustomerOrdersPanel() {
           </div>
           <div className="account-order-meta">
             <div><small>تعداد اقلام</small><b>{formatNumber(order.itemsCount)}</b></div>
-            <div><small>مبلغ سفارش</small><b>{formatNumber(order.grandTotalMinor)} {order.currencyCode}</b></div>
+            <div><small>مبلغ سفارش</small><b>{formatMinor(order.grandTotalMinor, order.currency?.decimals)} {order.currency?.symbol || order.currencyCode}</b></div>
             <div><small>وضعیت پرداخت</small><b>{PAYMENT_STATUS[order.meta?.paymentStatus || 'pending'] || 'نامشخص'}</b></div>
           </div>
         </article>;
