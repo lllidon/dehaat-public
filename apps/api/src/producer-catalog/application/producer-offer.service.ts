@@ -42,9 +42,8 @@ export class ProducerOfferService {
     return items;
   }
 
-  async getCatalog(subjectId: string, organizationId: string) {
-    const authorization = await this.assertProducer(subjectId, organizationId);
-    const allowedCodes = new Set(authorization.productCategoryCodes.map(code => String(code).toUpperCase()));
+  private async getScopedCategories(productCategoryCodes: string[]) {
+    const allowedCodes = new Set(productCategoryCodes.map(code => String(code).toUpperCase()));
     const allCategories = await this.allCatalogItems('categories');
     const approvedCategories = allCategories.filter(item => allowedCodes.has(String(item.code ?? '').toUpperCase()));
     const approvedCategoryIds = new Set(approvedCategories.map(item => String(item._id)));
@@ -53,6 +52,12 @@ export class ProducerOfferService {
       approvedCategoryIds.has(String(item._id)) ||
       (Array.isArray(item.ancestorIds) && item.ancestorIds.some((id: unknown) => approvedCategoryIds.has(String(id)))),
     );
+    return { allowedCodes, categories };
+  }
+
+  async getCatalog(subjectId: string, organizationId: string) {
+    const authorization = await this.assertProducer(subjectId, organizationId);
+    const { allowedCodes, categories } = await this.getScopedCategories(authorization.productCategoryCodes);
     const categoryIds = categories.map(item => String(item._id));
     const products = categoryIds.length
       ? await this.allCatalogItems('products', { publishedOnly: 'true', categoryIds: categoryIds.join(',') })
@@ -83,10 +88,12 @@ export class ProducerOfferService {
 
   async list(subjectId: string, organizationId: string) {
     const authorization = await this.assertProducer(subjectId, organizationId);
+    const { categories } = await this.getScopedCategories(authorization.productCategoryCodes);
+    const allowedCategoryCodes = categories.map(item => String(item.code).toUpperCase());
     const records = await this.offers.find({
       subjectId,
       organizationId,
-      categoryCode: { $in: authorization.productCategoryCodes },
+      categoryCode: { $in: allowedCategoryCodes },
       isActive: true,
     }).sort({ updatedAt: -1, productName: 1 }).lean().exec();
     return records.map(item => ({
