@@ -73,19 +73,25 @@ export class ProducerOfferService {
         code: String(item.code),
         name: String(item.name),
         level: Number(item.level) || 1,
+        parentId: item.parentId ? String(item.parentId) : null,
+        ancestorIds: Array.isArray(item.ancestorIds) ? item.ancestorIds.map((id: unknown) => String(id)) : [],
         approved: allowedCodes.has(String(item.code ?? '').toUpperCase()),
       })),
-      products: products.map(item => ({
-        id: String(item._id),
-        sku: String(item.sku ?? ''),
-        name: String(item.name ?? item.title ?? ''),
-        title: String(item.title ?? item.name ?? ''),
-        imageUrl: item.imageUrl ?? item.thumbnailUrl ?? null,
-        baseUnitCode: String(item.baseUnitCode ?? ''),
-        categoryId: String(item.categoryId?._id ?? item.categoryId ?? ''),
-        categoryCode: String(item.categoryId?.code ?? ''),
-        categoryName: String(item.categoryId?.name ?? ''),
-      })),
+      products: products.map(item => {
+        const categoryId = String(item.categoryId?._id ?? item.categoryId ?? '');
+        const category = categories.find(candidate => String(candidate._id) === categoryId);
+        return {
+          id: String(item._id),
+          sku: String(item.sku ?? ''),
+          name: String(item.name ?? item.title ?? ''),
+          title: String(item.title ?? item.name ?? ''),
+          imageUrl: item.imageUrl ?? item.thumbnailUrl ?? null,
+          baseUnitCode: String(item.baseUnitCode ?? ''),
+          categoryId,
+          categoryCode: String(item.categoryId?.code ?? category?.code ?? ''),
+          categoryName: String(item.categoryId?.name ?? category?.name ?? ''),
+        };
+      }),
     };
   }
 
