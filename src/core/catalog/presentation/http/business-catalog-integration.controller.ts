@@ -95,7 +95,6 @@ export class BusinessCatalogIntegrationController {
     const variants = await this.products.find({
       masterProductId: product._id,
       isActive: true,
-      isPublished: true,
       archivedAt: null,
     }).sort({ sortOrder: 1, name: 1 }).lean().exec();
     return { ...product, variants };
