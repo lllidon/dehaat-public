@@ -56,6 +56,7 @@ try {
 
       const grants = [
         { organizationId: null, capability: 'service.workspace.access', scopeType: 'global', scopeId: null },
+        { organizationId: null, capability: 'service.producer.access', scopeType: 'global', scopeId: null },
         { organizationId: organization._id, capability: 'service.profile.manage', scopeType: 'organization', scopeId: String(organization._id) },
         { organizationId: organization._id, capability: 'service.listing.manage', scopeType: 'organization', scopeId: String(organization._id) },
       ];

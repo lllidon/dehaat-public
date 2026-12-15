@@ -16,6 +16,7 @@ import { BusinessTenantProvisioningService } from './application/business-tenant
 import { AccountUpgradeDocumentStorage } from './application/account-upgrade-document.storage';
 import { CustomerAccountUpgradeController } from './presentation/http/account-upgrade.controller';
 import { PanelAccountUpgradeController } from './presentation/http/account-upgrade-admin.controller';
+import { AccountUpgradeIntegrationController } from './presentation/http/account-upgrade-integration.controller';
 import { RoleRecord, RoleSchema, CustomerRoleRecord, CustomerRoleSchema } from '../identity/infrastructure/persistence/iam.schema';
 import { CapabilityGrantRecord, CapabilityGrantSchema, MemberAccountRecord, MemberAccountSchema } from '../identity/infrastructure/persistence/member-identity.schema';
 import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
@@ -37,7 +38,7 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
       { name: MemberAccountRecord.name, schema: MemberAccountSchema },
     ]),
   ],
-  controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController, CustomerAccountUpgradeController, PanelAccountUpgradeController],
+  controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController, CustomerAccountUpgradeController, PanelAccountUpgradeController, AccountUpgradeIntegrationController],
   providers: [MemberAccessGuard, PanelAccessGuard, CoreIntegrationGuard, AccountUpgradeService, AccountUpgradeDocumentStorage, BusinessTenantProvisioningService],
   exports: [MongooseModule],
 })

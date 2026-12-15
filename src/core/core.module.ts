@@ -16,6 +16,7 @@ import { BranchNetworkModule } from './branch-network/branch-network.module';
 import { ProducerModule } from './producer/producer.module';
 import { ServiceProviderReviewModule } from './service-integration/service-provider-review.module';
 import { MediaModule } from './media/media.module';
+import { SiteContentModule } from './site-content/site-content.module';
 
-@Module({ imports: [HealthModule, IdentityModule, CustomerModule, OrganizationModule, ProducerModule, CatalogModule, GeographyModule, AuditModule, VisitorTrackingModule, DirectoryModule, LogisticsModule, AnalyticsModule, WalletModule, OrdersModule, BranchNetworkModule, ServiceProviderReviewModule, MediaModule] })
+@Module({ imports: [HealthModule, IdentityModule, CustomerModule, OrganizationModule, ProducerModule, CatalogModule, GeographyModule, AuditModule, VisitorTrackingModule, DirectoryModule, LogisticsModule, AnalyticsModule, WalletModule, OrdersModule, BranchNetworkModule, ServiceProviderReviewModule, MediaModule, SiteContentModule] })
 export class CoreModule {}

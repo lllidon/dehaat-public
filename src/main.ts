@@ -44,7 +44,7 @@ async function bootstrap(): Promise<void> {
   // Public catalog media is intentionally embeddable by the storefront and admin panel,
   // which commonly run on different origins/ports from Core. Keep private customer media unserved.
   app.use((request: Request, response: Response, next: NextFunction) => {
-    if (/^\/upload\/(product|business|category|brand)\//.test(request.path)) {
+    if (/^\/upload\/(product|business|category|brand|homepage)\//.test(request.path)) {
       response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     }
     next();
@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
     credentials: true,
   });
   const uploadRoot = resolve(process.cwd(), config.get<string>('UPLOAD_ROOT', './upload'));
-  for (const category of ['product', 'business', 'category', 'brand']) {
+  for (const category of ['product', 'business', 'category', 'brand', 'homepage']) {
     app.use('/upload/' + category, express.static(resolve(uploadRoot, category), {
       index: false, immutable: true, maxAge: '30d', fallthrough: false,
     }));
