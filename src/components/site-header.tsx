@@ -155,6 +155,7 @@ export default function SiteHeader() {
   const formatCount = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
 
   return (
+    <>
     <header className="site-header" id="top">
       <div className="topbar">
         <div className="container topbar-inner">
@@ -314,6 +315,6 @@ export default function SiteHeader() {
           <CircleUserRound size={21}/><span>پروفایل</span>
         </a>
       </nav>
-
+    </>
   );
 }
