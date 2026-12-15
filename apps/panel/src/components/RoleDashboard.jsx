@@ -145,24 +145,19 @@ export default function RoleDashboard({
           )}
           {producerOrganizations.map(({ organization, authorization, error }) => {
             const approved = authorization?.approved === true && (authorization.productCategoryCodes ?? []).length > 0;
-            const profileStatus = authorization?.profileStatus ?? 'missing';
+            const requestStatus = authorization?.requestStatus ?? null;
+            const qualificationPending = ['submitted', 'under_review'].includes(requestStatus);
+            const qualificationNeedsChanges = ['changes_requested', 'rejected'].includes(requestStatus);
             const statusLabel = approved ? 'مجوز تولید فعال'
               : error ? 'خطا در بررسی مجوز'
-                : profileStatus === 'missing' ? 'پرونده تخصصی ثبت نشده'
-                  : profileStatus === 'draft' ? 'پیش‌نویس پرونده'
-                    : profileStatus === 'pending_review' ? 'در انتظار تأیید مدیریت'
-                      : profileStatus === 'rejected' ? 'نیازمند اصلاح'
-                        : profileStatus === 'suspended' ? 'مجوز تعلیق شده'
-                          : profileStatus === 'approved' ? 'دسته‌بندی مجاز ثبت نشده'
-                            : 'مجوز تولیدکنندگی پیدا نشد';
-            const statusDescription = error || (profileStatus === 'missing'
-              ? 'برای این سازمان هنوز پرونده تخصصی تولیدکننده ثبت نشده است.'
-              : profileStatus === 'draft' ? 'پرونده تولیدکننده ذخیره شده اما هنوز برای بررسی ارسال نشده است.'
-                : profileStatus === 'pending_review' ? 'پرونده ارسال شده و در انتظار بررسی مدیریت است.'
-                  : profileStatus === 'rejected' ? 'پرونده تولیدکننده نیازمند اصلاح و ارسال مجدد است.'
-                    : profileStatus === 'suspended' ? 'مجوز پروفایل تولیدکننده تعلیق شده است.'
-                      : profileStatus === 'approved' ? 'پرونده تأیید شده است، اما دسته‌بندی قابل عرضه‌ای در آن ثبت نشده است.'
-                        : 'وضعیت پرونده تولیدکننده از هسته مرکزی دریافت نشد.');
+                : qualificationPending ? 'در انتظار تأیید مجوز'
+                  : qualificationNeedsChanges ? 'نیازمند اصلاح درخواست'
+                    : 'مجوز تولیدکنندگی پیدا نشد';
+            const statusDescription = error || (qualificationPending
+              ? 'درخواست اولیه صلاحیت تولیدکنندگی ثبت شده و در انتظار بررسی مدیریت است.'
+              : qualificationNeedsChanges
+                ? 'درخواست اولیه صلاحیت تولیدکنندگی نیازمند اصلاح و ارسال مجدد است.'
+                : 'درخواست تأییدشده تولیدکنندگی یا دسته‌بندی مجاز برای این سازمان در هسته مرکزی پیدا نشد.');
             return <article className="panel producer-org-card" key={organization.id}>
               <div className="producer-org-heading">
                 <div className="producer-org-icon"><Package size={25}/></div>
