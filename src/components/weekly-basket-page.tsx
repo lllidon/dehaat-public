@@ -5,8 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, BadgePercent, CalendarDays, Check, ChevronDown, ChevronUp,
-  Clock3, Leaf, Minus, Package, Plus, ShoppingBasket, Sparkles, Star, Trash2,
-  TrendingUp,
+  Clock3, Leaf, Minus, Package, Plus, ShoppingBasket, Sparkles, Trash2,
 } from 'lucide-react';
 import {
   useStoreCart,
