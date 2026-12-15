@@ -88,6 +88,27 @@ export class CoreIdentityClient {
     };
   }
 
+  async getCatalogCollection(collection: 'categories' | 'products', query: Record<string, string> = {}): Promise<{ items: any[]; pages?: number }> {
+    const url = new URL(this.baseUrl + '/internal/catalog/' + collection);
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+    let response: Response;
+    try {
+      response = await fetch(url.toString(), {
+        headers: { 'x-core-integration-key': this.integrationKey },
+        signal: AbortSignal.timeout(7000),
+        cache: 'no-store',
+      });
+    } catch { throw new ServiceUnavailableException('دریافت کاتالوگ محصولات از هسته مرکزی ناموفق بود.'); }
+    const payload = await response.json().catch(() => ({})) as any;
+    if (response.status === 401 || response.status === 403) {
+      throw new ServiceUnavailableException('دسترسی سرویس‌دهندگان به کاتالوگ مرکزی تنظیم نشده است.');
+    }
+    if (!response.ok || !Array.isArray(payload.items)) {
+      throw new ServiceUnavailableException('پاسخ کاتالوگ مرکزی معتبر نیست.');
+    }
+    return { items: payload.items, pages: Number(payload.pages) || 1 };
+  }
+
   async assertCapability(subjectId: string, capability: string, organizationId?: string): Promise<void> {
     if (!await this.hasCapability(subjectId, capability, organizationId)) {
       throw new ForbiddenException('برای این عملیات مجوز خدماتی معتبر ندارید.');
