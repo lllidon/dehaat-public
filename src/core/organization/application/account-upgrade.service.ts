@@ -514,8 +514,8 @@ export class AccountUpgradeService {
 
   private async grantServiceCapabilities(memberId: Types.ObjectId, reviewerId: Types.ObjectId, now: Date) {
     // Approved service-provider/driver applications unlock the service workspace
-    // and the initial profile/job operations. Listing publication remains a
-    // separate capability after the provider profile itself is approved.
+    // and its required operations. The Service API still blocks listing creation
+    // until the provider profile itself has been approved.
     for (const capability of [
       'service.workspace.access',
       'service.profile.manage',
