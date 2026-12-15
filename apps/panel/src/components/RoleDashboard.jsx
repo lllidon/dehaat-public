@@ -134,18 +134,18 @@ export default function RoleDashboard({
               <a className="secondary" href="/account">مشاهده وضعیت مجوزها <ArrowUpRight size={16}/></a>
             </div>
           )}
-          {producerOrganizations.map(({ organization, profile }) => {
-            const approved = profile?.status === 'approved' && (profile.productCategoryCodes ?? []).length > 0;
+          {producerOrganizations.map(({ organization, authorization }) => {
+            const approved = authorization?.approved === true && (authorization.productCategoryCodes ?? []).length > 0;
             return <article className="panel producer-org-card" key={organization.id}>
               <div className="producer-org-heading">
                 <div className="producer-org-icon"><Package size={25}/></div>
                 <div><strong>{organization.name}</strong><small>کد کسب‌وکار: {organization.code || '—'}</small></div>
-                <span className={'status ' + (approved ? 'approved' : profile?.status || 'pending_review')}>{approved ? 'مجوز تولید فعال' : profile?.status === 'pending_review' ? 'در انتظار تأیید دسته‌بندی' : 'تکمیل پرونده تولیدکننده'}</span>
+                <span className={'status ' + (approved ? 'approved' : 'pending_review')}>{approved ? 'مجوز تولید فعال' : authorization?.isProducer ? 'دسته‌بندی در انتظار تأیید' : 'مجوز تولیدکنندگی پیدا نشد'}</span>
               </div>
               <div className="approved-categories">
                 <strong>دسته‌بندی‌های مجاز برای عرضه</strong>
                 {approved
-                  ? <div className="category-chips">{profile.productCategoryCodes.map(code => <span key={code}>{code}</span>)}</div>
+                  ? <div className="category-chips">{authorization.productCategoryCodes.map(code => <span key={code}>{code}</span>)}</div>
                   : <p>تا زمان تأیید پروفایل و دسته‌بندی‌ها، امکان ثبت محصول جدید فعال نمی‌شود.</p>}
               </div>
               <div className="producer-actions">
