@@ -184,7 +184,7 @@ export default function ProductCatalog({
     };
   }, [page, query, category, brand, unit, sort, tree]);
 
-  function updateFilter(setter: (value: string) => void, value: string) {
+  function updateFilter<T>(setter: (value: T) => void, value: T) {
     setter(value);
     setPage(1);
   }
