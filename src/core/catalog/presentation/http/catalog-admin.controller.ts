@@ -495,7 +495,20 @@ export class CatalogAdminController {
   @Get('units')
   @RequireAccess('catalog.unit.read')
   @ApiOperation({ summary: 'List active standard measurement units.' })
-  unitsList() {
+  async unitsList() {
+    const packageUnits = [
+      { code: 'basket', symbol: 'سبد', nameFa: 'سبد', nameEn: 'Basket', dimension: 'package', baseUnitCode: 'basket', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+      { code: 'box', symbol: 'جعبه', nameFa: 'جعبه', nameEn: 'Box', dimension: 'package', baseUnitCode: 'box', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+      { code: 'carton', symbol: 'کارتن', nameFa: 'کارتن', nameEn: 'Carton', dimension: 'package', baseUnitCode: 'carton', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+    ];
+    const now = new Date();
+    await this.units.bulkWrite(packageUnits.map((unit) => ({
+      updateOne: {
+        filter: { code: unit.code },
+        update: { $setOnInsert: { ...unit, isActive: true, createdAt: now, updatedAt: now } },
+        upsert: true,
+      },
+    })), { ordered: false });
     return this.units.find({ isActive: true }).sort({ dimension: 1, nameFa: 1 }).lean().exec();
   }
 
