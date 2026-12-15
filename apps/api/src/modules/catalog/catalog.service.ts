@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
-import { isObjectIdOrHexString } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 import { tenantModel } from '../../common/tenant-model';
 import type { TenantBusinessSettings } from '../../common/tenant-settings';
 import { TenantRequest } from '../../common/tenant-request';
@@ -446,7 +446,7 @@ export class CatalogService {
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const collection = request.tenantConnection.collection<any>('product_price_history');
-    const filter = { productId: new (require('mongoose').Types.ObjectId)(id) };
+    const filter = { productId: new Types.ObjectId(id) };
     const [items, total] = await Promise.all([
       collection.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).toArray(),
       collection.countDocuments(filter),
