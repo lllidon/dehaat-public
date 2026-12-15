@@ -28,6 +28,13 @@ const coreReferenceId = (value) => {
 };
 const isMongoId = (value) => /^[a-f\d]{24}$/i.test(String(value || ''));
 
+const preferredUnitOrder = ['kg', 'basket', 'box', 'carton'];
+const sortUnitList = (items) => [...items].sort((a, b) => {
+  const ai = preferredUnitOrder.indexOf(a.code);
+  const bi = preferredUnitOrder.indexOf(b.code);
+  if (ai !== -1 || bi !== -1) return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) - (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+  return String(a.name || '').localeCompare(String(b.name || ''), 'fa');
+});
 const packageConvertibleDimensions = ['count', 'mass', 'volume', 'length', 'area'];
 const areUnitDimensionsCompatible = (baseDimension, secondaryDimension) =>
   baseDimension === secondaryDimension ||
@@ -92,17 +99,18 @@ export default function ProductsPage() {
   }, [tab, coreType, coreSearch]);
   useEffect(() => { loadCore(); }, [loadCore]);
 
+  const orderedUnits = useMemo(() => sortUnitList(units), [units]);
   const unitOptions = useMemo(() => {
-    const options = units.map((u) => ({ value:u.code, label:u.name + ' (' + u.code + ')' }));
+    const options = orderedUnits.map((u) => ({ value:u.code, label:u.name + ' (' + u.code + ')' }));
     if (!options.some((unit) => unit.value === 'kg')) options.unshift({ value:'kg', label:'کیلوگرم (kg)' });
     return options;
-  }, [units]);
+  }, [orderedUnits]);
   const secondaryUnitOptions = useMemo(() => {
-    const baseDimension = units.find((unit) => unit.code === form.baseUnitCode)?.dimension || (form.baseUnitCode === 'kg' ? 'mass' : undefined);
-    return units
+    const baseDimension = orderedUnits.find((unit) => unit.code === form.baseUnitCode)?.dimension || (form.baseUnitCode === 'kg' ? 'mass' : undefined);
+    return orderedUnits
       .filter((unit) => unit.code !== form.baseUnitCode && areUnitDimensionsCompatible(baseDimension, unit.dimension))
       .map((unit) => ({ value:unit.code, label:unit.name + ' (' + unit.code + ')' }));
-  }, [units, form.baseUnitCode]);
+  }, [orderedUnits, form.baseUnitCode]);
   const categoryOptions = useMemo(() => categories.filter((c) => c.isActive !== false).map((c) => ({ value:getId(c), label:`${c.code || '--'} · ${'— '.repeat(Math.max(0,Number(c.level || 1)-1))}${c.name}` })), [categories]);
   const brandOptions = useMemo(() => brands.filter((b) => b.isActive !== false).map((b) => ({ value:getId(b), label:b.name })), [brands]);
   const marketplaceSyncMap = useMemo(() => new Map(marketplaceSyncStates.map(item => [String(item.productId || item._id), item])), [marketplaceSyncStates]);
@@ -334,7 +342,7 @@ export default function ProductsPage() {
     {tab==='core'?<>
       <div className="core-toolbar"><div className="tabs-bar core-tabs">{[{id:'products',label:'محصولات'},{id:'categories',label:'دسته‌بندی‌ها'},{id:'brands',label:'برندها'}].map(item=><button key={item.id} className={coreType===item.id?'tab-active':''} onClick={()=>setCoreType(item.id)}>{item.label}</button>)}</div><span className="muted-text">داده‌های مرجع از هسته دهات</span></div>
       <DataTable columns={coreColumns} rows={coreItems} loading={coreLoading} search={coreSearch} onSearch={setCoreSearch} empty="رکوردی در کاتالوگ مرکزی پیدا نشد."/>
-    </>:<DataTable columns={columns[tab]} rows={tab==='products'?filteredProducts:tab==='categories'?categories:tab==='brands'?brands:tab==='attributes'?attributes:units} loading={loading} search={tab==='products'?search:undefined} onSearch={setSearch} empty="هنوز اطلاعاتی در این بخش ثبت نشده است."/>}
+    </>:<DataTable columns={columns[tab]} rows={tab==='products'?filteredProducts:tab==='categories'?categories:tab==='brands'?brands:tab==='attributes'?attributes:orderedUnits} loading={loading} search={tab==='products'?search:undefined} onSearch={setSearch} empty="هنوز اطلاعاتی در این بخش ثبت نشده است."/>}
     <Modal open={Boolean(modal)} onClose={()=>{setModal('');setCoreProductForCategory(null);}} title={modal==='core-category'?'تعیین دسته‌بندی برای ورود محصول':modal==='product'?(editingProduct?'ویرایش کالا':'تعریف کالای جدید'):modal==='category'?(editingSimple?'ویرایش دسته‌بندی':'تعریف دسته‌بندی'):modal==='brand'?(editingSimple?'ویرایش برند':'تعریف برند'):modal==='attribute'?(editingAttribute?'ویرایش ویژگی':'تعریف ویژگی جدید'):(editingSimple?'ویرایش واحد کالا':'تعریف واحد کالا')} description={modal==='core-category'?'محصول مرکزی دسته‌بندی معتبر ندارد؛ دسته‌بندی متناظر در کسب‌وکار را انتخاب کنید.':'اطلاعات را مطابق ساختار کاتالوگ کسب‌وکار وارد کنید.'} size="large">
       <form className="form-layout" onSubmit={save}>
         {modal==='core-category'?<>
