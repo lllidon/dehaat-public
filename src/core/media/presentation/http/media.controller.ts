@@ -1,6 +1,5 @@
 import { Controller, Delete, Get, Param, Post, Query, UploadedFile, UseGuards, UseInterceptors, BadRequestException, Req } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { memoryStorage } from 'multer';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
@@ -25,7 +24,6 @@ export class MediaController {
 
   @Post(':category')
   @UseInterceptors(FileInterceptor('file', {
-    storage: memoryStorage(),
     limits: { fileSize: 5 * 1024 * 1024, files: 1 },
   }))
   @ApiConsumes('multipart/form-data')
