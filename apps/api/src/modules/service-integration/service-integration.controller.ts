@@ -4,7 +4,7 @@ import { TenantRequest } from '../../common/tenant-request';
 import { TenantAccessGuard } from '../auth/tenant-access.guard';
 import { BusinessPermissionsGuard } from '../auth/business-permissions.guard';
 import { RequirePermissions } from '../auth/access';
-import { CreateBusinessServiceRequestDto } from './service-request.dto';
+import { AcceptBusinessServiceQuoteDto, CreateBusinessServiceRequestDto } from './service-request.dto';
 import { ServiceIntegrationService } from './service-integration.service';
 
 @ApiTags('Business / Service Requests')
@@ -18,6 +18,12 @@ export class BusinessServiceRequestsController {
   @RequirePermissions('service.requests.create')
   create(@Req() request: TenantRequest, @Body() input: CreateBusinessServiceRequestDto) {
     return this.integration.createRequest(request.tenant, input);
+  }
+
+  @Post(':id/accept-quote')
+  @RequirePermissions('service.requests.create')
+  acceptQuote(@Req() request: TenantRequest, @Param('id') id: string, @Body() input: AcceptBusinessServiceQuoteDto) {
+    return this.integration.acceptQuote(request.tenant, id, input.assignmentId);
   }
 
   @Get(':id')
