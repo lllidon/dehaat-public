@@ -1,10 +1,12 @@
-import {Building2,KeyRound,LockKeyhole,Shield,ShieldCheck,Users,X,ChevronLeft,Settings2,ClipboardCheck} from 'lucide-react';
+import {Building2,ImagePlus,KeyRound,LockKeyhole,Shield,ShieldCheck,Users,X,ChevronLeft,Settings2,ClipboardCheck} from 'lucide-react';
 import type {Language} from './i18n';
 import type {Tab} from './AdminManagement';
-export default function AdminSettingsDrawer({open,onClose,onNavigate,language,user}:{open:boolean;onClose:()=>void;onNavigate:(tab:Tab)=>void;language:Language;user:{username?:string;email?:string;roles:string[];access:string[]}}){
+type AdminSettingsRoute = Tab | 'homepage';
+export default function AdminSettingsDrawer({open,onClose,onNavigate,language,user}:{open:boolean;onClose:()=>void;onNavigate:(tab:AdminSettingsRoute)=>void;language:Language;user:{username?:string;email?:string;roles:string[];access:string[]}}){
  if(!open||!user.roles.includes('platform_admin'))return null;
  const fa=language==='fa';const t=(f:string,e:string)=>fa?f:e;
- const links:{tab:Tab;title:string;description:string;Icon:any}[]=[
+ const links:{tab:AdminSettingsRoute;title:string;description:string;Icon:any}[]=[
+  {tab:'homepage',title:t('مدیریت اسلایدر صفحه اصلی','Homepage slider management'),description:t('تنظیم سه اسلاید، تصویر، متن و لینک دکمه‌ها','Edit three slides, images, text and button links'),Icon:ImagePlus},
   {tab:'users',title:t('کاربران پنل','Panel users'),description:t('حساب‌ها، پروفایل‌ها و وضعیت فعالیت','Accounts, profiles and account status'),Icon:Users},
   {tab:'roles',title:t('نقش‌ها و محدوده‌ها','Roles & scopes'),description:t('تعریف نقش و سیاست تأیید و محدوده','Role definitions, approval and scope policies'),Icon:Shield},
   {tab:'permissions',title:t('مجوزهای دسترسی','Permissions'),description:t('ثبت مجوزهای اتمی و اتصال به نقش‌ها','Atomic permissions and role mappings'),Icon:KeyRound},
