@@ -544,6 +544,36 @@ export class AccountUpgradeService {
     }
   }
 
+  private async grantProducerServiceCapabilities(memberId: Types.ObjectId, organizationId: Types.ObjectId, reviewerId: Types.ObjectId, now: Date) {
+    // Producers use the Service Panel for their organization-scoped production profile and listings.
+    // Workspace entry is global; profile/listing mutations remain bound to the approved organization.
+    await this.capabilityGrants.findOneAndUpdate(
+      { subjectId: memberId, organizationId: null, capability: 'service.workspace.access', scopeType: 'global', status: 'active' },
+      {
+        $setOnInsert: {
+          subjectId: memberId, organizationId: null, capability: 'service.workspace.access', scopeType: 'global',
+          scopeId: null, status: 'active', validFrom: now, validUntil: null,
+          grantedBy: reviewerId, reason: 'تأیید پرونده تولیدکننده توسط مدیریت کل',
+        },
+      },
+      { upsert: true, new: true, runValidators: true },
+    ).exec();
+
+    for (const capability of ['service.profile.manage', 'service.listing.manage']) {
+      await this.capabilityGrants.findOneAndUpdate(
+        { subjectId: memberId, organizationId, capability, scopeType: 'organization', status: 'active' },
+        {
+          $setOnInsert: {
+            subjectId: memberId, organizationId, capability, scopeType: 'organization',
+            scopeId: String(organizationId), status: 'active', validFrom: now, validUntil: null,
+            grantedBy: reviewerId, reason: 'تأیید پرونده تولیدکننده و سازمان مرتبط توسط مدیریت کل',
+          },
+        },
+        { upsert: true, new: true, runValidators: true },
+      ).exec();
+    }
+  }
+
   async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string, businessCode?: string) {
     if (!Types.ObjectId.isValid(requestId) || !Types.ObjectId.isValid(reviewerId)) {
       throw new BadRequestException('شناسه درخواست یا مدیر بررسی‌کننده معتبر نیست.');
@@ -641,6 +671,10 @@ export class AccountUpgradeService {
         for (const roleCode of request.requestedRoles) {
           const granted = await this.grantRole(request.customerId, roleCode, reviewerObjectId, now);
           if (!granted) deferredRoles.push(roleCode);
+        }
+        if (request.requestedRoles.includes('producer')) {
+          if (!organizationId) throw new ConflictException('پرونده تولیدکننده به سازمان معتبر متصل نیست.');
+          await this.grantProducerServiceCapabilities(request.memberId, organizationId, reviewerObjectId, now);
         }
         if (request.requestedRoles.some(code => ['service_provider', 'driver'].includes(code))) {
           await this.grantServiceCapabilities(request.memberId, reviewerObjectId, now);
