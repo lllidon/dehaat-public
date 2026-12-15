@@ -87,29 +87,30 @@ export class CustomerProfileController {
       lastName: customer.lastName,
       email: customer.email ?? null,
     };
-    const updated = await this.customers.findOneAndUpdate(
-      { _id: customer._id, status: { $ne: 'archived' } },
-      { $set: { firstName, lastName, email } },
-      { new: true, runValidators: true },
-    ).exec();
-    if (!updated) throw new NotFoundException('پروفایل مشتری پیدا نشد.');
+    customer.firstName = firstName;
+    customer.lastName = lastName;
+    customer.email = email;
+    await customer.save();
     try {
       await this.identity.updateCustomerMemberProfile(member.id, {
         name: firstName + ' ' + lastName,
         email,
       });
     } catch (error) {
-      await this.customers.updateOne({ _id: customer._id }, { $set: before }).exec();
+      customer.firstName = before.firstName;
+      customer.lastName = before.lastName;
+      customer.email = before.email;
+      await customer.save();
       throw error;
     }
     return {
-      id: String(updated._id),
-      firstName: updated.firstName,
-      lastName: updated.lastName,
-      mobile: updated.mobile,
-      email: updated.email ?? null,
-      status: updated.status,
-      createdAt: updated.createdAt,
+      id: String(customer._id),
+      firstName: customer.firstName,
+      lastName: customer.lastName,
+      mobile: customer.mobile,
+      email: customer.email ?? null,
+      status: customer.status,
+      createdAt: customer.createdAt,
     };
   }
 
