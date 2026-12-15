@@ -639,6 +639,30 @@ export class ProducerOfferService {
     return detail;
   }
 
+  async confirmOrderHandover(organizationId: string, orderCode: string) {
+    if (!Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان تولیدکننده معتبر نیست.');
+    const detail = await this.commerce.getSellerOrder(organizationId, orderCode) as any;
+    const shipmentStatus = String(detail.meta?.shipmentStatus ?? '');
+    if (!['picked_up', 'in_transit', 'partially_delivered', 'delivered'].includes(shipmentStatus)) {
+      throw new ConflictException('تحویل کالا به راننده در هسته لجستیک هنوز تأیید نشده است.');
+    }
+    const lines = Array.isArray(detail.items) ? detail.items : [];
+    let processedLines = 0;
+    for (let index = 0; index < lines.length; index += 1) {
+      const lineNo = Number(lines[index].lineNo) || index + 1;
+      const reserveKey = 'producer-order:' + orderCode + ':line:' + lineNo + ':reserve';
+      const offer = await this.offers.findOne({
+        organizationId,
+        'reservations.idempotencyKey': reserveKey,
+        'reservations.status': 'reserved',
+      }).lean().exec();
+      if (!offer) continue;
+      await this.completeOrderReservation(offer.subjectId, organizationId, orderCode, lineNo, 'dispatched');
+      processedLines += 1;
+    }
+    return { orderCode, shipmentStatus, processedLines, success: true };
+  }
+
   async updateOrderStatus(subjectId: string, orderCode: string, input: UpdateProducerOrderStatusDto) {
     await this.assertProducer(subjectId, input.organizationId);
     let orderForReservation: any = null;
