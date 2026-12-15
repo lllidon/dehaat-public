@@ -369,6 +369,7 @@ OrderItemSchema.index({ orderCode: 1, lineNo: 1 }, { unique: true, name: 'uniq_o
 OrderItemSchema.index({ orderId: 1, lineNo: 1 });
 OrderItemSchema.index({ productId: 1, createdAt: -1 });
 OrderItemSchema.index({ sellerTenantId: 1, createdAt: -1 });
+OrderItemSchema.index({ sellerOrganizationId: 1, createdAt: -1 }, { name: 'order_item_seller_org_created' });
 
 @Schema({ collection: 'order_counters', timestamps: false, versionKey: false, strict: 'throw' })
 export class OrderCounterRecord {
