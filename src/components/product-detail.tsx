@@ -8,6 +8,7 @@ import {
   Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2,
 } from 'lucide-react';
 import { useStoreCart } from '@/components/store-cart-provider';
+import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
 import {
   CatalogCategory, CatalogProduct, catalogId, catalogName,
   catalogMediaUrl, catalogProductHref, catalogProductImage, catalogUnitName,
@@ -147,6 +148,7 @@ function PurchaseCard({
       <button type="button" className="store-purchase-add" disabled={!ready} onClick={onAdd}>
         <ShoppingCart size={17}/> افزودن به سبد خرید
       </button>
+      <WeeklyBasketToggle productId={selected._id} productName={selected.name}/>
       {added && <Link className="store-purchase-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد <ArrowLeft size={15}/></Link>}
       <p className="store-purchase-disclaimer">نام فروشنده، امتیاز، قیمت و موجودی صرفاً داده‌های ماک برای نمایش رابط کاربری هستند و پیشنهاد واقعی فروشنده محسوب نمی‌شوند.</p>
     </aside>
