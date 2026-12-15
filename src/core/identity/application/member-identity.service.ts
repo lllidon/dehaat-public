@@ -210,7 +210,7 @@ export class MemberIdentityService {
       sub: String(user._id), ver: Number(user.tokenVersion ?? 0),
     }, {
       secret: this.config.getOrThrow<string>('MEMBER_ACCESS_TOKEN_SECRET'),
-      issuer: 'dehaat-core', audience: 'dehaat-core-session', expiresIn: 28800, algorithm: 'HS256',
+      issuer: 'dehaat-core', audience: 'dehaat-core-session', expiresIn: AUTH_SESSION_TTL_SECONDS, algorithm: 'HS256',
     });
     return {
       sessionToken,
