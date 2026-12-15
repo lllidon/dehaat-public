@@ -34,6 +34,7 @@ import { CustomerRecord } from '../../infrastructure/persistence/customer.schema
 import { AddressRecord } from '../../infrastructure/persistence/address.schema';
 import { MemberAccountRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
 import { OrganizationMembershipRecord, OrganizationRecord } from '../../../organization/infrastructure/persistence/organization.schema';
+import { MembershipStatus } from '../../../organization/domain/organization-status';
 import { OrderRecord } from '../../../orders/infrastructure/persistence/order.schema';
 import { BranchDirectory } from '../../../branch-network/application/branch-network.service';
 import {
@@ -161,12 +162,12 @@ export class PanelCustomerController {
     const items = Array.isArray(result?.items) ? result.items : [];
     if (!items.length) return result;
 
-    const customerIds = items
+    const customerIds: Types.ObjectId[] = items
       .filter((item: any) => Types.ObjectId.isValid(item.id))
       .map((item: any) => new Types.ObjectId(item.id));
     if (!customerIds.length) return result;
 
-    const validCustomerIds = new Set(customerIds.map(id => String(id)));
+    const validCustomerIds = new Set<string>(customerIds.map((id: Types.ObjectId) => id.toString()));
     const customerIdByMobile = new Map<string, string>();
     for (const item of items) {
       const mobile = String(item.mobile || '');
@@ -206,7 +207,7 @@ export class PanelCustomerController {
     const memberships = memberIds.length
       ? await this.membershipModel.find({
           userId: { $in: memberIds },
-          status: 'active',
+          status: MembershipStatus.ACTIVE,
         }).select('organizationId userId roles').lean().exec()
       : [];
     const organizationIds = [...new Set(memberships.map(item => String(item.organizationId)))];
