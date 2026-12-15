@@ -1319,3 +1319,32 @@
   .site-header>.topbar .account-button svg:last-child{display:none}
   .site-header>.nav-bar{display:none!important}
 }
+
+
+/* Final mobile header: brand + sign-in only; bottom app navigation stays unchanged */
+@media(max-width:760px){
+  .site-header{position:relative!important;top:auto!important;height:auto!important;min-height:0!important;overflow:visible!important;border:0!important;border-bottom:1px solid #29332b!important;background:rgba(20,25,25,.97)!important;backdrop-filter:blur(18px);z-index:100}
+  .site-header>.topbar{display:block!important;width:100%;border:0!important;background:transparent!important}
+  .site-header>.topbar .topbar-inner{display:flex!important;width:calc(100% - 28px)!important;height:64px!important;min-height:64px!important;margin-inline:auto!important;padding:6px 0!important;flex-direction:row!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:space-between!important;gap:12px!important}
+  .site-header>.topbar .brand{display:flex!important;align-items:center!important;gap:7px!important;margin:0!important;flex:0 0 auto!important}
+  .site-header>.topbar .brand img{display:block!important;width:42px!important;height:42px!important;object-fit:contain}
+  .site-header>.topbar .brand-copy{display:flex!important;flex-direction:column;gap:0}
+  .site-header>.topbar .brand-copy strong{font-size:19px!important;line-height:1.35}
+  .site-header>.topbar .brand-copy small{display:none!important}
+  .site-header>.topbar .location-button,.site-header>.topbar .search-box{display:none!important}
+  .site-header>.topbar .top-actions{display:flex!important;align-items:center!important;justify-content:flex-end!important;gap:0!important;margin:0!important;flex:0 0 auto!important}
+  .site-header>.topbar .cart-popover-wrap,.site-header>.topbar .mobile-menu-toggle{display:none!important}
+  .site-header>.topbar .account-popover-wrap{display:block!important;position:relative!important}
+  .site-header>.topbar .account-button{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;width:auto!important;min-width:112px!important;height:39px!important;padding:0 12px!important;border:1px solid #a4e82b66!important;border-radius:10px!important;background:#a4e82b!important;color:#17220d!important;font-size:10px!important;font-weight:800!important;white-space:nowrap!important}
+  .site-header>.topbar .account-button svg:first-child{width:17px!important;height:17px!important;color:#17220d!important}
+  .site-header>.topbar .account-button span{display:inline!important}
+  .site-header>.topbar .account-button svg:last-child{display:none!important}
+  .site-header>.nav-bar{display:none!important}
+  .site-header>.mobile-bottom-nav{position:fixed!important;right:0!important;bottom:0!important;left:0!important;z-index:1000!important}
+}
+@media(max-width:360px){
+  .site-header>.topbar .topbar-inner{width:calc(100% - 22px)!important}
+  .site-header>.topbar .brand img{width:38px!important;height:38px!important}
+  .site-header>.topbar .brand-copy strong{font-size:17px!important}
+  .site-header>.topbar .account-button{min-width:104px!important;height:37px!important}
+}
