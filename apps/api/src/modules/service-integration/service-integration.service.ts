@@ -1,4 +1,4 @@
-import { Injectable, ServiceUnavailableException, UnauthorizedException, NotFoundException } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException, UnauthorizedException, NotFoundException, ConflictException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { ConfigService } from '@nestjs/config';
 import { TenantDatabaseDescriptor } from '../tenancy/interfaces/tenant-database-descriptor.interface';
@@ -51,7 +51,7 @@ export class ServiceIntegrationService {
     } catch { throw new ServiceUnavailableException('سامانه سرویس‌دهندگان در دسترس نیست.'); }
     const payload = await response.json().catch(() => ({}));
     if (response.status === 404) throw new NotFoundException('درخواست یا پیشنهاد قیمت پیدا نشد.');
-    if (response.status === 409) throw new ServiceUnavailableException('این پیشنهاد دیگر قابل انتخاب نیست؛ وضعیت درخواست را تازه‌سازی کنید.');
+    if (response.status === 409) throw new ConflictException('این پیشنهاد دیگر قابل انتخاب نیست؛ وضعیت درخواست را تازه‌سازی کنید.');
     if (response.status === 401) throw new UnauthorizedException('اعتبار اتصال Business به Service معتبر نیست.');
     if (!response.ok) throw new ServiceUnavailableException('انتخاب پیشنهاد قیمت ناموفق بود.');
     return payload;
