@@ -4,12 +4,12 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Model, Types } from 'mongoose';
-import { PanelAccessGuard, PanelRequest } from '../../identity/presentation/http/guards/panel-access.guard';
+import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { RequireRoles } from '../../identity/presentation/http/decorators/require-roles.decorator';
 import { PlatformRole } from '../../identity/domain/platform-role';
 import {
   DEFAULT_HOMEPAGE_SLIDES, HOMEPAGE_SLIDE_KEYS, HomepageContentRecord, HomepageSlideValue,
-} from '../infrastructure/persistence/homepage-content.schema';
+} from '../../infrastructure/persistence/homepage-content.schema';
 
 function normalizeSlide(input: any, index: number): HomepageSlideValue {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
