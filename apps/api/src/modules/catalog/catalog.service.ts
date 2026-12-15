@@ -404,6 +404,19 @@ export class CatalogService {
     const normalizedAttributes = normalizedInput.attributes === undefined
       ? undefined
       : await this.normalizeProductAttributes(request, normalizedInput.attributes);
+    const previousPrices = (product.prices ?? []).map((price: any) => price.toObject ? price.toObject() : price);
+    const pricesChanged = normalizedInput.prices !== undefined && JSON.stringify(previousPrices) !== JSON.stringify(normalizedInput.prices);
+    const historyId = pricesChanged ? randomUUID() : null;
+    if (historyId) await request.tenantConnection.collection('product_price_history').insertOne({
+      _id: historyId,
+      productId: product._id,
+      previousPrices,
+      nextPrices: normalizedInput.prices,
+      currencyCode: product.currencyCode,
+      changedBy: request.actor.id,
+      status: 'pending',
+      createdAt: new Date(),
+    });
     const updatePayload = {
       ...normalizedInput,
       ...(normalizedAttributes !== undefined ? { attributes: normalizedAttributes } : {}),
@@ -411,12 +424,34 @@ export class CatalogService {
     product.set(Object.fromEntries(Object.entries(updatePayload).filter(([, value]) => value !== undefined)));
     try {
       const updated = await product.save();
-
+      if (historyId) await request.tenantConnection.collection('product_price_history').updateOne(
+        { _id: historyId, status: 'pending' },
+        { $set: { status: 'applied', appliedAt: new Date(), nextPrices: updated.prices?.map((price: any) => price.toObject ? price.toObject() : price) } },
+      );
       return updated;
     } catch (error) {
+      if (historyId) await request.tenantConnection.collection('product_price_history').updateOne(
+        { _id: historyId, status: 'pending' },
+        { $set: { status: 'failed', failedAt: new Date(), error: error instanceof Error ? error.message.slice(0, 500) : 'Unknown error' } },
+      );
       if (this.isDuplicateKey(error)) throw new ConflictException('SKU یا بارکد تکراری است.');
       throw error;
     }
+  }
+
+  async listProductPriceHistory(request: TenantRequest, id: string, page = 1, limit = 50) {
+    if (!isObjectIdOrHexString(id)) throw new NotFoundException('محصول پیدا نشد.');
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
+    if (!await products.exists({ _id: id })) throw new NotFoundException('محصول پیدا نشد.');
+    const safePage = Math.max(1, page);
+    const safeLimit = Math.min(100, Math.max(1, limit));
+    const collection = request.tenantConnection.collection<any>('product_price_history');
+    const filter = { productId: new (require('mongoose').Types.ObjectId)(id) };
+    const [items, total] = await Promise.all([
+      collection.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).toArray(),
+      collection.countDocuments(filter),
+    ]);
+    return { items, total, page: safePage, limit: safeLimit };
   }
 
   async archiveProduct(request: TenantRequest, id: string) {
