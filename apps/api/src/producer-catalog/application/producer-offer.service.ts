@@ -540,36 +540,27 @@ export class ProducerOfferService {
   private async reserveOrderStock(subjectId: string, organizationId: string, order: any) {
     const orderCode = String(order.order?.orderCode ?? order.orderCode ?? '');
     const lines = Array.isArray(order.items) ? order.items : [];
-    const completed: Array<{ offerId: string; lineNo: number; quantity: number }> = [];
-    try {
-      for (let index = 0; index < lines.length; index += 1) {
-        const item = lines[index];
-        const offer = await this.findOrderOffer(subjectId, organizationId, item);
-        if (!offer) throw new ConflictException('عرضه یکی از محصولات سفارش در انبار این سازمان پیدا نشد؛ سفارش قابل تأیید نیست.');
-        const lineNo = Number(item.lineNo) || index + 1;
-        const quantity = this.lineBaseQuantity(item);
-        const reserveKey = 'producer-order:' + orderCode + ':line:' + lineNo + ':reserve';
-        await this.executeStockOperation({
-          subjectId,
-          organizationId,
-          offerId: String(offer._id),
-          movementType: 'order_reservation',
-          quantity,
-          deltaPhysical: 0,
-          deltaReserved: quantity,
-          idempotencyKey: reserveKey,
-          reason: 'رزرو موجودی برای سفارش ' + orderCode,
-          orderCode,
-          lineNo,
-          reservation: { kind: 'add', idempotencyKey: reserveKey, orderCode, lineNo },
-        });
-        completed.push({ offerId: String(offer._id), lineNo, quantity });
-      }
-    } catch (error) {
-      for (const line of completed.reverse()) {
-        await this.completeOrderReservation(subjectId, organizationId, orderCode, line.lineNo, 'released');
-      }
-      throw error;
+    for (let index = 0; index < lines.length; index += 1) {
+      const item = lines[index];
+      const offer = await this.findOrderOffer(subjectId, organizationId, item);
+      if (!offer) throw new ConflictException('عرضه یکی از محصولات سفارش در انبار این سازمان پیدا نشد؛ سفارش قابل تأیید نیست.');
+      const lineNo = Number(item.lineNo) || index + 1;
+      const quantity = this.lineBaseQuantity(item);
+      const reserveKey = 'producer-order:' + orderCode + ':line:' + lineNo + ':reserve';
+      await this.executeStockOperation({
+        subjectId,
+        organizationId,
+        offerId: String(offer._id),
+        movementType: 'order_reservation',
+        quantity,
+        deltaPhysical: 0,
+        deltaReserved: quantity,
+        idempotencyKey: reserveKey,
+        reason: 'رزرو موجودی برای سفارش ' + orderCode,
+        orderCode,
+        lineNo,
+        reservation: { kind: 'add', idempotencyKey: reserveKey, orderCode, lineNo },
+      });
     }
   }
 
@@ -656,17 +647,24 @@ export class ProducerOfferService {
       await this.reserveOrderStock(subjectId, input.organizationId, orderForReservation);
     }
     try {
-      return await this.commerce.updateSellerOrderStatus(input.organizationId, orderCode, {
+      const result = await this.commerce.updateSellerOrderStatus(input.organizationId, orderCode, {
         toStatus: input.toStatus,
         idempotencyKey: input.idempotencyKey,
         reason: input.reason,
-      });
+      }) as any;
+      if (input.toStatus === 'rejected') {
+        const lines = Array.isArray(result.items) ? result.items : [];
+        for (let index = 0; index < lines.length; index += 1) {
+          await this.completeOrderReservation(subjectId, input.organizationId, orderCode, Number(lines[index].lineNo) || index + 1, 'released');
+        }
+      }
+      return result;
     } catch (error) {
       if (input.toStatus === 'accepted' && orderForReservation) {
-        let shouldRelease = true;
+        let shouldRelease = false;
         try {
           const latest = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
-          shouldRelease = latest.meta?.orderStatus !== 'accepted';
+          shouldRelease = !['accepted', 'pending_acceptance'].includes(String(latest.meta?.orderStatus ?? ''));
         } catch {
           shouldRelease = false;
         }
