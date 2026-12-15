@@ -110,17 +110,17 @@ export class CoreIntegrationService {
     nextCursor: string | null;
   }> {
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const serviceToken = this.config.get<string>('CORE_SERVICE_TOKEN');
+    const serviceToken = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !serviceToken) {
       throw new ServiceUnavailableException('اتصال امن به فهرست کسب‌وکارهای دهات پیکربندی نشده است.');
     }
-    const url = new URL(baseUrl + '/internal/business-tenants/active');
+    const url = new URL(baseUrl + '/integration/business-tenants/active');
     url.searchParams.set('limit', String(Math.min(500, Math.max(1, Math.trunc(limit) || 100))));
     if (afterId) url.searchParams.set('afterId', afterId);
     let response: Response;
     try {
       response = await fetch(url, {
-        headers: { 'x-internal-service-token': serviceToken },
+        headers: { 'x-core-integration-key': serviceToken },
         signal: AbortSignal.timeout(7000),
       });
     } catch {
