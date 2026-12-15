@@ -1,14 +1,27 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
-  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Wheat, Truck, ListChecks, Minus, Plus, Trash2,
+  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Truck, ListChecks, Minus, Plus, Trash2,
+  Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, ShieldCheck, Wallet, Wheat,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useStoreCart } from '@/components/store-cart-provider';
 import { useWeeklyBasket } from '@/components/weekly-basket-provider';
+import { coreRequest, type AccountUpgradeSnapshot } from '@/lib/core-api';
+
+type HeaderCustomerSession = {
+  member: { id: string; name: string; email?: string | null; phone?: string };
+  customer: { id: string; firstName: string; lastName: string; mobile: string; email?: string | null; status: string; createdAt?: string };
+};
+
+const roleLabels: Record<string, string> = {
+  producer: 'تولیدکننده', business_owner: 'کسب‌وکار', service_provider: 'سرویس‌دهنده',
+  driver: 'راننده', inspector: 'بازرس',
+};
 
 const categoryItems = [
   { title: 'میوه و سبزیجات', detail: 'تازه و روزانه از تولیدکنندگان', icon: Apple, href: '/products' },
@@ -36,13 +49,78 @@ const navItems = [
 ];
 
 export default function SiteHeader() {
-  const { count, items, ready: cartReady, setQuantity, removeItem } = useStoreCart();
+  const router = useRouter();
+  const { count, items, ready: cartReady, setQuantity, removeItem, authenticated, resetSessionCart } = useStoreCart();
   const weekly = useWeeklyBasket();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [accountLoading, setAccountLoading] = useState(true);
+  const [accountSession, setAccountSession] = useState<HeaderCustomerSession | null>(null);
+  const [accountUpgrade, setAccountUpgrade] = useState<AccountUpgradeSnapshot | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [accountError, setAccountError] = useState('');
   const cartMenuRef = useRef<HTMLDivElement>(null);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const close = () => { setMenuOpen(false); setMobileOpen(false); };
+  useEffect(() => {
+    let alive = true;
+    setAccountLoading(true);
+    coreRequest<HeaderCustomerSession>('/customer/auth/me')
+      .then(async profile => {
+        if (!alive) return;
+        setAccountSession(profile);
+        try {
+          const snapshot = await coreRequest<AccountUpgradeSnapshot>('/customer/account-upgrade');
+          if (alive) setAccountUpgrade(snapshot);
+        } catch {
+          if (alive) setAccountUpgrade(null);
+        }
+      })
+      .catch(() => {
+        if (!alive) return;
+        setAccountSession(null);
+        setAccountUpgrade(null);
+      })
+      .finally(() => { if (alive) setAccountLoading(false); });
+    return () => { alive = false; };
+  }, [authenticated]);
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!accountMenuRef.current?.contains(event.target as Node)) setAccountOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setAccountOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+  }, [accountOpen]);
+
+  const logout = async () => {
+    setLoggingOut(true);
+    setAccountError('');
+    try {
+      await coreRequest('/customer/auth/logout', { method: 'POST', body: '{}' });
+      resetSessionCart();
+      weekly.resetSession();
+      setAccountSession(null);
+      setAccountUpgrade(null);
+      setAccountOpen(false);
+      setCartOpen(false);
+      router.refresh();
+    } catch (reason) {
+      setAccountError(reason instanceof Error ? reason.message : 'خروج از حساب انجام نشد.');
+    } finally {
+      setLoggingOut(false);
+    }
+  };
+
+  const approvedOrganizations = accountUpgrade?.organizations.filter(item => item.status === 'approved') ?? [];
+  const activeRoles = accountUpgrade?.activeRoles ?? [];
+  const hasBusinessWorkspace = activeRoles.includes('producer') || activeRoles.includes('business_owner');
+  const hasServiceWorkspace = activeRoles.includes('service_provider') || activeRoles.includes('driver');
   useEffect(() => {
     if (!cartOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -74,9 +152,56 @@ export default function SiteHeader() {
           </form>
 
           <div className="top-actions">
-            <a className="account-button" href="/login"><UserRound size={19}/><span>ورود / ثبت‌نام</span></a>
+            <div className="account-popover-wrap" ref={accountMenuRef}>
+              <button className="account-button" type="button" aria-expanded={accountOpen} aria-controls="header-account-popover" onClick={() => { setAccountOpen(value => !value); setCartOpen(false); }}>
+                <CircleUserRound size={19}/><span>{accountSession ? accountSession.customer.firstName || 'حساب کاربری' : accountLoading ? 'در حال بررسی...' : 'ورود / ثبت‌نام'}</span><ChevronDown size={13}/>
+              </button>
+              {accountOpen && <section className="header-account-popover" id="header-account-popover" dir="rtl" aria-label="منوی حساب کاربری">
+                <div className="header-account-popover-head">
+                  <span className="header-account-avatar"><CircleUserRound size={23}/></span>
+                  <div><strong>{accountSession ? accountSession.customer.firstName + ' ' + accountSession.customer.lastName : accountLoading ? 'در حال بررسی حساب...' : 'به دهات خوش آمدید'}</strong>
+                    <small>{accountSession?.customer.mobile || (accountSession ? 'حساب مشتری' : 'برای دسترسی به امکانات حساب وارد شوید')}</small></div>
+                  <button type="button" onClick={() => setAccountOpen(false)} aria-label="بستن منوی حساب"><X size={16}/></button>
+                </div>
+                {accountSession ? <>
+                  <div className="header-account-roles">
+                    <span className="header-account-customer-role">مشتری دهات</span>
+                    {activeRoles.filter(role => role !== 'dehaat_workspace').map(role => <span key={role}>{roleLabels[role] || role}</span>)}
+                  </div>
+                  {(approvedOrganizations.length > 0 || hasBusinessWorkspace || hasServiceWorkspace) && <div className="header-account-workspaces">
+                    <small>ورود به فضای کاری</small>
+                    {approvedOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={organization.id} onClick={() => setAccountOpen(false)}>
+                      <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>{activeRoles.includes('business_owner') ? 'ورود مستقیم به پنل کسب‌وکار' : 'پنل تولیدکننده و مدیریت عرضه'}</small></span><ArrowLeft size={15}/>
+                    </a>)}
+                    {hasBusinessWorkspace && approvedOrganizations.length === 0 && <a href="/workspace" onClick={() => setAccountOpen(false)}>
+                      <span><Wheat size={17}/></span><span><b>پنل تولیدکننده / کسب‌وکار</b><small>ورود به فضای کاری و بررسی دسترسی‌ها</small></span><ArrowLeft size={15}/>
+                    </a>}
+                    {hasServiceWorkspace && <a href="/workspace/services" onClick={() => setAccountOpen(false)}>
+                      <span><Truck size={17}/></span><span><b>پنل سرویس‌دهندگان</b><small>خدمات، حمل‌ونقل و مأموریت‌ها</small></span><ArrowLeft size={15}/>
+                    </a>}
+                  </div>}
+                  <div className="header-account-links">
+                    <a href="/account" onClick={() => setAccountOpen(false)}><UserRound size={16}/> پروفایل و مجوزها <ArrowLeft size={13}/></a>
+                    <a href="/cart" onClick={() => setAccountOpen(false)}><ShoppingCart size={16}/> سبد خرید <ArrowLeft size={13}/></a>
+                    <a href="/weekly-basket" onClick={() => setAccountOpen(false)}><ListChecks size={16}/> سبد هفتگی <ArrowLeft size={13}/></a>
+                  </div>
+                  <div className="header-account-pending">
+                    <div><ClipboardList size={15}/><span>سفارش‌های مشتری</span><small>در حال اتصال</small></div>
+                    <div><MapPinned size={15}/><span>نشانی‌های من</span><small>در حال اتصال</small></div>
+                    <div><Wallet size={15}/><span>اعتبار و کیف پول</span><small>در حال اتصال</small></div>
+                  </div>
+                  <p className="header-account-note"><ShieldCheck size={13}/> سفارش‌ها، نشانی‌ها و مانده اعتبار پس از اتصال API اختصاصی حساب مشتری در این منو نمایش داده می‌شوند.</p>
+                  {accountError && <p className="header-account-error" role="alert">{accountError}</p>}
+                  <button type="button" className="header-account-logout" onClick={() => void logout()} disabled={loggingOut}>
+                    {loggingOut ? <span className="header-account-spinner"/> : <LogOut size={16}/>} خروج از حساب کاربری
+                  </button>
+                </> : <>
+                  <div className="header-account-guest"><p>{accountLoading ? 'وضعیت نشست کاربری در حال بررسی است.' : 'برای مشاهده سفارش‌ها و مدیریت حساب وارد دهات شوید.'}</p><a href="/login" onClick={() => setAccountOpen(false)}>ورود / ثبت‌نام <ArrowLeft size={14}/></a></div>
+                </>}
+              </section>}
+            </div>
             <div className="cart-popover-wrap" ref={cartMenuRef}>
-              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => setCartOpen(value => !value)}>
+              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => { setCartOpen(value => !value); setAccountOpen(false); }}>
                 <ShoppingCart size={23}/><i>{formatCount(count)}</i>
               </button>
               {cartOpen && <section className="header-cart-popover" id="header-cart-popover" dir="rtl" aria-label="خلاصه سبد خرید">
