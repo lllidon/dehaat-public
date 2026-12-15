@@ -53,6 +53,7 @@ const InvoiceItemSchema = new Schema({
   conversionDenominator: { type: Number, required: true },
   priceTierCode: { type: String, enum: ['retail', 'wholesale', 'contract'], required: true },
   unitPriceMinor: { type: Number, required: true },
+  priceRuleSnapshot: { type: Schema.Types.Mixed },
   grossMinor: { type: Number, required: true },
   discountMinor: { type: Number, required: true },
   taxRateBps: { type: Number, required: true, min: 0, max: 2000 },
