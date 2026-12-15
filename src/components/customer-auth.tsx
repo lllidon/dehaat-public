@@ -26,6 +26,18 @@ function messageFrom(data: any, fallback: string) {
   return fallback;
 }
 
+function getSafeReturnTo() {
+  try {
+    const candidate = new URLSearchParams(window.location.search).get('returnTo');
+    if (candidate && candidate.startsWith('/') && !candidate.startsWith('//') && !candidate.includes('\\')) {
+      return candidate;
+    }
+  } catch {
+    // Fall back to the customer account when no safe local return path exists.
+  }
+  return '/account';
+}
+
 export default function CustomerAuth() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>('login');
@@ -50,7 +62,7 @@ export default function CustomerAuth() {
     let alive = true;
     fetch(API_BASE + '/customer/auth/me', { credentials: 'include', cache: 'no-store' })
       .then(response => {
-        if (alive && response.ok) router.replace('/account');
+        if (alive && response.ok) router.replace(getSafeReturnTo());
       })
       .catch(() => undefined)
       .finally(() => { if (alive) setCheckingSession(false); });
@@ -200,7 +212,7 @@ export default function CustomerAuth() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(data, 'ورود یا ثبت‌نام انجام نشد.'));
-      router.push('/account');
+      router.replace(getSafeReturnTo());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ارتباط با سامانه برقرار نشد.');
     } finally {
