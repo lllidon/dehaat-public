@@ -166,26 +166,34 @@ export class CustomerProfileController {
       creationStatus: OrderCreationStatus.READY,
     }).sort({ placedAt: -1, _id: -1 }).limit(50).lean().exec();
     const orderCodes = orders.map(order => order.orderCode);
-    const states = orderCodes.length
-      ? await this.orderMeta.find({
-          recordType: OrderMetaRecordType.STATE,
-          orderCode: { $in: orderCodes },
-        }).select('orderCode orderStatus paymentStatus fulfillmentStatus shipmentStatus refundStatus occurredAt')
-          .lean().exec()
-      : [];
+    const [states, currencies] = await Promise.all([
+      orderCodes.length
+        ? this.orderMeta.find({
+            recordType: OrderMetaRecordType.STATE,
+            orderCode: { $in: orderCodes },
+          }).select('orderCode orderStatus paymentStatus fulfillmentStatus shipmentStatus refundStatus occurredAt')
+            .lean().exec()
+        : Promise.resolve([]),
+      this.wallets.listCurrencies(),
+    ]);
     const stateByCode = new Map(states.map(state => [state.orderCode, state]));
+    const currencyByCode = new Map(currencies.map(currency => [currency.code, currency]));
     return {
-      items: orders.map(order => ({
-        orderCode: order.orderCode,
-        channel: order.channel,
-        currencyCode: order.currencyCode,
-        itemsCount: order.itemsCount,
-        grandTotalMinor: order.grandTotalMinor,
-        placedAt: order.placedAt,
-        paymentMethod: order.paymentMethod ?? null,
-        paymentTerms: order.paymentTerms ?? null,
-        meta: stateByCode.get(order.orderCode) ?? null,
-      })),
+      items: orders.map(order => {
+        const currency: any = currencyByCode.get(order.currencyCode);
+        return {
+          orderCode: order.orderCode,
+          channel: order.channel,
+          currencyCode: order.currencyCode,
+          currency: currency ? { name: currency.name, symbol: currency.symbol, decimals: currency.decimals } : null,
+          itemsCount: order.itemsCount,
+          grandTotalMinor: order.grandTotalMinor,
+          placedAt: order.placedAt,
+          paymentMethod: order.paymentMethod ?? null,
+          paymentTerms: order.paymentTerms ?? null,
+          meta: stateByCode.get(order.orderCode) ?? null,
+        };
+      }),
     };
   }
 
