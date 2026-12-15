@@ -289,6 +289,7 @@ export default function SiteHeader() {
       </div>}
       {menuOpen && <button className="menu-scrim" aria-label="بستن منوی دسته‌بندی" onClick={() => setMenuOpen(false)}/>}
 
+    </header>
       {mobileSearchOpen && <form className="mobile-search-panel" action="/products" dir="rtl">
         <Search size={19}/>
         <input autoFocus type="search" name="q" placeholder="نام محصول، برند یا فروشگاه را جستجو کنید..." aria-label="جستجوی محصولات"/>
@@ -313,6 +314,6 @@ export default function SiteHeader() {
           <CircleUserRound size={21}/><span>پروفایل</span>
         </a>
       </nav>
-    </header>
+
   );
 }
