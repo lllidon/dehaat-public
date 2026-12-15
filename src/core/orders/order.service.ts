@@ -615,11 +615,14 @@ export class OrderService implements OnModuleInit {
     }).lean().exec();
     if (!order) throw new NotFoundException('Order not found.');
     const headerMatch = String(order.sellerOrganizationId ?? '') === String(organizationId);
-    const lineMatch = headerMatch ? true : Boolean(await this.items.exists({
-      orderCode,
-      sellerOrganizationId: organizationId,
-    }));
-    if (!lineMatch) throw new NotFoundException('Order not found for this seller organization.');
+    const [sellerLineExists, anyLineHasSeller] = await Promise.all([
+      this.items.exists({ orderCode, sellerOrganizationId: organizationId }),
+      this.items.exists({ orderCode, sellerOrganizationId: { $exists: true, $ne: null } }),
+    ]);
+    const legacyHeaderMatch = headerMatch && !anyLineHasSeller;
+    if (!sellerLineExists && !legacyHeaderMatch) {
+      throw new NotFoundException('Order not found for this seller organization.');
+    }
     return order;
   }
 
@@ -645,20 +648,27 @@ export class OrderService implements OnModuleInit {
     const headerOrderIds = orders
       .filter(order => String(order.sellerOrganizationId ?? '') === String(organizationId))
       .map(order => order._id);
-    const lineFilter: Record<string, any> = {
-      orderId: { $in: orderIds },
-      $or: [
-        { sellerOrganizationId: organizationId },
-        ...(headerOrderIds.length ? [{ orderId: { $in: headerOrderIds } }] : []),
-      ],
-    };
-    const [lines, states] = await Promise.all([
-      this.items.find(lineFilter).sort({ lineNo: 1 }).lean().exec(),
+    const [headerLines, sellerLines, states] = await Promise.all([
+      headerOrderIds.length
+        ? this.items.find({ orderId: { $in: headerOrderIds } }).select('orderId sellerOrganizationId').lean().exec()
+        : Promise.resolve([]),
+      this.items.find({
+        orderId: { $in: orderIds },
+        sellerOrganizationId: organizationId,
+      }).sort({ lineNo: 1 }).lean().exec(),
       this.meta.find({
         orderCode: { $in: orderCodes },
         recordType: OrderMetaRecordType.STATE,
       }).lean().exec(),
     ]);
+    const ordersWithAnySellerLine = new Set(
+      headerLines.filter(line => line.sellerOrganizationId).map(line => String(line.orderId)),
+    );
+    const legacyHeaderOrderIds = headerOrderIds.filter(id => !ordersWithAnySellerLine.has(String(id)));
+    const legacyLines = legacyHeaderOrderIds.length
+      ? await this.items.find({ orderId: { $in: legacyHeaderOrderIds } }).sort({ lineNo: 1 }).lean().exec()
+      : [];
+    const lines = [...sellerLines, ...legacyLines];
     const linesByOrder = new Map<string, any[]>();
     for (const line of lines) {
       const key = String(line.orderId);
@@ -681,16 +691,15 @@ export class OrderService implements OnModuleInit {
     const order = await this.requireSellerOrder(orderCode, sellerOrganizationId);
     const organizationId = objectId(sellerOrganizationId);
     const orderHeaderMatches = String(order.sellerOrganizationId ?? '') === String(organizationId);
-    const itemFilter: Record<string, any> = {
-      orderId: order._id,
-      ...(orderHeaderMatches ? {} : { sellerOrganizationId: organizationId }),
-    };
-    const [items, meta, events] = await Promise.all([
-      this.items.find(itemFilter).sort({ lineNo: 1 }).lean().exec(),
+    const [allLines, meta, events] = await Promise.all([
+      this.items.find({ orderId: order._id }).sort({ lineNo: 1 }).lean().exec(),
       this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).lean().exec(),
       this.meta.find({ orderCode, recordType: OrderMetaRecordType.EVENT })
         .sort({ occurredAt: -1, _id: -1 }).limit(100).lean().exec(),
     ]);
+    const sellerLines = allLines.filter(line => String(line.sellerOrganizationId ?? '') === String(organizationId));
+    const hasAnySellerLine = allLines.some(line => line.sellerOrganizationId);
+    const items = sellerLines.length ? sellerLines : (orderHeaderMatches && !hasAnySellerLine ? allLines : []);
     return { order, items, meta, events };
   }
 
