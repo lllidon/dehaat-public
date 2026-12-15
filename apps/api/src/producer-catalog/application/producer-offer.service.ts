@@ -154,4 +154,65 @@ export class ProducerOfferService {
       availableQuantity: Math.max(0, Number(record.physicalQuantity) - Number(record.reservedQuantity)),
     };
   }
+  async listPublicOffers(coreProductId: string) {
+    if (!Types.ObjectId.isValid(coreProductId)) {
+      throw new BadRequestException('شناسه محصول مرجع برای جستجوی عرضه معتبر نیست.');
+    }
+    const records = await this.offers.find({
+      coreProductId,
+      isActive: true,
+    }).sort({ priceAmount: 1, updatedAt: -1 }).limit(2000).lean().exec();
+    const eligible = records.filter(item =>
+      Number(item.priceAmount) > 0 &&
+      Number(item.physicalQuantity) - Number(item.reservedQuantity) > 0 &&
+      /^[a-f\\d]{24}$/i.test(String(item.organizationId ?? '')),
+    );
+    const organizationIds = [...new Set(eligible.map(item => String(item.organizationId)))];
+    const organizationSummaries = new Map<string, NonNullable<Awaited<ReturnType<CoreIdentityClient['getOrganizationSummary']>>>>();
+    for (let index = 0; index < organizationIds.length; index += 10) {
+      const batch = organizationIds.slice(index, index + 10);
+      const summaries = await Promise.all(batch.map(async id => ({
+        id,
+        summary: await this.identity.getOrganizationSummary(id),
+      })));
+      for (const result of summaries) {
+        if (result.summary?.type === 'producer') organizationSummaries.set(result.id, result.summary);
+      }
+    }
+
+    const items = eligible.flatMap(item => {
+      const organizationId = String(item.organizationId);
+      const seller = organizationSummaries.get(organizationId);
+      if (!seller) return [];
+      const physicalQuantity = Math.max(0, Number(item.physicalQuantity ?? 0));
+      const reservedQuantity = Math.max(0, Number(item.reservedQuantity ?? 0));
+      const availableQuantity = Math.max(0, physicalQuantity - reservedQuantity);
+      return [{
+        id: 'producer:' + organizationId + ':' + String(item._id),
+        offerId: String(item._id),
+        sellerType: 'producer' as const,
+        sellerId: organizationId,
+        sellerName: seller.name,
+        sellerCode: seller.code,
+        organizationType: seller.type,
+        productId: coreProductId,
+        productName: String(item.productName ?? ''),
+        productSku: String(item.productSku ?? ''),
+        priceAmount: Number(item.priceAmount),
+        currencyCode: String(item.currencyCode ?? 'IRR'),
+        unitCode: String(item.unitCode ?? ''),
+        physicalQuantity,
+        reservedQuantity,
+        availableQuantity,
+        ...(seller.location ? { location: seller.location } : {}),
+      }];
+    });
+    items.sort((left, right) =>
+      left.priceAmount - right.priceAmount ||
+      right.availableQuantity - left.availableQuantity ||
+      left.sellerName.localeCompare(right.sellerName, 'fa'),
+    );
+    return { items, total: items.length };
+  }
+
 }
