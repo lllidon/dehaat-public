@@ -20,14 +20,14 @@ apps/
 ## اجرای محلی
 
 1. Node.js نسخه 22 یا بالاتر و MongoDB در دسترس باشد.
-2. .env.example را به .env کپی و مقادیر کلیدها را با secretهای تصادفی مستقل جایگزین کنید.
+2. فقط فایل `.env.example` در ریشه مخزن را به `.env` کپی کنید و مقادیر کلیدها را با secretهای تصادفی مستقل جایگزین کنید. تمام تنظیمات API و پنل از همین فایل ریشه خوانده می‌شوند؛ داخل `apps/api` یا `apps/panel` فایل env جداگانه نسازید.
 3. در Core، کلاینت service-panel را با audience برابر dehaat-service-api و redirect URI مندرج در .env.example ثبت کنید.
 4. برای عضو، capabilityهای service.workspace.access و service.profile.manage را اعطا کنید؛ برای ثبت خدمت، service.listing.manage و برای پذیرش مأموریت، service.assignment.accept نیز لازم است.
-5. npm install و سپس npm run dev اجرا شود؛ این دستور API و پنل را هم‌زمان بالا می‌آورد. برای اجرای جداگانه نیز می‌توانید از npm run dev:api و npm run dev:panel استفاده کنید.
+5. از ریشه مخزن `npm install` و سپس `npm run dev` را اجرا کنید؛ این دستور API و پنل را هم‌زمان بالا می‌آورد. برای بیلد هر دو برنامه `npm run build` و برای اجرای نسخه Production پس از بیلد `npm start` را اجرا کنید.
 
 ## API و Swagger
 
-API روی پورت پیش‌فرض 5030 و با پیشوند /api اجرا می‌شود.
+API روی پورت پیش‌فرض 5030 و با پیشوند /api اجرا می‌شود. بک‌اند و Vite هر دو فایل `.env` ریشه را می‌خوانند. متغیرهای قابل استفاده در مرورگر فقط متغیرهای دارای پیشوند `VITE_` هستند؛ کلیدهای محرمانه سمت سرور را هرگز با این پیشوند تعریف نکنید.
 
 - Swagger UI: http://localhost:5030/api/docs
 - OpenAPI JSON: http://localhost:5030/api/docs-json
