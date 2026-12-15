@@ -13,7 +13,7 @@ import { RequireRoles } from '../../../identity/presentation/http/decorators/req
 import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
 import { PlatformRole } from '../../../identity/domain/platform-role';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
-import { ProductAttributeType, ProductKind } from '../../domain/catalog.enums';
+import { ProductAttributeType, ProductKind, UnitDimension } from '../../domain/catalog.enums';
 import {
   CategoryRecord, ProductRecord, BrandRecord, CategoryAttributeDefinitionRecord, UnitRecord,
 } from '../../infrastructure/persistence/catalog.schema';
@@ -497,9 +497,9 @@ export class CatalogAdminController {
   @ApiOperation({ summary: 'List active standard measurement units.' })
   async unitsList() {
     const packageUnits = [
-      { code: 'basket', symbol: 'سبد', nameFa: 'سبد', nameEn: 'Basket', dimension: 'package', baseUnitCode: 'basket', factorToBase: 1, isBase: true, decimalPlaces: 0 },
-      { code: 'box', symbol: 'جعبه', nameFa: 'جعبه', nameEn: 'Box', dimension: 'package', baseUnitCode: 'box', factorToBase: 1, isBase: true, decimalPlaces: 0 },
-      { code: 'carton', symbol: 'کارتن', nameFa: 'کارتن', nameEn: 'Carton', dimension: 'package', baseUnitCode: 'carton', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+      { code: 'basket', symbol: 'سبد', nameFa: 'سبد', nameEn: 'Basket', dimension: UnitDimension.PACKAGE, baseUnitCode: 'basket', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+      { code: 'box', symbol: 'جعبه', nameFa: 'جعبه', nameEn: 'Box', dimension: UnitDimension.PACKAGE, baseUnitCode: 'box', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+      { code: 'carton', symbol: 'کارتن', nameFa: 'کارتن', nameEn: 'Carton', dimension: UnitDimension.PACKAGE, baseUnitCode: 'carton', factorToBase: 1, isBase: true, decimalPlaces: 0 },
     ];
     const now = new Date();
     await this.units.bulkWrite(packageUnits.map((unit) => ({
