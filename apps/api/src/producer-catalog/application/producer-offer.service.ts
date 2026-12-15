@@ -1,0 +1,132 @@
+import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { CoreIdentityClient } from '../../core-identity/core-identity.client';
+import { ProducerProductOfferRecord } from '../infrastructure/producer-offer.schema';
+import { SaveProducerOfferDto } from '../presentation/producer-offer.dto';
+
+type CatalogItem = Record<string, any>;
+
+@Injectable()
+export class ProducerOfferService {
+  constructor(
+    private readonly identity: CoreIdentityClient,
+    @InjectModel(ProducerProductOfferRecord.name)
+    private readonly offers: Model<ProducerProductOfferRecord>,
+  ) {}
+
+  private async assertProducer(subjectId: string, organizationId: string) {
+    if (!Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان تولیدکننده معتبر نیست.');
+    await this.identity.assertCapability(subjectId, 'service.producer.access', organizationId);
+    const authorization = await this.identity.getProducerAuthorization(subjectId, organizationId);
+    if (!authorization.isProducer || !authorization.approved || !authorization.productCategoryCodes.length) {
+      throw new ForbiddenException('مجوز تولیدکنندگی یا دسته‌بندی مجاز برای این سازمان فعال نیست.');
+    }
+    return authorization;
+  }
+
+  private async allCatalogItems(collection: 'categories' | 'products', query: Record<string, string> = {}) {
+    const items: CatalogItem[] = [];
+    let page = 1;
+    let pages = 1;
+    while (page <= pages && page <= 50) {
+      const result = await this.identity.getCatalogCollection(collection, {
+        ...query,
+        page: String(page),
+        limit: '100',
+      });
+      items.push(...result.items);
+      pages = Math.max(1, Number(result.pages) || 1);
+      page += 1;
+    }
+    return items;
+  }
+
+  async getCatalog(subjectId: string, organizationId: string) {
+    const authorization = await this.assertProducer(subjectId, organizationId);
+    const allowedCodes = new Set(authorization.productCategoryCodes.map(code => String(code).toUpperCase()));
+    const allCategories = await this.allCatalogItems('categories');
+    const categories = allCategories.filter(item => allowedCodes.has(String(item.code ?? '').toUpperCase()));
+    const categoryIds = categories.map(item => String(item._id));
+    const products = categoryIds.length
+      ? await this.allCatalogItems('products', { publishedOnly: 'true', categoryIds: categoryIds.join(',') })
+      : [];
+    return {
+      organizationId,
+      productCategoryCodes: authorization.productCategoryCodes,
+      categories: categories.map(item => ({
+        id: String(item._id),
+        code: String(item.code),
+        name: String(item.name),
+        level: Number(item.level) || 1,
+      })),
+      products: products.map(item => ({
+        id: String(item._id),
+        sku: String(item.sku ?? ''),
+        name: String(item.name ?? item.title ?? ''),
+        title: String(item.title ?? item.name ?? ''),
+        imageUrl: item.imageUrl ?? item.thumbnailUrl ?? null,
+        baseUnitCode: String(item.baseUnitCode ?? ''),
+        categoryId: String(item.categoryId?._id ?? item.categoryId ?? ''),
+        categoryCode: String(item.categoryId?.code ?? ''),
+        categoryName: String(item.categoryId?.name ?? ''),
+      })),
+    };
+  }
+
+  async list(subjectId: string, organizationId: string) {
+    await this.assertProducer(subjectId, organizationId);
+    const records = await this.offers.find({
+      subjectId,
+      organizationId,
+      isActive: true,
+    }).sort({ updatedAt: -1, productName: 1 }).lean().exec();
+    return records.map(item => ({
+      ...item,
+      availableQuantity: Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)),
+    }));
+  }
+
+  async save(subjectId: string, input: SaveProducerOfferDto) {
+    const catalog = await this.getCatalog(subjectId, input.organizationId);
+    const product = catalog.products.find(item => item.id === input.coreProductId);
+    if (!product) {
+      throw new ForbiddenException('این محصول در دسته‌بندی‌های تأییدشده تولیدکننده قرار ندارد یا در کاتالوگ مرکزی منتشر نشده است.');
+    }
+    if (!product.baseUnitCode) throw new BadRequestException('واحد پایه محصول در کاتالوگ مرکزی تعریف نشده است.');
+
+    const filter = {
+      subjectId,
+      organizationId: input.organizationId,
+      coreProductId: input.coreProductId,
+    };
+    const existing = await this.offers.findOne(filter).lean().exec();
+    if (existing && input.physicalQuantity < Number(existing.reservedQuantity ?? 0)) {
+      throw new BadRequestException('موجودی فیزیکی نمی‌تواند از موجودی رزروشده کمتر باشد.');
+    }
+
+    const record = await this.offers.findOneAndUpdate(
+      filter,
+      {
+        $set: {
+          productSku: product.sku,
+          productName: product.name,
+          categoryCode: product.categoryCode,
+          categoryName: product.categoryName,
+          unitCode: product.baseUnitCode,
+          priceAmount: input.priceAmount,
+          currencyCode: 'IRR',
+          physicalQuantity: input.physicalQuantity,
+          isActive: true,
+        },
+        $setOnInsert: { reservedQuantity: 0 },
+      },
+      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+    ).lean().exec();
+
+    return {
+      ...record,
+      availableQuantity: Math.max(0, Number(record!.physicalQuantity) - Number(record!.reservedQuantity)),
+    };
+  }
+}
