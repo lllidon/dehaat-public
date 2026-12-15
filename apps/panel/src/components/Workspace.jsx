@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck } from 'lucide-react';
 import RoleDashboard from './RoleDashboard';
+import ProducerWorkspace from './ProducerWorkspace';
 import { api, coreApi } from '../lib/api';
 import { startCoreMemberLogin } from '../lib/sso';
 const emptyProfile = { displayName: '', providerKind: 'person', providerCategory: 'general', qualificationData: '{}', credentials: '[]', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', latitude: '', longitude: '', radiusKm: 50, capacity: 1 };
@@ -9,6 +10,7 @@ export default function Workspace({ token, onLogout }) {
   const [profiles, setProfiles] = useState([]);
   const [organizations, setOrganizations] = useState([]);
   const [producerOrganizations, setProducerOrganizations] = useState([]);
+  const [producerWorkspaceOrganization, setProducerWorkspaceOrganization] = useState(null);
   const [access, setAccess] = useState(null);
   const [activeRole, setActiveRole] = useState('');
   const [showRoleDashboard, setShowRoleDashboard] = useState(true);
@@ -166,6 +168,14 @@ export default function Workspace({ token, onLogout }) {
     catch (reason) { setError(reason.message || 'شروع ورود مجدد ناموفق بود.'); }
   }
 
+  function openProducerWorkspace(organization) {
+    setProducerWorkspaceOrganization(organization);
+    setActiveRole('producer');
+    setShowRoleDashboard(false);
+    setError('');
+    setMessage('');
+  }
+
   function openProfileWorkspace() {
     const category = activeRole === 'driver' ? 'transport'
       : activeRole === 'inspector' ? 'inspector'
@@ -225,6 +235,15 @@ export default function Workspace({ token, onLogout }) {
     return <main className="workspace"><section className="panel role-empty"><ShieldCheck size={28}/><strong>در حال بررسی مجوزهای فعال حساب شما...</strong><p>محیط کاری متناسب با نقش‌های تأییدشده در حال آماده‌سازی است.</p></section></main>;
   }
 
+  if (producerWorkspaceOrganization) {
+    return <ProducerWorkspace
+      token={token}
+      organization={producerWorkspaceOrganization}
+      onBack={() => { setProducerWorkspaceOrganization(null); setShowRoleDashboard(true); }}
+      onLogout={onLogout}
+    />;
+  }
+
   if (showRoleDashboard && hasRoleWorkspace) {
     return <RoleDashboard
       roles={roleFlags}
@@ -235,6 +254,7 @@ export default function Workspace({ token, onLogout }) {
       activeRole={activeRole}
       onSelectRole={setActiveRole}
       onOpenProfile={openProfileWorkspace}
+      onOpenProducerWorkspace={openProducerWorkspace}
       onRefresh={load}
       onLogout={onLogout}
       onRespond={respond}
