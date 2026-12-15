@@ -93,7 +93,7 @@ export class SalesService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: input.productId, isActive: true, archivedAt: null }).lean().exec();
     if (!product) throw new NotFoundException('محصول فعال پیدا نشد.');
-    const qualityCode = input.qualityCode ?? '1';
+    const qualityCode = (input.qualityCode ?? '1') as '1' | '2' | '3';
     const qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
     if (!qualityLabel) throw new BadRequestException('کیفیت انتخاب‌شده برای محصول معتبر نیست.');
     const quantity = Number(input.quantity);
@@ -159,7 +159,7 @@ export class SalesService {
     const quantity = input.quantity ?? Number(item.quantity);
     const unitCode = input.unitCode ?? item.unitCode;
     const tierCode = input.priceTierCode ?? item.priceTierCode;
-    const qualityCode = input.qualityCode ?? item.qualityCode ?? '1';
+    const qualityCode = (input.qualityCode ?? item.qualityCode ?? '1') as '1' | '2' | '3';
     const qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
     if (!qualityLabel) throw new BadRequestException('کیفیت انتخاب‌شده برای محصول معتبر نیست.');
     const discountMinor = input.discountMinor ?? Number(item.discountMinor);
