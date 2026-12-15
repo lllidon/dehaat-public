@@ -516,7 +516,7 @@ export class CoreIntegrationService {
   async getProducerAuthorization(subjectId: string, organizationId: string): Promise<{
     isProducer: boolean; approved: boolean; productCategoryCodes: string[];
   }> {
-    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\\/+$/, '');
+    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
     const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال مجوز تولیدکننده به هسته مرکزی پیکربندی نشده است.');
     const url = baseUrl + '/integration/account-upgrades/producer-authorization/' +
