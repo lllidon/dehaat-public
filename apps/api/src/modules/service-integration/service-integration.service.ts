@@ -38,6 +38,25 @@ export class ServiceIntegrationService {
     return payload;
   }
 
+  async acceptQuote(tenant: TenantDatabaseDescriptor, id: string, assignmentId: string) {
+    const { baseUrl, key } = this.settings();
+    let response: Response;
+    try {
+      response = await fetch(baseUrl + '/integration/requests/' + encodeURIComponent(id) + '/accept-quote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-service-integration-key': key },
+        body: JSON.stringify({ assignmentId, requesterOrganizationId: tenant.businessId }),
+        signal: AbortSignal.timeout(8000),
+      });
+    } catch { throw new ServiceUnavailableException('سامانه سرویس‌دهندگان در دسترس نیست.'); }
+    const payload = await response.json().catch(() => ({}));
+    if (response.status === 404) throw new NotFoundException('درخواست یا پیشنهاد قیمت پیدا نشد.');
+    if (response.status === 409) throw new ServiceUnavailableException('این پیشنهاد دیگر قابل انتخاب نیست؛ وضعیت درخواست را تازه‌سازی کنید.');
+    if (response.status === 401) throw new UnauthorizedException('اعتبار اتصال Business به Service معتبر نیست.');
+    if (!response.ok) throw new ServiceUnavailableException('انتخاب پیشنهاد قیمت ناموفق بود.');
+    return payload;
+  }
+
   async getRequest(tenant: TenantDatabaseDescriptor, id: string) {
     const { baseUrl, key } = this.settings();
     let response: Response;
