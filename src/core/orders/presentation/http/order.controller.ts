@@ -10,7 +10,7 @@ import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-inte
 import { OrderService } from '../../order.service';
 import { OrderRecord } from '../../infrastructure/persistence/order.schema';
 import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
-import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto, CreateOrderPaymentTransactionDto, ReviewOrderPaymentTransactionDto } from './dto/order.dto';
+import { AssignOrderBranchDto, AttachBusinessOrderReferenceDto, CreateOrderDto, CreateOrderMetaEventDto, CreateOrderPaymentTransactionDto, ReviewOrderPaymentTransactionDto, UpdateSellerOrderStatusDto } from './dto/order.dto';
 import { OrderMetaScope, OrderSourceSystem, OrderStatus } from '../../domain/order.enums';
 
 @ApiTags('Integration / Marketplace Orders')
@@ -18,6 +18,35 @@ import { OrderMetaScope, OrderSourceSystem, OrderStatus } from '../../domain/ord
 @Controller('integration/orders')
 export class OrderIntegrationController {
   constructor(private readonly service: OrderService) {}
+
+  @Get('seller/:organizationId')
+  @ApiOperation({ summary: 'List marketplace orders belonging to a seller organization for its trusted service workspace.' })
+  listSellerOrders(
+    @Param('organizationId') organizationId: string,
+    @Query('limit') limit = '50',
+    @Query('skip') skip = '0',
+  ) {
+    return this.service.listSellerOrders(organizationId, Number(limit), Number(skip));
+  }
+
+  @Get('seller/:organizationId/:orderCode')
+  @ApiOperation({ summary: 'Get a seller-scoped order, lines, status and event history.' })
+  getSellerOrder(
+    @Param('organizationId') organizationId: string,
+    @Param('orderCode') orderCode: string,
+  ) {
+    return this.service.getSellerOrderDetail(orderCode, organizationId);
+  }
+
+  @Post('seller/:organizationId/:orderCode/status')
+  @ApiOperation({ summary: 'Apply an audited seller-side order transition. Only acceptance, rejection, preparation and ready-for-dispatch are allowed.' })
+  updateSellerOrderStatus(
+    @Param('organizationId') organizationId: string,
+    @Param('orderCode') orderCode: string,
+    @Body() input: UpdateSellerOrderStatusDto,
+  ) {
+    return this.service.updateSellerOrderStatus(orderCode, organizationId, input);
+  }
 
   @Post()
   @ApiOperation({
