@@ -21,7 +21,7 @@ const statusLabels = {
 
 export default function RoleDashboard({
   roles, profiles, assignments, listings, producerOrganizations, activeRole,
-  onSelectRole, onOpenProfile, onRefresh, onLogout, onRespond, onSubmitQuote, onUpdateJob, busy,
+  onSelectRole, onOpenProfile, onOpenProducerWorkspace, onRefresh, onLogout, onRespond, onSubmitQuote, onUpdateJob, busy,
 }) {
   const availableRoles = Object.keys(roleMeta).filter(key => roles?.[key]);
   const selectedRole = availableRoles.includes(activeRole) ? activeRole : availableRoles[0];
@@ -39,14 +39,6 @@ export default function RoleDashboard({
   const activeCount = roleAssignments.filter(item => ['accepted', 'quoted', 'in_progress'].includes(item.status)).length;
   const completedCount = roleAssignments.filter(item => item.status === 'completed').length;
   const [quoteDrafts, setQuoteDrafts] = useState({});
-  const portalBase = import.meta.env.VITE_PORTAL_URL || (window.location.port === '5035' ? 'http://localhost:3000' : window.location.origin);
-
-  function businessWorkspaceUrl(organization) {
-    const target = new URL('/workspace/business', portalBase);
-    target.searchParams.set('organizationCode', String(organization.code ?? '').toLowerCase());
-    return target.toString();
-  }
-
   function renderAssignments(title, description) {
     return (
       <section className="panel role-tasks">
@@ -171,15 +163,15 @@ export default function RoleDashboard({
                   : <p>{statusDescription}</p>}
               </div>
               <div className="producer-actions">
-                <a className={approved ? 'primary' : 'secondary disabled-link'} href={approved ? businessWorkspaceUrl(organization) : undefined} aria-disabled={!approved} onClick={event => { if (!approved) event.preventDefault(); }}>
+                <button className={approved ? 'primary' : 'secondary disabled-link'} type="button" disabled={!approved} onClick={() => onOpenProducerWorkspace?.(organization)}>
                   ورود به مدیریت محصولات، قیمت و موجودی <ArrowUpRight size={17}/>
-                </a>
+                </button>
               </div>
             </article>;
           })}
           <div className="producer-workflow-note">
             <BadgeCheck size={18}/>
-            <span>ثبت محصول فقط در دسته‌بندی‌های تأییدشده انجام می‌شود. قیمت‌گذاری، موجودی و گردش انبار در فضای کاری همان کسب‌وکار مدیریت خواهد شد.</span>
+            <span>ثبت محصول فقط در دسته‌بندی‌های تأییدشده انجام می‌شود. قیمت‌گذاری و موجودی در فضای مستقل سرویس‌دهندگان مدیریت می‌شود و به پنل کسب‌وکار وابسته نیست.</span>
           </div>
         </section>
       )}
