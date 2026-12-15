@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { AccessTokenIssuer } from '../../application/ports/access-token-issuer';
 import { PlatformRole } from '../../domain/platform-role';
+import { AUTH_SESSION_TTL_SECONDS } from '../../session-policy';
 
 @Injectable()
 export class JwtAccessTokenIssuer implements AccessTokenIssuer {
@@ -17,7 +18,7 @@ export class JwtAccessTokenIssuer implements AccessTokenIssuer {
       {
         audience: 'panel',
         issuer: 'dehaat-core',
-        expiresIn: 900,
+        expiresIn: AUTH_SESSION_TTL_SECONDS,
       },
     );
   }

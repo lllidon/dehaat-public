@@ -39,7 +39,7 @@ describe('LoginPanelUseCase', () => {
       access: [],
     });
     expect(result.accessToken).toBe('signed-token');
-    expect(result.expiresIn).toBe(900);
+    expect(result.expiresIn).toBe(604800);
   });
 
   it('rejects invalid credentials', async () => {

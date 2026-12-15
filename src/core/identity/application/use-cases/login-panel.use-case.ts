@@ -12,6 +12,7 @@ import {
   PlatformUserRepository,
 } from '../ports/platform-user.repository';
 import { InvalidCredentialsError } from '../../domain/identity.errors';
+import { AUTH_SESSION_TTL_SECONDS } from '../../session-policy';
 
 export interface LoginPanelInput {
   email: string;
@@ -58,7 +59,7 @@ export class LoginPanelUseCase {
     return {
       accessToken,
       tokenType: 'Bearer' as const,
-      expiresIn: 900,
+      expiresIn: AUTH_SESSION_TTL_SECONDS,
       user: {
         id: user.id,
         email: user.email,
