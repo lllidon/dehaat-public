@@ -13,7 +13,7 @@ import {
 } from '@nestjs/swagger';
 import { MemberAuthGuard, ServiceMemberRequest } from '../../core-identity/member-auth.guard';
 import { JobsService } from '../application/jobs.service';
-import { UpdateServiceJobDto } from './service-request.dto';
+import { SubmitServiceQuoteDto, UpdateServiceJobDto } from './service-request.dto';
 
 @ApiTags('Provider Assignments')
 @ApiBearerAuth('bearer')
@@ -50,6 +50,15 @@ export class JobsController {
   @ApiConflictResponse({ description: 'The assignment is no longer offered or does not belong to this provider.' })
   decline(@Req() request: ServiceMemberRequest, @Param('id') id: string) {
     return this.jobs.respond(request.member, id, 'declined');
+  }
+
+  @Post(':id/quote')
+  @ApiOperation({ summary: 'Submit or revise a price quote for an accepted service request' })
+  @ApiParam({ name: 'id', description: 'MongoDB ObjectId of the provider assignment.' })
+  @ApiOkResponse({ description: 'Provider quote saved.' })
+  @ApiConflictResponse({ description: 'Assignment is not in an eligible state.' })
+  submitQuote(@Req() request: ServiceMemberRequest, @Param('id') id: string, @Body() input: SubmitServiceQuoteDto) {
+    return this.jobs.submitQuote(request.member, id, input);
   }
 
   @Patch(':id/status')

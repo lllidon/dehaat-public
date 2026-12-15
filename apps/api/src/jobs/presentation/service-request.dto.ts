@@ -24,6 +24,47 @@ export class CreateServiceRequestIntegrationDto {
   @ApiPropertyOptional({ description: 'Requested service end time in ISO 8601 format. Must be later than scheduledFrom.', example: '2026-12-20T16:00:00.000Z' }) @IsOptional() @IsDateString() scheduledTo?: string;
 }
 
+export class SubmitServiceQuoteDto {
+  @ApiProperty({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 0 })
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  amountMinor!: number;
+
+  @ApiProperty({ pattern: '^[A-Z]{3}$', example: 'IRR' })
+  @IsString()
+  @Matches(/^[A-Z]{3}$/)
+  currencyCode!: string;
+
+  @ApiPropertyOptional({ example: 'ton' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  unitCode?: string;
+
+  @ApiPropertyOptional({ example: 'هزینه سوخت و بارگیری در مبلغ لحاظ شده است.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+
+  @ApiPropertyOptional({ description: 'Quote expiry in ISO 8601 format.' })
+  @IsOptional()
+  @IsDateString()
+  expiresAt?: string;
+}
+
+export class AcceptServiceQuoteDto {
+  @ApiProperty({ description: 'Assignment ObjectId containing the selected provider quote.' })
+  @IsMongoId()
+  assignmentId!: string;
+
+  @ApiProperty({ description: 'Requester organization ObjectId from the trusted integration context.' })
+  @IsMongoId()
+  requesterOrganizationId!: string;
+}
+
 export class ServiceProofDto {
   @ApiProperty({ description: 'Private object-storage key owned by the authenticated provider. Public URLs are not accepted.', example: 'service-proofs/member-id/proof-123.jpg' }) @IsString() @Length(10, 300) storageKey!: string;
   @ApiPropertyOptional({ description: 'Optional note describing the proof.', example: 'تصویر پایان عملیات و تحویل زمین' }) @IsOptional() @IsString() @MaxLength(500) note?: string;

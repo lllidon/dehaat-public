@@ -98,3 +98,27 @@ export class ProviderAdminController {
     return this.providers.review(request.member, profileId, input);
   }
 }
+
+@ApiTags('Public / Service Listings')
+@Controller('public/service-listings')
+export class PublicServiceListingController {
+  constructor(private readonly providers: ProviderService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'List public services offered by currently approved providers' })
+  @ApiQuery({ name: 'serviceCode', required: false })
+  @ApiQuery({ name: 'provinceCode', required: false })
+  @ApiQuery({ name: 'cityCode', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiOkResponse({ description: 'Public service listings and provider summaries.' })
+  list(
+    @Query('serviceCode') serviceCode?: string,
+    @Query('provinceCode') provinceCode?: string,
+    @Query('cityCode') cityCode?: string,
+    @Query('search') search?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.providers.listPublicListings({ serviceCode, provinceCode, cityCode, search, page: Number(page) || 1, limit: Number(limit) || 24 });
+  }
+}

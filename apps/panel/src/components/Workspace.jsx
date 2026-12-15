@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
 import { api, coreApi } from '../lib/api';
-const emptyProfile = { displayName: '', providerKind: 'person', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', latitude: '', longitude: '', radiusKm: 50, capacity: 1 };
+const emptyProfile = { displayName: '', providerKind: 'person', providerCategory: 'general', qualificationData: '{}', credentials: '[]', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', latitude: '', longitude: '', radiusKm: 50, capacity: 1 };
 
 export default function Workspace({ token, onLogout }) {
   const [profiles, setProfiles] = useState([]);
@@ -9,11 +9,12 @@ export default function Workspace({ token, onLogout }) {
   const [assignments, setAssignments] = useState([]);
   const [listings, setListings] = useState([]);
   const [profileForm, setProfileForm] = useState(emptyProfile);
-  const [listingForm, setListingForm] = useState({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', currencyCode: 'IRR' });
+  const [listingForm, setListingForm] = useState({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', minimumAmountMinor: '', unitCode: '', minimumQuantity: '', maximumQuantity: '', effectiveFrom: '', effectiveTo: '', currencyCode: 'IRR' });
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [quoteDrafts, setQuoteDrafts] = useState({});
 
   const load = useCallback(async () => {
     setBusy(true); setError('');
@@ -26,7 +27,7 @@ export default function Workspace({ token, onLogout }) {
       const first = Array.isArray(profileData) ? profileData[0] : null;
       if (first) {
         setSelectedProfile(first);
-        setProfileForm({ displayName: first.displayName ?? '', providerKind: first.providerKind ?? 'person', serviceTypes: (first.serviceTypes ?? []).join(', '), skills: (first.skills ?? []).join(', '), biography: first.biography ?? '', provinceCode: first.serviceAreas?.[0]?.provinceCode ?? '', cityCode: first.serviceAreas?.[0]?.cityCode ?? '', capacity: first.capacity ?? 1 });
+        setProfileForm({ displayName: first.displayName ?? '', providerKind: first.providerKind ?? 'person', providerCategory: first.providerCategory ?? 'general', qualificationData: JSON.stringify(first.qualificationData ?? {}, null, 2), credentials: JSON.stringify(first.credentials ?? [], null, 2), organizationId: first.organizationId ?? '', serviceTypes: (first.serviceTypes ?? []).join(', '), skills: (first.skills ?? []).join(', '), biography: first.biography ?? '', provinceCode: first.serviceAreas?.[0]?.provinceCode ?? '', cityCode: first.serviceAreas?.[0]?.cityCode ?? '', capacity: first.capacity ?? 1 });
       }
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
@@ -38,6 +39,9 @@ export default function Workspace({ token, onLogout }) {
     try {
       const result = await api('/providers/me', { token, method: 'PUT', body: {
         displayName: profileForm.displayName, providerKind: profileForm.providerKind,
+        providerCategory: profileForm.providerCategory,
+        qualificationData: JSON.parse(profileForm.qualificationData || '{}'),
+        credentials: JSON.parse(profileForm.credentials || '[]'),
         ...(profileForm.organizationId ? { organizationId: profileForm.organizationId } : {}),
         serviceTypes: profileForm.serviceTypes.split(',').map(value => value.trim()).filter(Boolean),
         skills: profileForm.skills.split(',').map(value => value.trim()).filter(Boolean),
@@ -59,8 +63,18 @@ export default function Workspace({ token, onLogout }) {
   async function createListing(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
     try {
-      await api('/providers/me/listings', { token, method: 'POST', body: { ...listingForm, profileId: selectedProfile?._id, ...(listingForm.amountMinor !== '' ? { amountMinor: Number(listingForm.amountMinor) } : {}) } });
-      setMessage('خدمت جدید ثبت شد.'); setListingForm({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', currencyCode: 'IRR' }); await load();
+      await api('/providers/me/listings', { token, method: 'POST', body: { ...listingForm, profileId: selectedProfile?._id, ...(listingForm.amountMinor !== '' ? { amountMinor: Number(listingForm.amountMinor) } : {}), ...(listingForm.minimumAmountMinor !== '' ? { minimumAmountMinor: Number(listingForm.minimumAmountMinor) } : {}), ...(listingForm.minimumQuantity !== '' ? { minimumQuantity: Number(listingForm.minimumQuantity) } : {}), ...(listingForm.maximumQuantity !== '' ? { maximumQuantity: Number(listingForm.maximumQuantity) } : {}), ...(listingForm.effectiveFrom ? { effectiveFrom: new Date(listingForm.effectiveFrom).toISOString() } : {}), ...(listingForm.effectiveTo ? { effectiveTo: new Date(listingForm.effectiveTo).toISOString() } : {}) } });
+      setMessage('خدمت جدید ثبت شد.'); setListingForm({ serviceCode: '', title: '', pricingModel: 'negotiable', amountMinor: '', minimumAmountMinor: '', unitCode: '', minimumQuantity: '', maximumQuantity: '', effectiveFrom: '', effectiveTo: '', currencyCode: 'IRR' }); await load();
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  async function submitQuote(id) {
+    const draft = quoteDrafts[id] || {};
+    if (!Number.isSafeInteger(Number(draft.amountMinor)) || Number(draft.amountMinor) <= 0) { setError('مبلغ پیشنهاد قیمت باید عدد صحیح مثبت باشد.'); return; }
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await api('/assignments/' + id + '/quote', { token, method: 'POST', body: { amountMinor: Number(draft.amountMinor), currencyCode: draft.currencyCode || 'IRR', unitCode: draft.unitCode || undefined, note: draft.note || undefined } });
+      setMessage('پیشنهاد قیمت برای درخواست ثبت شد.'); await load();
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
   }
@@ -87,11 +101,12 @@ export default function Workspace({ token, onLogout }) {
     <section className="stats"><div className="stat"><BriefcaseBusiness/><span>پروفایل‌ها</span><strong>{profiles.length}</strong></div><div className="stat"><ClipboardList/><span>مأموریت‌ها</span><strong>{assignments.length}</strong></div><div className="stat"><ShieldCheck/><span>خدمات فعال</span><strong>{listings.length}</strong></div></section>
     <div className="content-grid">
       <section className="panel"><div className="section-title"><div><h2>پروفایل ارائه‌دهنده</h2><p>مشخصات، مهارت‌ها و محدوده فعالیت</p></div><span className={'status ' + (selectedProfile?.status || 'draft')}>{selectedProfile?.status || 'پیش‌نویس'}</span></div>
-        {profiles.length>1&&<label className="profile-switch">انتخاب پروفایل<select value={selectedProfile?._id||''} onChange={event=>{const next=profiles.find(item=>item._id===event.target.value);if(next){setSelectedProfile(next);setProfileForm({displayName:next.displayName||'',providerKind:next.providerKind||'person',organizationId:next.organizationId||'',serviceTypes:(next.serviceTypes||[]).join(', '),skills:(next.skills||[]).join(', '),biography:next.biography||'',provinceCode:next.serviceAreas?.[0]?.provinceCode||'',cityCode:next.serviceAreas?.[0]?.cityCode||'',latitude:next.serviceAreas?.[0]?.latitude??'',longitude:next.serviceAreas?.[0]?.longitude??'',radiusKm:next.serviceAreas?.[0]?.radiusKm??50,capacity:next.capacity||1});}}}>{profiles.map(item=><option key={item._id} value={item._id}>{item.displayName} · {item.status}</option>)}</select></label>}
+        {profiles.length>1&&<label className="profile-switch">انتخاب پروفایل<select value={selectedProfile?._id||''} onChange={event=>{const next=profiles.find(item=>item._id===event.target.value);if(next){setSelectedProfile(next);setProfileForm({displayName:next.displayName||'',providerKind:next.providerKind||'person',providerCategory:next.providerCategory||'general',qualificationData:JSON.stringify(next.qualificationData||{},null,2),credentials:JSON.stringify(next.credentials||[],null,2),organizationId:next.organizationId||'',serviceTypes:(next.serviceTypes||[]).join(', '),skills:(next.skills||[]).join(', '),biography:next.biography||'',provinceCode:next.serviceAreas?.[0]?.provinceCode||'',cityCode:next.serviceAreas?.[0]?.cityCode||'',latitude:next.serviceAreas?.[0]?.latitude??'',longitude:next.serviceAreas?.[0]?.longitude??'',radiusKm:next.serviceAreas?.[0]?.radiusKm??50,capacity:next.capacity||1});}}}>{profiles.map(item=><option key={item._id} value={item._id}>{item.displayName} · {item.status}</option>)}</select></label>}
         <form className="form-grid" onSubmit={saveProfile}>
           <label className="wide">نام نمایشی<input required minLength={2} value={profileForm.displayName} onChange={e=>setProfileForm({...profileForm,displayName:e.target.value})}/></label>
           <label>نوع ارائه‌دهنده<select value={profileForm.providerKind} onChange={e=>setProfileForm({...profileForm,providerKind:e.target.value})}><option value="person">شخص حقیقی</option><option value="organization">سازمان</option></select></label>
           <label>سازمان دارای عضویت فعال<select value={profileForm.organizationId} onChange={e=>setProfileForm({...profileForm,organizationId:e.target.value})}><option value="">پروفایل شخصی</option>{organizations.map(item=><option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}</select></label>
+          <label>دسته ارائه‌دهنده<select value={profileForm.providerCategory} onChange={e=>setProfileForm({...profileForm,providerCategory:e.target.value})}><option value="general">عمومی</option><option value="transport">حمل‌ونقل</option><option value="producer">تولیدکننده</option><option value="inspector">بازرس و ناظر</option><option value="specialist">خدمات تخصصی</option><option value="warehouse">انبارداری و سردخانه</option></select></label>
           <label>ظرفیت هم‌زمان<input type="number" min="1" value={profileForm.capacity} onChange={e=>setProfileForm({...profileForm,capacity:e.target.value})}/></label>
           <label className="wide">کد خدمات (با کاما جدا کنید)<input required placeholder="transport, inspection, harvest" value={profileForm.serviceTypes} onChange={e=>setProfileForm({...profileForm,serviceTypes:e.target.value})}/></label>
           <label className="wide">مهارت‌ها<input placeholder="حمل محصول، کنترل کیفیت..." value={profileForm.skills} onChange={e=>setProfileForm({...profileForm,skills:e.target.value})}/></label>
@@ -100,6 +115,8 @@ export default function Workspace({ token, onLogout }) {
           <label>عرض جغرافیایی<input type="number" step="any" min="-90" max="90" value={profileForm.latitude} onChange={e=>setProfileForm({...profileForm,latitude:e.target.value})}/></label>
           <label>طول جغرافیایی<input type="number" step="any" min="-180" max="180" value={profileForm.longitude} onChange={e=>setProfileForm({...profileForm,longitude:e.target.value})}/></label>
           <label>شعاع پوشش (کیلومتر)<input type="number" min="1" max="1000" value={profileForm.radiusKm} onChange={e=>setProfileForm({...profileForm,radiusKm:e.target.value})}/></label>
+          <label className="wide">مدارک و گواهینامه‌ها (JSON) <textarea rows="4" dir="ltr" value={profileForm.credentials} onChange={e=>setProfileForm({...profileForm,credentials:e.target.value})} placeholder={'[{"title":"گواهینامه","storageKey":"provider-credentials/member-id/document-id"}]'}/></label>
+          <label className="wide">اطلاعات اختصاصی صلاحیت (JSON)<textarea rows="5" dir="ltr" value={profileForm.qualificationData} onChange={e=>setProfileForm({...profileForm,qualificationData:e.target.value})} placeholder={'{"vehicleType":"refrigerated-truck","capacityKg":12000}'}/></label>
           <label className="wide">معرفی و سوابق<textarea rows="3" value={profileForm.biography} onChange={e=>setProfileForm({...profileForm,biography:e.target.value})}/></label>
           <div className="form-actions wide"><button className="primary" disabled={busy}>ذخیره پیش‌نویس</button><button type="button" className="secondary" disabled={busy || !selectedProfile?._id || selectedProfile.status !== 'draft'} onClick={submitProfile}>ارسال برای بررسی</button></div>
         </form>
@@ -108,18 +125,26 @@ export default function Workspace({ token, onLogout }) {
         <form className="form-grid" onSubmit={createListing}>
           <label>کد خدمت<input required value={listingForm.serviceCode} onChange={e=>setListingForm({...listingForm,serviceCode:e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g,'')})}/></label>
           <label>عنوان خدمت<input required value={listingForm.title} onChange={e=>setListingForm({...listingForm,title:e.target.value})}/></label>
-          <label>مدل قیمت<select value={listingForm.pricingModel} onChange={e=>setListingForm({...listingForm,pricingModel:e.target.value})}><option value="negotiable">توافقی</option><option value="fixed">ثابت</option><option value="hourly">ساعتی</option><option value="daily">روزانه</option></select></label>
-          <label>مبلغ به واحد خرد<input type="number" min="0" value={listingForm.amountMinor} onChange={e=>setListingForm({...listingForm,amountMinor:e.target.value})}/></label>
+          <label>مدل قیمت<select value={listingForm.pricingModel} onChange={e=>setListingForm({...listingForm,pricingModel:e.target.value})}><option value="negotiable">توافقی</option><option value="fixed">ثابت</option><option value="hourly">ساعتی</option><option value="daily">روزانه</option><option value="per_km">کیلومتری</option><option value="per_ton">به ازای تن</option><option value="per_volume">حجمی</option><option value="per_hectare">به ازای هکتار</option><option value="per_job">به ازای مأموریت</option></select></label>
+          <label>مبلغ پایه به واحد خرد<input type="number" min="0" value={listingForm.amountMinor} onChange={e=>setListingForm({...listingForm,amountMinor:e.target.value})}/></label>
+          <label>حداقل هزینه<input type="number" min="0" value={listingForm.minimumAmountMinor} onChange={e=>setListingForm({...listingForm,minimumAmountMinor:e.target.value})}/></label>
+          <label>واحد قیمت<input maxLength="30" value={listingForm.unitCode} onChange={e=>setListingForm({...listingForm,unitCode:e.target.value.toLowerCase()})} placeholder="km / ton / hour"/></label>
+          <label>حداقل مقدار<input type="number" min="0" step="0.000001" value={listingForm.minimumQuantity} onChange={e=>setListingForm({...listingForm,minimumQuantity:e.target.value})}/></label>
+          <label>حداکثر مقدار<input type="number" min="0" step="0.000001" value={listingForm.maximumQuantity} onChange={e=>setListingForm({...listingForm,maximumQuantity:e.target.value})}/></label>
+          <label>اعتبار از<input type="datetime-local" value={listingForm.effectiveFrom} onChange={e=>setListingForm({...listingForm,effectiveFrom:e.target.value})}/></label>
+          <label>اعتبار تا<input type="datetime-local" value={listingForm.effectiveTo} onChange={e=>setListingForm({...listingForm,effectiveTo:e.target.value})}/></label>
           <label>ارز<input maxLength="3" value={listingForm.currencyCode} onChange={e=>setListingForm({...listingForm,currencyCode:e.target.value.toUpperCase()})}/></label>
           <div className="form-actions wide"><button className="primary" disabled={busy || selectedProfile?.status !== 'approved'}>ثبت خدمت</button></div>
         </form>
-        <div className="list">{listings.map(item=><div className="list-row" key={item._id}><div><strong>{item.title}</strong><small>{item.serviceCode} · {item.pricingModel}</small></div><span>{item.amountMinor ?? 'توافقی'} {item.amountMinor != null ? item.currencyCode : ''}</span></div>)}{!listings.length && <p className="empty">هنوز خدمتی ثبت نشده است.</p>}</div>
+        <div className="list">{listings.map(item=><div className="list-row" key={item._id}><div><strong>{item.title}</strong><small>{item.serviceCode} · {item.pricingModel}</small></div><span>{item.amountMinor ?? 'توافقی'} {item.amountMinor != null ? item.currencyCode : ''} {item.unitCode || ''}</span></div>)}{!listings.length && <p className="empty">هنوز خدمتی ثبت نشده است.</p>}</div>
       </section>
     </div>
     <section className="panel assignments"><div className="section-title"><div><h2>مأموریت‌ها و پیشنهادها</h2><p>پیشنهادهای مرتبط با مهارت و محدوده شما</p></div><ClipboardList size={20}/></div>
       <div className="assignment-list">{assignments.map(item=><article className="assignment" key={item._id}><div><strong>{item.requestId?.title || 'درخواست خدمت'}</strong><small>{item.requestId?.serviceCode || '—'} · {item.requestId?.location?.label || 'موقعیت مشخص نشده'}</small><span className="status">{item.status}</span></div><div className="assignment-actions">
         {item.status === 'offered' && <><button className="primary small" disabled={busy} onClick={()=>respond(item._id,'accept')}>پذیرش</button><button className="secondary small" disabled={busy} onClick={()=>respond(item._id,'decline')}>رد پیشنهاد</button></>}
-        {item.status === 'accepted' && <button className="primary small" disabled={busy} onClick={()=>updateJob(item._id,'in_progress')}>شروع مأموریت</button>}
+        {item.status === 'accepted' && String(item.requestId?.selectedAssignmentId || '') === String(item._id) && <button className="primary small" disabled={busy} onClick={()=>updateJob(item._id,'in_progress')}>شروع مأموریت</button>}
+        {item.status === 'accepted' && String(item.requestId?.selectedAssignmentId || '') !== String(item._id) && <div className="quote-editor"><input type="number" min="1" placeholder="مبلغ پیشنهادی" value={quoteDrafts[item._id]?.amountMinor || ''} onChange={e=>setQuoteDrafts(current=>({...current,[item._id]:{...current[item._id],amountMinor:e.target.value}}))}/><input maxLength="3" placeholder="IRR" value={quoteDrafts[item._id]?.currencyCode || 'IRR'} onChange={e=>setQuoteDrafts(current=>({...current,[item._id]:{...current[item._id],currencyCode:e.target.value.toUpperCase()}}))}/><input placeholder="واحد (اختیاری)" value={quoteDrafts[item._id]?.unitCode || ''} onChange={e=>setQuoteDrafts(current=>({...current,[item._id]:{...current[item._id],unitCode:e.target.value}}))}/><button className="primary small" disabled={busy} onClick={()=>submitQuote(item._id)}>ارسال قیمت</button></div>}
+        {item.status === 'quoted' && <span className="quote-summary">پیشنهاد: {item.quotedAmountMinor?.toLocaleString('fa-IR')} {item.quoteCurrencyCode} {item.quoteUnitCode || ''}</span>}
         {item.status === 'in_progress' && <button className="primary small" disabled={busy} onClick={()=>updateJob(item._id,'completed')}>ثبت تکمیل</button>}
       </div></article>)}{!assignments.length && <p className="empty">در حال حاضر مأموریتی برای شما تخصیص داده نشده است.</p>}</div>
     </section>

@@ -24,6 +24,8 @@ export class ProviderService {
     if (existing && !['draft', 'rejected'].includes(existing.status)) throw new ConflictException('پروفایل پس از ارسال برای بررسی قابل ویرایش نیست.');
     const payload = {
       ...input, subjectId: member.sub, organizationId,
+      providerCategory: input.providerCategory ?? 'general',
+      qualificationData: input.qualificationData ?? {},
       status: 'draft', submittedAt: null, reviewedAt: null, reviewedBy: null, reviewNote: '',
     };
     if (existing) { existing.set(payload); return existing.save(); }
@@ -37,9 +39,44 @@ export class ProviderService {
     await this.identity.assertCapability(member.sub, 'service.profile.manage', profile.organizationId ?? undefined);
     const validArea = profile.serviceAreas.some(area => Boolean(area.cityCode || area.provinceCode || (area.latitude != null && area.longitude != null)));
     if (!profile.serviceTypes.length || !validArea) throw new BadRequestException('حداقل یک نوع خدمت و یک محدوده جغرافیایی معتبر الزامی است.');
+    if (JSON.stringify(profile.qualificationData ?? {}).length > 12000) throw new BadRequestException('اطلاعات صلاحیت بیش از حد مجاز است.');
+    this.validateCategoryQualification(profile.providerCategory, profile.qualificationData ?? {}, profile.credentials ?? []);
+    const expiredCredentials = (profile.credentials ?? []).filter(item => item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now());
+    if (expiredCredentials.length) throw new BadRequestException('مدارک منقضی‌شده را پیش از ارسال پرونده اصلاح کنید.');
     profile.status = 'pending_review';
     profile.submittedAt = new Date();
     return profile.save();
+  }
+
+  private validateCategoryQualification(category: string, data: Record<string, any>, credentials: any[]) {
+    const hasDocument = (key: string) => typeof data[key] === 'string' && data[key].startsWith('provider-credentials/');
+    const hasCredential = credentials.some(item => typeof item.storageKey === 'string' && item.storageKey.startsWith('provider-credentials/'));
+    if (category === 'transport') {
+      if (!String(data.vehicleType ?? '').trim() || !Number.isInteger(Number(data.manufactureYear)) ||
+          Number(data.manufactureYear) < 1950 || Number(data.manufactureYear) > new Date().getFullYear() + 1 ||
+          !Number.isFinite(Number(data.capacityKg)) || Number(data.capacityKg) <= 0 ||
+          typeof data.refrigerated !== 'boolean' || !hasDocument('vehicleCardStorageKey') || !hasDocument('drivingLicenseStorageKey')) {
+        throw new BadRequestException('برای ارائه‌دهنده حمل‌ونقل، نوع خودرو، سال ساخت، ظرفیت، وضعیت یخچال‌دار و کلید مدارک کارت خودرو و گواهینامه الزامی است.');
+      }
+    } else if (category === 'producer') {
+      if (!Array.isArray(data.products) || !data.products.length ||
+          !Number.isFinite(Number(data.farmAreaHectares)) || Number(data.farmAreaHectares) <= 0) {
+        throw new BadRequestException('برای تولیدکننده، حداقل یک محصول قابل عرضه و مساحت باغ یا مزرعه الزامی است.');
+      }
+    } else if (category === 'inspector') {
+      if (!/^\d{10}$/.test(String(data.nationalId ?? '')) || !hasCredential) {
+        throw new BadRequestException('برای بازرس، کد ملی معتبر و حداقل یک مدرک صلاحیت با کلید فایل الزامی است.');
+      }
+    } else if (category === 'specialist') {
+      if (!String(data.specialty ?? '').trim() || !hasCredential) {
+        throw new BadRequestException('برای خدمات تخصصی، عنوان تخصص و حداقل یک مدرک یا گواهینامه الزامی است.');
+      }
+    } else if (category === 'warehouse') {
+      if (!String(data.storageType ?? '').trim() ||
+          !Number.isFinite(Number(data.capacityTons)) || Number(data.capacityTons) <= 0) {
+        throw new BadRequestException('برای انبارداری، نوع فضای نگهداری و ظرفیت به تن الزامی است.');
+      }
+    }
   }
 
   async listListings(member: CoreMemberPrincipal) {
@@ -53,8 +90,55 @@ export class ProviderService {
     if (!profile) throw new ForbiddenException('پروفایل تأییدشده متعلق به حساب شما پیدا نشد.');
     await this.identity.assertCapability(member.sub, 'service.listing.manage', profile.organizationId ?? undefined);
     if (input.pricingModel !== 'negotiable' && input.amountMinor == null) throw new BadRequestException('برای این مدل قیمت‌گذاری مبلغ الزامی است.');
-    const { profileId: _profileId, ...listing } = input;
-    return this.listings.create({ ...listing, providerProfileId: profile._id, isActive: true });
+    if (input.minimumQuantity != null && input.maximumQuantity != null && input.minimumQuantity > input.maximumQuantity) throw new BadRequestException('حداقل مقدار خدمت نمی‌تواند از حداکثر مقدار بیشتر باشد.');
+    if (input.effectiveFrom && input.effectiveTo && new Date(input.effectiveFrom) >= new Date(input.effectiveTo)) throw new BadRequestException('بازه اعتبار قیمت خدمت معتبر نیست.');
+    const { profileId: _profileId, effectiveFrom, effectiveTo, ...listing } = input;
+    return this.listings.create({ ...listing, effectiveFrom: effectiveFrom ? new Date(effectiveFrom) : null, effectiveTo: effectiveTo ? new Date(effectiveTo) : null, providerProfileId: profile._id, isActive: true });
+  }
+
+  async listPublicListings(query: { serviceCode?: string; search?: string; provinceCode?: string; cityCode?: string; page?: number; limit?: number }) {
+    const now = new Date();
+    const page = Math.max(1, Number(query.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Number(query.limit ?? 24)));
+    const profileFilter: any = { status: 'approved' };
+    if (query.serviceCode) profileFilter.serviceTypes = query.serviceCode;
+    if (query.provinceCode) profileFilter['serviceAreas.provinceCode'] = query.provinceCode;
+    if (query.cityCode) profileFilter['serviceAreas.cityCode'] = query.cityCode;
+    const profiles = await this.profiles.find(profileFilter)
+      .select('_id displayName providerKind providerCategory serviceTypes serviceAreas biography credentials')
+      .lean().exec();
+    const eligibleProfiles = profiles.filter(profile =>
+      !(profile.credentials ?? []).some((credential: any) => credential.expiresAt && new Date(credential.expiresAt).getTime() <= now.getTime()),
+    );
+    const profileMap = new Map(eligibleProfiles.map(profile => [String(profile._id), profile]));
+    const searchTerm = query.search?.trim().toLocaleLowerCase();
+    const filter: any = {
+      providerProfileId: { $in: eligibleProfiles.map(profile => profile._id) },
+      isActive: true,
+      $and: [
+        { $or: [{ effectiveFrom: null }, { effectiveFrom: { $exists: false } }, { effectiveFrom: { $lte: now } }] },
+        { $or: [{ effectiveTo: null }, { effectiveTo: { $exists: false } }, { effectiveTo: { $gt: now } }] },
+      ],
+    };
+    if (query.serviceCode) filter.serviceCode = query.serviceCode;
+    const allItems = await this.listings.find(filter).sort({ title: 1, createdAt: -1 }).limit(5000).lean().exec();
+    const matchedItems = searchTerm ? allItems.filter(item => [item.title, item.description, item.serviceCode].some(value => String(value ?? '').toLocaleLowerCase().includes(searchTerm))) : allItems;
+    const total = matchedItems.length;
+    const items = matchedItems.slice((page - 1) * limit, page * limit);
+    return {
+      items: items.map(item => ({
+        ...item,
+        provider: profileMap.get(String(item.providerProfileId)) ? {
+          displayName: profileMap.get(String(item.providerProfileId))!.displayName,
+          providerKind: profileMap.get(String(item.providerProfileId))!.providerKind,
+          providerCategory: profileMap.get(String(item.providerProfileId))!.providerCategory,
+          serviceTypes: profileMap.get(String(item.providerProfileId))!.serviceTypes,
+          serviceAreas: profileMap.get(String(item.providerProfileId))!.serviceAreas,
+          biography: profileMap.get(String(item.providerProfileId))!.biography,
+        } : null,
+      })),
+      total, page, limit,
+    };
   }
 
   async listForIntegration(status = 'pending_review') {
@@ -71,6 +155,14 @@ export class ProviderService {
     profile.reviewedAt = new Date();
     profile.reviewedBy = 'core-panel';
     profile.reviewNote = input.note?.trim() ?? '';
+    if (input.decision === 'approved') {
+      if ((profile.credentials ?? []).some(item => item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())) throw new BadRequestException('پرونده دارای مدرک منقضی‌شده است و قابل تأیید نیست.');
+      profile.credentialsVerifiedAt = new Date();
+      profile.credentialsVerifiedBy = 'core-panel';
+    } else {
+      profile.credentialsVerifiedAt = null;
+      profile.credentialsVerifiedBy = null;
+    }
     return profile.save();
   }
 
@@ -89,6 +181,14 @@ export class ProviderService {
     profile.reviewedAt = new Date();
     profile.reviewedBy = member.sub;
     profile.reviewNote = input.note?.trim() ?? '';
+    if (input.decision === 'approved') {
+      if ((profile.credentials ?? []).some(item => item.expiresAt && new Date(item.expiresAt).getTime() <= Date.now())) throw new BadRequestException('پرونده دارای مدرک منقضی‌شده است و قابل تأیید نیست.');
+      profile.credentialsVerifiedAt = new Date();
+      profile.credentialsVerifiedBy = member.sub;
+    } else {
+      profile.credentialsVerifiedAt = null;
+      profile.credentialsVerifiedBy = null;
+    }
     return profile.save();
   }
 

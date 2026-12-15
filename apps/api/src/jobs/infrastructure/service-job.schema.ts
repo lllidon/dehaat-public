@@ -24,8 +24,13 @@ export class ServiceRequestRecord {
   @Prop({ type: locationSchema, required: true }) location!: ServiceJobLocationRecord;
   @Prop({ type: Date, default: null }) scheduledFrom?: Date | null;
   @Prop({ type: Date, default: null }) scheduledTo?: Date | null;
-  @Prop({ type: String, enum: ['open', 'assigned', 'cancelled', 'completed'], default: 'open', index: true }) status!: string;
+  @Prop({ type: String, enum: ['open', 'offered', 'assigned', 'cancelled', 'completed'], default: 'open', index: true }) status!: string;
   @Prop({ type: Number, min: 0, max: 100, default: 0 }) candidateCount!: number;
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null }) selectedAssignmentId?: Types.ObjectId | null;
+  @Prop({ type: Number, min: 0, validate: Number.isSafeInteger, default: null }) agreedAmountMinor?: number | null;
+  @Prop({ type: String, trim: true, uppercase: true, match: /^[A-Z]{3}$/, default: null }) agreedCurrencyCode?: string | null;
+  @Prop({ type: String, trim: true, lowercase: true, maxlength: 30, default: null }) agreedUnitCode?: string | null;
+  @Prop({ type: Date, default: null }) agreedAt?: Date | null;
 }
 export const ServiceRequestSchema = SchemaFactory.createForClass(ServiceRequestRecord);
 ServiceRequestSchema.index({ requesterOrganizationId: 1, createdAt: -1 }, { name: 'service_request_org_history' });
@@ -42,9 +47,17 @@ const proofSchema = SchemaFactory.createForClass(ServiceProofRecord);
 @Schema({ collection: 'service_assignments', timestamps: true, versionKey: false, strict: 'throw' })
 export class ServiceAssignmentRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, ref: 'ServiceRequestRecord', required: true, index: true }) requestId!: Types.ObjectId;
-  @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) providerProfileId!: Types.ObjectId;
-  @Prop({ type: String, enum: ['offered', 'accepted', 'declined', 'in_progress', 'completed', 'cancelled'], default: 'offered', index: true }) status!: string;
+  @Prop({ type: MongoSchema.Types.ObjectId, ref: 'ProviderProfileRecord', required: true, index: true }) providerProfileId!: Types.ObjectId;
+  @Prop({ type: String, enum: ['offered', 'accepted', 'quoted', 'declined', 'in_progress', 'completed', 'cancelled'], default: 'offered', index: true }) status!: string;
   @Prop({ type: Date, default: null }) respondedAt?: Date | null;
+  @Prop({ type: Date, default: null, index: true }) expiresAt?: Date | null;
+  @Prop({ type: Number, min: 1, validate: Number.isSafeInteger, default: null }) quotedAmountMinor?: number | null;
+  @Prop({ type: String, trim: true, uppercase: true, match: /^[A-Z]{3}$/, default: null }) quoteCurrencyCode?: string | null;
+  @Prop({ type: String, trim: true, lowercase: true, maxlength: 30, default: null }) quoteUnitCode?: string | null;
+  @Prop({ trim: true, maxlength: 1000 }) quoteNote?: string;
+  @Prop({ type: Date, default: null }) quoteSubmittedAt?: Date | null;
+  @Prop({ type: Date, default: null }) quoteExpiresAt?: Date | null;
+  @Prop({ type: Date, default: null }) selectedAt?: Date | null;
   @Prop({ type: Date, default: null }) startedAt?: Date | null;
   @Prop({ type: Date, default: null }) completedAt?: Date | null;
   @Prop({ type: [proofSchema], default: [] }) proofs!: ServiceProofRecord[];

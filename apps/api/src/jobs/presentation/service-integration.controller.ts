@@ -13,7 +13,7 @@ import {
 } from '@nestjs/swagger';
 import { ServiceIntegrationGuard } from '../../integrations/service-integration.guard';
 import { JobsService } from '../application/jobs.service';
-import { CreateServiceRequestIntegrationDto } from './service-request.dto';
+import { AcceptServiceQuoteDto, CreateServiceRequestIntegrationDto } from './service-request.dto';
 
 @ApiTags('Integration / Service Requests')
 @ApiSecurity('service-integration')
@@ -32,6 +32,14 @@ export class ServiceRequestIntegrationController {
   @ApiUnauthorizedResponse({ description: 'Missing or invalid x-service-integration-key.' })
   create(@Body() input: CreateServiceRequestIntegrationDto) {
     return this.jobs.createRequest(input);
+  }
+
+  @Post(':id/accept-quote')
+  @ApiOperation({ summary: 'Select one provider quote for the owning requester organization' })
+  @ApiParam({ name: 'id', description: 'MongoDB ObjectId of the service request.' })
+  @ApiCreatedResponse({ description: 'Quote selected and the request atomically assigned to one provider.' })
+  acceptQuote(@Param('id') id: string, @Body() input: AcceptServiceQuoteDto) {
+    return this.jobs.acceptQuote(id, input);
   }
 
   @Get(':id')
