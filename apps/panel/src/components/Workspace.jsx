@@ -86,7 +86,8 @@ export default function Workspace({ token, onLogout }) {
     producer: Boolean(access?.roles?.producer || profiles.some(item => item.providerCategory === 'producer')),
     driver: Boolean(access?.roles?.driver || profiles.some(item => item.providerCategory === 'transport')),
     inspector: Boolean(access?.roles?.inspector || profiles.some(item => item.providerCategory === 'inspector')),
-    serviceProvider: Boolean(access?.roles?.serviceProvider || profiles.some(item => ['general', 'specialist', 'warehouse'].includes(item.providerCategory))),
+    warehouse: profiles.some(item => item.providerCategory === 'warehouse'),
+    serviceProvider: Boolean(access?.roles?.serviceProvider || profiles.some(item => ['general', 'specialist'].includes(item.providerCategory))),
   };
   const hasRoleWorkspace = Object.values(roleFlags).some(Boolean);
 
@@ -165,7 +166,8 @@ export default function Workspace({ token, onLogout }) {
   function openProfileWorkspace() {
     const category = activeRole === 'driver' ? 'transport'
       : activeRole === 'inspector' ? 'inspector'
-        : activeRole === 'producer' ? 'producer' : 'general';
+        : activeRole === 'warehouse' ? 'warehouse'
+          : activeRole === 'producer' ? 'producer' : 'general';
     const target = profiles.find(item => item.providerCategory === category) || (activeRole === 'serviceProvider' ? profiles[0] : null);
     if (target) {
       setSelectedProfile(target);
@@ -239,11 +241,12 @@ export default function Workspace({ token, onLogout }) {
     />;
   }
 
-  const setupOnlyRole = activeRole === 'driver' || activeRole === 'inspector';
+  const setupOnlyRole = ['driver', 'inspector', 'warehouse'].includes(activeRole);
   const roleProfileIds = new Set(profiles
     .filter(item => activeRole === 'driver' ? item.providerCategory === 'transport'
       : activeRole === 'inspector' ? item.providerCategory === 'inspector'
-        : activeRole === 'serviceProvider' ? !['producer', 'transport', 'inspector'].includes(item.providerCategory) : true)
+        : activeRole === 'warehouse' ? item.providerCategory === 'warehouse'
+          : activeRole === 'serviceProvider' ? !['producer', 'transport', 'inspector', 'warehouse'].includes(item.providerCategory) : true)
     .map(item => String(item._id)));
   const visibleAssignments = assignments.filter(item => roleProfileIds.has(String(item.providerProfileId?._id ?? item.providerProfileId)));
 
