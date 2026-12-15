@@ -3,6 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import express from 'express';
+import { resolve } from 'node:path';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { ApiExceptionFilter } from './platform/http/api-exception.filter';
@@ -43,6 +45,12 @@ async function bootstrap(): Promise<void> {
     origin: corsOrigins.length > 0 ? corsOrigins : false,
     credentials: true,
   });
+  const uploadRoot = resolve(process.cwd(), config.get<string>('UPLOAD_ROOT', './upload'));
+  for (const category of ['product', 'business', 'category', 'brand']) {
+    app.use('/upload/' + category, express.static(resolve(uploadRoot, category), {
+      index: false, immutable: true, maxAge: '30d', fallthrough: false,
+    }));
+  }
   app.setGlobalPrefix('api', {
     exclude: [{ path: '/', method: RequestMethod.GET }],
   });

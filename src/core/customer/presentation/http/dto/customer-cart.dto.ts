@@ -1,0 +1,54 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsMongoId, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { Type } from 'class-transformer';
+import { CART_DELIVERY_METHODS, CART_PAYMENT_METHODS } from '../../../infrastructure/persistence/customer-cart.schema';
+
+export class CustomerCartItemDto {
+  @ApiProperty({ description: 'Core catalog product ObjectId.' })
+  @IsMongoId()
+  productId!: string;
+
+  @ApiProperty({ example: 'kg' })
+  @IsString()
+  @Matches(/^[a-z0-9][a-z0-9-]{0,29}$/)
+  unitCode!: string;
+
+  @ApiProperty({ minimum: 1, maximum: 9999 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(9999)
+  quantity!: number;
+}
+
+export class CustomerCartDto {
+  @ApiProperty({ type: [CustomerCartItemDto], maxItems: 100 })
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ValidateNested({ each: true })
+  @Type(() => CustomerCartItemDto)
+  items!: CustomerCartItemDto[];
+
+  @ApiPropertyOptional({ enum: [...CART_DELIVERY_METHODS] })
+  @IsOptional()
+  @IsIn([...CART_DELIVERY_METHODS])
+  deliveryMethod?: typeof CART_DELIVERY_METHODS[number];
+
+  @ApiPropertyOptional({ enum: [...CART_PAYMENT_METHODS] })
+  @IsOptional()
+  @IsIn([...CART_PAYMENT_METHODS])
+  paymentMethod?: typeof CART_PAYMENT_METHODS[number];
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  note?: string;
+}
+
+export class MergeCustomerCartDto extends CustomerCartDto {
+  @ApiProperty({ description: 'Stable guest-cart identifier. Makes a merge request idempotent.' })
+  @IsString()
+  @Matches(/^[a-zA-Z0-9._:-]{16,100}$/)
+  mergeId!: string;
+}
