@@ -517,7 +517,8 @@ export class CoreIntegrationService {
     isProducer: boolean; approved: boolean; profileStatus: string; productCategoryCodes: string[];
     productCategories: Array<{ code: string; name: string }>;
   }> {
-    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
+    let baseUrl = (this.config.get<string>('CORE_API_URL') ?? '').trim();
+    while (baseUrl.endsWith('/')) baseUrl = baseUrl.slice(0, -1);
     const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
     if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال پروفایل تولیدکننده به هسته مرکزی پیکربندی نشده است.');
     const url = baseUrl + '/integration/producer-profiles/' + encodeURIComponent(organizationId) +
