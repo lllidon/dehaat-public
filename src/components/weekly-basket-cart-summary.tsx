@@ -19,8 +19,8 @@ export default function WeeklyBasketCartSummary(){
  const sub=weekly.subscriptionSnapshot?.subscription;
  const address=weekly.subscriptionSnapshot?.addresses.find(item=>item.id===sub?.delivery?.addressId);
  const nextDelivery=sub?.nextDeliveryAt?dateLabel(sub.nextDeliveryAt):'';
- const addAll=()=>{available.forEach(item=>{if(item.product)addCartProduct(item.product,item.quantity)});setNotice(available.length?'اقلام قابل سفارش سبد هفتگی به سبد خرید اضافه شدند.':'محصول قابل انتقالی در سبد هفتگی وجود ندارد.')};
  const addCartProduct=(product:WeeklyBasketProduct,quantity:number)=>cart.addItem(toCartProduct(product),product.baseUnitCode,quantity);
+ const addAll=()=>{available.forEach(item=>{if(item.product)addCartProduct(item.product,item.quantity)});setNotice(available.length?'اقلام قابل سفارش سبد هفتگی به سبد خرید اضافه شدند.':'محصول قابل انتقالی در سبد هفتگی وجود ندارد.')};
  return <section className="weekly-cart-summary" aria-labelledby="weekly-cart-title" dir="rtl">
   <div className="weekly-cart-summary-head"><div className="weekly-cart-title"><span className="weekly-cart-icon"><CalendarDays size={19}/></span><div><h2 id="weekly-cart-title">سبد هفتگی شما</h2><p>فهرست خریدهای ذخیره‌شده و برنامه تحویل دوره‌ای</p></div></div><Link href="/weekly-basket" className="weekly-cart-manage">مدیریت سبد هفتگی <ArrowLeft size={15}/></Link></div>
   {!weekly.ready?<div className="weekly-cart-empty">در حال دریافت اطلاعات سبد هفتگی...</div>:!weekly.authenticated?
