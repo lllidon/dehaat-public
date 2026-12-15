@@ -176,7 +176,9 @@ export default function Workspace({ token, onLogout }) {
         credentials: JSON.stringify(target.credentials ?? [], null, 2), organizationId: target.organizationId ?? '',
         serviceTypes: (target.serviceTypes ?? []).join(', '), skills: (target.skills ?? []).join(', '),
         biography: target.biography ?? '', provinceCode: target.serviceAreas?.[0]?.provinceCode ?? '',
-        cityCode: target.serviceAreas?.[0]?.cityCode ?? '', capacity: target.capacity ?? 1,
+        cityCode: target.serviceAreas?.[0]?.cityCode ?? '', latitude: target.serviceAreas?.[0]?.latitude ?? '',
+        longitude: target.serviceAreas?.[0]?.longitude ?? '', radiusKm: target.serviceAreas?.[0]?.radiusKm ?? 50,
+        capacity: target.capacity ?? 1,
       });
     } else {
       setSelectedProfile(null);
