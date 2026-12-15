@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsDateString, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsMongoId, IsNumber, IsOptional, IsString, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 export class BusinessServiceLocationDto {
   @ApiProperty() @IsString() @Length(2, 160) label!: string;
@@ -19,4 +19,8 @@ export class CreateBusinessServiceRequestDto {
   @ApiProperty({ type: BusinessServiceLocationDto }) @ValidateNested() @Type(() => BusinessServiceLocationDto) location!: BusinessServiceLocationDto;
   @ApiPropertyOptional() @IsOptional() @IsDateString() scheduledFrom?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() scheduledTo?: string;
+}
+
+export class AcceptBusinessServiceQuoteDto {
+  @ApiProperty({ description: 'Assignment ObjectId containing the selected provider quote.' }) @IsMongoId() assignmentId!: string;
 }
