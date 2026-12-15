@@ -5,7 +5,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { AddressRecord } from '../../infrastructure/persistence/address.schema';
@@ -13,6 +13,10 @@ import { CustomerRecord } from '../../infrastructure/persistence/customer.schema
 import { CityRecord, ProvinceRecord } from '../../../geography/infrastructure/persistence/geography.schema';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 import { UpdateOwnCustomerProfileDto } from './dto/customer-profile.dto';
+import { OrderRecord, OrderMetaRecord } from '../../../orders/infrastructure/persistence/order.schema';
+import { OrderBuyerType, OrderCreationStatus, OrderMetaRecordType } from '../../../orders/domain/order.enums';
+import { WalletService } from '../../../wallet/wallet.service';
+import { VisitorEventRecord } from '../../../visitor-tracking/infrastructure/persistence/visitor-tracking.schema';
 
 const CUSTOMER_COOKIE = 'dehaat_customer_session';
 
@@ -33,6 +37,10 @@ export class CustomerProfileController {
     @InjectModel(AddressRecord.name) private readonly addresses: Model<AddressRecord>,
     @InjectModel(ProvinceRecord.name) private readonly provinces: Model<ProvinceRecord>,
     @InjectModel(CityRecord.name) private readonly cities: Model<CityRecord>,
+    @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>,
+    @InjectModel(OrderMetaRecord.name) private readonly orderMeta: Model<OrderMetaRecord>,
+    @InjectModel(VisitorEventRecord.name) private readonly activities: Model<VisitorEventRecord>,
+    private readonly wallets: WalletService,
   ) {}
 
   private async resolveCustomer(request: Request) {
@@ -111,6 +119,95 @@ export class CustomerProfileController {
       email: customer.email ?? null,
       status: customer.status,
       createdAt: customer.createdAt,
+    };
+  }
+
+  @Get('wallet')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Get wallet balances for the authenticated customer only.' })
+  async getWallet(@Req() request: Request) {
+    const { customer } = await this.resolveCustomer(request);
+    const [wallets, currencies] = await Promise.all([
+      this.wallets.listWallets({ ownerType: 'customer', ownerId: String(customer._id), limit: 50 }),
+      this.wallets.listCurrencies(),
+    ]);
+    const currencyByCode = new Map(currencies.map(currency => [currency.code, currency]));
+    return {
+      items: wallets.map((wallet: any) => {
+        const currency: any = currencyByCode.get(wallet.currencyCode);
+        return {
+          id: String(wallet._id),
+          currencyCode: wallet.currencyCode,
+          status: wallet.status,
+          availableMinor: wallet.availableMinor,
+          reservedMinor: wallet.reservedMinor,
+          creditLimitMinor: wallet.creditLimitMinor,
+          totalMinor: wallet.totalMinor,
+          creditAvailableMinor: wallet.creditAvailableMinor,
+          currency: currency ? {
+            name: currency.name,
+            symbol: currency.symbol,
+            decimals: currency.decimals,
+            isBase: currency.isBase,
+          } : null,
+        };
+      }),
+    };
+  }
+
+  @Get('orders')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List orders belonging to the authenticated customer.' })
+  async listCustomerOrders(@Req() request: Request) {
+    const { customer } = await this.resolveCustomer(request);
+    const orders = await this.orders.find({
+      buyerId: customer._id,
+      buyerType: OrderBuyerType.CUSTOMER,
+      creationStatus: OrderCreationStatus.READY,
+    }).sort({ placedAt: -1, _id: -1 }).limit(50).lean().exec();
+    const orderCodes = orders.map(order => order.orderCode);
+    const states = orderCodes.length
+      ? await this.orderMeta.find({
+          recordType: OrderMetaRecordType.STATE,
+          orderCode: { $in: orderCodes },
+        }).select('orderCode orderStatus paymentStatus fulfillmentStatus shipmentStatus refundStatus occurredAt')
+          .lean().exec()
+      : [];
+    const stateByCode = new Map(states.map(state => [state.orderCode, state]));
+    return {
+      items: orders.map(order => ({
+        orderCode: order.orderCode,
+        channel: order.channel,
+        currencyCode: order.currencyCode,
+        itemsCount: order.itemsCount,
+        grandTotalMinor: order.grandTotalMinor,
+        placedAt: order.placedAt,
+        paymentMethod: order.paymentMethod ?? null,
+        paymentTerms: order.paymentTerms ?? null,
+        meta: stateByCode.get(order.orderCode) ?? null,
+      })),
+    };
+  }
+
+  @Get('activities')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List tracked website activity associated with the authenticated customer identity.' })
+  async listCustomerActivities(@Req() request: Request) {
+    const { member, customer } = await this.resolveCustomer(request);
+    const userIds = [customer._id];
+    if (Types.ObjectId.isValid(member.id)) userIds.push(new Types.ObjectId(member.id));
+    const items = await this.activities.find({ userId: { $in: userIds } })
+      .sort({ occurredAt: -1, _id: -1 })
+      .limit(50)
+      .select('eventName occurredAt pagePath durationMs')
+      .lean().exec();
+    return {
+      items: items.map(item => ({
+        eventName: item.eventName,
+        occurredAt: item.occurredAt,
+        pagePath: item.pagePath ?? null,
+        durationMs: item.durationMs ?? null,
+      })),
     };
   }
 
