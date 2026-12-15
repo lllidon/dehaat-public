@@ -11,11 +11,11 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
   // Environment variables arrive as strings. Normalize TTLs to numbers here:
   // jsonwebtoken treats numeric strings (e.g. "900") as duration strings in ms,
   // while numeric 900 means 900 seconds.
-  const businessAccessTokenTtl = Number(env.BUSINESS_ACCESS_TOKEN_TTL ?? 900);
+  const businessAccessTokenTtl = Number(env.BUSINESS_ACCESS_TOKEN_TTL ?? 604800);
   if (!Number.isSafeInteger(businessAccessTokenTtl) || businessAccessTokenTtl <= 0) {
     throw new Error('BUSINESS_ACCESS_TOKEN_TTL must be a positive integer number of seconds.');
   }
-  const businessRefreshTokenTtlDays = Number(env.BUSINESS_REFRESH_TOKEN_TTL_DAYS ?? 30);
+  const businessRefreshTokenTtlDays = Number(env.BUSINESS_REFRESH_TOKEN_TTL_DAYS ?? 7);
   if (!Number.isSafeInteger(businessRefreshTokenTtlDays) || businessRefreshTokenTtlDays <= 0) {
     throw new Error('BUSINESS_REFRESH_TOKEN_TTL_DAYS must be a positive integer number of days.');
   }
