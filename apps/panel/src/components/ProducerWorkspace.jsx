@@ -100,6 +100,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [orders, setOrders] = useState([]);
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
   const [movements, setMovements] = useState([]);
   const [priceBatches, setPriceBatches] = useState([]);
   const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '' });
@@ -168,9 +169,11 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       if (extra[1].status === 'fulfilled') {
         setWallet(extra[1].value?.wallet ?? null);
         setTransactions(Array.isArray(extra[1].value?.transactions) ? extra[1].value.transactions : []);
+        setWithdrawals(Array.isArray(extra[1].value?.withdrawals) ? extra[1].value.withdrawals : []);
       } else {
         setWallet(null);
         setTransactions([]);
+        setWithdrawals([]);
         nextWarnings.push('دریافت کیف پول و گردش حساب ناموفق بود: ' + (extra[1].reason?.message || 'خطای ارتباط'));
       }
       if (extra[2].status === 'fulfilled') {
@@ -728,6 +731,16 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <div><strong>{item.description || item.transactionType}</strong><small>{item.referenceType || '—'} {item.referenceId ? ' · ' + item.referenceId : ''}</small><small>{orderDate(item.occurredAt)}</small></div>
               <b className={item.direction === 'credit' ? 'positive' : item.direction === 'debit' ? 'negative' : ''}>{item.direction === 'credit' ? '+' : item.direction === 'debit' ? '−' : ''}{formatMoney(item.amountMinor, item.currencyCode)}</b>
             </article>) : <div className="producer-empty-inline"><History size={18}/> تراکنشی برای این کیف پول ثبت نشده است.</div>}
+          </div>
+        </section>
+        <section className="panel producer-section-panel">
+          <div className="section-title"><div><h2>درخواست‌های برداشت</h2><p>وضعیت درخواست‌های تسویه ثبت‌شده برای این کیف پول</p></div><Banknote size={20}/></div>
+          <div className="producer-wallet-transactions">
+            {withdrawals.length ? withdrawals.map(item => <article key={item._id}>
+              <span className="wallet-transaction-icon debit"><ArrowUpFromLine size={16}/></span>
+              <div><strong>درخواست برداشت · {item.status === 'pending' ? 'در انتظار بررسی' : item.status === 'approved' ? 'تأییدشده' : item.status === 'paid' ? 'پرداخت‌شده' : item.status === 'rejected' ? 'ردشده' : item.status}</strong><small>{item.destination || 'مقصد ثبت‌شده'} · {orderDate(item.requestedAt || item.createdAt)}</small><small>{item.reviewNote || item.customerNote || '—'}</small></div>
+              <b>{formatMoney(item.amountMinor, item.currencyCode || 'KARSA')}</b>
+            </article>) : <div className="producer-empty-inline"><History size={18}/> درخواست برداشتی ثبت نشده است.</div>}
           </div>
         </section>
       </>}
