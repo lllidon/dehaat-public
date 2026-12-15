@@ -90,7 +90,7 @@ export class SalesService {
     const quantity = Number(input.quantity);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, input.unitCode);
     const tierCode = input.priceTierCode ?? 'retail';
-    const tier = (product.prices ?? []).find((price: any) => price.tierCode === tierCode);
+    const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
     if (!tier) throw new BadRequestException('برای این محصول در سطح قیمت انتخاب‌شده قیمت تعریف نشده است.');
     const factor = baseQuantity / quantity;
     const unitPriceMinor = Math.round(Number(tier.amountMinor) * factor);
@@ -122,6 +122,7 @@ export class SalesService {
       conversionDenominator,
       priceTierCode: tierCode,
       unitPriceMinor,
+      priceRuleSnapshot: this.buildPriceRuleSnapshot(tier, product.currencyCode, baseQuantity),
       grossMinor,
       discountMinor,
       taxRateBps,
@@ -148,7 +149,7 @@ export class SalesService {
     const tierCode = input.priceTierCode ?? item.priceTierCode;
     const discountMinor = input.discountMinor ?? Number(item.discountMinor);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, unitCode);
-    const tier = (product.prices ?? []).find((price: any) => price.tierCode === tierCode);
+    const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
     if (!tier) throw new BadRequestException('قیمت انتخاب‌شده برای محصول تعریف نشده است.');
     const factor = baseQuantity / quantity;
     const unitPriceMinor = Math.round(Number(tier.amountMinor) * factor);
@@ -167,6 +168,7 @@ export class SalesService {
     item.conversionDenominator = unitCode === product.baseUnitCode ? 1 : Number(product.secondaryToBaseDenominator);
     item.priceTierCode = tierCode;
     item.unitPriceMinor = unitPriceMinor;
+    item.priceRuleSnapshot = this.buildPriceRuleSnapshot(tier, product.currencyCode, baseQuantity);
     item.grossMinor = grossMinor;
     item.discountMinor = discountMinor;
     item.taxMinor = taxMinor;
@@ -1049,6 +1051,46 @@ export class SalesService {
     }
     this.recalculateCart(cart);
     cart.markModified('items');
+  }
+
+  private resolveProductPrice(product: any, tierCode: string, baseQuantity: number, customerId: string, warehouseId: string) {
+    const now = Date.now();
+    const eligible = (product.prices ?? []).filter((price: any) => {
+      if (price.tierCode !== tierCode) return false;
+      if (Number(price.minQuantity ?? 0) > baseQuantity) return false;
+      if (price.maxQuantity != null && Number(price.maxQuantity) < baseQuantity) return false;
+      if (price.customerId && String(price.customerId) !== customerId) return false;
+      if (price.warehouseId && String(price.warehouseId) !== warehouseId) return false;
+      if (price.effectiveFrom && new Date(price.effectiveFrom).getTime() > now) return false;
+      if (price.effectiveTo && new Date(price.effectiveTo).getTime() <= now) return false;
+      return Number.isSafeInteger(Number(price.amountMinor)) && Number(price.amountMinor) >= 0;
+    });
+    eligible.sort((left: any, right: any) => {
+      const leftSpecificity = Number(Boolean(left.customerId)) + Number(Boolean(left.warehouseId));
+      const rightSpecificity = Number(Boolean(right.customerId)) + Number(Boolean(right.warehouseId));
+      return rightSpecificity - leftSpecificity ||
+        Number(right.priority ?? 0) - Number(left.priority ?? 0) ||
+        Number(right.minQuantity ?? 0) - Number(left.minQuantity ?? 0) ||
+        new Date(right.effectiveFrom ?? 0).getTime() - new Date(left.effectiveFrom ?? 0).getTime();
+    });
+    if (!eligible.length) throw new BadRequestException('برای مقدار، مشتری، انبار و بازه زمانی انتخاب‌شده قیمت معتبر تعریف نشده است.');
+    return eligible[0];
+  }
+
+  private buildPriceRuleSnapshot(price: any, currencyCode: string, baseQuantity: number) {
+    return {
+      tierCode: price.tierCode,
+      amountMinor: Number(price.amountMinor),
+      currencyCode: String(currencyCode || 'IRR').toUpperCase(),
+      baseQuantity,
+      minQuantity: Number(price.minQuantity ?? 0),
+      maxQuantity: price.maxQuantity == null ? null : Number(price.maxQuantity),
+      customerId: price.customerId ? String(price.customerId) : null,
+      warehouseId: price.warehouseId ? String(price.warehouseId) : null,
+      effectiveFrom: price.effectiveFrom ?? null,
+      effectiveTo: price.effectiveTo ?? null,
+      priority: Number(price.priority ?? 0),
+    };
   }
 
   private recalculateCart(cart: any) {
