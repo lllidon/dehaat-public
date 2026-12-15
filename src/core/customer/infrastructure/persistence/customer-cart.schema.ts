@@ -14,6 +14,9 @@ export class CustomerCartItemRecord {
 
   @Prop({ required: true, type: Number, min: 1, max: 9999 })
   quantity!: number;
+
+  @Prop({ type: String, enum: ['1', '2', '3'], default: '1' })
+  qualityCode!: '1' | '2' | '3';
 }
 export const CustomerCartItemSchema = SchemaFactory.createForClass(CustomerCartItemRecord);
 
