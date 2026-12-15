@@ -10,8 +10,8 @@ type BusinessCatalogCollection = 'products' | 'categories' | 'brands';
 
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-@ApiTags('Integration / Business Catalog')
-@Controller('internal/business-catalog')
+@ApiTags('Integration / Catalog')
+@Controller(['internal/catalog', 'internal/business-catalog'])
 @UseGuards(CoreIntegrationGuard)
 export class BusinessCatalogIntegrationController {
   constructor(
