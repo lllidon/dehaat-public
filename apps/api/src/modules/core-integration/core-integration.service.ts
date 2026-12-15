@@ -59,7 +59,7 @@ export class CoreIntegrationService {
     }
 
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
-    const serviceToken = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
+    const serviceToken = this.config.get<string>('CORE_INTEGRATION_API_KEY');
     if (!baseUrl || !serviceToken) throw new ServiceUnavailableException('اتصال امن به هسته دهات پیکربندی نشده است.');
 
     let response: Response;
