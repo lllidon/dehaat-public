@@ -44,7 +44,7 @@ async function bootstrap(): Promise<void> {
   // Public catalog media is intentionally embeddable by the storefront and admin panel,
   // which commonly run on different origins/ports from Core. Keep private customer media unserved.
   app.use((request: Request, response: Response, next: NextFunction) => {
-    if (/^\/upload\/(product|business|category|brand)\//.test(request.path)) {
+    if (/^\/upload\/(product|business|category|brand|homepage)\//.test(request.path)) {
       response.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     }
     next();
