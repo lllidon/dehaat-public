@@ -2,24 +2,27 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Leaf, ShieldCheck } from 'lucide-react';
 import { startCoreMemberLogin } from '../lib/sso';
 
-export default function Login({ onLogin }) {
+export default function Login({ onLogin, autoStart = true }) {
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const autoStarted = useRef(false);
+
   useEffect(() => {
-    if (autoStarted.current) return undefined;
+    if (!autoStart || autoStarted.current) return undefined;
     autoStarted.current = true;
     let active = true;
     startCoreMemberLogin().catch(reason => {
       if (active) setError(reason.message || 'شروع ورود مرکزی ناموفق بود.');
     });
     return () => { active = false; };
-  }, []);
+  }, [autoStart]);
+
   async function submit() {
     setBusy(true);setError('');
     try { await startCoreMemberLogin(); }
     catch(reason) { setError(reason.message || 'شروع ورود مرکزی ناموفق بود.'); setBusy(false); }
   }
+
   return <main className="login-page"><section className="login-card">
     <div className="brand"><span className="brand-icon"><Leaf size={22}/></span><div><strong>دهات</strong><small>فضای کاری ارائه‌دهندگان خدمات</small></div></div>
     <span className="eyebrow">SERVICE WORKSPACE</span><h1>ورود به سامانه خدمات</h1>
