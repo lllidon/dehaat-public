@@ -14,11 +14,27 @@ export function AuthProvider({ children }) {
   // React StrictMode's development-only effect replay to prevent double redemption.
   const ssoCallbackPromise = useRef(null);
 
-  const acceptSession = useCallback(async (session) => {
+  const acceptSession = useCallback(async (session, fallbackBusinessCode = '') => {
     setTokens(session);
     const actor = await api.get('/auth/me');
     setUser(actor);
     setBusiness(session.business || null);
+
+    // Keep only the selected organization identity, never credentials or tokens.
+    const businessCode = session.business?.code || session.business?.businessCode || fallbackBusinessCode;
+    const businessName = session.business?.name;
+    try {
+      if (businessCode) {
+        const normalizedCode = String(businessCode).trim().toUpperCase();
+        window.localStorage.setItem('business.selectedOrganizationCode', normalizedCode);
+        window.localStorage.setItem('business.selectedBusinessIdentifier', normalizedCode);
+      }
+      if (businessName) {
+        window.localStorage.setItem('business.selectedBusinessName', String(businessName).trim());
+      }
+    } catch {
+      // Authentication remains available when browser storage is disabled.
+    }
     return actor;
   }, []);
 
@@ -30,12 +46,13 @@ export function AuthProvider({ children }) {
           if (!ssoCallbackPromise.current) {
             ssoCallbackPromise.current = (async () => {
               const { memberAccessToken, organizationCode } = await completeCoreMemberLogin();
-              return api.post('/auth/sso-session', { memberAccessToken, organizationCode }, { auth: false });
+              const session = await api.post('/auth/sso-session', { memberAccessToken, organizationCode }, { auth: false });
+              return { session, organizationCode };
             })();
           }
-          const session = await ssoCallbackPromise.current;
+          const { session, organizationCode } = await ssoCallbackPromise.current;
           if (active) {
-            await acceptSession(session);
+            await acceptSession(session, organizationCode);
             window.history.replaceState({}, '', BASE_PATH + '/');
           }
         } catch (error) {
