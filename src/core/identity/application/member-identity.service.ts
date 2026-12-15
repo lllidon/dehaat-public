@@ -5,6 +5,7 @@ import { JwtService } from '@nestjs/jwt';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { HydratedDocument, Model, Types } from 'mongoose';
 import * as bcrypt from 'bcryptjs';
+import { AUTH_SESSION_TTL_SECONDS } from '../session-policy';
 import { MemberAccountRecord, MemberAuthorizationCodeRecord, MemberPhoneOtpRecord } from '../infrastructure/persistence/member-identity.schema';
 
 interface OidcClientConfig { clientId: string; audience: string; redirectUris: string[]; scopes: string[]; }
@@ -293,9 +294,9 @@ export class MemberIdentityService {
       ver: Number(user.tokenVersion ?? 0), name: user.name, email: user.email, phone: user.phone,
     }, {
       secret: this.config.getOrThrow<string>('MEMBER_ACCESS_TOKEN_SECRET'),
-      issuer: 'dehaat-core', audience: client.audience, expiresIn: 600, algorithm: 'HS256',
+      issuer: 'dehaat-core', audience: client.audience, expiresIn: AUTH_SESSION_TTL_SECONDS, algorithm: 'HS256',
     });
-    return { accessToken, tokenType: 'Bearer', expiresIn: 600, scope: record.scope, audience: client.audience };
+    return { accessToken, tokenType: 'Bearer', expiresIn: AUTH_SESSION_TTL_SECONDS, scope: record.scope, audience: client.audience };
   }
 
   async verifyMemberToken(token: string, audience: string | string[]): Promise<MemberPrincipal> {
