@@ -88,7 +88,7 @@ export default function SiteHeader() {
                   </article>)}</div>
                   {items.length > 4 && <small className="header-cart-more">و {formatCount(items.length - 4)} قلم دیگر در سبد خرید</small>}
                   <div className="header-cart-totals"><div><span>تعداد کل</span><strong>{formatCount(count)} واحد</strong></div><div><span>مجموع مبلغ</span><strong>پس از استعلام قیمت</strong></div></div>
-                  <div className="header-cart-actions"><a className="header-cart-view" href="/cart" onClick={() => setCartOpen(false)}>مشاهده سبد خرید</a><a className="header-cart-checkout" href="/cart#dehaat-cart-summary" onClick={() => setCartOpen(false)}>ادامه به پرداخت <ArrowLeft size={15}/></a></div>
+                  <div className="header-cart-actions"><a className="header-cart-view" href="/cart" onClick={() => setCartOpen(false)}>مشاهده سبد خرید</a><a className="header-cart-checkout" href="/cart#dehaat-cart-summary" onClick={() => setCartOpen(false)}>پرداخت نهایی <ArrowLeft size={15}/></a></div>
                 </>}
                 <div className="header-cart-weekly"><span><ListChecks size={15}/> سبد هفتگی <b>{formatCount(weekly.items.reduce((sum, item) => sum + item.quantity, 0))} واحد</b></span><a href="/weekly-basket" onClick={() => setCartOpen(false)}>مشاهده <ArrowLeft size={13}/></a></div>
                 <small className="header-cart-disclaimer">مبلغ نهایی پس از استعلام قیمت و تأیید عرضه‌کننده مشخص می‌شود.</small>
