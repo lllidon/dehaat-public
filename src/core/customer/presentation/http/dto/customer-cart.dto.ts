@@ -19,6 +19,11 @@ export class CustomerCartItemDto {
   @Min(1)
   @Max(9999)
   quantity!: number;
+
+  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1' })
+  @IsOptional()
+  @IsIn(['1', '2', '3'])
+  qualityCode?: '1' | '2' | '3';
 }
 
 export class CustomerCartDto {
