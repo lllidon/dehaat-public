@@ -212,6 +212,32 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
   useEffect(() => { load(); }, [organizationId, token]);
 
+  useEffect(() => {
+    if (!organizationId) return undefined;
+    const refreshOperations = async () => {
+      const [orderResult, offerResult, historyResult] = await Promise.allSettled([
+        api('/producer-offers/me/orders?organizationId=' + encodeURIComponent(organizationId), { token }),
+        api('/producer-offers/me?organizationId=' + encodeURIComponent(organizationId), { token }),
+        api('/producer-offers/me/inventory/movements?organizationId=' + encodeURIComponent(organizationId) + '&limit=100', { token }),
+      ]);
+      if (orderResult.status === 'fulfilled') {
+        const rows = Array.isArray(orderResult.value?.items) ? orderResult.value.items : [];
+        setOrders(rows);
+      }
+      if (offerResult.status === 'fulfilled' && Array.isArray(offerResult.value)) setOffers(offerResult.value);
+      if (historyResult.status === 'fulfilled' && Array.isArray(historyResult.value)) setMovements(historyResult.value);
+      const orderCode = selectedOrder?.order?.orderCode;
+      if (orderCode) {
+        try {
+          const detail = await api('/producer-offers/me/orders/' + encodeURIComponent(orderCode) + '?organizationId=' + encodeURIComponent(organizationId), { token });
+          setSelectedOrder(detail);
+        } catch { /* Keep the last readable order snapshot while the API is recovering. */ }
+      }
+    };
+    const timer = window.setInterval(() => { void refreshOperations(); }, 30000);
+    return () => window.clearInterval(timer);
+  }, [organizationId, token, selectedOrder?.order?.orderCode]);
+
   const visibleProducts = useMemo(
     () => productsForCategory(catalog.categories, catalog.products, form.categoryCode),
     [catalog.categories, catalog.products, form.categoryCode],
