@@ -99,7 +99,7 @@ export const HomepageSlideSchema = SchemaFactory.createForClass(HomepageSlideRec
 
 @Schema({ collection: 'site_content', timestamps: true, versionKey: false, strict: 'throw' })
 export class HomepageContentRecord {
-  @Prop({ required: true, type: String, unique: true, default: 'homepage', immutable: true })
+  @Prop({ required: true, type: String, default: 'homepage', immutable: true })
   key!: string;
 
   @Prop({ type: [HomepageSlideSchema], default: [] })
