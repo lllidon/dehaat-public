@@ -257,12 +257,13 @@ export class AccountUpgradeService {
       organizationId: organizationObjectId,
       requestedRoles: 'producer',
     };
-    const [hasProducerRequest, approvedRequest] = await Promise.all([
-      this.requests.exists(filter),
+    const [latestRequest, approvedRequest] = await Promise.all([
+      this.requests.findOne(filter).sort({ version: -1, reviewedAt: -1, createdAt: -1 })
+        .select('status version').lean().exec(),
       this.requests.findOne({ ...filter, status: 'approved' })
         .sort({ version: -1, reviewedAt: -1, createdAt: -1 }).lean().exec(),
     ]);
-    if (!hasProducerRequest) return { isProducer: false, approved: false, productCategoryCodes: [] };
+    if (!latestRequest) return { isProducer: false, approved: false, requestStatus: null, productCategoryCodes: [] };
     const codes = Array.isArray(approvedRequest?.details?.productCategoryCodes)
       ? [...new Set(approvedRequest.details.productCategoryCodes.map((code: unknown) => String(code).trim().toUpperCase()).filter(Boolean))]
       : [];
@@ -273,6 +274,7 @@ export class AccountUpgradeService {
     return {
       isProducer: true,
       approved: Boolean(approvedRequest && codes.length),
+      requestStatus: latestRequest.status,
       requestId: approvedRequest ? String(approvedRequest._id) : null,
       version: approvedRequest?.version ?? null,
       productCategoryCodes: codes,
