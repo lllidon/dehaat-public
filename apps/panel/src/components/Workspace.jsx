@@ -214,6 +214,10 @@ export default function Workspace({ token, onLogout }) {
     </section></main>;
   }
 
+  if (busy && access === null) {
+    return <main className="workspace"><section className="panel role-empty"><ShieldCheck size={28}/><strong>در حال بررسی مجوزهای فعال حساب شما...</strong><p>محیط کاری متناسب با نقش‌های تأییدشده در حال آماده‌سازی است.</p></section></main>;
+  }
+
   if (showRoleDashboard && hasRoleWorkspace) {
     return <RoleDashboard
       roles={roleFlags}
