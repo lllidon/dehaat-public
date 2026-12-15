@@ -291,3 +291,192 @@
  .provider-form-actions button{width:100%}
  .multi-role-banner{padding:12px}
 }
+
+
+/* Producer operations: orders, inventory, pricing and finance */
+.producer-operations-hero{margin-bottom:16px}
+.producer-operations-tabs{display:flex;align-items:center;gap:7px;overflow-x:auto;max-width:100%;margin:0 0 16px;padding:5px 2px 10px;scrollbar-width:thin}
+.producer-operations-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;flex:none;min-height:42px;padding:0 13px;border:1px solid #e6ece5;border-radius:11px;background:#fff;color:#6f7f72;font-size:11px;font-weight:650;white-space:nowrap;transition:background .16s,border-color .16s,color .16s}
+.producer-operations-tabs button:hover{border-color:#b8cfb8;color:#347744}
+.producer-operations-tabs button.active{border-color:#77a67b;background:#edf5ec;color:#2f713d}
+.producer-operations-tabs button b{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:20px;background:#edf1ec;color:#5f7562;font-size:9px}
+.producer-operations-tabs button.active b{background:#d9ead8;color:#286c37}
+.producer-operations-stats article{min-width:0}
+.producer-operations-shortcuts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin:0 0 16px}
+.producer-operations-shortcuts button{display:grid;grid-template-columns:42px minmax(0,1fr) 18px;grid-template-rows:auto auto;align-items:center;column-gap:10px;row-gap:4px;min-width:0;padding:14px;border:1px solid #e5ece3;border-radius:14px;background:#fff;text-align:right;transition:transform .16s,border-color .16s}
+.producer-operations-shortcuts button:hover{transform:translateY(-2px);border-color:#a9c7aa}
+.producer-operations-shortcuts button>span{grid-row:1/3;display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#edf5eb;color:#3d7c47}
+.producer-operations-shortcuts button strong{align-self:end;color:#2c3d30;font-size:11px}
+.producer-operations-shortcuts button small{align-self:start;color:#879389;font-size:9px}
+.producer-operations-shortcuts button>svg{grid-column:3;grid-row:1/3;color:#98a69a}
+.producer-overview-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-bottom:14px}
+.producer-overview-panel,.producer-section-panel{min-width:0;margin-bottom:14px}
+.producer-overview-panel .section-title,.producer-section-panel .section-title{margin-bottom:13px}
+.producer-mini-order{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #edf1ec}
+.producer-mini-order>div{display:grid;gap:4px;min-width:0}
+.producer-mini-order strong{color:#344537;font-size:11px}
+.producer-mini-order small{overflow:hidden;color:#879389;font-size:9px;text-overflow:ellipsis;white-space:nowrap}
+.producer-mini-order>span{color:#456e4a;font-size:10px;font-weight:700;white-space:nowrap}
+.producer-stock-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(70px,38%);align-items:center;gap:12px;padding:10px 0;border-top:1px solid #edf1ec}
+.producer-stock-summary>div:first-child{display:grid;gap:4px;min-width:0}
+.producer-stock-summary strong{overflow:hidden;color:#344537;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.producer-stock-summary small{color:#879389;font-size:9px}
+.producer-stock-bar{height:7px;overflow:hidden;border-radius:8px;background:#edf1ec}
+.producer-stock-bar i{display:block;height:100%;border-radius:8px;background:#73a77a}
+.producer-empty-inline{display:flex;align-items:center;gap:9px;padding:14px 5px;color:#879389;font-size:10px}
+.producer-empty-inline svg{flex:none;color:#91a493}
+.producer-inventory-rule{margin-bottom:16px}
+.producer-warning{display:flex;align-items:flex-start;gap:9px;margin:8px 0;padding:10px 12px;border:1px solid #f1e4c9;border-radius:10px;background:#fffaf0;color:#8b6a2f;font-size:10px;line-height:1.8}
+.producer-warning svg{flex:none;margin-top:1px}
+.producer-section-panel{padding:17px}
+.producer-filter-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.producer-filter-row>label{display:flex;align-items:center;gap:8px;min-width:210px;padding:0 10px;border:1px solid #e4ebe2;border-radius:9px;background:#fff;color:#809083}
+.producer-filter-row select{width:100%;min-height:37px;border:0;outline:0;background:transparent;color:#4b5c4d;font-size:10px}
+.producer-filter-row>span{color:#849087;font-size:10px}
+.producer-order-list{display:grid;gap:10px}
+.producer-order-card{min-width:0;padding:14px;border:1px solid #e7ece5;border-radius:13px;background:#fff}
+.producer-order-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.producer-order-card-head>div{display:grid;gap:4px;min-width:0}
+.producer-order-card-head strong{color:#26382b;font-size:12px;letter-spacing:.2px}
+.producer-order-card-head small{color:#879389;font-size:9px}
+.producer-order-status{display:inline-flex;align-items:center;max-width:52%;padding:5px 9px;border-radius:20px;background:#f1f4ef;color:#687b69;font-size:9px;font-weight:700;text-align:center}
+.producer-order-status.status-pending_acceptance{background:#fff5df;color:#98702d}
+.producer-order-status.status-accepted,.producer-order-status.status-preparing{background:#edf4fb;color:#4f759c}
+.producer-order-status.status-ready_for_dispatch,.producer-order-status.status-in_fulfillment{background:#eaf4ed;color:#3e7950}
+.producer-order-status.status-delivered,.producer-order-status.status-closed{background:#e8f4e9;color:#347341}
+.producer-order-status.status-rejected,.producer-order-status.status-cancelled{background:#fbefed;color:#a35b50}
+.producer-order-facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:13px 0}
+.producer-order-facts>div{display:grid;gap:4px;min-width:0;padding:9px 10px;border:1px solid #edf1ec;border-radius:9px;background:#fbfcfa}
+.producer-order-facts small{color:#8a958b;font-size:9px}
+.producer-order-facts strong{overflow:hidden;color:#435647;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.producer-order-card-foot{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding-top:10px;border-top:1px solid #edf1ec}
+.producer-awaiting-driver{display:inline-flex;align-items:center;gap:6px;color:#66836a;font-size:10px}
+.producer-order-detail{margin-top:14px;border:1px solid #dfe9dc}
+.producer-order-detail-summary{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:12px}
+.producer-order-detail-summary span{padding:7px 10px;border-radius:8px;background:#f4f7f2;color:#758176;font-size:9px}
+.producer-order-detail-summary b{color:#3f6544}
+.producer-order-lines{display:grid;border:1px solid #e9eee7;border-radius:10px;overflow:hidden}
+.producer-order-lines>div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:11px;border-bottom:1px solid #edf1ec}
+.producer-order-lines>div:last-child{border-bottom:0}
+.producer-order-lines>div>div{display:grid;gap:4px;min-width:0}
+.producer-order-lines strong{color:#344537;font-size:10px}
+.producer-order-lines small{color:#8b968d;font-size:9px}
+.producer-order-lines>span,.producer-order-lines>b{color:#536b56;font-size:10px;white-space:nowrap}
+.producer-order-events{margin-top:15px}
+.producer-order-events h3{display:flex;align-items:center;gap:7px;margin:0 0 10px;color:#415645;font-size:11px}
+.producer-order-events>div{position:relative;display:flex;gap:10px;padding:0 0 13px}
+.producer-order-events>div>i{width:9px;height:9px;flex:none;margin-top:4px;border:2px solid #78a77d;border-radius:50%;background:#fff}
+.producer-order-events>div>span{display:grid;gap:3px}
+.producer-order-events strong{color:#47594a;font-size:10px}
+.producer-order-events small,.producer-order-events p{color:#879389;font-size:9px}
+.producer-inventory-kpis,.producer-wallet-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.producer-inventory-kpis article,.producer-wallet-kpis article{display:flex;align-items:center;gap:10px;min-width:0;padding:13px;border:1px solid #e5ece3;border-radius:12px;background:#fff;color:#52805a}
+.producer-inventory-kpis article>span,.producer-wallet-kpis article>div{display:grid;gap:4px;min-width:0}
+.producer-inventory-kpis small,.producer-wallet-kpis small{color:#879389;font-size:9px}
+.producer-inventory-kpis strong,.producer-wallet-kpis strong{overflow:hidden;color:#304334;font-size:14px;text-overflow:ellipsis;white-space:nowrap}
+.producer-inventory-layout,.producer-pricing-layout,.producer-finance-layout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr);gap:13px;align-items:start}
+.producer-inventory-table-wrap{max-width:100%;overflow-x:auto}
+.producer-inventory-table{width:100%;border-collapse:collapse;white-space:nowrap}
+.producer-inventory-table th{padding:10px 8px;background:#f7f9f6;color:#849087;font-size:9px;text-align:right}
+.producer-inventory-table td{padding:11px 8px;border-bottom:1px solid #edf1ec;color:#566858;font-size:10px}
+.producer-inventory-table td:first-child{white-space:normal;min-width:150px}
+.producer-inventory-table td:first-child strong,.producer-inventory-table td:first-child small{display:block}
+.producer-inventory-table td:first-child strong{color:#344537;font-size:10px}
+.producer-inventory-table td:first-child small{margin-top:4px;color:#8b968d;font-size:9px}
+.stock-zero{color:#a65e51!important}
+.stock-available{color:#43804d!important}
+.producer-movement-form{display:grid;gap:12px}
+.producer-movement-form label,.producer-multiplier-form label{display:grid;gap:6px;color:#4e5e50;font-size:10px;font-weight:650}
+.producer-movement-form input,.producer-movement-form select,.producer-movement-form textarea,.producer-multiplier-form input{width:100%;min-width:0;min-height:39px;padding:9px 10px;border:1px solid #e1e9df;border-radius:9px;outline:0;background:#fff;color:#334537;font-size:11px}
+.producer-movement-form textarea{resize:vertical}
+.producer-movement-form input:focus,.producer-movement-form select:focus,.producer-movement-form textarea:focus,.producer-multiplier-form input:focus{border-color:#8bb68d;box-shadow:0 0 0 3px #8bb68d20}
+.producer-movement-form label small{color:#8a958b;font-size:9px;font-weight:400;line-height:1.7}
+.producer-movement-form button{justify-self:start}
+.producer-movement-history,.producer-wallet-transactions{display:grid}
+.producer-movement-history article,.producer-wallet-transactions article{display:grid;grid-template-columns:36px minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #edf1ec}
+.producer-movement-history article:last-child,.producer-wallet-transactions article:last-child{border-bottom:0}
+.movement-type,.wallet-transaction-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#eef5ed;color:#477b4d}
+.movement-adjustment_out,.movement-damage,.movement-order_dispatch,.movement-reservation_release{background:#fbf0ed;color:#a26356}
+.producer-movement-history article>div:nth-child(2),.producer-wallet-transactions article>div{display:grid;gap:4px;min-width:0}
+.producer-movement-history strong,.producer-wallet-transactions strong{overflow:hidden;color:#405343;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.producer-movement-history small,.producer-wallet-transactions small{color:#8a958b;font-size:9px;line-height:1.6}
+.movement-quantity{display:grid;gap:4px;text-align:left}
+.movement-quantity b,.producer-wallet-transactions article>b{color:#536b56;font-size:10px;white-space:nowrap}
+.producer-pricing-layout{grid-template-columns:1fr 1fr}
+.producer-multiplier-form{display:grid;gap:14px}
+.producer-factor-input{display:flex;align-items:center;gap:8px}
+.producer-factor-input input{font-size:17px;font-weight:750}
+.producer-factor-input b{color:#638367;font-size:16px}
+.producer-multiplier-form label>small{color:#89958b;font-size:9px;font-weight:400;line-height:1.8}
+.producer-factor-presets{display:flex;gap:6px;flex-wrap:wrap}
+.producer-factor-presets button{padding:7px 9px;border:1px solid #e5ece3;border-radius:8px;background:#fff;color:#738174;font-size:9px}
+.producer-factor-presets button.active{border-color:#8bb68d;background:#edf5ec;color:#397447}
+.producer-multiplier-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border-radius:9px;background:#f5f8f3}
+.producer-multiplier-summary strong{color:#347544;font-size:12px}
+.producer-multiplier-summary span{color:#879389;font-size:9px}
+.producer-price-preview>div,.producer-price-batches article{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf1ec}
+.producer-price-preview>div strong,.producer-price-batches strong{color:#405343;font-size:10px}
+.producer-price-preview>div small,.producer-price-batches small{color:#879389;font-size:9px;white-space:nowrap}
+.producer-price-preview>div b{color:#367644;font-size:10px;white-space:nowrap}
+.producer-price-batches article>div{display:grid;gap:4px}
+.producer-price-batches article>b{color:#536b56;font-size:10px}
+.producer-wallet-kpis .wallet-primary-balance{grid-column:span 2;border-color:#cfe0cc;background:#f0f7ef;color:#397848}
+.producer-wallet-kpis .wallet-primary-balance strong{font-size:18px;color:#286b39}
+.producer-wallet-kpis .wallet-primary-balance>div{gap:5px}
+.producer-wallet-kpis .wallet-primary-balance small{color:#68866d}
+.producer-wallet-kpis article:not(.wallet-primary-balance){background:#fff}
+.producer-wallet-status{display:grid;gap:9px}
+.wallet-state{justify-self:start;padding:5px 10px;border-radius:20px;background:#edf5ed;color:#3b7845;font-size:9px;font-weight:700}
+.wallet-state.frozen{background:#fff3e0;color:#9a702c}
+.wallet-state.closed{background:#f9edeb;color:#a35d52}
+.producer-wallet-status small{color:#879389;font-size:9px;overflow-wrap:anywhere}
+.producer-wallet-status p{margin:3px 0 0;color:#7e8b80;font-size:10px;line-height:1.9}
+.wallet-transaction-icon.credit{background:#edf5ed;color:#43804d}
+.wallet-transaction-icon.debit{background:#fbefed;color:#a45e53}
+.producer-wallet-transactions article>b.positive{color:#3e844b}
+.producer-wallet-transactions article>b.negative{color:#a45e53}
+@media(max-width:1000px){
+ .producer-operations-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .producer-inventory-layout,.producer-finance-layout{grid-template-columns:1fr}
+}
+@media(max-width:760px){
+ .producer-operations-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .producer-overview-grid,.producer-pricing-layout{grid-template-columns:1fr}
+ .producer-inventory-kpis,.producer-wallet-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .producer-order-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .producer-mini-order{grid-template-columns:minmax(0,1fr) auto}
+ .producer-mini-order>span{grid-column:1}
+ .producer-mini-order button{grid-column:2;grid-row:1/3}
+ .producer-order-card-foot{align-items:stretch}
+ .producer-order-card-foot button{flex:1}
+ .producer-order-lines>div{grid-template-columns:minmax(0,1fr) auto}
+ .producer-order-lines>b{grid-column:2}
+ .producer-wallet-kpis .wallet-primary-balance{grid-column:span 2}
+}
+@media(max-width:520px){
+ .producer-operations-tabs{margin-left:-4px;margin-right:-4px}
+ .producer-operations-tabs button{min-height:39px;padding:0 10px;font-size:10px}
+ .producer-operations-shortcuts{grid-template-columns:1fr 1fr;gap:8px}
+ .producer-operations-shortcuts button{grid-template-columns:34px minmax(0,1fr) 14px;padding:10px;column-gap:7px}
+ .producer-operations-shortcuts button>span{width:34px;height:34px}
+ .producer-operations-shortcuts button strong{font-size:10px}
+ .producer-operations-shortcuts button small{font-size:8px}
+ .producer-section-panel{padding:12px}
+ .producer-order-card{padding:11px}
+ .producer-order-card-head{flex-direction:column}
+ .producer-order-status{max-width:100%}
+ .producer-order-facts{gap:6px}
+ .producer-order-facts>div{padding:8px}
+ .producer-order-card-foot button{font-size:9px;padding:7px}
+ .producer-inventory-kpis article,.producer-wallet-kpis article{padding:10px;gap:7px}
+ .producer-inventory-kpis strong,.producer-wallet-kpis strong{font-size:12px}
+ .producer-wallet-kpis .wallet-primary-balance strong{font-size:15px}
+ .producer-movement-history article,.producer-wallet-transactions article{grid-template-columns:32px minmax(0,1fr);gap:8px}
+ .producer-movement-history article>div:last-child,.producer-wallet-transactions article>b{grid-column:2;text-align:right}
+ .movement-quantity{text-align:right}
+ .producer-price-preview>div{grid-template-columns:minmax(0,1fr) auto}
+ .producer-price-preview>div b{grid-column:2}
+ .producer-multiplier-summary{align-items:flex-start;flex-direction:column}
+ .producer-filter-row{align-items:stretch;flex-direction:column}
+ .producer-filter-row>label{min-width:0}
+}
