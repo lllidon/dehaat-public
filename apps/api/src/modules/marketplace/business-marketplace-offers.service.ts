@@ -141,13 +141,16 @@ export class BusinessMarketplaceOffersService {
           previous.available += Math.max(0, physical - reserved);
           stockByWarehouse.set(warehouseId, previous);
         }
-        const availableQuantity = [...stockByWarehouse.values()].reduce((sum, value) => sum + value.available, 0);
-        if (availableQuantity <= 0) continue;
-        const physicalQuantity = [...stockByWarehouse.values()].reduce((sum, value) => sum + value.physical, 0);
-        const reservedQuantity = [...stockByWarehouse.values()].reduce((sum, value) => sum + value.reserved, 0);
-        const selectedWarehouseId = [...stockByWarehouse.entries()]
-          .sort((left, right) => right[1].available - left[1].available)[0]?.[0];
-        const warehouse: any = selectedWarehouseId ? warehouseById.get(selectedWarehouseId) : null;
+        const selectedStockEntry = [...stockByWarehouse.entries()]
+          .sort((left, right) => right[1].available - left[1].available)[0];
+        if (!selectedStockEntry || selectedStockEntry[1].available <= 0) continue;
+        // A public offer is tied to one pickup warehouse. Keep its stock and
+        // displayed location aligned instead of summing stock from other sites.
+        const selectedWarehouseId = selectedStockEntry[0];
+        const physicalQuantity = selectedStockEntry[1].physical;
+        const reservedQuantity = selectedStockEntry[1].reserved;
+        const availableQuantity = selectedStockEntry[1].available;
+        const warehouse: any = warehouseById.get(selectedWarehouseId) ?? null;
         const coordinates = warehouse?.location?.coordinates;
         const location = warehouse ? {
           ...(warehouse.name ? { warehouseName: String(warehouse.name) } : {}),
