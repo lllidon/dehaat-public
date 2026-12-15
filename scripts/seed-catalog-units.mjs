@@ -8,6 +8,9 @@ const databaseName = process.env.MONGODB_DATABASE ?? 'dehaat_core';
 
 const units = [
   { code: 'kg', symbol: 'kg', nameFa: 'کیلوگرم', nameEn: 'Kilogram', dimension: 'mass', baseUnitCode: 'kg', factorToBase: 1, isBase: true, decimalPlaces: 3 },
+  { code: 'basket', symbol: 'سبد', nameFa: 'سبد', nameEn: 'Basket', dimension: 'package', baseUnitCode: 'basket', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+  { code: 'box', symbol: 'جعبه', nameFa: 'جعبه', nameEn: 'Box', dimension: 'package', baseUnitCode: 'box', factorToBase: 1, isBase: true, decimalPlaces: 0 },
+  { code: 'carton', symbol: 'کارتن', nameFa: 'کارتن', nameEn: 'Carton', dimension: 'package', baseUnitCode: 'carton', factorToBase: 1, isBase: true, decimalPlaces: 0 },
   { code: 'g', symbol: 'g', nameFa: 'گرم', nameEn: 'Gram', dimension: 'mass', baseUnitCode: 'kg', factorToBase: 0.001, isBase: false, decimalPlaces: 0 },
   { code: 'mg', symbol: 'mg', nameFa: 'میلی‌گرم', nameEn: 'Milligram', dimension: 'mass', baseUnitCode: 'kg', factorToBase: 0.000001, isBase: false, decimalPlaces: 0 },
   { code: 'ton', symbol: 't', nameFa: 'تن', nameEn: 'Metric tonne', dimension: 'mass', baseUnitCode: 'kg', factorToBase: 1000, isBase: false, decimalPlaces: 3 },
