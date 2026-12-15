@@ -4,7 +4,7 @@ import { useState } from 'react';
 import {
   Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
-  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Wheat, Truck,
+  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Wheat, Truck, ListChecks,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useStoreCart } from '@/components/store-cart-provider';
@@ -23,6 +23,7 @@ const categoryItems = [
 const navItems = [
   { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '/products', menu: true },
   { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '#offers', accent: true },
+  { title: 'سبد هفتگی', icon: ListChecks, href: '/weekly-basket' },
   { title: 'محصولات کشاورزی', icon: Leaf, href: '/products' },
   { title: 'خدمات دهات', icon: Truck, href: '/services' },
   { title: 'مواد غذایی', icon: ShoppingBasket, href: '/products' },
