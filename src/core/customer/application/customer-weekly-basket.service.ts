@@ -214,7 +214,8 @@ export class CustomerWeeklyBasketService {
       const existing = await this.occurrences.findOne({ subscriptionId: subscription._id, deliveryAt }).lean().exec();
       if (existing) {
         const reusableSkipReasons = new Set<string>(['schedule_changed', 'subscription_paused', 'subscription_cancelled']);
-        if (existing.status === 'skipped' && typeof existing.skipReason === 'string' && reusableSkipReasons.has(existing.skipReason)) {
+        const skipReason = existing.skipReason;
+        if (existing.status === 'skipped' && typeof skipReason === 'string' && reusableSkipReasons.has(skipReason)) {
           await this.occurrences.updateOne({ _id: existing._id, status: 'skipped' }, { $set: {
             status: 'scheduled', skipReason: null, deliveryDate: date, deliveryAt,
             scheduleSnapshot: { ...subscription.schedule, weekdays: [...subscription.schedule.weekdays] },
@@ -245,7 +246,7 @@ export class CustomerWeeklyBasketService {
   async readSubscription(customerId: string) {
     const owner = new Types.ObjectId(customerId);
     const [subscription, occurrences, addresses] = await Promise.all([
-      this.subscriptions.findOne({ customerId: owner }).lean().exec(),
+      this.subscriptions.findOne({ customerId: owner }).sort({ updatedAt: -1 }).lean().exec(),
       this.occurrences.find({ customerId: owner, deliveryAt: { $gte: new Date(Date.now() - 7 * 86400000) } }).sort({ deliveryAt: 1 }).limit(100).lean().exec(),
       this.addresses.find({ customerId: owner, isActive: true, deletedAt: null }).sort({ isDefault: -1, createdAt: -1 }).lean().exec(),
     ]);
@@ -263,8 +264,8 @@ export class CustomerWeeklyBasketService {
     const owner = new Types.ObjectId(customerId);
     const normalized = this.validateSubscription(input);
     const basket = await this.assertCanSubscribe(owner, normalized.addressId);
-    const current = await this.subscriptions.findOne({ customerId: owner }).lean().exec();
-    if (current && ['active', 'paused'].includes(current.status)) throw new ConflictException('برای این حساب یک اشتراک فعال یا متوقف‌شده وجود دارد؛ ابتدا همان اشتراک را ادامه دهید یا لغو کنید.');
+    const current = await this.subscriptions.findOne({ customerId: owner, status: { $in: ['active', 'paused'] } }).lean().exec();
+    if (current) throw new ConflictException('برای این حساب یک اشتراک فعال یا متوقف‌شده وجود دارد؛ ابتدا همان اشتراک را ادامه دهید یا لغو کنید.');
     const now = new Date();
     const document = {
       customerId: owner, status: 'active' as const,
@@ -276,12 +277,8 @@ export class CustomerWeeklyBasketService {
       startedAt: now, pausedAt: null, cancelledAt: null, schemaVersion: 1,
     };
     let saved: any;
-    if (current) {
-      saved = await this.subscriptions.findOneAndUpdate({ customerId: owner, status: 'cancelled' }, { $set: document }, { new: true, upsert: false }).lean().exec();
-    } else {
-      try { saved = await this.subscriptions.create(document); }
-      catch (error) { if (!duplicateKey(error)) throw error; throw new ConflictException('برای این حساب یک اشتراک فعال وجود دارد.'); }
-    }
+    try { saved = await this.subscriptions.create(document); }
+    catch (error) { if (!duplicateKey(error)) throw error; throw new ConflictException('برای این حساب یک اشتراک فعال وجود دارد.'); }
     if (!saved) throw new ConflictException('اشتراک هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.');
     await this.refreshOccurrences(saved, now);
     return this.readSubscription(customerId);
@@ -395,7 +392,7 @@ export class CustomerWeeklyBasketService {
     const validStatus = query.status === 'active' || query.status === 'paused' || query.status === 'cancelled'
       ? query.status
       : undefined;
-    const filter = { ...baseFilter, ...(validStatus ? { status: validStatus } : {}) };
+    const filter: Record<string, any> = { ...baseFilter, ...(validStatus ? { status: validStatus } : {}) };
     const [subscriptions, total] = await Promise.all([
       this.subscriptions.find(filter).sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).lean().exec(),
       this.subscriptions.countDocuments(filter),
