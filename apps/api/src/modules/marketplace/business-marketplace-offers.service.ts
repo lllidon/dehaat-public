@@ -38,7 +38,7 @@ type BusinessOffer = {
 @Injectable()
 export class BusinessMarketplaceOffersService {
   private readonly logger = new Logger(BusinessMarketplaceOffersService.name);
-  private readonly cache = new Map<string, { expiresAt: number; value: { items: BusinessOffer[]; checkedBusinessCount: number; failedBusinessCount: number } }>();
+  private readonly cache = new Map<string, { expiresAt: number; value: { items: BusinessOffer[]; checkedBusinessCount: number; failedBusinessCount: number; warnings: string[] } }>();
 
   constructor(
     private readonly core: CoreIntegrationService,
@@ -81,7 +81,7 @@ export class BusinessMarketplaceOffersService {
       right.availableQuantity - left.availableQuantity ||
       left.sellerName.localeCompare(right.sellerName, 'fa'),
     );
-    const value = { items, checkedBusinessCount: tenants.length, failedBusinessCount };
+    const value = { items, checkedBusinessCount: tenants.length, failedBusinessCount, warnings: failedBusinessCount ? ['برخی از پایگاه‌های کسب‌وکار هنگام دریافت قیمت و موجودی در دسترس نبودند.'] : [] };
     this.cache.set(coreProductId, { expiresAt: Date.now() + 5000, value });
     return value;
   }
@@ -159,7 +159,7 @@ export class BusinessMarketplaceOffersService {
             ? { longitude: Number(coordinates[0]), latitude: Number(coordinates[1]) } : {}),
         } : undefined;
         const business = tenant.business;
-        if (!business?.name) continue;
+        if (!business?.name || business.organizationType === 'logistics_provider') continue;
         const offerId = String(product._id);
         offers.push({
           id: 'business:' + tenant.businessId + ':' + offerId,
