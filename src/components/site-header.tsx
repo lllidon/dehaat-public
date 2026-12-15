@@ -119,8 +119,8 @@ export default function SiteHeader() {
 
   const approvedOrganizations = accountUpgrade?.organizations.filter(item => item.status === 'approved') ?? [];
   const activeRoles = accountUpgrade?.activeRoles ?? [];
-  const hasBusinessWorkspace = activeRoles.includes('producer') || activeRoles.includes('business_owner');
-  const hasServiceWorkspace = activeRoles.includes('service_provider') || activeRoles.includes('driver');
+  const hasBusinessWorkspace = activeRoles.includes('business_owner');
+  const hasServiceWorkspace = activeRoles.some(role => ['producer', 'service_provider', 'driver', 'inspector'].includes(role));
   useEffect(() => {
     if (!cartOpen) return;
     const onPointerDown = (event: PointerEvent) => {
@@ -170,14 +170,17 @@ export default function SiteHeader() {
                   </div>
                   {(approvedOrganizations.length > 0 || hasBusinessWorkspace || hasServiceWorkspace) && <div className="header-account-workspaces">
                     <small>ورود به فضای کاری</small>
-                    {approvedOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={organization.id} onClick={() => setAccountOpen(false)}>
-                      <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>{activeRoles.includes('business_owner') ? 'ورود مستقیم؛ سفارش‌ها، فروش و انبارداری' : 'سفارش‌های قابل پردازش، محصولات و موجودی'}</small></span><ArrowLeft size={15}/>
+                    {hasBusinessWorkspace && approvedOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={'business-' + organization.id} onClick={() => setAccountOpen(false)}>
+                      <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>پنل کسب‌وکار؛ سفارش‌ها، فروش و انبارداری</small></span><ArrowLeft size={15}/>
+                    </a>)}
+                    {activeRoles.includes('producer') && approvedOrganizations.map(organization => <a href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code)} key={'producer-' + organization.id} onClick={() => setAccountOpen(false)}>
+                      <span><Wheat size={17}/></span><span><b>{organization.name}</b><small>پنل تولیدکننده؛ پروفایل تولید و عرضه</small></span><ArrowLeft size={15}/>
                     </a>)}
                     {hasBusinessWorkspace && approvedOrganizations.length === 0 && <a href="/workspace" onClick={() => setAccountOpen(false)}>
-                      <span><Wheat size={17}/></span><span><b>پنل تولیدکننده / کسب‌وکار</b><small>ورود به فضای کاری و بررسی دسترسی‌ها</small></span><ArrowLeft size={15}/>
+                      <span><Building2 size={17}/></span><span><b>پنل کسب‌وکار</b><small>ورود به فضای کاری و بررسی دسترسی‌ها</small></span><ArrowLeft size={15}/>
                     </a>}
-                    {hasServiceWorkspace && <a href="/workspace/services" onClick={() => setAccountOpen(false)}>
-                      <span><Truck size={17}/></span><span><b>پنل سرویس‌دهندگان</b><small>خدمات، حمل‌ونقل و مأموریت‌ها</small></span><ArrowLeft size={15}/>
+                    {hasServiceWorkspace && (!activeRoles.includes('producer') || approvedOrganizations.length === 0) && <a href="/workspace/services" onClick={() => setAccountOpen(false)}>
+                      <span><Truck size={17}/></span><span><b>{activeRoles.includes('producer') ? 'پنل تولیدکننده' : 'پنل سرویس‌دهندگان'}</b><small>خدمات، تولید، حمل‌ونقل و مأموریت‌ها</small></span><ArrowLeft size={15}/>
                     </a>}
                   </div>}
                   <div className="header-account-links">
