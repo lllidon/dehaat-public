@@ -73,7 +73,7 @@ export class BusinessCatalogIntegrationController {
     if (collection === 'products') {
       query = query.populate('categoryId', 'name slug code').populate('brandId', 'name slug code');
     }
-    const sort = sortValue === 'newest' ? { updatedAt: -1 as const, _id: 1 as const } : { sortOrder: 1 as const, name: 1 as const, _id: 1 as const };
+    const sort: Record<string, 1 | -1> = sortValue === 'newest' ? { updatedAt: -1, _id: 1 } : { sortOrder: 1, name: 1, _id: 1 };
     const [items, total] = await Promise.all([
       query.sort(sort).skip((page - 1) * limit).limit(limit).lean().exec(),
       model.countDocuments(filter).exec(),
