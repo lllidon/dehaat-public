@@ -698,7 +698,7 @@ export class CatalogService {
   private async ensureProductSkuMigration(request: TenantRequest) {
     const db = request.tenantConnection.db;
     if (!db) throw new Error('Tenant database is not connected.');
-    const migrations = db.collection('business_migrations');
+    const migrations = db.collection<any>('business_migrations');
     const migrationId = 'product-sku-category-code-v2';
     if (await migrations.findOne({ _id: migrationId, completedAt: { $exists: true } })) return;
 
