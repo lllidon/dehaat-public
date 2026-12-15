@@ -415,7 +415,7 @@ export class CatalogService {
       : await this.normalizeProductAttributes(request, normalizedInput.attributes);
     const previousPrices = (product.prices ?? []).map((price: any) => price.toObject ? price.toObject() : price);
     const pricesChanged = normalizedInput.prices !== undefined && JSON.stringify(previousPrices) !== JSON.stringify(normalizedInput.prices);
-    const historyId = pricesChanged ? randomUUID() : null;
+    const historyId = pricesChanged ? new Types.ObjectId() : null;
     if (historyId) await request.tenantConnection.collection('product_price_history').insertOne({
       _id: historyId,
       productId: product._id,
