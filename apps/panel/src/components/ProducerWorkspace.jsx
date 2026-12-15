@@ -688,7 +688,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {movements.length ? movements.slice(0, 30).map(item => <article key={item._id}>
               <span className={'movement-type movement-' + item.movementType}>{['receipt', 'adjustment_in', 'return_in', 'opening'].includes(item.movementType) ? <ArrowDownToLine size={16}/> : <ArrowUpFromLine size={16}/>}</span>
               <div><strong>{item.productName} · {movementLabels[item.movementType] || item.movementType}</strong><small>{item.reason || '—'} {item.orderCode ? ' · سفارش ' + item.orderCode : ''}</small><small>{orderDate(item.createdAt)}</small></div>
-              <div className="movement-quantity"><b>{formatNumber(item.quantity)} {item.unitCode}</b><small>{formatNumber(item.physicalBefore)} ← {formatNumber(item.physicalAfter)} فیزیکی</small></div>
+              <div className="movement-quantity"><b>{formatNumber(item.quantity)} {item.unitCode}</b><small>{formatNumber(item.physicalBefore)} ← {formatNumber(item.physicalAfter)} فیزیکی</small><small>{formatNumber(item.reservedBefore)} ← {formatNumber(item.reservedAfter)} رزروشده</small></div>
             </article>) : <div className="producer-empty-inline"><History size={18}/> سابقه گردش انباری ثبت نشده است.</div>}
           </div>
         </section>
@@ -761,7 +761,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <span className={'wallet-state ' + (wallet?.status || 'unknown')}>{wallet?.status === 'active' ? 'فعال' : wallet?.status === 'frozen' ? 'مسدود' : wallet?.status === 'closed' ? 'بسته' : 'نامشخص'}</span>
               <small>شناسه کیف پول: {wallet?._id || '—'}</small>
               <small>واحد مالی: {wallet?.currencyCode || 'KARSA'}</small>
-              <p>ثبت و تأیید واریزها، اصلاحات مالی و تسویه سفارش‌ها فقط از مسیر مجاز هسته مالی انجام می‌شود. این صفحه مانده و گردش ثبت‌شده را نمایش می‌دهد.</p>
+              <p>سقف اعتبار توسط مدیریت مالی تعیین می‌شود. ثبت و تأیید واریزها و تسویه سفارش‌ها فقط از مسیر مجاز هسته مالی انجام می‌شود؛ این صفحه مانده، گردش حساب و درخواست برداشت را نمایش می‌دهد.</p>
             </div>
           </section>
         </div>
