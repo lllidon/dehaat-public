@@ -252,12 +252,17 @@ export class AccountUpgradeService {
     const codes = Array.isArray(approvedRequest?.details?.productCategoryCodes)
       ? [...new Set(approvedRequest.details.productCategoryCodes.map((code: unknown) => String(code).trim().toUpperCase()).filter(Boolean))]
       : [];
+    const categoryRows = codes.length
+      ? await this.categories.find({ code: { $in: codes }, archivedAt: null, isActive: true })
+          .select('code name').lean().exec()
+      : [];
     return {
       isProducer: true,
       approved: Boolean(approvedRequest && codes.length),
       requestId: approvedRequest ? String(approvedRequest._id) : null,
       version: approvedRequest?.version ?? null,
       productCategoryCodes: codes,
+      productCategories: categoryRows.map(category => ({ code: category.code, name: category.name })),
     };
   }
 
