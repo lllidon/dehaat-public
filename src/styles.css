@@ -838,3 +838,87 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
  .qualification-compact-main small{font-size:8px}
  .qualification-compact-meta small{font-size:8px}
 }
+
+
+/* Live organization directory */
+.organization-management-page .iam-alert,.provider-review-page .iam-alert{margin:0 0 14px}
+.organization-toolbar,.provider-directory-toolbar{align-items:center}
+.organization-toolbar .search,.provider-directory-toolbar .search{width:min(390px,42%)}
+.organization-toolbar .actions,.provider-directory-toolbar .actions{flex-wrap:wrap}
+.organization-filter,.provider-filter{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:10px;white-space:nowrap}
+.organization-filter select,.provider-filter select{height:38px;min-width:125px;max-width:180px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:inherit;font:inherit}
+.organization-summary-row,.provider-directory-summary{display:flex;align-items:center;justify-content:space-between;padding:11px 20px;border-bottom:1px solid var(--line);font-size:10px;color:var(--muted)}
+.organization-summary-row b,.provider-directory-summary b{color:var(--text,#29364b);font-size:12px}
+.organization-table,.provider-directory-table{min-width:900px}
+.organization-table th,.provider-directory-table th{height:46px;font-size:10px}
+.organization-table td,.provider-directory-table td{height:65px;font-size:10px}
+.organization-person,.provider-directory-person{display:flex;align-items:center;gap:9px;min-width:180px}
+.organization-person>i,.provider-directory-person>i{width:36px;height:36px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:#eaf1ff;color:#4680ff;font-style:normal}
+.organization-person>div,.provider-directory-person>div{min-width:0}
+.organization-person b,.organization-person small,.provider-directory-person b,.provider-directory-person small{display:block}
+.organization-person b,.provider-directory-person b{max-width:260px;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--text,#29364b)}
+.organization-person small,.provider-directory-person small{margin-top:4px;color:var(--muted);font-size:9px;direction:ltr;text-align:right}
+.organization-contact-sub,.provider-service-types{display:block;margin-top:4px;color:var(--muted);font-size:9px;direction:ltr;text-align:right}
+.organization-view-button,.provider-directory-view{height:31px;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:#6e91ca;font-size:10px;white-space:nowrap}
+.organization-view-button:hover,.provider-directory-view:hover{background:#edf3ff;border-color:#c8d9f7;color:#3977ed}
+.provider-category-name{display:block;font-size:10px;color:var(--text,#29364b)}
+.provider-service-types{max-width:230px;direction:rtl;text-align:right;line-height:1.7}
+.provider-directory-person{min-width:160px}
+.provider-qualification-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.provider-qualification-grid>div{display:grid;gap:5px;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--surface-muted,#f6f8fb);min-width:0}
+.provider-qualification-grid small{font-size:9px;color:var(--muted)}
+.provider-qualification-grid b{font-size:10px;line-height:1.8;overflow-wrap:anywhere}
+.provider-area-item{display:grid;gap:5px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin:7px 0}
+.provider-area-item b{font-size:10px}
+.provider-area-item span{font-size:10px}
+.provider-area-item small{font-size:9px;color:var(--muted)}
+.organization-detail-modal,.provider-directory-modal{width:min(980px,100%);max-height:calc(100vh - 40px)}
+.organization-detail-modal .order-detail-scroll,.provider-directory-modal .order-detail-scroll{overflow:auto;padding:15px 22px}
+.organization-detail-section{padding:14px 0;border-bottom:1px solid var(--line)}
+.organization-detail-section:last-child{border-bottom:0}
+.organization-detail-section h3{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:12px;color:#7295d2}
+.organization-detail-section dl{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 12px;margin:0}
+.organization-detail-section dt{font-size:10px;color:var(--muted)}
+.organization-detail-section dd{margin:0;min-width:0;overflow-wrap:anywhere;font-size:10px}
+.organization-description,.organization-rejection-note{margin:12px 0 0;padding:10px;border-radius:8px;background:var(--surface-muted,#f6f8fb);font-size:10px;line-height:1.9;white-space:pre-wrap}
+.organization-rejection-note{background:#fff5e8;color:#a67529}
+.organization-address-item{padding:10px 12px;margin:7px 0;border:1px solid var(--line);border-radius:9px}
+.organization-address-item>b{font-size:10px}
+.organization-address-item>p{margin:5px 0;font-size:10px;line-height:1.8}
+.organization-address-item>small{font-size:9px;color:var(--muted)}
+.organization-document-item{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.organization-document-item>svg{color:#7396d4;flex:0 0 auto}
+.organization-document-item>div{display:grid;gap:4px;min-width:0}
+.organization-document-item b{font-size:10px}
+.organization-document-item small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+.organization-review-reason{width:100%;min-height:78px;padding:10px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:inherit;font:inherit;font-size:10px;resize:vertical}
+.organization-review-actions,.organization-review-confirm{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:10px}
+.organization-review-confirm{padding:11px;border-radius:9px;background:var(--surface-muted,#f6f8fb)}
+.organization-review-confirm p{margin:0 auto 0 0;font-size:10px}
+.dark .organization-filter select,.dark .provider-filter select{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
+.dark .organization-summary-row b,.dark .provider-directory-summary b,.dark .organization-person b,.dark .provider-directory-person b,.dark .provider-category-name{color:#e3eaf5}
+.dark .organization-person>i,.dark .provider-directory-person>i{background:#263e60;color:#a8c6ff}
+.dark .organization-view-button,.dark .provider-directory-view{background:#1b2b40;border-color:#3a4d66;color:#a8c6ff}
+.dark .organization-view-button:hover,.dark .provider-directory-view:hover{background:#263e60;border-color:#577cb5}
+.dark .provider-qualification-grid>div,.dark .organization-description,.dark .organization-review-confirm,.dark .organization-document-item{background:#202f44;border-color:#344760}
+.dark .organization-rejection-note{background:#433722;color:#f0c77e}
+.dark .organization-review-reason{background:#17263a;border-color:#3a4d66;color:#e3eaf5}
+@media(max-width:1050px){
+ .organization-toolbar,.provider-directory-toolbar{align-items:stretch;flex-direction:column}
+ .organization-toolbar .search,.provider-directory-toolbar .search{width:100%}
+ .organization-toolbar .actions,.provider-directory-toolbar .actions{justify-content:flex-start}
+}
+@media(max-width:700px){
+ .organization-filter,.provider-filter{flex:1;align-items:stretch;flex-direction:column;min-width:calc(50% - 8px)}
+ .organization-filter select,.provider-filter select{width:100%;max-width:none}
+ .organization-toolbar .actions,.provider-directory-toolbar .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .organization-filter:last-child,.provider-filter:last-child{grid-column:1/-1}
+ .organization-summary-row,.provider-directory-summary{padding:10px 13px;gap:8px;align-items:flex-start;flex-direction:column}
+ .organization-detail-modal,.provider-directory-modal{width:100%;height:100%;max-height:100vh;border-radius:0}
+ .organization-detail-modal .order-detail-scroll,.provider-directory-modal .order-detail-scroll{padding:12px}
+ .organization-detail-section dl,.provider-detail-section dl{grid-template-columns:112px minmax(0,1fr)}
+ .provider-qualification-grid{grid-template-columns:1fr}
+ .organization-review-actions{display:grid;grid-template-columns:1fr}
+ .organization-review-actions button{width:100%}
+ .organization-review-confirm p{width:100%}
+}
