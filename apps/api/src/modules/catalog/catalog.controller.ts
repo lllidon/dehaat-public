@@ -144,6 +144,12 @@ export class CatalogController {
     return this.catalog.importCoreProduct(request, id, overrides);
   }
 
+  @Get('products/:id/price-history')
+  @RequirePermissions('catalog.read')
+  priceHistory(@Req() request: TenantRequest, @Param('id') id: string, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.catalog.listProductPriceHistory(request, id, Number(page) || 1, Number(limit) || 50);
+  }
+
   @Patch('products/:id')
   @RequirePermissions('catalog.write')
   updateProduct(@Req() request: TenantRequest, @Param('id') id: string, @Body() input: UpdateProductDto) {
