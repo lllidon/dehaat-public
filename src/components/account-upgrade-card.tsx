@@ -114,10 +114,11 @@ function splitList(value: unknown): string[] {
 type ProductCategoryOption = { _id: string; code: string; name: string; level: number; parentId?: string | null };
 function CategoryPicker({ label, categories, value, onChange }: { label: string; categories: ProductCategoryOption[]; value: unknown; onChange: (value: string) => void }) {
   const selected = splitList(value);
+  const rootCategories = categories.filter(category => category.level === 1 || !category.parentId);
   return <div className="qualification-category-picker wide">
     <span>{label} <i>*</i></span>
-    {categories.length ? <div className="qualification-category-list">
-      {categories.map(category => <label key={category._id} style={{ paddingRight: Math.max(0, category.level - 1) * 13 }}>
+    {rootCategories.length ? <div className="qualification-category-list">
+      {rootCategories.map(category => <label key={category._id}>
         <input type="checkbox" checked={selected.includes(category.code)} onChange={event => {
           const next = event.target.checked ? [...selected, category.code] : selected.filter(code => code !== category.code);
           onChange(next.join('، '));
@@ -125,7 +126,7 @@ function CategoryPicker({ label, categories, value, onChange }: { label: string;
         <span>{category.name}</span><small>{category.code}</small>
       </label>)}
     </div> : <small className="qualification-category-empty">دسته‌بندی‌ها در حال دریافت هستند یا هنوز دسته فعالی تعریف نشده است.</small>}
-    <small>می‌توانید چند دسته را هم‌زمان انتخاب کنید.</small>
+    <small>می‌توانید چند دسته اصلی را هم‌زمان انتخاب کنید.</small>
   </div>;
 }
 
