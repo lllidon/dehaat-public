@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowUpRight, BadgeCheck, ClipboardCheck, ClipboardList, Package, RefreshCw, ShieldCheck, Truck, Wrench } from 'lucide-react';
+import { ArrowLeft, ArrowUpRight, BadgeCheck, Boxes, ClipboardCheck, ClipboardList, Package, RefreshCw, ShieldCheck, Truck, Wrench } from 'lucide-react';
 
 const roleMeta = {
   producer: { title: 'تولید و عرضه محصولات', subtitle: 'محصولات، قیمت‌ها و موجودی کسب‌وکار خود را مدیریت کنید.', icon: Package },
   driver: { title: 'پنل راننده', subtitle: 'پیشنهادهای حمل، سفارش‌های جاری و وضعیت تحویل را پیگیری کنید.', icon: Truck },
   inspector: { title: 'پنل نظارت و بازرسی', subtitle: 'مأموریت‌های بازرسی و گزارش‌های میدانی را مدیریت کنید.', icon: ClipboardCheck },
+  warehouse: { title: 'پنل انبارداری و سردخانه', subtitle: 'مأموریت‌های نگهداری، آماده‌سازی و تحویل کالا را پیگیری کنید.', icon: Boxes },
   serviceProvider: { title: 'خدمات تخصصی', subtitle: 'خدمات قابل ارائه، قیمت‌گذاری و مأموریت‌های تخصصی را مدیریت کنید.', icon: Wrench },
 };
 
@@ -26,7 +27,7 @@ export default function RoleDashboard({
   const selectedRole = availableRoles.includes(activeRole) ? activeRole : availableRoles[0];
   const selectedMeta = roleMeta[selectedRole] ?? roleMeta.serviceProvider;
   const Icon = selectedMeta.icon;
-  const profileCategory = selectedRole === 'driver' ? 'transport' : selectedRole === 'inspector' ? 'inspector' : null;
+  const profileCategory = selectedRole === 'driver' ? 'transport' : selectedRole === 'inspector' ? 'inspector' : selectedRole === 'warehouse' ? 'warehouse' : null;
   const roleProfiles = profileCategory
     ? profiles.filter(profile => profile.providerCategory === profileCategory)
     : selectedRole === 'serviceProvider'
@@ -64,7 +65,7 @@ export default function RoleDashboard({
             <ShieldCheck size={26}/>
             <strong>پرونده تخصصی شما هنوز در پنل ثبت نشده است.</strong>
             <p>برای دریافت مأموریت، اطلاعات صلاحیت و محدوده فعالیت را تکمیل کنید تا پس از تأیید، درخواست‌های مرتبط به شما تخصیص داده شوند.</p>
-            <button className="primary" onClick={onOpenProfile}>تکمیل پرونده {selectedRole === 'driver' ? 'راننده' : 'بازرس'}</button>
+            <button className="primary" onClick={onOpenProfile}>تکمیل پرونده {selectedRole === 'driver' ? 'راننده' : selectedRole === 'inspector' ? 'بازرس' : 'انباردار'}</button>
           </div>
         )}
         {roleProfiles.length > 0 && roleAssignments.length === 0 && (
@@ -172,6 +173,7 @@ export default function RoleDashboard({
 
       {selectedRole === 'driver' && renderAssignments('سفارش‌های حمل و مأموریت‌های جاری', 'پیشنهادهای حمل، سفارش‌های پذیرفته‌شده و عملیات تحویل')}
       {selectedRole === 'inspector' && renderAssignments('مأموریت‌های نظارت و بازرسی', 'بازرسی‌های تخصیص‌یافته و وضعیت انجام گزارش‌ها')}
+      {selectedRole === 'warehouse' && renderAssignments('مأموریت‌های انبارداری و سردخانه', 'درخواست‌های نگهداری، آماده‌سازی و تحویل کالا')}
       {selectedRole === 'serviceProvider' && (
         <section className="panel service-entry">
           <div className="service-entry-icon"><Wrench size={28}/></div>
