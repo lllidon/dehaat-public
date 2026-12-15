@@ -207,31 +207,20 @@ export class ProducerOfferService {
     if (!operation) {
       const beforePhysical = Number(offer.physicalQuantity ?? 0);
       const beforeReserved = Number(offer.reservedQuantity ?? 0);
-      const afterPhysical = roundQuantity(beforePhysical + input.deltaPhysical);
-      const afterReserved = roundQuantity(beforeReserved + input.deltaReserved);
-      if (afterPhysical < 0 || afterReserved < 0 || afterPhysical + 0.0000001 < afterReserved) {
-        throw new ConflictException('موجودی آزاد برای انجام این گردش کافی نیست یا موجودی فیزیکی از رزرو کمتر می‌شود.');
-      }
       if (input.reservation?.kind === 'add') {
         const duplicateReservation = (offer.reservations ?? []).find(item => item.idempotencyKey === input.reservation!.idempotencyKey);
         if (duplicateReservation) {
           if (duplicateReservation.status !== 'reserved') {
             throw new ConflictException('رزرو این ردیف سفارش قبلاً آزاد یا تحویل شده است.');
           }
-          operation = {
-            idempotencyKey: input.idempotencyKey,
-            movementType: input.movementType,
-            quantity: input.quantity,
+          const duplicateOperation = {
             physicalBefore: beforePhysical,
-            physicalAfter: afterPhysical,
-            reservedBefore: beforeReserved - input.quantity,
+            physicalAfter: beforePhysical,
+            reservedBefore: roundQuantity(beforeReserved - input.quantity),
             reservedAfter: beforeReserved,
-          } as any;
+          };
           await this.movements.updateOne({ _id: movement?._id }, { $set: {
-            physicalBefore: operation.physicalBefore,
-            physicalAfter: operation.physicalAfter,
-            reservedBefore: operation.reservedBefore,
-            reservedAfter: operation.reservedAfter,
+            ...duplicateOperation,
             coreProductId: offer.coreProductId,
             productName: offer.productName,
             unitCode: offer.unitCode,
@@ -242,6 +231,11 @@ export class ProducerOfferService {
         if (beforePhysical - beforeReserved + 0.0000001 < input.quantity) {
           throw new ConflictException('موجودی آزاد محصول برای تأیید این سفارش کافی نیست.');
         }
+      }
+      const afterPhysical = roundQuantity(beforePhysical + input.deltaPhysical);
+      const afterReserved = roundQuantity(beforeReserved + input.deltaReserved);
+      if (afterPhysical < 0 || afterReserved < 0 || afterPhysical + 0.0000001 < afterReserved) {
+        throw new ConflictException('موجودی آزاد برای انجام این گردش کافی نیست یا موجودی فیزیکی از رزرو کمتر می‌شود.');
       }
       if (input.reservation?.kind === 'complete') {
         const reservation = (offer.reservations ?? []).find(item => item.idempotencyKey === input.reservation!.idempotencyKey);
