@@ -6,7 +6,7 @@ import { Model, Types } from 'mongoose';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { OrganizationRecord, OrganizationMembershipRecord, TenantRegistryRecord } from '../../infrastructure/persistence/organization.schema';
-import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, TenantStatus } from '../../domain/organization-status';
+import { MembershipStatus, OrganizationMemberRole, OrganizationStatus, OrganizationType, TenantStatus } from '../../domain/organization-status';
 import { IsMongoId, IsOptional, IsString, Length, Matches, MaxLength } from 'class-validator';
 import { CapabilityGrantRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
 
@@ -58,7 +58,7 @@ export class BusinessTenantIntegrationController {
       _id: { $in: organizationIds },
       status: OrganizationStatus.APPROVED,
       archivedAt: null,
-      type: { $in: ['company', 'sole_proprietor', 'cooperative', 'producer', 'logistics_provider'] },
+      type: { $in: [OrganizationType.COMPANY, OrganizationType.SOLE_PROPRIETOR, OrganizationType.COOPERATIVE, OrganizationType.PRODUCER, OrganizationType.LOGISTICS_PROVIDER] },
     }).select('name code type ownerUserId').lean().exec();
     const organizationById = new Map(organizations.map(item => [String(item._id), item]));
     const items = pageRows.flatMap(tenant => {
@@ -94,7 +94,7 @@ export class BusinessTenantIntegrationController {
       _id: new Types.ObjectId(organizationId),
       status: OrganizationStatus.APPROVED,
       archivedAt: null,
-      type: { $in: ['company', 'sole_proprietor', 'cooperative', 'producer', 'logistics_provider'] },
+      type: { $in: [OrganizationType.COMPANY, OrganizationType.SOLE_PROPRIETOR, OrganizationType.COOPERATIVE, OrganizationType.PRODUCER, OrganizationType.LOGISTICS_PROVIDER] },
     }).select('name code type addresses').lean().exec();
     if (!organization) throw new ForbiddenException('سازمان تأییدشده‌ای با این شناسه پیدا نشد.');
     const addresses = Array.isArray(organization.addresses) ? organization.addresses : [];
@@ -109,8 +109,8 @@ export class BusinessTenantIntegrationController {
           ...(address.city ? { city: address.city } : {}),
           ...(address.province ? { province: address.province } : {}),
           ...(address.address ? { address: address.address } : {}),
-          ...(Number.isFinite(Number(address.latitude)) ? { latitude: Number(address.latitude) } : {}),
-          ...(Number.isFinite(Number(address.longitude)) ? { longitude: Number(address.longitude) } : {}),
+          ...(address.latitude != null && Number.isFinite(Number(address.latitude)) ? { latitude: Number(address.latitude) } : {}),
+          ...(address.longitude != null && Number.isFinite(Number(address.longitude)) ? { longitude: Number(address.longitude) } : {}),
         },
       } : {}),
     };
