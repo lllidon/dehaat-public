@@ -1,4 +1,6 @@
 import { CatalogAdminController } from './presentation/http/catalog-admin.controller';
+import { BusinessCatalogIntegrationController } from './presentation/http/business-catalog-integration.controller';
+import { CoreIntegrationGuard } from '../../platform/http/guards/core-integration.guard';
 import { PanelAccessGuard } from '../identity/presentation/http/guards/panel-access.guard';
 import { IdentityModule } from '../identity/identity.module';
 import { Module } from '@nestjs/common';
@@ -33,8 +35,8 @@ import {
       { name: CategoryAttributeDefinitionRecord.name, schema: CategoryAttributeDefinitionSchema },
     ]),
   ],
-  controllers: [CatalogAdminController],
-  providers: [PanelAccessGuard],
+  controllers: [CatalogAdminController, BusinessCatalogIntegrationController],
+  providers: [PanelAccessGuard, CoreIntegrationGuard],
   exports: [MongooseModule],
 })
 export class CatalogModule {}
