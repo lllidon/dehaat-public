@@ -1,11 +1,12 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Delete, Get, Header,
+  BadRequestException, Body, Controller, Delete, Get, Header,
   NotFoundException, Param, Patch, Post, Req, UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { Model } from 'mongoose';
+import { ParseObjectIdPipe } from '../../../../platform/http/pipes/parse-object-id.pipe';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { AddressRecord } from '../../infrastructure/persistence/address.schema';
 import { CustomerRecord } from '../../infrastructure/persistence/customer.schema';
@@ -151,7 +152,7 @@ export class CustomerProfileController {
   @ApiOperation({ summary: 'Update an address owned by the authenticated customer.' })
   async updateAddress(
     @Req() request: Request,
-    @Param('id') id: string,
+    @Param('id', ParseObjectIdPipe) id: string,
     @Body() input: UpdateAddressDto,
   ) {
     const { customer } = await this.resolveCustomer(request);
@@ -194,7 +195,7 @@ export class CustomerProfileController {
   @Patch('addresses/:id/default')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Set an address as the authenticated customer default.' })
-  async setDefaultAddress(@Req() request: Request, @Param('id') id: string) {
+  async setDefaultAddress(@Req() request: Request, @Param('id', ParseObjectIdPipe) id: string) {
     const { customer } = await this.resolveCustomer(request);
     const existing = await this.addresses.exists({
       _id: id, customerId: customer._id, isActive: true, deletedAt: null,
@@ -215,7 +216,7 @@ export class CustomerProfileController {
   @Delete('addresses/:id')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Soft-delete an address owned by the authenticated customer.' })
-  async removeAddress(@Req() request: Request, @Param('id') id: string) {
+  async removeAddress(@Req() request: Request, @Param('id', ParseObjectIdPipe) id: string) {
     const { customer } = await this.resolveCustomer(request);
     const existing = await this.addresses.findOne({
       _id: id, customerId: customer._id, isActive: true, deletedAt: null,
