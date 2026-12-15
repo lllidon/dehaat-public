@@ -47,9 +47,9 @@ export default function Workspace({ token, onLogout }) {
       const producerRows = accessData?.roles?.producer
         ? await Promise.all(approvedOrganizations.filter(item => item.type === 'producer').map(async organization => {
             try {
-              const profile = await coreApi('/identity/member/producer-profiles/' + organization.id, token);
-              return { organization, profile };
-            } catch { return { organization, profile: null }; }
+              const authorization = await api('/providers/me/producer-authorization/' + organization.id, { token });
+              return { organization, authorization };
+            } catch { return { organization, authorization: null }; }
           }))
         : [];
       setProducerOrganizations(producerRows);
