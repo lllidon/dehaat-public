@@ -118,6 +118,8 @@ export default function SiteHeader() {
   };
 
   const approvedOrganizations = accountUpgrade?.organizations.filter(item => item.status === 'approved') ?? [];
+  const producerOrganizations = approvedOrganizations.filter(item => item.type === 'producer');
+  const businessOrganizations = approvedOrganizations.filter(item => item.type !== 'producer');
   const activeRoles = accountUpgrade?.activeRoles ?? [];
   const hasBusinessWorkspace = activeRoles.includes('business_owner');
   const hasServiceWorkspace = activeRoles.some(role => ['producer', 'service_provider', 'driver', 'inspector'].includes(role));
@@ -170,16 +172,16 @@ export default function SiteHeader() {
                   </div>
                   {(approvedOrganizations.length > 0 || hasBusinessWorkspace || hasServiceWorkspace) && <div className="header-account-workspaces">
                     <small>ورود به فضای کاری</small>
-                    {hasBusinessWorkspace && approvedOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={'business-' + organization.id} onClick={() => setAccountOpen(false)}>
+                    {hasBusinessWorkspace && businessOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={'business-' + organization.id} onClick={() => setAccountOpen(false)}>
                       <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>پنل کسب‌وکار؛ سفارش‌ها، فروش و انبارداری</small></span><ArrowLeft size={15}/>
                     </a>)}
-                    {activeRoles.includes('producer') && approvedOrganizations.map(organization => <a href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code) + '&providerCategory=producer'} key={'producer-' + organization.id} onClick={() => setAccountOpen(false)}>
+                    {activeRoles.includes('producer') && producerOrganizations.map(organization => <a href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code) + '&providerCategory=producer'} key={'producer-' + organization.id} onClick={() => setAccountOpen(false)}>
                       <span><Wheat size={17}/></span><span><b>{organization.name}</b><small>پنل تولیدکننده؛ پروفایل تولید و عرضه</small></span><ArrowLeft size={15}/>
                     </a>)}
-                    {hasBusinessWorkspace && approvedOrganizations.length === 0 && <a href="/workspace" onClick={() => setAccountOpen(false)}>
+                    {hasBusinessWorkspace && businessOrganizations.length === 0 && <a href="/workspace" onClick={() => setAccountOpen(false)}>
                       <span><Building2 size={17}/></span><span><b>پنل کسب‌وکار</b><small>ورود به فضای کاری و بررسی دسترسی‌ها</small></span><ArrowLeft size={15}/>
                     </a>}
-                    {hasServiceWorkspace && (!activeRoles.includes('producer') || approvedOrganizations.length === 0) && <a href="/workspace/services" onClick={() => setAccountOpen(false)}>
+                    {hasServiceWorkspace && (!activeRoles.includes('producer') || producerOrganizations.length === 0) && <a href="/workspace/services" onClick={() => setAccountOpen(false)}>
                       <span><Truck size={17}/></span><span><b>{activeRoles.includes('producer') ? 'پنل تولیدکننده' : 'پنل سرویس‌دهندگان'}</b><small>خدمات، تولید، حمل‌ونقل و مأموریت‌ها</small></span><ArrowLeft size={15}/>
                     </a>}
                   </div>}
