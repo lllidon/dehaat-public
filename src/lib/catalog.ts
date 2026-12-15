@@ -47,6 +47,7 @@ export type CatalogProduct = {
   brandId?: string | CatalogBrand | null;
   baseUnitCode: string;
   alternativeUnitCodes?: string[];
+  originCountryCode?: string;
   attributes?: CatalogAttribute[];
   physical?: {
     standardDensityKgM3?: number;
