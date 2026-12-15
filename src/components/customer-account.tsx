@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import AccountUpgradeCard from './account-upgrade-card';
 import { coreRequest, type AccountUpgradeSnapshot } from '@/lib/core-api';
+import { useStoreCart } from '@/components/store-cart-provider';
 
 type CustomerSession = {
   member: { id: string; name: string; email?: string | null; phone?: string };
@@ -21,6 +22,7 @@ type CustomerSession = {
 
 export default function CustomerAccount() {
   const router = useRouter();
+  const { resetSessionCart } = useStoreCart();
   const [session, setSession] = useState<CustomerSession | null>(null);
   const [upgrade, setUpgrade] = useState<AccountUpgradeSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,6 +62,7 @@ export default function CustomerAccount() {
     try {
       await coreRequest('/customer/auth/logout', { method: 'POST', body: '{}' });
     } finally {
+      resetSessionCart();
       router.replace('/login');
     }
   };

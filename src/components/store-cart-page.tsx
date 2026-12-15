@@ -72,7 +72,7 @@ const paymentOptions: Array<{ value: CartPaymentMethod; title: string; descripti
 
 export default function StoreCartPage() {
   const {
-    items, count, ready, deliveryMethod, paymentMethod, note,
+    items, count, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
     setQuantity, setUnit, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
   } = useStoreCart();
@@ -178,10 +178,15 @@ export default function StoreCartPage() {
                   <CheckCircle2 size={17}/>
                   <span>قیمت کالاها و هزینه حمل در این نسخه موقتاً صفر است و پس از تکمیل قیمت‌گذاری و لجستیک محاسبه خواهد شد.</span>
                 </div>
-                <button type="button" className="dehaat-cart-submit" disabled title="ثبت سفارش پس از اتصال قیمت‌گذاری، موجودی و سرویس پرداخت فعال می‌شود.">
-                  ثبت سفارش در مرحله بعد
-                </button>
-                <p className="dehaat-cart-submit-hint">انتخاب روش ارسال و پرداخت ذخیره می‌شود؛ ثبت سفارش و دریافت وجه هنوز فعال نیست.</p>
+                {syncError && <p className="dehaat-cart-submit-hint" role="alert">خطا در همگام‌سازی سبد: {syncError}</p>}
+                {!authenticated ? (
+                  <Link href="/login?returnTo=%2Fcart" className="dehaat-cart-login-link">ورود یا ثبت‌نام برای ادامه خرید <ArrowLeft size={16}/></Link>
+                ) : (
+                  <button type="button" className="dehaat-cart-submit" disabled title="صدور فاکتور پس از تکمیل قیمت‌گذاری و موجودی فعال می‌شود.">
+                    سبد خرید در حساب شما ذخیره شد
+                  </button>
+                )}
+                <p className="dehaat-cart-submit-hint">ثبت فاکتور و دریافت وجه پس از تکمیل قیمت‌گذاری، موجودی و سرویس پرداخت فعال خواهد شد.</p>
                 <div className="dehaat-cart-selection-summary"><span>روش تحویل: {deliveryLabel}</span><span>روش پرداخت: {paymentLabel}</span></div>
               </section>
             </aside>

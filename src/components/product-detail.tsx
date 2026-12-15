@@ -94,7 +94,7 @@ export default function ProductDetailView({
   const [variantId, setVariantId] = useState('');
   const [unitCode, setUnitCode] = useState(product.baseUnitCode);
   const [added, setAdded] = useState(false);
-  const { addItem } = useStoreCart();
+  const { addItem, ready } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
   const unitOptions = [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))];
@@ -138,7 +138,7 @@ export default function ProductDetailView({
             </div>
 
             <div className="store-detail-actions">
-              <button type="button" className="store-detail-primary-action" onClick={() => { addItem(selected, unitCode); setAdded(true); }}><ShoppingCart size={17}/> افزودن به سبد خرید</button>
+              <button type="button" className="store-detail-primary-action" disabled={!ready} onClick={() => { addItem(selected, unitCode); setAdded(true); }}><ShoppingCart size={17}/> افزودن به سبد خرید</button>
               {added && <Link className="store-detail-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد خرید <ArrowLeft size={15}/></Link>}
               <span><ShieldCheck size={16}/> قیمت و موجودی این محصول تا تکمیل اتصال عرضه‌کنندگان موقتاً صفر است.</span>
             </div>

@@ -505,3 +505,6 @@
  .dehaat-cart-panel-heading{align-items:flex-start}
  .dehaat-cart-panel-heading h2{font-size:13px}
 }
+
+.dehaat-cart-login-link{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:43px;margin-top:13px;padding:10px 12px;border-radius:9px;background:#28553e;color:#fff!important;font-size:11px;font-weight:850}
+.dehaat-cart-login-link:hover{background:#1e4531}

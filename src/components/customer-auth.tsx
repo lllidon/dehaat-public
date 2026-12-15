@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { useStoreCart } from '@/components/store-cart-provider';
 import {
   ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, LoaderCircle, LockKeyhole,
   Mail, Phone, ShieldCheck, UserRound, UserRoundPlus, XCircle,
@@ -40,6 +41,7 @@ function getSafeReturnTo() {
 
 export default function CustomerAuth() {
   const router = useRouter();
+  const { syncWithAccount } = useStoreCart();
   const [mode, setMode] = useState<Mode>('login');
   const [method, setMethod] = useState<LoginMethod>('password');
   const [firstName, setFirstName] = useState('');
