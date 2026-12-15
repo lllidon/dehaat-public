@@ -1,12 +1,71 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, Boxes, Check, Package, RefreshCw, Save,
-  Search, ShieldCheck, Warehouse, CircleDollarSign,
+  AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote,
+  Boxes, Check, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
+  Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal,
+  Truck, Wallet, Warehouse, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 
-const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR');
+const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 3 });
+const formatMoney = (value, currency = 'IRR') => Number(value ?? 0).toLocaleString('fa-IR') + ' ' + currency;
 const normalizeCode = value => String(value ?? '').trim().toUpperCase();
+const makeIdempotencyKey = prefix => prefix + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 10);
+
+const orderStatusLabels = {
+  pending_acceptance: 'در انتظار تأیید فروشنده',
+  accepted: 'تأیید شده',
+  rejected: 'رد شده',
+  preparing: 'در حال آماده‌سازی',
+  ready_for_dispatch: 'آماده تحویل به راننده',
+  in_fulfillment: 'در مسیر تحویل',
+  partially_delivered: 'تحویل بخشی از سفارش',
+  delivered: 'تحویل شده',
+  cancelled: 'لغو شده',
+  return_requested: 'درخواست مرجوعی',
+  returned: 'مرجوع شده',
+  closed: 'بسته شده',
+};
+const paymentStatusLabels = {
+  pending: 'در انتظار پرداخت',
+  authorized: 'تأیید اولیه پرداخت',
+  partially_paid: 'پرداخت جزئی',
+  paid: 'پرداخت‌شده',
+  failed: 'پرداخت ناموفق',
+  cancelled: 'پرداخت لغوشده',
+  partially_refunded: 'بازپرداخت جزئی',
+  refunded: 'بازپرداخت‌شده',
+};
+const shipmentStatusLabels = {
+  not_ready: 'آماده ارسال نیست',
+  ready: 'آماده ارسال',
+  assigned: 'راننده تخصیص‌یافته',
+  picked_up: 'تحویل راننده شده',
+  in_transit: 'در مسیر',
+  partially_delivered: 'تحویل جزئی',
+  delivered: 'تحویل نهایی',
+  failed: 'ارسال ناموفق',
+  cancelled: 'ارسال لغوشده',
+  returned: 'مرجوع شده',
+};
+const movementLabels = {
+  opening: 'موجودی افتتاحیه',
+  receipt: 'ورود کالا',
+  adjustment_in: 'اصلاح افزایشی',
+  adjustment_out: 'اصلاح کاهشی',
+  damage: 'ضایعات و کسری',
+  return_in: 'ورود کالای مرجوعی',
+  order_reservation: 'رزرو سفارش',
+  reservation_release: 'آزادسازی رزرو',
+  order_dispatch: 'تحویل به راننده',
+};
+const movementOptions = [
+  ['receipt', 'ورود کالا به انبار'],
+  ['adjustment_in', 'اصلاح افزایشی موجودی'],
+  ['adjustment_out', 'اصلاح کاهشی موجودی'],
+  ['damage', 'ثبت ضایعات یا کسری'],
+  ['return_in', 'ورود کالای مرجوعی'],
+];
 
 function productsForCategory(categories, products, categoryCode) {
   const selected = categories.find(item => normalizeCode(item.code) === normalizeCode(categoryCode));
@@ -23,21 +82,48 @@ function productsForCategory(categories, products, categoryCode) {
   );
 }
 
+function orderBuyer(order) {
+  const snapshot = order?.buyerSnapshot ?? {};
+  return snapshot.displayName || snapshot.name || snapshot.fullName || snapshot.organizationName || snapshot.phone || 'مشتری بازارگاه';
+}
+
+function orderDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('fa-IR');
+}
+
 export default function ProducerWorkspace({ token, organization, onBack, onLogout }) {
   const organizationId = organization?.id;
   const [catalog, setCatalog] = useState({ categories: [], products: [], productCategoryCodes: [] });
   const [offers, setOffers] = useState([]);
+  const [orders, setOrders] = useState([]);
+  const [wallet, setWallet] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [priceBatches, setPriceBatches] = useState([]);
   const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '' });
   const [productSearch, setProductSearch] = useState('');
+  const [activeTab, setActiveTab] = useState('overview');
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [warnings, setWarnings] = useState([]);
+  const [orderFilter, setOrderFilter] = useState('all');
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [priceFactor, setPriceFactor] = useState('1.05');
+  const [priceApplying, setPriceApplying] = useState(false);
+  const [movementForm, setMovementForm] = useState({ coreProductId: '', movementType: 'receipt', quantity: '', reason: '' });
+  const [movementSaving, setMovementSaving] = useState(false);
+  const [withdrawalForm, setWithdrawalForm] = useState({ amountMinor: '', destination: '', customerNote: '' });
+  const [withdrawalSaving, setWithdrawalSaving] = useState(false);
 
   async function load() {
     if (!organizationId) return;
     setCatalogLoading(true);
     setError('');
+    setWarnings([]);
     try {
       const [catalogData, offerData] = await Promise.all([
         api('/producer-offers/me/catalog?organizationId=' + encodeURIComponent(organizationId), { token }),
@@ -65,6 +151,43 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           physicalQuantity: existing ? String(existing.physicalQuantity) : (product?.id === current.coreProductId ? current.physicalQuantity : ''),
         };
       });
+
+      const extra = await Promise.allSettled([
+        api('/producer-offers/me/orders?organizationId=' + encodeURIComponent(organizationId), { token }),
+        api('/producer-offers/me/wallet/transactions?organizationId=' + encodeURIComponent(organizationId), { token }),
+        api('/producer-offers/me/prices/batches?organizationId=' + encodeURIComponent(organizationId), { token }),
+      ]);
+      const nextWarnings = [];
+      if (extra[0].status === 'fulfilled') {
+        const rows = Array.isArray(extra[0].value?.items) ? extra[0].value.items : [];
+        setOrders(rows);
+      } else {
+        setOrders([]);
+        nextWarnings.push('دریافت سفارش‌های بازارگاه ناموفق بود: ' + (extra[0].reason?.message || 'خطای ارتباط'));
+      }
+      if (extra[1].status === 'fulfilled') {
+        setWallet(extra[1].value?.wallet ?? null);
+        setTransactions(Array.isArray(extra[1].value?.transactions) ? extra[1].value.transactions : []);
+      } else {
+        setWallet(null);
+        setTransactions([]);
+        nextWarnings.push('دریافت کیف پول و گردش حساب ناموفق بود: ' + (extra[1].reason?.message || 'خطای ارتباط'));
+      }
+      if (extra[2].status === 'fulfilled') {
+        setPriceBatches(Array.isArray(extra[2].value) ? extra[2].value : []);
+      } else {
+        setPriceBatches([]);
+        nextWarnings.push('دریافت سوابق قیمت‌گذاری گروهی ناموفق بود.');
+      }
+
+      try {
+        const history = await api('/producer-offers/me/inventory/movements?organizationId=' + encodeURIComponent(organizationId) + '&limit=100', { token });
+        setMovements(Array.isArray(history) ? history : []);
+      } catch (reason) {
+        setMovements([]);
+        nextWarnings.push('دریافت سوابق گردش انبار ناموفق بود: ' + (reason.message || 'خطای ارتباط'));
+      }
+      setWarnings(nextWarnings);
     } catch (reason) {
       setError(reason.message || 'دریافت کاتالوگ و موجودی تولیدکننده ناموفق بود.');
     } finally {
@@ -88,8 +211,21 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   }, [visibleProducts, productSearch]);
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
+  const selectedOffer = offers.find(item => item.coreProductId === form.coreProductId) ?? null;
   const registeredCount = offers.length;
   const stockedOfferCount = offers.filter(item => Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)) > 0).length;
+  const pendingOrders = orders.filter(row => row.meta?.orderStatus === 'pending_acceptance');
+  const activeOrders = orders.filter(row => ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(row.meta?.orderStatus));
+  const availableBalance = Number(wallet?.availableMinor ?? 0);
+  const reservedBalance = Number(wallet?.reservedMinor ?? 0);
+  const zeroStockCount = offers.filter(item => Number(item.physicalQuantity) - Number(item.reservedQuantity) <= 0).length;
+  const filteredOrders = orders.filter(row => orderFilter === 'all' || (orderFilter === 'pending' ? row.meta?.orderStatus === 'pending_acceptance' : orderFilter === 'active' ? ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(row.meta?.orderStatus) : ['delivered', 'rejected', 'cancelled', 'closed'].includes(row.meta?.orderStatus)));
+  const priceFactorNumber = Number(priceFactor);
+  const priceFactorValid = Number.isFinite(priceFactorNumber) && priceFactorNumber >= 0.1 && priceFactorNumber <= 5;
+  const pricePreview = offers.slice(0, 5).map(offer => ({
+    ...offer,
+    nextPrice: priceFactorValid ? Math.ceil(Number(offer.priceAmount) * priceFactorNumber) : null,
+  }));
 
   function chooseProduct(coreProductId) {
     const existing = offers.find(item => item.coreProductId === coreProductId);
@@ -123,6 +259,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       priceAmount: String(offer.priceAmount),
       physicalQuantity: String(offer.physicalQuantity),
     });
+    setActiveTab('products');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -140,6 +277,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       setError('موجودی فیزیکی را به‌درستی وارد کنید.');
       return;
     }
+    if (selectedOffer && Math.abs(Number(selectedOffer.physicalQuantity) - Number(form.physicalQuantity)) > 0.000001) {
+      setError('برای تغییر موجودی از تب «انبار» و ثبت گردش موجودی استفاده کنید.');
+      return;
+    }
     setSaving(true);
     setError('');
     setMessage('');
@@ -154,155 +295,554 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           physicalQuantity: Number(form.physicalQuantity),
         },
       });
-      setMessage('قیمت و موجودی محصول با موفقیت ذخیره شد.');
+      setMessage('قیمت عرضه محصول با موفقیت ذخیره شد.');
       await load();
     } catch (reason) {
-      setError(reason.message || 'ذخیره قیمت و موجودی محصول ناموفق بود.');
+      setError(reason.message || 'ذخیره قیمت محصول ناموفق بود.');
     } finally {
       setSaving(false);
     }
   }
 
+  async function openOrder(orderCode) {
+    setError('');
+    try {
+      const detail = await api('/producer-offers/me/orders/' + encodeURIComponent(orderCode) + '?organizationId=' + encodeURIComponent(organizationId), { token });
+      setSelectedOrder(detail);
+    } catch (reason) {
+      setError(reason.message || 'دریافت جزئیات سفارش ناموفق بود.');
+    }
+  }
+
+  async function changeOrderStatus(orderCode, toStatus) {
+    setSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      await api('/producer-offers/me/orders/' + encodeURIComponent(orderCode) + '/status', {
+        token,
+        method: 'POST',
+        body: {
+          organizationId,
+          toStatus,
+          idempotencyKey: makeIdempotencyKey('dehaat-service:order:' + orderCode + ':' + toStatus),
+        },
+      });
+      setMessage('وضعیت سفارش به‌روزرسانی شد.');
+      setSelectedOrder(null);
+      await load();
+    } catch (reason) {
+      setError(reason.message || 'تغییر وضعیت سفارش ناموفق بود.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveMovement(event) {
+    event.preventDefault();
+    const quantity = Number(movementForm.quantity);
+    if (!movementForm.coreProductId || !Number.isFinite(quantity) || quantity <= 0 || !movementForm.reason.trim()) {
+      setError('محصول، مقدار مثبت و علت گردش انبار را تکمیل کنید.');
+      return;
+    }
+    setMovementSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      await api('/producer-offers/me/inventory/movements', {
+        token,
+        method: 'POST',
+        body: {
+          organizationId,
+          coreProductId: movementForm.coreProductId,
+          movementType: movementForm.movementType,
+          quantity,
+          reason: movementForm.reason.trim(),
+          idempotencyKey: makeIdempotencyKey('dehaat-service:stock'),
+        },
+      });
+      setMovementForm(current => ({ ...current, quantity: '', reason: '' }));
+      setMessage('گردش انبار ثبت و موجودی به‌روزرسانی شد.');
+      await load();
+    } catch (reason) {
+      setError(reason.message || 'ثبت گردش انبار ناموفق بود.');
+    } finally {
+      setMovementSaving(false);
+    }
+  }
+
+  async function applyPriceMultiplier(event) {
+    event.preventDefault();
+    if (!priceFactorValid || !offers.length) {
+      setError('ضریب قیمت باید بین ۰٫۱ تا ۵ باشد و حداقل یک عرضه فعال وجود داشته باشد.');
+      return;
+    }
+    const factorBps = Math.round(priceFactorNumber * 10000);
+    setPriceApplying(true);
+    setError('');
+    setMessage('');
+    try {
+      const result = await api('/producer-offers/me/prices/multiplier', {
+        token,
+        method: 'POST',
+        body: {
+          organizationId,
+          factorBps,
+          idempotencyKey: makeIdempotencyKey('dehaat-service:price-batch'),
+        },
+      });
+      setMessage('قیمت ' + formatNumber(result?.affectedCount ?? offers.length) + ' محصول با ضریب ' + priceFactorNumber.toLocaleString('fa-IR') + ' به‌روزرسانی شد. قیمت‌ها رو به بالا گرد شده‌اند.');
+      await load();
+    } catch (reason) {
+      setError(reason.message || 'اعمال ضریب قیمت‌گذاری ناموفق بود.');
+    } finally {
+      setPriceApplying(false);
+    }
+  }
+
+  async function requestWithdrawal(event) {
+    event.preventDefault();
+    const amountMinor = Number(withdrawalForm.amountMinor);
+    if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
+      setError('مبلغ برداشت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+      return;
+    }
+    if (!withdrawalForm.destination.trim()) {
+      setError('شناسه مقصد تسویه را وارد کنید؛ اطلاعات کامل کارت بانکی را وارد نکنید.');
+      return;
+    }
+    setWithdrawalSaving(true);
+    setError('');
+    setMessage('');
+    try {
+      await api('/producer-offers/me/wallet/withdrawals', {
+        token,
+        method: 'POST',
+        body: {
+          organizationId,
+          amountMinor,
+          destination: withdrawalForm.destination.trim(),
+          customerNote: withdrawalForm.customerNote.trim(),
+          idempotencyKey: makeIdempotencyKey('dehaat-service:withdrawal'),
+        },
+      });
+      setWithdrawalForm({ amountMinor: '', destination: '', customerNote: '' });
+      setMessage('درخواست برداشت ثبت شد؛ مبلغ تا بررسی مالی در موجودی رزروشده قرار می‌گیرد.');
+      await load();
+    } catch (reason) {
+      setError(reason.message || 'ثبت درخواست برداشت ناموفق بود.');
+    } finally {
+      setWithdrawalSaving(false);
+    }
+  }
+
+  const tabs = [
+    { id: 'overview', label: 'نمای کلی', icon: BadgeCheck },
+    { id: 'orders', label: 'سفارش‌ها', icon: ClipboardList, count: orders.length },
+    { id: 'inventory', label: 'انبار', icon: Warehouse, count: zeroStockCount },
+    { id: 'pricing', label: 'قیمت‌گذاری', icon: SlidersHorizontal },
+    { id: 'finance', label: 'اعتبار و حساب', icon: Wallet },
+    { id: 'products', label: 'محصولات و عرضه', icon: Package, count: offers.length },
+  ];
+
   return (
     <main className="workspace producer-workspace">
       <header className="topbar">
-        <div className="brand"><span className="brand-icon"><Package size={20}/></span><div><strong>دهات</strong><small>فضای مستقل تولیدکنندگان</small></div></div>
+        <div className="brand"><span className="brand-icon"><Package size={20}/></span><div><strong>دهات</strong><small>مرکز عملیات تولیدکنندگان</small></div></div>
         <div className="top-actions">
           <button className="portal-home" onClick={onBack}><ArrowRight size={16}/> محیط‌های کاری مجاز</button>
-          <button className="ghost" onClick={load} disabled={catalogLoading || saving} title="بروزرسانی"><RefreshCw size={17}/></button>
+          <button className="ghost" onClick={load} disabled={catalogLoading || saving || movementSaving} title="بروزرسانی"><RefreshCw size={17}/></button>
           <button className="ghost" onClick={onLogout} title="خروج">خروج</button>
         </div>
       </header>
 
-      <section className="producer-workspace-hero">
+      <section className="producer-workspace-hero producer-operations-hero">
         <div>
-          <span className="eyebrow">PRODUCER WORKSPACE</span>
-          <h1>مدیریت محصولات، قیمت و موجودی</h1>
-          <p>{organization?.name || 'سازمان تولیدکننده'} · کد سازمان: {organization?.code || '—'}</p>
+          <span className="eyebrow">DEHAAT · PRODUCER OPERATIONS</span>
+          <h1>مرکز عملیات تولیدکننده</h1>
+          <p>{organization?.name || 'سازمان تولیدکننده'} · کد سازمان: {organization?.code || '—'} · سفارش، انبار، قیمت و امور مالی در یک محیط</p>
         </div>
         <div className="producer-workspace-icon"><Boxes size={34}/></div>
       </section>
 
-      <div className="producer-overview-stats">
-        <article><span className="producer-stat-icon"><ShieldCheck size={18}/></span><div><strong>{formatNumber(catalog.categories.filter(item => item.approved).length)}</strong><small>دسته‌بندی مجاز</small></div></article>
-        <article><span className="producer-stat-icon"><Package size={18}/></span><div><strong>{formatNumber(catalog.products.length)}</strong><small>محصول مرجع قابل عرضه</small></div></article>
-        <article><span className="producer-stat-icon"><Warehouse size={18}/></span><div><strong>{formatNumber(registeredCount)}</strong><small>عرضه ثبت‌شده</small></div></article>
-        <article><span className="producer-stat-icon"><Boxes size={18}/></span><div><strong>{formatNumber(stockedOfferCount)}</strong><small>محصول دارای موجودی آزاد</small></div></article>
+      <div className="producer-overview-stats producer-operations-stats">
+        <article><span className="producer-stat-icon"><ClipboardList size={18}/></span><div><strong>{formatNumber(orders.length)}</strong><small>کل سفارش‌های بازارگاه</small></div></article>
+        <article><span className="producer-stat-icon"><Clock3 size={18}/></span><div><strong>{formatNumber(pendingOrders.length)}</strong><small>در انتظار تأیید</small></div></article>
+        <article><span className="producer-stat-icon"><Warehouse size={18}/></span><div><strong>{formatNumber(stockedOfferCount)}</strong><small>محصول دارای موجودی آزاد</small></div></article>
+        <article><span className="producer-stat-icon"><Wallet size={18}/></span><div><strong>{formatNumber(availableBalance)}</strong><small>اعتبار آزاد · KARSA</small></div></article>
       </div>
+
+      <nav className="producer-operations-tabs" aria-label="بخش‌های مدیریت تولیدکننده">
+        {tabs.map(tab => {
+          const Icon = tab.icon;
+          return <button key={tab.id} className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>
+            <Icon size={17}/><span>{tab.label}</span>
+            {tab.count !== undefined && <b>{formatNumber(tab.count)}</b>}
+          </button>;
+        })}
+      </nav>
 
       {error && <div className="alert producer-feedback"><span>{error}</span><button type="button" onClick={() => setError('')}>بستن</button></div>}
       {message && <div className="notice producer-feedback"><span>{message}</span><button type="button" onClick={() => setMessage('')}>بستن</button></div>}
+      {warnings.map((warning, index) => <div className="producer-warning" key={index}><AlertTriangle size={16}/><span>{warning}</span></div>)}
 
-      <section className="panel producer-categories-panel">
-        <div className="section-title">
-          <div><h2>دسته‌بندی‌های مجاز عرضه</h2><p>دسته‌بندی‌های تأییدشده و تمام زیرشاخه‌های آن‌ها برای انتخاب محصول در دسترس هستند.</p></div>
-          <ShieldCheck size={21}/>
+      {activeTab === 'overview' && <>
+        <div className="producer-operations-shortcuts">
+          <button onClick={() => setActiveTab('orders')}><span><ClipboardList size={21}/></span><strong>پیگیری سفارش‌ها</strong><small>{formatNumber(pendingOrders.length)} سفارش منتظر اقدام</small><ChevronLeft size={17}/></button>
+          <button onClick={() => setActiveTab('inventory')}><span><Warehouse size={21}/></span><strong>مدیریت انبار</strong><small>{formatNumber(zeroStockCount)} محصول بدون موجودی آزاد</small><ChevronLeft size={17}/></button>
+          <button onClick={() => setActiveTab('pricing')}><span><CircleDollarSign size={21}/></span><strong>تغییر گروهی قیمت</strong><small>اعمال ضریب روی همه عرضه‌ها</small><ChevronLeft size={17}/></button>
+          <button onClick={() => setActiveTab('finance')}><span><Wallet size={21}/></span><strong>اعتبار و گردش حساب</strong><small>{formatMoney(availableBalance, 'KARSA')} موجودی آزاد</small><ChevronLeft size={17}/></button>
         </div>
-        <div className="producer-category-chips">
-          {catalog.categories.filter(category => category.approved).map(category => <span key={category.code}>{category.name}<small>{category.code}</small></span>)}
-          {!catalog.categories.length && <p className="empty">{catalogLoading ? 'در حال دریافت دسته‌بندی‌ها...' : 'دسته‌بندی مجاز فعالی در کاتالوگ مرکزی پیدا نشد.'}</p>}
-        </div>
-      </section>
 
-      <div className="producer-workspace-grid">
-        <section className="panel producer-offer-form-panel">
-          <div className="section-title">
-            <div><h2>ثبت یا ویرایش عرضه محصول</h2><p>محصول مرجع را انتخاب کنید و قیمت و موجودی فیزیکی را ثبت کنید.</p></div>
-            <Package size={21}/>
+        <div className="producer-overview-grid">
+          <section className="panel producer-overview-panel">
+            <div className="section-title"><div><h2>سفارش‌های نیازمند اقدام</h2><p>سفارش‌هایی که هنوز تأیید اولیه نشده‌اند.</p></div><ClipboardList size={20}/></div>
+            {pendingOrders.length ? pendingOrders.slice(0, 5).map(row => {
+              const order = row.order ?? {};
+              return <article className="producer-mini-order" key={order.orderCode}>
+                <div><strong>{order.orderCode}</strong><small>{orderBuyer(order)} · {orderDate(order.placedAt)}</small></div>
+                <span>{formatMoney(order.sellerSubtotalMinor, order.currencyCode)}</span>
+                <button className="secondary small" onClick={() => { setActiveTab('orders'); openOrder(order.orderCode); }}>بررسی سفارش</button>
+              </article>;
+            }) : <div className="producer-empty-inline"><Check size={19}/><span>سفارش تأییدنشده‌ای وجود ندارد.</span></div>}
+          </section>
+          <section className="panel producer-overview-panel">
+            <div className="section-title"><div><h2>وضعیت انبار</h2><p>خلاصه موجودی فیزیکی، رزرو و موجودی آزاد.</p></div><Warehouse size={20}/></div>
+            {offers.slice(0, 5).map(offer => {
+              const available = Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity));
+              return <div className="producer-stock-summary" key={offer._id}>
+                <div><strong>{offer.productName}</strong><small>{offer.unitCode} · {formatNumber(available)} آزاد</small></div>
+                <div className="producer-stock-bar"><i style={{ width: Math.min(100, Number(offer.physicalQuantity) ? available / Number(offer.physicalQuantity) * 100 : 0) + '%' }}/></div>
+              </div>;
+            })}
+            {!offers.length && <div className="producer-empty-inline"><Package size={19}/><span>هنوز محصولی برای عرضه ثبت نشده است.</span></div>}
+          </section>
+        </div>
+
+        <section className="panel producer-workflow-note producer-inventory-rule">
+          <ShieldCheck size={19}/>
+          <span>قاعده انبار دهات: تأیید سفارش، موجودی را رزرو می‌کند؛ با ثبت تحویل به راننده، موجودی فیزیکی کسر می‌شود. در صورت لغو قبل از تحویل، رزرو آزاد خواهد شد.</span>
+        </section>
+      </>}
+
+      {activeTab === 'orders' && <>
+        <section className="panel producer-section-panel">
+          <div className="section-title"><div><h2>سفارش‌های دریافتی بازارگاه</h2><p>سفارش‌های متعلق به همین سازمان از هسته مرکزی دریافت می‌شوند؛ وضعیت مالی و حمل مستقل نمایش داده می‌شود.</p></div><ClipboardList size={21}/></div>
+          <div className="producer-filter-row">
+            <label><Search size={16}/><select value={orderFilter} onChange={event => setOrderFilter(event.target.value)}>
+              <option value="all">همه سفارش‌ها</option><option value="pending">در انتظار تأیید</option><option value="active">در حال انجام</option><option value="closed">تکمیل‌شده و بسته</option>
+            </select></label>
+            <span>{formatNumber(filteredOrders.length)} سفارش</span>
           </div>
-          <form className="producer-offer-form producer-offer-form-enhanced" onSubmit={save}>
-            <label>دسته‌بندی مجاز
-              <select value={form.categoryCode} onChange={event => chooseCategory(event.target.value)} disabled={catalogLoading || !catalog.categories.length}>
-                <option value="">انتخاب دسته‌بندی</option>
-                {catalog.categories.map(category => <option key={category.code} value={category.code}>{'　'.repeat(Math.max(0, category.level - 1))}{category.name}</option>)}
-              </select>
-            </label>
-
-            <div className="producer-product-picker">
-              <div className="producer-product-picker-heading">
-                <div><strong>انتخاب محصول از کاتالوگ دهات</strong><small>{selectedCategory ? `محصولات دسته «${selectedCategory.name}» و زیرشاخه‌ها` : 'ابتدا دسته‌بندی را انتخاب کنید'}</small></div>
-                <span>{formatNumber(visibleProducts.length)} محصول</span>
-              </div>
-              <label className="producer-product-search">
-                <Search size={17}/>
-                <input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="جستجو در نام یا کد محصول..." disabled={!visibleProducts.length}/>
-              </label>
-              {catalogLoading ? (
-                <div className="producer-product-empty"><RefreshCw size={22}/><strong>در حال دریافت محصولات...</strong><small>کاتالوگ مرکزی دهات در حال بارگذاری است.</small></div>
-              ) : filteredProducts.length ? (
-                <div className="producer-product-grid">
-                  {filteredProducts.map(product => {
-                    const active = product.id === form.coreProductId;
-                    return (
-                      <button type="button" key={product.id} className={`producer-product-card${active ? ' selected' : ''}`} onClick={() => chooseProduct(product.id)}>
-                        <span className="producer-product-image">
-                          <Package size={25}/>
-                          {product.imageUrl && <img src={product.imageUrl} alt="" onError={event => { event.currentTarget.style.display = 'none'; }}/>}
-                          {active && <i><Check size={14}/></i>}
-                        </span>
-                        <span className="producer-product-info"><strong>{product.name}</strong><small>{product.categoryName || 'دسته‌بندی محصول'}</small></span>
-                        <span className="producer-product-meta"><small>{product.sku || 'بدون کد کالا'}</small><b>{product.baseUnitCode || 'واحد نامشخص'}</b></span>
-                      </button>
-                    );
-                  })}
+          {filteredOrders.length ? <div className="producer-order-list">
+            {filteredOrders.map(row => {
+              const order = row.order ?? {};
+              const meta = row.meta ?? {};
+              const code = order.orderCode;
+              const status = meta.orderStatus ?? 'pending_acceptance';
+              return <article className="producer-order-card" key={code}>
+                <div className="producer-order-card-head">
+                  <div><strong>{code}</strong><small>{orderBuyer(order)} · {orderDate(order.placedAt)}</small></div>
+                  <span className={'producer-order-status status-' + status}>{orderStatusLabels[status] || status}</span>
                 </div>
-              ) : (
-                <div className="producer-product-empty">
-                  <Package size={25}/>
-                  <strong>{visibleProducts.length && productSearch ? 'محصولی با این عبارت پیدا نشد' : 'محصولی برای این دسته‌بندی ثبت نشده است'}</strong>
-                  <small>{visibleProducts.length && productSearch ? 'عبارت جستجو را تغییر دهید.' : 'محصولات منتشرشده در دسته‌بندی انتخابی و زیرشاخه‌های آن نمایش داده می‌شوند. اگر فهرست خالی است، محصول مرجع باید در کاتالوگ مرکزی دهات منتشر شده باشد.'}</small>
+                <div className="producer-order-facts">
+                  <div><small>مبلغ فروشنده</small><strong>{formatMoney(order.sellerSubtotalMinor, order.currencyCode)}</strong></div>
+                  <div><small>تعداد ردیف</small><strong>{formatNumber(row.items?.length ?? order.itemsCount)}</strong></div>
+                  <div><small>پرداخت</small><strong>{paymentStatusLabels[meta.paymentStatus] || meta.paymentStatus || '—'}</strong></div>
+                  <div><small>ارسال</small><strong>{shipmentStatusLabels[meta.shipmentStatus] || meta.shipmentStatus || '—'}</strong></div>
                 </div>
-              )}
-            </div>
-
-            {selectedProduct && (
-              <div className="producer-selected-product producer-selected-product-enhanced">
-                <span className="producer-selected-product-icon"><Check size={17}/></span>
-                <div><small>محصول انتخاب‌شده</small><strong>{selectedProduct.name}</strong><span>{selectedProduct.sku} · واحد پایه: {selectedProduct.baseUnitCode || 'تعریف نشده'}</span></div>
-              </div>
-            )}
-
-            <div className="producer-price-stock-grid">
-              <label><span><CircleDollarSign size={15}/> قیمت هر واحد (ریال)</span>
-                <div className="producer-input-with-unit"><input required type="number" min="1" step="1" value={form.priceAmount} onChange={event => setForm(current => ({ ...current, priceAmount: event.target.value }))} placeholder="مثلاً 1250000"/><small>ریال</small></div>
-              </label>
-              <label><span><Warehouse size={15}/> موجودی فیزیکی</span>
-                <div className="producer-input-with-unit"><input required type="number" min="0" step="0.000001" value={form.physicalQuantity} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
-              </label>
-            </div>
-            <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || form.physicalQuantity === ''}>
-              <Save size={17}/>{saving ? 'در حال ذخیره...' : 'ذخیره قیمت و موجودی'}
-            </button>
-          </form>
-          {!catalogLoading && !catalog.products.length && <p className="producer-catalog-hint">در دسته‌بندی‌های مجاز، محصول منتشرشده‌ای در کاتالوگ مرکزی وجود ندارد. ابتدا محصول مرجع باید در کاتالوگ دهات تعریف و منتشر شود.</p>}
+                <div className="producer-order-card-foot">
+                  <button className="secondary small" onClick={() => openOrder(code)}><Eye size={14}/> جزئیات و پیگیری</button>
+                  {status === 'pending_acceptance' && <>
+                    <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'accepted')}><Check size={14}/> تأیید و رزرو موجودی</button>
+                    <button className="danger small" disabled={saving} onClick={() => changeOrderStatus(code, 'rejected')}><X size={14}/> رد سفارش</button>
+                  </>}
+                  {status === 'accepted' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'preparing')}>شروع آماده‌سازی</button>}
+                  {status === 'preparing' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'ready_for_dispatch')}><Truck size={14}/> آماده تحویل به راننده</button>}
+                  {status === 'ready_for_dispatch' && <span className="producer-awaiting-driver"><Truck size={14}/> در انتظار دریافت راننده</span>}
+                </div>
+              </article>;
+            })}
+          </div> : <div className="producer-empty-offers"><ClipboardList size={28}/><strong>سفارشی در این فیلتر وجود ندارد</strong><p>با ثبت سفارش جدید در بازارگاه، سفارش‌های مربوط به این سازمان در همین بخش نمایش داده می‌شوند.</p></div>}
         </section>
 
-        <section className="panel producer-offers-panel">
-          <div className="section-title"><div><h2>محصولات و موجودی ثبت‌شده</h2><p>{formatNumber(offers.length)} عرضه ثبت‌شده برای این سازمان</p></div><Boxes size={21}/></div>
-          {offers.length ? (
-            <div className="producer-offers-table-wrap">
-              <table className="producer-offers-table">
-                <thead><tr><th>محصول</th><th>قیمت واحد (ریال)</th><th>موجودی فیزیکی</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
+        {selectedOrder && <section className="panel producer-order-detail">
+          <div className="section-title"><div><h2>جزئیات سفارش {selectedOrder.order?.orderCode}</h2><p>سوابق تغییر وضعیت و ردیف‌های سفارش</p></div><button className="secondary small" onClick={() => setSelectedOrder(null)}><X size={15}/> بستن</button></div>
+          <div className="producer-order-detail-summary">
+            <span>وضعیت سفارش: <b>{orderStatusLabels[selectedOrder.meta?.orderStatus] || selectedOrder.meta?.orderStatus || '—'}</b></span>
+            <span>وضعیت پرداخت: <b>{paymentStatusLabels[selectedOrder.meta?.paymentStatus] || selectedOrder.meta?.paymentStatus || '—'}</b></span>
+            <span>وضعیت حمل: <b>{shipmentStatusLabels[selectedOrder.meta?.shipmentStatus] || selectedOrder.meta?.shipmentStatus || '—'}</b></span>
+          </div>
+          <div className="producer-order-lines">
+            {(selectedOrder.items ?? []).map(item => <div key={item._id || item.lineNo}>
+              <div><strong>{item.productName}</strong><small>{item.productSku || item.lineSku || '—'} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>
+              <span>{formatNumber(Number(item.quantityMilli) / 1000)} {item.unitCode}</span>
+              <b>{formatMoney(item.lineSellerSubtotalMinor, selectedOrder.order?.currencyCode)}</b>
+            </div>)}
+          </div>
+          <div className="producer-order-events">
+            <h3><History size={16}/> تاریخچه سفارش</h3>
+            {(selectedOrder.events ?? []).map(event => <div key={event._id}>
+              <i/><span><strong>{event.eventType || event.scope}</strong><small>{event.fromStatus || '—'} ← {event.toStatus || '—'} · {orderDate(event.occurredAt)}</small>{event.reason && <small>{event.reason}</small>}</span>
+            </div>)}
+            {!selectedOrder.events?.length && <p>هنوز رویدادی برای این سفارش ثبت نشده است.</p>}
+          </div>
+        </section>}
+      </>}
+
+      {activeTab === 'inventory' && <>
+        <section className="producer-inventory-kpis">
+          <article><Warehouse size={19}/><span><small>تعداد اقلام عرضه‌شده</small><strong>{formatNumber(offers.length)}</strong></span></article>
+          <article><Boxes size={19}/><span><small>موجودی فیزیکی کل</small><strong>{formatNumber(offers.reduce((sum, item) => sum + Number(item.physicalQuantity ?? 0), 0))}</strong></span></article>
+          <article><Clock3 size={19}/><span><small>موجودی رزروشده</small><strong>{formatNumber(offers.reduce((sum, item) => sum + Number(item.reservedQuantity ?? 0), 0))}</strong></span></article>
+          <article><Check size={19}/><span><small>موجودی آزاد</small><strong>{formatNumber(offers.reduce((sum, item) => sum + Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)), 0))}</strong></span></article>
+        </section>
+        <div className="producer-inventory-layout">
+          <section className="panel producer-section-panel">
+            <div className="section-title"><div><h2>کارت موجودی محصولات</h2><p>موجودی فیزیکی، رزرو سفارش‌ها و موجودی قابل عرضه</p></div><Warehouse size={21}/></div>
+            <div className="producer-inventory-table-wrap">
+              <table className="producer-inventory-table">
+                <thead><tr><th>محصول</th><th>فیزیکی</th><th>رزرو</th><th>آزاد</th><th>عملیات</th></tr></thead>
                 <tbody>{offers.map(offer => <tr key={offer._id}>
-                  <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small></td>
-                  <td>{formatNumber(offer.priceAmount)}</td>
+                  <td><strong>{offer.productName}</strong><small>{offer.productSku} · {offer.categoryName}</small></td>
                   <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
-                  <td>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</td>
-                  <td><button className="secondary small" onClick={() => editOffer(offer)}>ویرایش</button></td>
+                  <td>{formatNumber(offer.reservedQuantity)} {offer.unitCode}</td>
+                  <td><b className={Number(offer.physicalQuantity) - Number(offer.reservedQuantity) <= 0 ? 'stock-zero' : 'stock-available'}>{formatNumber(Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></td>
+                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId }))}><Plus size={14}/> گردش انبار</button></td>
                 </tr>)}</tbody>
               </table>
-              <div className="producer-offers-mobile">{offers.map(offer => <article key={offer._id}>
-                <strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>
-                <div><span>قیمت واحد</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
-                <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
-                <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
-                <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش</button>
-              </article>)}</div>
+              {!offers.length && <div className="producer-empty-inline"><Package size={19}/> ابتدا محصول را در بخش محصولات و عرضه ثبت کنید.</div>}
             </div>
-          ) : <div className="producer-empty-offers"><Boxes size={28}/><strong>هنوز عرضه‌ای ثبت نشده است</strong><p>پس از انتخاب محصول و ثبت قیمت و موجودی، اطلاعات آن در این بخش نمایش داده می‌شود.</p></div>}
+          </section>
+          <section className="panel producer-section-panel">
+            <div className="section-title"><div><h2>ثبت گردش موجودی</h2><p>ورود، اصلاح، ضایعات یا مرجوعی را با علت ثبت کنید.</p></div><ArrowDownToLine size={20}/></div>
+            <form className="producer-movement-form" onSubmit={saveMovement}>
+              <label>محصول
+                <select required value={movementForm.coreProductId} onChange={event => setMovementForm(current => ({ ...current, coreProductId: event.target.value }))}>
+                  <option value="">انتخاب محصول</option>{offers.map(offer => <option key={offer._id} value={offer.coreProductId}>{offer.productName} · {offer.unitCode}</option>)}
+                </select>
+              </label>
+              <label>نوع گردش
+                <select value={movementForm.movementType} onChange={event => setMovementForm(current => ({ ...current, movementType: event.target.value }))}>
+                  {movementOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>مقدار
+                <input required type="number" min="0.000001" step="0.000001" value={movementForm.quantity} onChange={event => setMovementForm(current => ({ ...current, quantity: event.target.value }))} placeholder="مقدار بر اساس واحد پایه"/>
+              </label>
+              <label>علت یا توضیح
+                <textarea required rows="3" value={movementForm.reason} onChange={event => setMovementForm(current => ({ ...current, reason: event.target.value }))} placeholder="شماره رسید، علت اصلاح یا توضیح ضایعات..."/>
+              </label>
+              <button className="primary" disabled={movementSaving || !offers.length}><Save size={16}/>{movementSaving ? 'در حال ثبت...' : 'ثبت گردش انبار'}</button>
+            </form>
+          </section>
+        </div>
+        <section className="panel producer-section-panel">
+          <div className="section-title"><div><h2>دفتر گردش انبار</h2><p>تاریخچه تغییرات موجودی به همراه مانده قبل و بعد از عملیات</p></div><History size={20}/></div>
+          <div className="producer-movement-history">
+            {movements.length ? movements.slice(0, 30).map(item => <article key={item._id}>
+              <span className={'movement-type movement-' + item.movementType}>{['receipt', 'adjustment_in', 'return_in', 'opening'].includes(item.movementType) ? <ArrowDownToLine size={16}/> : <ArrowUpFromLine size={16}/>}</span>
+              <div><strong>{item.productName} · {movementLabels[item.movementType] || item.movementType}</strong><small>{item.reason || '—'} {item.orderCode ? ' · سفارش ' + item.orderCode : ''}</small><small>{orderDate(item.createdAt)}</small></div>
+              <div className="movement-quantity"><b>{formatNumber(item.quantity)} {item.unitCode}</b><small>{formatNumber(item.physicalBefore)} ← {formatNumber(item.physicalAfter)} فیزیکی</small></div>
+            </article>) : <div className="producer-empty-inline"><History size={18}/> سابقه گردش انباری ثبت نشده است.</div>}
+          </div>
         </section>
-      </div>
-      <footer>سامانه مستقل سرویس‌دهندگان دهات · کاتالوگ مرجع از هسته مرکزی · قیمت و موجودی فیزیکی در پایگاه داده سرویس‌دهندگان ثبت می‌شود. اتصال رزرو و کسر خودکار موجودی به گردش سفارش، مرحله تکمیلی مستقلی است.</footer>
+      </>}
+
+      {activeTab === 'pricing' && <>
+        <div className="producer-pricing-layout">
+          <section className="panel producer-section-panel">
+            <div className="section-title"><div><h2>ضریب تغییر گروهی قیمت</h2><p>یک ضریب روی تمام قیمت‌های فعال سازمان اعمال می‌شود.</p></div><SlidersHorizontal size={21}/></div>
+            <form className="producer-multiplier-form" onSubmit={applyPriceMultiplier}>
+              <label>ضریب جدید
+                <div className="producer-factor-input"><input type="number" min="0.1" max="5" step="0.01" value={priceFactor} onChange={event => setPriceFactor(event.target.value)}/><b>×</b></div>
+                <small>مثلاً ۱٫۰۵ یعنی افزایش ۵ درصدی؛ ۰٫۹۵ یعنی کاهش ۵ درصدی. محدوده مجاز ۰٫۱ تا ۵ برابر است.</small>
+              </label>
+              <div className="producer-factor-presets">
+                {[['1.05','۵٪ افزایش'],['1.1','۱۰٪ افزایش'],['1.15','۱۵٪ افزایش'],['0.95','۵٪ کاهش'],['1','بدون تغییر']].map(([value,label]) => <button type="button" key={value} className={priceFactor === value ? 'active' : ''} onClick={() => setPriceFactor(value)}>{label}</button>)}
+              </div>
+              <div className="producer-multiplier-summary"><strong>{formatNumber(offers.length)} محصول</strong><span>قیمت‌ها با گرد کردن رو به بالا به ریال صحیح تغییر می‌کنند.</span></div>
+              <button className="primary" disabled={priceApplying || !offers.length || !priceFactorValid}><CircleDollarSign size={16}/>{priceApplying ? 'در حال اعمال روی محصولات...' : 'اعمال ضریب روی همه قیمت‌ها'}</button>
+            </form>
+          </section>
+          <section className="panel producer-section-panel">
+            <div className="section-title"><div><h2>پیش‌نمایش قیمت جدید</h2><p>نمونه‌ای از قیمت‌های فعلی و قیمت محاسبه‌شده</p></div><Eye size={20}/></div>
+            <div className="producer-price-preview">
+              {pricePreview.map(item => <div key={item._id}>
+                <strong>{item.productName}</strong><small>{formatMoney(item.priceAmount)}</small><b>{item.nextPrice == null ? '—' : formatMoney(item.nextPrice)}</b>
+              </div>)}
+              {!offers.length && <div className="producer-empty-inline"><Package size={18}/> ابتدا عرضه محصولات را ثبت کنید.</div>}
+            </div>
+          </section>
+        </div>
+        <section className="panel producer-section-panel">
+          <div className="section-title"><div><h2>تاریخچه تغییرات گروهی قیمت</h2><p>سوابق اعمال ضریب برای این سازمان</p></div><History size={20}/></div>
+          <div className="producer-price-batches">
+            {priceBatches.length ? priceBatches.map(batch => <article key={batch._id}>
+              <div><strong>ضریب {formatNumber(Number(batch.factorBps) / 10000)}×</strong><small>{orderDate(batch.createdAt)}</small></div>
+              <b>{formatNumber(batch.affectedCount)} محصول</b>
+            </article>) : <div className="producer-empty-inline"><History size={18}/> هنوز تغییر گروهی قیمتی ثبت نشده است.</div>}
+          </div>
+        </section>
+      </>}
+
+      {activeTab === 'finance' && <>
+        <section className="producer-wallet-kpis">
+          <article className="wallet-primary-balance"><Wallet size={22}/><div><small>موجودی آزاد کیف پول</small><strong>{formatMoney(availableBalance, wallet?.currencyCode || 'KARSA')}</strong></div></article>
+          <article><Clock3 size={19}/><div><small>موجودی رزروشده</small><strong>{formatMoney(reservedBalance, wallet?.currencyCode || 'KARSA')}</strong></div></article>
+          <article><BadgeCheck size={19}/><div><small>سقف اعتبار</small><strong>{formatMoney(wallet?.creditLimitMinor, wallet?.currencyCode || 'KARSA')}</strong></div></article>
+          <article><CircleDollarSign size={19}/><div><small>اعتبار قابل استفاده</small><strong>{formatMoney(wallet?.creditAvailableMinor, wallet?.currencyCode || 'KARSA')}</strong></div></article>
+        </section>
+        <div className="producer-finance-layout">
+          <section className="panel producer-section-panel">
+            <div className="section-title"><div><h2>درخواست برداشت</h2><p>مبلغ از موجودی آزاد رزرو می‌شود و پس از بررسی مالی تسویه خواهد شد.</p></div><ArrowUpFromLine size={20}/></div>
+            <form className="producer-movement-form" onSubmit={requestWithdrawal}>
+              <label>مبلغ برداشت (کارسا)
+                <input required type="number" min="1" step="1" max={Math.max(0, availableBalance)} value={withdrawalForm.amountMinor} onChange={event => setWithdrawalForm(current => ({ ...current, amountMinor: event.target.value }))} placeholder="مبلغ صحیح"/>
+              </label>
+              <label>شناسه مقصد تسویه
+                <input required maxLength="300" value={withdrawalForm.destination} onChange={event => setWithdrawalForm(current => ({ ...current, destination: event.target.value }))} placeholder="شناسه توکنی یا مقصد تأییدشده"/>
+                <small>شماره کامل کارت یا اطلاعات محرمانه بانکی را وارد نکنید.</small>
+              </label>
+              <label>توضیحات
+                <textarea rows="3" value={withdrawalForm.customerNote} onChange={event => setWithdrawalForm(current => ({ ...current, customerNote: event.target.value }))} placeholder="توضیحات اختیاری برای واحد مالی"/>
+              </label>
+              <button className="primary" disabled={withdrawalSaving || !availableBalance}><Banknote size={16}/>{withdrawalSaving ? 'در حال ثبت...' : 'ثبت درخواست برداشت'}</button>
+            </form>
+          </section>
+          <section className="panel producer-section-panel">
+            <div className="section-title"><div><h2>وضعیت کیف پول</h2><p>وضعیت حساب در هسته مالی مرکزی دهات</p></div><ShieldCheck size={20}/></div>
+            <div className="producer-wallet-status">
+              <span className={'wallet-state ' + (wallet?.status || 'unknown')}>{wallet?.status === 'active' ? 'فعال' : wallet?.status === 'frozen' ? 'مسدود' : wallet?.status === 'closed' ? 'بسته' : 'نامشخص'}</span>
+              <small>شناسه کیف پول: {wallet?._id || '—'}</small>
+              <small>واحد مالی: {wallet?.currencyCode || 'KARSA'}</small>
+              <p>ثبت و تأیید واریزها، اصلاحات مالی و تسویه سفارش‌ها فقط از مسیر مجاز هسته مالی انجام می‌شود. این صفحه مانده و گردش ثبت‌شده را نمایش می‌دهد.</p>
+            </div>
+          </section>
+        </div>
+        <section className="panel producer-section-panel">
+          <div className="section-title"><div><h2>گردش حساب و کیف پول</h2><p>آخرین تراکنش‌های ثبت‌شده و تغییرات مانده</p></div><History size={20}/></div>
+          <div className="producer-wallet-transactions">
+            {transactions.length ? transactions.map(item => <article key={item._id}>
+              <span className={'wallet-transaction-icon ' + item.direction}>{item.direction === 'credit' ? <ArrowDownToLine size={16}/> : item.direction === 'debit' ? <ArrowUpFromLine size={16}/> : <RotateCcw size={16}/>}</span>
+              <div><strong>{item.description || item.transactionType}</strong><small>{item.referenceType || '—'} {item.referenceId ? ' · ' + item.referenceId : ''}</small><small>{orderDate(item.occurredAt)}</small></div>
+              <b className={item.direction === 'credit' ? 'positive' : item.direction === 'debit' ? 'negative' : ''}>{item.direction === 'credit' ? '+' : item.direction === 'debit' ? '−' : ''}{formatMoney(item.amountMinor, item.currencyCode)}</b>
+            </article>) : <div className="producer-empty-inline"><History size={18}/> تراکنشی برای این کیف پول ثبت نشده است.</div>}
+          </div>
+        </section>
+      </>}
+
+      {activeTab === 'products' && <>
+        <section className="panel producer-categories-panel">
+          <div className="section-title">
+            <div><h2>دسته‌بندی‌های مجاز عرضه</h2><p>دسته‌بندی‌های تأییدشده و تمام زیرشاخه‌های آن‌ها برای انتخاب محصول در دسترس هستند.</p></div>
+            <ShieldCheck size={21}/>
+          </div>
+          <div className="producer-category-chips">
+            {catalog.categories.filter(category => category.approved).map(category => <span key={category.code}>{category.name}<small>{category.code}</small></span>)}
+            {!catalog.categories.length && <p className="empty">{catalogLoading ? 'در حال دریافت دسته‌بندی‌ها...' : 'دسته‌بندی مجاز فعالی در کاتالوگ مرکزی پیدا نشد.'}</p>}
+          </div>
+        </section>
+
+        <div className="producer-workspace-grid">
+          <section className="panel producer-offer-form-panel">
+            <div className="section-title">
+              <div><h2>ثبت یا ویرایش عرضه محصول</h2><p>محصول مرجع را انتخاب کنید و قیمت و موجودی افتتاحیه را ثبت کنید.</p></div>
+              <Package size={21}/>
+            </div>
+            <form className="producer-offer-form producer-offer-form-enhanced" onSubmit={save}>
+              <label>دسته‌بندی مجاز
+                <select value={form.categoryCode} onChange={event => chooseCategory(event.target.value)} disabled={catalogLoading || !catalog.categories.length}>
+                  <option value="">انتخاب دسته‌بندی</option>
+                  {catalog.categories.map(category => <option key={category.code} value={category.code}>{'　'.repeat(Math.max(0, category.level - 1))}{category.name}</option>)}
+                </select>
+              </label>
+              <div className="producer-product-picker">
+                <div className="producer-product-picker-heading">
+                  <div><strong>انتخاب محصول از کاتالوگ دهات</strong><small>{selectedCategory ? 'محصولات دسته «' + selectedCategory.name + '» و زیرشاخه‌ها' : 'ابتدا دسته‌بندی را انتخاب کنید'}</small></div>
+                  <span>{formatNumber(visibleProducts.length)} محصول</span>
+                </div>
+                <label className="producer-product-search">
+                  <Search size={17}/>
+                  <input value={productSearch} onChange={event => setProductSearch(event.target.value)} placeholder="جستجو در نام یا کد محصول..." disabled={!visibleProducts.length}/>
+                </label>
+                {catalogLoading ? (
+                  <div className="producer-product-empty"><RefreshCw size={22}/><strong>در حال دریافت محصولات...</strong><small>کاتالوگ مرکزی دهات در حال بارگذاری است.</small></div>
+                ) : filteredProducts.length ? (
+                  <div className="producer-product-grid">
+                    {filteredProducts.map(product => {
+                      const active = product.id === form.coreProductId;
+                      return (
+                        <button type="button" key={product.id} className={'producer-product-card' + (active ? ' selected' : '')} onClick={() => chooseProduct(product.id)}>
+                          <span className="producer-product-image">
+                            <Package size={25}/>
+                            {product.imageUrl && <img src={product.imageUrl} alt="" onError={event => { event.currentTarget.style.display = 'none'; }}/>}
+                            {active && <i><Check size={14}/></i>}
+                          </span>
+                          <span className="producer-product-info"><strong>{product.name}</strong><small>{product.categoryName || 'دسته‌بندی محصول'}</small></span>
+                          <span className="producer-product-meta"><small>{product.sku || 'بدون کد کالا'}</small><b>{product.baseUnitCode || 'واحد نامشخص'}</b></span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="producer-product-empty">
+                    <Package size={25}/>
+                    <strong>{visibleProducts.length && productSearch ? 'محصولی با این عبارت پیدا نشد' : 'محصولی برای این دسته‌بندی ثبت نشده است'}</strong>
+                    <small>{visibleProducts.length && productSearch ? 'عبارت جستجو را تغییر دهید.' : 'محصولات منتشرشده در دسته‌بندی انتخابی و زیرشاخه‌ها نمایش داده می‌شوند.'}</small>
+                  </div>
+                )}
+              </div>
+
+              {selectedProduct && <div className="producer-selected-product producer-selected-product-enhanced">
+                <span className="producer-selected-product-icon"><Check size={17}/></span>
+                <div><small>محصول انتخاب‌شده</small><strong>{selectedProduct.name}</strong><span>{selectedProduct.sku} · واحد پایه: {selectedProduct.baseUnitCode || 'تعریف نشده'}</span></div>
+              </div>}
+
+              <div className="producer-price-stock-grid">
+                <label><span><CircleDollarSign size={15}/> قیمت هر واحد (ریال)</span>
+                  <div className="producer-input-with-unit"><input required type="number" min="1" step="1" value={form.priceAmount} onChange={event => setForm(current => ({ ...current, priceAmount: event.target.value }))} placeholder="مثلاً 1250000"/><small>ریال</small></div>
+                </label>
+                <label><span><Warehouse size={15}/> موجودی فیزیکی</span>
+                  <div className="producer-input-with-unit"><input required type="number" min="0" step="0.000001" value={form.physicalQuantity} disabled={Boolean(selectedOffer)} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
+                  {selectedOffer && <small>برای تغییر موجودی محصول ثبت‌شده، از بخش انبار گردش موجودی ثبت کنید.</small>}
+                </label>
+              </div>
+              <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || form.physicalQuantity === ''}>
+                <Save size={17}/>{saving ? 'در حال ذخیره...' : selectedOffer ? 'ذخیره قیمت عرضه' : 'ثبت عرضه و موجودی افتتاحیه'}
+              </button>
+            </form>
+            {!catalogLoading && !catalog.products.length && <p className="producer-catalog-hint">در دسته‌بندی‌های مجاز، محصول منتشرشده‌ای در کاتالوگ مرکزی وجود ندارد. ابتدا محصول مرجع باید در کاتالوگ دهات تعریف و منتشر شود.</p>}
+          </section>
+
+          <section className="panel producer-offers-panel">
+            <div className="section-title"><div><h2>محصولات و موجودی ثبت‌شده</h2><p>{formatNumber(offers.length)} عرضه ثبت‌شده برای این سازمان</p></div><Boxes size={21}/></div>
+            {offers.length ? (
+              <div className="producer-offers-table-wrap">
+                <table className="producer-offers-table">
+                  <thead><tr><th>محصول</th><th>قیمت واحد (ریال)</th><th>موجودی فیزیکی</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
+                  <tbody>{offers.map(offer => <tr key={offer._id}>
+                    <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small></td>
+                    <td>{formatNumber(offer.priceAmount)}</td>
+                    <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
+                    <td>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</td>
+                    <td><button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button></td>
+                  </tr>)}</tbody>
+                </table>
+                <div className="producer-offers-mobile">{offers.map(offer => <article key={offer._id}>
+                  <strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>
+                  <div><span>قیمت واحد</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
+                  <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
+                  <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
+                  <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button>
+                </article>)}</div>
+              </div>
+            ) : <div className="producer-empty-offers"><Boxes size={28}/><strong>هنوز عرضه‌ای ثبت نشده است</strong><p>پس از انتخاب محصول و ثبت قیمت و موجودی افتتاحیه، اطلاعات آن در این بخش نمایش داده می‌شود.</p></div>}
+          </section>
+        </div>
+      </>}
+
+      <footer>سامانه سرویس‌دهندگان دهات · سفارش و کیف پول از هسته مرکزی · قیمت و موجودی عرضه در زیرسیستم سرویس‌دهندگان · گردش انبار و قیمت‌گذاری گروهی دارای سابقه حسابرسی هستند.</footer>
     </main>
   );
 }
