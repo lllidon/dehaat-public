@@ -83,6 +83,12 @@ export class CoreCommerceClient {
     );
   }
 
+  getWalletWithdrawals(walletId: string, limit = 100) {
+    return this.request(
+      '/integration/wallets/' + encodeURIComponent(walletId) + '/withdrawals?limit=' + encodeURIComponent(String(limit)),
+    );
+  }
+
   requestWalletWithdrawal(walletId: string, input: {
     amountMinor: number;
     idempotencyKey: string;
