@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, ForbiddenException, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
@@ -35,6 +35,86 @@ export class BusinessTenantIntegrationController {
     @InjectModel(CapabilityGrantRecord.name) private readonly grants: Model<CapabilityGrantRecord>,
   ) {}
 
+
+  @Get('active')
+  async listActive(
+    @Query('afterId') afterId?: string,
+    @Query('limit') limitValue?: string,
+  ) {
+    if (afterId && !Types.ObjectId.isValid(afterId)) {
+      throw new BadRequestException('نشانگر صفحه‌بندی فضای کسب‌وکار معتبر نیست.');
+    }
+    const limit = Math.min(500, Math.max(1, Math.trunc(Number(limitValue) || 100)));
+    const tenantFilter: Record<string, unknown> = {
+      status: TenantStatus.ACTIVE,
+      ...(afterId ? { _id: { $gt: new Types.ObjectId(afterId) } } : {}),
+    };
+    const tenantRows = await this.tenants.find(tenantFilter)
+      .sort({ _id: 1 }).limit(limit + 1).lean().exec();
+    const hasMore = tenantRows.length > limit;
+    const pageRows = tenantRows.slice(0, limit);
+    const organizationIds = pageRows.map(item => item.organizationId);
+    const organizations = await this.organizations.find({
+      _id: { $in: organizationIds },
+      status: OrganizationStatus.APPROVED,
+      archivedAt: null,
+      type: { $in: ['company', 'sole_proprietor', 'cooperative', 'producer', 'logistics_provider'] },
+    }).select('name code type ownerUserId').lean().exec();
+    const organizationById = new Map(organizations.map(item => [String(item._id), item]));
+    const items = pageRows.flatMap(tenant => {
+      const organization = organizationById.get(String(tenant.organizationId));
+      if (!organization) return [];
+      return [{
+        tenantId: String(organization._id),
+        businessId: String(organization._id),
+        businessCode: String(organization.code ?? '').toUpperCase(),
+        clusterId: this.config.get<string>('CORE_TENANT_CLUSTER_ID', 'default'),
+        databaseName: tenant.databaseAlias,
+        schemaVersion: Number(tenant.schemaVersion) || 1,
+        business: {
+          coreMemberId: String(organization.ownerUserId),
+          name: organization.name,
+          code: String(organization.code ?? '').toUpperCase(),
+          organizationType: organization.type,
+        },
+      }];
+    });
+    return {
+      items,
+      nextCursor: hasMore && pageRows.length ? String(pageRows[pageRows.length - 1]._id) : null,
+    };
+  }
+
+  @Get(':organizationId/summary')
+  async organizationSummary(@Param('organizationId') organizationId: string) {
+    if (!Types.ObjectId.isValid(organizationId)) {
+      throw new BadRequestException('شناسه سازمان معتبر نیست.');
+    }
+    const organization = await this.organizations.findOne({
+      _id: new Types.ObjectId(organizationId),
+      status: OrganizationStatus.APPROVED,
+      archivedAt: null,
+      type: { $in: ['company', 'sole_proprietor', 'cooperative', 'producer', 'logistics_provider'] },
+    }).select('name code type addresses').lean().exec();
+    if (!organization) throw new ForbiddenException('سازمان تأییدشده‌ای با این شناسه پیدا نشد.');
+    const addresses = Array.isArray(organization.addresses) ? organization.addresses : [];
+    const address = addresses.find(item => item.isPrimary) ?? addresses[0] ?? null;
+    return {
+      organizationId: String(organization._id),
+      name: String(organization.name ?? ''),
+      code: String(organization.code ?? '').toUpperCase(),
+      type: String(organization.type ?? ''),
+      ...(address ? {
+        location: {
+          ...(address.city ? { city: address.city } : {}),
+          ...(address.province ? { province: address.province } : {}),
+          ...(address.address ? { address: address.address } : {}),
+          ...(Number.isFinite(Number(address.latitude)) ? { latitude: Number(address.latitude) } : {}),
+          ...(Number.isFinite(Number(address.longitude)) ? { longitude: Number(address.longitude) } : {}),
+        },
+      } : {}),
+    };
+  }
 
   @Post('resolve')
   async resolve(@Body() input: ResolveBusinessTenantSelectorDto) {
