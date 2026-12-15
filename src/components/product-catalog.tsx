@@ -34,6 +34,16 @@ function makeCategoryTree(categories: CatalogCategory[]): CategoryNode[] {
   return roots;
 }
 
+function categoryPath(nodes: CategoryNode[], selected: string, path: string[] = []): string[] {
+  for (const node of nodes) {
+    const next = [...path, node._id];
+    if (node._id === selected) return next;
+    const nested = categoryPath(node.children, selected, next);
+    if (nested.length) return nested;
+  }
+  return [];
+}
+
 function descendantIds(nodes: CategoryNode[], selected: string): string[] {
   const find = (items: CategoryNode[]): CategoryNode | undefined => {
     for (const item of items) {
@@ -123,17 +133,19 @@ export default function ProductCatalog({
   initialTotal: number;
   initialUnavailable?: boolean;
   initialSearch?: string;
+  initialCategory?: string;
+  initialBrand?: string;
 }) {
   const tree = useMemo(() => makeCategoryTree(categories), [categories]);
   const [products, setProducts] = useState(initialProducts);
   const [total, setTotal] = useState(initialTotal);
   const [query, setQuery] = useState(initialSearch);
-  const [category, setCategory] = useState('');
-  const [brand, setBrand] = useState('');
+  const [category, setCategory] = useState(initialCategory);
+  const [brand, setBrand] = useState(initialBrand);
   const [unit, setUnit] = useState('');
   const [sort, setSort] = useState<'newest' | 'name'>('newest');
   const [page, setPage] = useState(1);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(categoryPath(tree, initialCategory).slice(0, -1)));
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialUnavailable ? 'ارتباط با کاتالوگ هسته برقرار نشد. تنظیمات اتصال را بررسی کنید.' : '');
