@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
@@ -61,10 +61,12 @@ const navItems = [
 
 export default function SiteHeader() {
   const router = useRouter();
+  const pathname = usePathname();
   const { count, items, ready: cartReady, setQuantity, removeItem, authenticated, resetSessionCart } = useStoreCart();
   const weekly = useWeeklyBasket();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountLoading, setAccountLoading] = useState(true);
@@ -286,6 +288,31 @@ export default function SiteHeader() {
         <a href="/account" onClick={close}><Store size={18}/>ورود کسب‌وکارها و سرویس‌دهندگان<ArrowLeft size={15}/></a>
       </div>}
       {menuOpen && <button className="menu-scrim" aria-label="بستن منوی دسته‌بندی" onClick={() => setMenuOpen(false)}/>}
+
+      {mobileSearchOpen && <form className="mobile-search-panel" action="/products" dir="rtl">
+        <Search size={19}/>
+        <input autoFocus type="search" name="q" placeholder="نام محصول، برند یا فروشگاه را جستجو کنید..." aria-label="جستجوی محصولات"/>
+        <button type="submit">جستجو</button>
+        <button type="button" className="mobile-search-close" onClick={() => setMobileSearchOpen(false)} aria-label="بستن جستجو"><X size={17}/></button>
+      </form>}
+
+      <nav className="mobile-bottom-nav" aria-label="منوی اصلی موبایل" dir="rtl">
+        <a href="/" className={pathname === '/' ? 'active' : ''} aria-current={pathname === '/' ? 'page' : undefined}>
+          <House size={21}/><span>خانه</span>
+        </a>
+        <button type="button" className={mobileSearchOpen ? 'active' : ''} onClick={() => setMobileSearchOpen(value => !value)} aria-expanded={mobileSearchOpen}>
+          <Search size={21}/><span>جستجو</span>
+        </button>
+        <a href="/products" className={pathname.startsWith('/products') ? 'active' : ''} aria-current={pathname.startsWith('/products') ? 'page' : undefined}>
+          <Grid2X2 size={21}/><span>دسته‌بندی</span>
+        </a>
+        <a href={accountSession ? '/account' : '/login'} className={pathname.startsWith('/account') || pathname.startsWith('/login') ? 'active' : ''} aria-current={pathname.startsWith('/account') || pathname.startsWith('/login') ? 'page' : undefined}>
+          <CircleUserRound size={21}/><span>پروفایل</span>
+        </a>
+        <a href="/cart" className={pathname.startsWith('/cart') ? 'active' : ''} aria-current={pathname.startsWith('/cart') ? 'page' : undefined}>
+          <span className="mobile-bottom-cart-icon"><ShoppingCart size={21}/>{count > 0 && <i>{formatCount(count)}</i>}</span><span>سبد خرید</span>
+        </a>
+      </nav>
     </header>
   );
 }
