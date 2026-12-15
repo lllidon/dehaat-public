@@ -173,7 +173,7 @@ export default function SiteHeader() {
                     {hasBusinessWorkspace && approvedOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={'business-' + organization.id} onClick={() => setAccountOpen(false)}>
                       <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>پنل کسب‌وکار؛ سفارش‌ها، فروش و انبارداری</small></span><ArrowLeft size={15}/>
                     </a>)}
-                    {activeRoles.includes('producer') && approvedOrganizations.map(organization => <a href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code)} key={'producer-' + organization.id} onClick={() => setAccountOpen(false)}>
+                    {activeRoles.includes('producer') && approvedOrganizations.map(organization => <a href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code) + '&providerCategory=producer'} key={'producer-' + organization.id} onClick={() => setAccountOpen(false)}>
                       <span><Wheat size={17}/></span><span><b>{organization.name}</b><small>پنل تولیدکننده؛ پروفایل تولید و عرضه</small></span><ArrowLeft size={15}/>
                     </a>)}
                     {hasBusinessWorkspace && approvedOrganizations.length === 0 && <a href="/workspace" onClick={() => setAccountOpen(false)}>
