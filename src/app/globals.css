@@ -1154,3 +1154,15 @@
  .account-activity-item{align-items:flex-start;flex-wrap:wrap}
  .account-activity-time{width:calc(100% - 44px);margin-right:44px;display:flex;justify-content:space-between;align-items:center}
 }
+
+
+.header-account-wallet{display:grid;gap:7px;margin:10px 14px;padding:11px 12px;border:1px solid #d5e5ce;border-radius:10px;background:linear-gradient(120deg,#f1f8ed,#fbfdf9)}
+.header-account-wallet-title{display:flex;align-items:center;gap:7px}
+.header-account-wallet-title>span{display:grid;place-items:center;width:27px;height:27px;border-radius:8px;background:#e1efd9;color:#3d7948}
+.header-account-wallet-title small{color:#55745a;font-size:8px;font-weight:800}
+.header-account-wallet>strong{color:#294d32;font-size:17px;font-weight:900}
+.header-account-wallet>strong small{color:#5d7b61;font-size:9px}
+.header-account-wallet>div:last-child{display:flex;align-items:center;gap:12px;padding-top:6px;border-top:1px solid #e1ebdd;color:#7c8b7b;font-size:7px}
+.header-account-wallet>p{margin:0;color:#7b897d;font-size:8px}
+.header-account-links{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:680px){.header-account-wallet{margin:8px 11px}.header-account-links{grid-template-columns:repeat(2,minmax(0,1fr))}}
