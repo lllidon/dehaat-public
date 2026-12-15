@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote,
   Boxes, Check, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
@@ -111,7 +111,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [warnings, setWarnings] = useState([]);
-  const [operationKeys, setOperationKeys] = useState({});
+  const operationKeysRef = useRef({});
   const [orderFilter, setOrderFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [priceFactor, setPriceFactor] = useState('1.05');
@@ -122,18 +122,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
 
   function getOperationKey(operation, prefix) {
-    if (operationKeys[operation]) return operationKeys[operation];
+    if (operationKeysRef.current[operation]) return operationKeysRef.current[operation];
     const key = makeIdempotencyKey(prefix);
-    setOperationKeys(current => current[operation] ? current : { ...current, [operation]: key });
+    operationKeysRef.current[operation] = key;
     return key;
   }
 
   function clearOperationKey(operation) {
-    setOperationKeys(current => {
-      const next = { ...current };
-      delete next[operation];
-      return next;
-    });
+    delete operationKeysRef.current[operation];
   }
 
   async function load() {
