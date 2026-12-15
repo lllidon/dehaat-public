@@ -30,8 +30,8 @@ export class AuthService {
       sessions: tenantModel<any>(connection, 'BusinessSession', BusinessSessionSchema, 'business_sessions'),
     };
   }
-  private accessTtl(): number { return this.config.get<number>('BUSINESS_ACCESS_TOKEN_TTL', 900); }
-  private refreshTtlDays(): number { return this.config.get<number>('BUSINESS_REFRESH_TOKEN_TTL_DAYS', 30); }
+  private accessTtl(): number { return this.config.get<number>('BUSINESS_ACCESS_TOKEN_TTL', 604800); }
+  private refreshTtlDays(): number { return this.config.get<number>('BUSINESS_REFRESH_TOKEN_TTL_DAYS', 7); }
 
   private async issueSession(descriptor: TenantDatabaseDescriptor, connection: Connection, user: any, authMethod: 'password' | 'core' | 'sso', userAgent?: string) {
     const { sessions } = this.models(connection);
