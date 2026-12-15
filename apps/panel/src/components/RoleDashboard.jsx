@@ -210,7 +210,7 @@ export default function RoleDashboard({
               <div className="capability-card-actions">
                 <button className="primary small" onClick={() => onSelectRole(key)}>مشاهده جزئیات <ArrowLeft size={14}/></button>
                 {key === 'producer'
-                  ? <button className="secondary small" disabled={!approvedOrg} onClick={() => approvedOrg && onOpenProducerWorkspace(approvedOrg.organization)}>مدیریت محصولات</button>
+                  ? <button className="secondary small" disabled={!approvedOrg} onClick={() => approvedOrg && onOpenProducerWorkspace(approvedOrg.organization)}>ورود به مرکز عملیات</button>
                   : <button className="secondary small" onClick={() => onOpenProfile(key)}>مدیریت پرونده</button>}
               </div>
             </article>;
@@ -271,14 +271,14 @@ export default function RoleDashboard({
             </div>
             <div className="producer-actions">
               <button className={approved ? 'primary' : 'secondary disabled-link'} type="button" disabled={!approved} onClick={() => onOpenProducerWorkspace?.(organization)}>
-                ورود به مدیریت محصولات، قیمت و موجودی <ArrowUpRight size={17}/>
+                ورود به مرکز عملیات: سفارش، انبار، قیمت و حساب <ArrowUpRight size={17}/>
               </button>
             </div>
           </article>;
         })}
         <div className="producer-workflow-note">
           <BadgeCheck size={18}/>
-          <span>ثبت محصول فقط در دسته‌بندی‌های تأییدشده انجام می‌شود. مدیریت عرضه، قیمت و موجودی به‌صورت مستقل از عملیات حمل‌ونقل انجام می‌گیرد.</span>
+          <span>ثبت محصول فقط در دسته‌بندی‌های تأییدشده انجام می‌شود. مدیریت سفارش‌ها، انبار، قیمت‌گذاری و امور مالی در مرکز عملیات تولیدکننده انجام می‌شود و از گردش‌کار حمل‌ونقل مستقل است.</span>
         </div>
       </section>}
 
