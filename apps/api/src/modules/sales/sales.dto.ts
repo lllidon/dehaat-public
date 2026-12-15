@@ -39,6 +39,11 @@ export class CartItemDto {
   @IsIn(['retail', 'wholesale', 'contract'])
   priceTierCode?: 'retail' | 'wholesale' | 'contract';
 
+  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1', description: 'کیفیت انتخابی؛ فقط در SKU ردیف سفارش و فاکتور اعمال می‌شود.' })
+  @IsOptional()
+  @IsIn(['1', '2', '3'])
+  qualityCode?: '1' | '2' | '3';
+
   @ApiPropertyOptional({ minimum: 0 })
   @IsOptional()
   @IsInt()
@@ -65,6 +70,11 @@ export class UpdateCartItemDto {
   @IsOptional()
   @IsIn(['retail', 'wholesale', 'contract'])
   priceTierCode?: 'retail' | 'wholesale' | 'contract';
+
+  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1' })
+  @IsOptional()
+  @IsIn(['1', '2', '3'])
+  qualityCode?: '1' | '2' | '3';
 
   @ApiPropertyOptional({ minimum: 0 })
   @IsOptional()
