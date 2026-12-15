@@ -7,6 +7,7 @@ import { ProducerOfferService } from './application/producer-offer.service';
 import { ProducerProductOfferRecord, ProducerProductOfferSchema } from './infrastructure/producer-offer.schema';
 import { ProducerPriceBatchRecord, ProducerPriceBatchSchema, ProducerStockMovementRecord, ProducerStockMovementSchema } from './infrastructure/producer-inventory.schema';
 import { ProducerOfferController } from './presentation/producer-offer.controller';
+import { ProducerOfferIntegrationController } from './presentation/producer-offer-integration.controller';
 import { ProducerOfferMarketplaceController } from './presentation/producer-offer-marketplace.controller';
 
 @Module({
@@ -18,7 +19,7 @@ import { ProducerOfferMarketplaceController } from './presentation/producer-offe
       { name: ProducerPriceBatchRecord.name, schema: ProducerPriceBatchSchema },
     ]),
   ],
-  controllers: [ProducerOfferController, ProducerOfferMarketplaceController],
+  controllers: [ProducerOfferController, ProducerOfferIntegrationController, ProducerOfferMarketplaceController],
   providers: [ProducerOfferService, CoreCommerceClient, ServiceIntegrationGuard],
   exports: [ProducerOfferService],
 })
