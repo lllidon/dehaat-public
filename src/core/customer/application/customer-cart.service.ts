@@ -6,7 +6,13 @@ import { CustomerCartDto, CustomerCartItemDto, MergeCustomerCartDto } from '../p
 import { CustomerCartRecord } from '../infrastructure/persistence/customer-cart.schema';
 
 type CartDocument = HydratedDocument<CustomerCartRecord>;
-type NormalizedItem = { productId: Types.ObjectId; unitCode: string; quantity: number };
+type NormalizedItem = { productId: Types.ObjectId; unitCode: string; quantity: number; qualityCode: '1' | '2' | '3' };
+
+const CUSTOMER_CART_QUALITY_LABELS: Record<'1' | '2' | '3', string> = {
+  '1': 'عالی',
+  '2': 'متوسط',
+  '3': 'معمولی',
+};
 
 @Injectable()
 export class CustomerCartService {
@@ -48,11 +54,12 @@ export class CustomerCartService {
       if (!Types.ObjectId.isValid(item.productId)) throw new BadRequestException('شناسه یکی از محصولات معتبر نیست.');
       if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(item.unitCode)) throw new BadRequestException('واحد یکی از محصولات معتبر نیست.');
       if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 9999) throw new BadRequestException('تعداد هر کالا باید بین ۱ تا ۹۹۹۹ باشد.');
-      const key = item.productId + '::' + item.unitCode;
+      const qualityCode = item.qualityCode ?? '1';
+      const key = item.productId + '::' + item.unitCode + '::' + qualityCode;
       const previous = combined.get(key);
       combined.set(key, {
         productId: new Types.ObjectId(item.productId), unitCode: item.unitCode,
-        quantity: Math.min(9999, (previous?.quantity ?? 0) + item.quantity),
+        quantity: Math.min(9999, (previous?.quantity ?? 0) + item.quantity), qualityCode,
       });
     }
     if (!combined.size) return [];
@@ -89,12 +96,15 @@ export class CustomerCartService {
         const unitCodes = product ? [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes ?? []), line.unitCode])] : [line.unitCode];
         const category = product ? categoryById.get(String(product.categoryId)) : undefined;
         return {
-          id: String(line.productId) + '::' + line.unitCode,
+          id: String(line.productId) + '::' + line.unitCode + '::' + (line.qualityCode ?? '1'),
           productId: String(line.productId),
           slug: product?.slug ?? '',
           name: product?.name ?? 'محصول ناموجود',
           title: product?.title || product?.name || 'محصول ناموجود',
-          sku: product?.sku ?? '',
+          sku: product ? product.sku + (line.qualityCode ?? '1') : '',
+          productSku: product?.sku ?? '',
+          qualityCode: line.qualityCode ?? '1',
+          qualityLabel: CUSTOMER_CART_QUALITY_LABELS[line.qualityCode ?? '1'],
           imageUrl: product?.thumbnailUrl || product?.imageUrl || product?.gallery?.[0] || '',
           imageAlt: product?.imageAlt || product?.name || '',
           categoryName: category?.name ?? '',
@@ -133,15 +143,17 @@ export class CustomerCartService {
       const hadExistingItems = document.items.length > 0;
       const merged = new Map<string, CustomerCartItemDto>();
       for (const line of document.items) {
-        const key = String(line.productId) + '::' + line.unitCode;
-        merged.set(key, { productId: String(line.productId), unitCode: line.unitCode, quantity: line.quantity });
+        const qualityCode = line.qualityCode ?? '1';
+        const key = String(line.productId) + '::' + line.unitCode + '::' + qualityCode;
+        merged.set(key, { productId: String(line.productId), unitCode: line.unitCode, quantity: line.quantity, qualityCode });
       }
       for (const line of input.items) {
-        const key = line.productId + '::' + line.unitCode;
+        const qualityCode = line.qualityCode ?? '1';
+        const key = line.productId + '::' + line.unitCode + '::' + qualityCode;
         const previous = merged.get(key);
         merged.set(key, {
           productId: line.productId, unitCode: line.unitCode,
-          quantity: Math.min(9999, (previous?.quantity ?? 0) + line.quantity),
+          quantity: Math.min(9999, (previous?.quantity ?? 0) + line.quantity), qualityCode,
         });
       }
       document.items = await this.normalizeItems([...merged.values()]) as any;
