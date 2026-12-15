@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsDefined, IsIn, IsInt, IsMongoId, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
+import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsIn, IsInt, IsMongoId, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 
 export class CategoryDto {
   @ApiProperty()
@@ -79,6 +79,14 @@ export class ProductPriceDto {
   @Min(0)
   @Max(Number.MAX_SAFE_INTEGER)
   amountMinor!: number;
+
+  @ApiPropertyOptional({ minimum: 0, description: 'Minimum quantity in the product base unit.' }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) minQuantity?: number;
+  @ApiPropertyOptional({ minimum: 0, description: 'Maximum quantity in the product base unit.' }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) maxQuantity?: number;
+  @ApiPropertyOptional() @IsOptional() @IsMongoId() customerId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsMongoId() warehouseId?: string;
+  @ApiPropertyOptional({ description: 'ISO 8601 start of price validity.' }) @IsOptional() @IsDateString() effectiveFrom?: string;
+  @ApiPropertyOptional({ description: 'ISO 8601 end of price validity.' }) @IsOptional() @IsDateString() effectiveTo?: string;
+  @ApiPropertyOptional({ minimum: 0, maximum: 10000 }) @IsOptional() @IsInt() @Min(0) @Max(10000) priority?: number;
 }
 
 export class ProductAttributeValueDto {
@@ -203,10 +211,10 @@ export class ProductDto {
   @Max(Number.MAX_SAFE_INTEGER)
   purchasePriceMinor?: number;
 
-  @ApiPropertyOptional({ type: [ProductPriceDto], maxItems: 3 })
+  @ApiPropertyOptional({ type: [ProductPriceDto], maxItems: 100 })
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(3)
+  @ArrayMaxSize(100)
   @ValidateNested({ each: true })
   @Type(() => ProductPriceDto)
   prices?: ProductPriceDto[];
