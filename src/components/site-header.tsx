@@ -175,7 +175,7 @@ export default function SiteHeader() {
           <div className="top-actions">
             <div className="account-popover-wrap" ref={accountMenuRef}>
               <button className="account-button" type="button" aria-expanded={accountOpen} aria-controls="header-account-popover" onClick={() => { setAccountOpen(value => !value); setCartOpen(false); }}>
-                <CircleUserRound size={19}/><span>{accountSession ? accountSession.customer.firstName || 'حساب کاربری' : accountLoading ? 'در حال بررسی...' : 'ورود / ثبت‌نام'}</span><ChevronDown size={13}/>
+                <CircleUserRound size={19}/><span>{accountSession ? 'حساب کاربری' : 'ورود / ثبت‌نام'}</span><ChevronDown size={13}/>
               </button>
               {accountOpen && <section className="header-account-popover" id="header-account-popover" dir="rtl" aria-label="منوی حساب کاربری">
                 <div className="header-account-popover-head">
