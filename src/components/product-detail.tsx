@@ -15,6 +15,7 @@ import {
 } from '@/lib/catalog';
 
 const number = new Intl.NumberFormat('fa-IR');
+const quantityNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 6 });
 const qualityOptions: Array<{ value: '1' | '2' | '3'; label: string }> = [
   { value: '1', label: 'عالی' },
   { value: '2', label: 'متوسط' },
@@ -185,7 +186,7 @@ function SellerOffersPanel({ productId }: { productId: string }) {
 
                 <div className="store-seller-commercial">
                   <div><span>قیمت هر واحد</span><strong>{number.format(offer.priceAmount)} <small>ریال</small></strong></div>
-                  <div><span>موجودی آزاد</span><strong>{number.format(offer.availableQuantity)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
+                  <div><span>موجودی آزاد</span><strong>{quantityNumber.format(offer.availableQuantity)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
                 </div>
 
                 {(location || offer.location?.warehouseName) && (
