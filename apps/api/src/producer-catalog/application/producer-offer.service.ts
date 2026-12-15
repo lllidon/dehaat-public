@@ -82,7 +82,6 @@ export class ProducerOfferService {
   }
 
   async list(subjectId: string, organizationId: string) {
-    await this.assertProducer(subjectId, organizationId);
     const authorization = await this.assertProducer(subjectId, organizationId);
     const records = await this.offers.find({
       subjectId,
