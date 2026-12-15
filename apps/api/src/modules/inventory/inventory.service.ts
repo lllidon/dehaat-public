@@ -203,13 +203,13 @@ export class InventoryService {
     const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
     const warehouses = tenantModel<any>(request.tenantConnection, 'BusinessWarehouse', WarehouseSchema, 'warehouses');
     const [balanceRows, warehouseRows] = await Promise.all([
-      balances.find({ productId: new Types.ObjectId(String(product._id)) }).select('warehouseId quantityBase').lean().exec(),
+      balances.find({ productId: new Types.ObjectId(String(product._id)) }).select('warehouseId quantityBase reservedQuantityBase').lean().exec(),
       warehouses.find({ isActive: { $ne: false }, archivedAt: null }).lean().exec(),
     ]);
     const stockByWarehouse = new Map<string, number>();
     for (const balance of balanceRows) {
       const key = String(balance.warehouseId);
-      stockByWarehouse.set(key, (stockByWarehouse.get(key) ?? 0) + Number(balance.quantityBase ?? 0));
+      stockByWarehouse.set(key, (stockByWarehouse.get(key) ?? 0) + Math.max(0, Number(balance.quantityBase ?? 0) - Number(balance.reservedQuantityBase ?? 0)));
     }
     const totalStock = Math.max(0, Math.round(
       [...stockByWarehouse.values()].reduce((total, quantity) => total + quantity, 0) * 1000,
@@ -506,7 +506,8 @@ export class InventoryService {
       ...(warehouseId && { warehouseId }),
       ...(productId && { productId }),
     };
-    return balances.find(filter).sort({ warehouseId: 1, productId: 1 }).lean().exec();
+    const rows = await balances.find(filter).sort({ warehouseId: 1, productId: 1 }).lean().exec();
+    return rows.map((row: any) => ({ ...row, reservedQuantityBase: Number(row.reservedQuantityBase ?? 0), availableQuantityBase: this.roundQuantity(Number(row.quantityBase ?? 0) - Number(row.reservedQuantityBase ?? 0)) }));
   }
 
   async listMovements(request: TenantRequest, productId?: string, warehouseId?: string, page = 1, limit = 50) {
@@ -598,8 +599,10 @@ export class InventoryService {
     input: {
       productId: string;
       warehouseId: string;
-      type: 'opening' | 'receipt' | 'adjustment' | 'sale' | 'return' | 'transfer_in' | 'transfer_out' | 'reversal';
+      type: 'opening' | 'receipt' | 'adjustment' | 'sale' | 'return' | 'transfer_in' | 'transfer_out' | 'reversal' | 'reserve' | 'release';
       quantityDeltaBase: number;
+      reservedDeltaBase?: number;
+      reservationKey?: string;
       unitCostMinor: number;
       idempotencyKey: string;
       referenceType?: string;
@@ -612,6 +615,9 @@ export class InventoryService {
     const movements = tenantModel<any>(request.tenantConnection, 'InventoryMovement', InventoryMovementSchema, 'inventory_movements');
     await movements.init();
 
+    const reservedDelta = this.roundQuantity(Number(input.reservedDeltaBase ?? 0));
+    if (reservedDelta !== 0 && !input.reservationKey?.trim()) throw new BadRequestException('برای تغییر موجودی رزروشده، شناسه رزرو الزامی است.');
+    if (input.reservationKey && input.reservationKey.length > 180) throw new BadRequestException('شناسه رزرو معتبر نیست.');
     const existing = await movements.findOne({ idempotencyKey: input.idempotencyKey }).exec();
     if (existing?.status === 'applied') {
       this.scheduleProductMarketplaceSync(request, input.productId);
@@ -619,7 +625,7 @@ export class InventoryService {
     }
     const balance = await balances.findOneAndUpdate(
       { productId: input.productId, warehouseId: input.warehouseId },
-      { $setOnInsert: { productId: input.productId, warehouseId: input.warehouseId, quantityBase: 0, averageCostMinor: 0, version: 0 } },
+      { $setOnInsert: { productId: input.productId, warehouseId: input.warehouseId, quantityBase: 0, reservedQuantityBase: 0, reservationKeys: [], averageCostMinor: 0, version: 0 } },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     ).exec();
 
@@ -658,7 +664,14 @@ export class InventoryService {
 
       const delta = this.roundQuantity(input.quantityDeltaBase);
       const nextQuantity = this.roundQuantity(Number(current.quantityBase) + delta);
-      if (nextQuantity < -0.000001) throw new ConflictException('موجودی قابل فروش یا انتقال کافی نیست.');
+      const currentReserved = this.roundQuantity(Number(current.reservedQuantityBase ?? 0));
+      const nextReserved = this.roundQuantity(currentReserved + reservedDelta);
+      const reservationKeys = (current.reservationKeys ?? []) as string[];
+      if (nextQuantity < -0.000001 || nextReserved < -0.000001 || nextReserved - nextQuantity > 0.000001) throw new ConflictException('موجودی فیزیکی یا رزروشده کافی نیست.');
+      if (delta < 0 && reservedDelta === 0 && nextQuantity - currentReserved < -0.000001) throw new ConflictException('این مقدار از موجودی قبلاً برای سفارش دیگری رزرو شده است.');
+      if (reservedDelta > 0 && nextQuantity - currentReserved < reservedDelta - 0.000001) throw new ConflictException('موجودی قابل رزرو کافی نیست.');
+      if (reservedDelta < 0 && input.reservationKey && !reservationKeys.includes(input.reservationKey)) throw new ConflictException('رزرو موردنظر فعال نیست یا قبلاً آزاد/مصرف شده است.');
+      if (reservedDelta > 0 && input.reservationKey && reservationKeys.includes(input.reservationKey)) throw new ConflictException('این قلم قبلاً رزرو شده است.');
 
       const currentQuantity = Math.max(0, Number(current.quantityBase));
       let averageCostMinor = Number(current.averageCostMinor ?? 0);
@@ -673,6 +686,8 @@ export class InventoryService {
         warehouseId: input.warehouseId,
         type: input.type,
         quantityDeltaBase: delta,
+        reservedDeltaBase: reservedDelta,
+        reservationKey: input.reservationKey,
         unitCostMinor: input.unitCostMinor || averageCostMinor,
         idempotencyKey: input.idempotencyKey,
         beforeVersion: Number(current.version),
@@ -730,8 +745,18 @@ export class InventoryService {
     knownAverageCost?: number,
   ) {
     const delta = Number(movement.quantityDeltaBase);
+    const reservedDelta = Number(movement.reservedDeltaBase ?? 0);
+    const currentReserved = this.roundQuantity(Number(current.reservedQuantityBase ?? 0));
     const nextQuantity = this.roundQuantity(Number(current.quantityBase) + delta);
-    if (nextQuantity < -0.000001) throw new ConflictException('موجودی کافی نیست.');
+    const nextReserved = this.roundQuantity(currentReserved + reservedDelta);
+    const reservationKeys = (current.reservationKeys ?? []) as string[];
+    if (nextQuantity < -0.000001 || nextReserved < -0.000001 || nextReserved - nextQuantity > 0.000001) throw new ConflictException('موجودی فیزیکی یا رزروشده کافی نیست.');
+    if (delta < 0 && reservedDelta === 0 && nextQuantity - currentReserved < -0.000001) throw new ConflictException('موجودی قابل فروش کافی نیست؛ بخشی از کالا رزرو شده است.');
+    if (reservedDelta > 0 && nextQuantity - currentReserved < reservedDelta - 0.000001) throw new ConflictException('موجودی قابل رزرو کافی نیست.');
+    if (reservedDelta < 0 && movement.reservationKey && !reservationKeys.includes(movement.reservationKey)) {
+      const alreadyApplied = Number(current.version) >= Number(movement.afterVersion);
+      if (!alreadyApplied) throw new ConflictException('شناسه رزرو در مانده انبار پیدا نشد.');
+    }
     let averageCostMinor = knownAverageCost ?? Number(current.averageCostMinor ?? 0);
     if (delta > 0 && Number(movement.unitCostMinor) > 0 && knownAverageCost === undefined) {
       averageCostMinor = Math.round(
@@ -739,9 +764,12 @@ export class InventoryService {
         Math.max(nextQuantity, 0.000001),
       );
     }
+    const balanceUpdate: any = { $set: { quantityBase: nextQuantity, reservedQuantityBase: nextReserved, averageCostMinor, version: movement.afterVersion } };
+    if (movement.reservationKey && reservedDelta > 0) balanceUpdate.$addToSet = { reservationKeys: movement.reservationKey };
+    if (movement.reservationKey && reservedDelta < 0) balanceUpdate.$pull = { reservationKeys: movement.reservationKey };
     const result = await balances.updateOne(
       { _id: current._id, version: movement.beforeVersion, lockToken },
-      { $set: { quantityBase: nextQuantity, averageCostMinor, version: movement.afterVersion } },
+      balanceUpdate,
     );
     if (result.modifiedCount !== 1) {
       const latest = await balances.findById(current._id).lean().exec();
