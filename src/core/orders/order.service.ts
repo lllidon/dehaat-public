@@ -92,7 +92,7 @@ const TRANSITIONS: Record<OrderMetaScope, Record<string, string[]>> = {
   [OrderMetaScope.SHIPMENT]: {
     [OrderShipmentStatus.NOT_READY]: [OrderShipmentStatus.READY, OrderShipmentStatus.CANCELLED],
     [OrderShipmentStatus.READY]: [OrderShipmentStatus.ASSIGNED, OrderShipmentStatus.CANCELLED],
-    [OrderShipmentStatus.ASSIGNED]: [OrderShipmentStatus.PICKED_UP, OrderShipmentStatus.CANCELLED],
+    [OrderShipmentStatus.ASSIGNED]: [OrderShipmentStatus.PICKED_UP, OrderShipmentStatus.CANCELLED, OrderShipmentStatus.READY],
     [OrderShipmentStatus.PICKED_UP]: [OrderShipmentStatus.IN_TRANSIT],
     [OrderShipmentStatus.IN_TRANSIT]: [OrderShipmentStatus.PARTIALLY_DELIVERED, OrderShipmentStatus.DELIVERED, OrderShipmentStatus.FAILED],
     [OrderShipmentStatus.PARTIALLY_DELIVERED]: [OrderShipmentStatus.DELIVERED, OrderShipmentStatus.RETURNED],
