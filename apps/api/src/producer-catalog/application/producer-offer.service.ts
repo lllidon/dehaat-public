@@ -124,9 +124,10 @@ export class ProducerOfferService {
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean().exec();
 
+    if (!record) throw new BadRequestException('ذخیره عرضه محصول ناموفق بود.');
     return {
       ...record,
-      availableQuantity: Math.max(0, Number(record!.physicalQuantity) - Number(record!.reservedQuantity)),
+      availableQuantity: Math.max(0, Number(record.physicalQuantity) - Number(record.reservedQuantity)),
     };
   }
 }
