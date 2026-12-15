@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
-  Check, CheckCircle2, Home, LoaderCircle, Mail, MapPin, Pencil, Plus,
+  Check, CheckCircle2, Home, LoaderCircle, MapPin, Pencil, Plus,
   Save, ShieldCheck, Star, Trash2, UserRound, X,
 } from 'lucide-react';
 import AddressMapPicker, { type GeoPoint } from './address-map-picker';
