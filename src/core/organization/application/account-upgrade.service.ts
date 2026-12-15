@@ -234,6 +234,33 @@ export class AccountUpgradeService {
     return this.evidence.getDocument(id, ownerMemberId);
   }
 
+  async getProducerAuthorization(memberId: string, organizationId: string) {
+    if (!Types.ObjectId.isValid(memberId) || !Types.ObjectId.isValid(organizationId)) {
+      throw new BadRequestException('شناسه عضو یا سازمان تولیدکننده معتبر نیست.');
+    }
+    const filter = {
+      memberId: new Types.ObjectId(memberId),
+      organizationId: new Types.ObjectId(organizationId),
+      requestedRoles: 'producer',
+    };
+    const [hasProducerRequest, approvedRequest] = await Promise.all([
+      this.requests.exists(filter),
+      this.requests.findOne({ ...filter, status: 'approved' })
+        .sort({ version: -1, reviewedAt: -1, createdAt: -1 }).lean().exec(),
+    ]);
+    if (!hasProducerRequest) return { isProducer: false, approved: false, productCategoryCodes: [] };
+    const codes = Array.isArray(approvedRequest?.details?.productCategoryCodes)
+      ? [...new Set(approvedRequest.details.productCategoryCodes.map((code: unknown) => String(code).trim().toUpperCase()).filter(Boolean))]
+      : [];
+    return {
+      isProducer: true,
+      approved: Boolean(approvedRequest && codes.length),
+      requestId: approvedRequest ? String(approvedRequest._id) : null,
+      version: approvedRequest?.version ?? null,
+      productCategoryCodes: codes,
+    };
+  }
+
   async getForCustomer(memberId: string, customerId: string) {
     const customerObjectId = new Types.ObjectId(customerId);
     const now = new Date();
