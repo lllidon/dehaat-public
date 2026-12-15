@@ -30,8 +30,8 @@ type MarketplaceOffer = {
 type OfferResponse = { items?: MarketplaceOffer[]; total?: number };
 
 function apiBase(value: string | undefined, fallback: string) {
-  const base = (value || fallback).trim().replace(/\\/+$/, '');
-  return /\\/api$/i.test(base) ? base : base + '/api';
+  const base = (value || fallback).trim().replace(/\/+$/, '');
+  return /\/api$/i.test(base) ? base : base + '/api';
 }
 
 async function readOffers(url: string, key: string): Promise<OfferResponse> {
@@ -49,7 +49,7 @@ async function readOffers(url: string, key: string): Promise<OfferResponse> {
 
 export async function GET(request: NextRequest) {
   const coreProductId = request.nextUrl.searchParams.get('coreProductId')?.trim() ?? '';
-  if (!/^[a-f\\d]{24}$/i.test(coreProductId)) {
+  if (!/^[a-f\d]{24}$/i.test(coreProductId)) {
     return NextResponse.json({ message: 'شناسه محصول مرجع معتبر نیست.' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
