@@ -78,7 +78,7 @@ export default function WorkspaceHub() {
           ))}
           {hasServiceAccess && roles.includes('producer') && approvedOrganizations.length > 0
             ? approvedOrganizations.map(organization => (
-              <a className="workspace-module-card" key={'producer-' + organization.id} href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code)}>
+              <a className="workspace-module-card" key={'producer-' + organization.id} href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code) + '&providerCategory=producer'}>
                 <span><Wheat size={25}/></span>
                 <div><small>فضای کاری تولیدکننده</small><b>مدیریت پروفایل تولید و عرضه</b><p>{organization.name}</p></div>
                 <ArrowLeft size={18}/>
