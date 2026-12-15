@@ -527,24 +527,36 @@ export class AccountUpgradeService {
     }
   }
 
-  private async grantServiceCapabilities(memberId: Types.ObjectId, reviewerId: Types.ObjectId, now: Date) {
-    // Approved service-provider/driver applications unlock the service workspace
-    // and its required operations. The Service API still blocks listing creation
-    // until the provider profile itself has been approved.
-    for (const capability of [
+  private async grantServiceCapabilities(
+    memberId: Types.ObjectId,
+    reviewerId: Types.ObjectId,
+    now: Date,
+    roleCode: 'service_provider' | 'driver' | 'inspector',
+  ) {
+    // Grant only the role-specific workspace entry and operations needed by the
+    // approved role. The Service API still requires an approved provider profile
+    // before assignments or public listings can be used.
+    const roleAccessCapability = roleCode === 'driver'
+      ? 'service.driver.access'
+      : roleCode === 'inspector'
+        ? 'service.inspection.access'
+        : 'service.provider.access';
+    const capabilities = [
       'service.workspace.access',
+      roleAccessCapability,
       'service.profile.manage',
-      'service.listing.manage',
       'service.assignment.accept',
       'service.job.update',
-    ]) {
+      ...(roleCode === 'service_provider' ? ['service.listing.manage'] : []),
+    ];
+    for (const capability of capabilities) {
       await this.capabilityGrants.findOneAndUpdate(
         { subjectId: memberId, organizationId: null, capability, scopeType: 'global', status: 'active' },
         {
           $setOnInsert: {
             subjectId: memberId, organizationId: null, capability, scopeType: 'global',
             scopeId: null, status: 'active', validFrom: now, validUntil: null,
-            grantedBy: reviewerId, reason: 'تأیید درخواست ارائه خدمات یا رانندگی توسط مدیریت کل',
+            grantedBy: reviewerId, reason: 'تأیید درخواست ' + roleCode + ' توسط مدیریت کل',
           },
         },
         { upsert: true, new: true, runValidators: true },
@@ -555,17 +567,19 @@ export class AccountUpgradeService {
   private async grantProducerServiceCapabilities(memberId: Types.ObjectId, organizationId: Types.ObjectId, reviewerId: Types.ObjectId, now: Date) {
     // Producers use the Service Panel for their organization-scoped production profile and listings.
     // Workspace entry is global; profile/listing mutations remain bound to the approved organization.
-    await this.capabilityGrants.findOneAndUpdate(
-      { subjectId: memberId, organizationId: null, capability: 'service.workspace.access', scopeType: 'global', status: 'active' },
-      {
-        $setOnInsert: {
-          subjectId: memberId, organizationId: null, capability: 'service.workspace.access', scopeType: 'global',
-          scopeId: null, status: 'active', validFrom: now, validUntil: null,
-          grantedBy: reviewerId, reason: 'تأیید پرونده تولیدکننده توسط مدیریت کل',
+    for (const capability of ['service.workspace.access', 'service.producer.access']) {
+      await this.capabilityGrants.findOneAndUpdate(
+        { subjectId: memberId, organizationId: null, capability, scopeType: 'global', status: 'active' },
+        {
+          $setOnInsert: {
+            subjectId: memberId, organizationId: null, capability, scopeType: 'global',
+            scopeId: null, status: 'active', validFrom: now, validUntil: null,
+            grantedBy: reviewerId, reason: 'تأیید پرونده تولیدکننده توسط مدیریت کل',
+          },
         },
-      },
-      { upsert: true, new: true, runValidators: true },
-    ).exec();
+        { upsert: true, new: true, runValidators: true },
+      ).exec();
+    }
 
     for (const capability of ['service.profile.manage', 'service.listing.manage']) {
       await this.capabilityGrants.findOneAndUpdate(
@@ -684,8 +698,10 @@ export class AccountUpgradeService {
           if (!organizationId) throw new ConflictException('پرونده تولیدکننده به سازمان معتبر متصل نیست.');
           await this.grantProducerServiceCapabilities(request.memberId, organizationId, reviewerObjectId, now);
         }
-        if (request.requestedRoles.some(code => ['service_provider', 'driver'].includes(code))) {
-          await this.grantServiceCapabilities(request.memberId, reviewerObjectId, now);
+        for (const roleCode of request.requestedRoles.filter((code): code is 'service_provider' | 'driver' | 'inspector' =>
+          ['service_provider', 'driver', 'inspector'].includes(code),
+        )) {
+          await this.grantServiceCapabilities(request.memberId, reviewerObjectId, now, roleCode);
         }
         if (deferredRoles.length) {
           const deferredLabels = deferredRoles.map(code => code === 'inspector' ? 'ناظر و بازرس' : code).join('، ');
