@@ -88,6 +88,12 @@ export class ProducerInventoryHistoryQueryDto extends ProducerOfferScopeDto {
 
 export class ProducerOrderScopeDto extends ProducerOfferScopeDto {}
 
+export class ProducerShipmentHandoverDto {
+  @ApiProperty({ description: 'Core organization ObjectId.', example: '665f1a2b3c4d5e6f708192a4' })
+  @IsMongoId()
+  organizationId!: string;
+}
+
 export class UpdateProducerOrderStatusDto extends ProducerOfferScopeDto {
   @ApiProperty({ enum: ['accepted', 'rejected', 'preparing', 'ready_for_dispatch'] })
   @IsIn(['accepted', 'rejected', 'preparing', 'ready_for_dispatch'])
