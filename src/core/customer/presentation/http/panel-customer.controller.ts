@@ -167,9 +167,11 @@ export class PanelCustomerController {
     if (!customerIds.length) return result;
 
     const validCustomerIds = new Set(customerIds.map(id => String(id)));
-    const customerIdByMobile = new Map<string, string>(
-      items.map((item: any) => [String(item.mobile || ''), String(item.id)]),
-    );
+    const customerIdByMobile = new Map<string, string>();
+    for (const item of items) {
+      const mobile = String(item.mobile || '');
+      if (mobile) customerIdByMobile.set(mobile, String(item.id));
+    }
     const [addressRecords, memberRecords] = await Promise.all([
       this.addressModel.find({
         customerId: { $in: customerIds },
