@@ -107,7 +107,7 @@ function normalizeState(value: unknown): StoreCartState {
       typeof item.name === 'string' && typeof item.unitCode === 'string' &&
       Number.isInteger(item.quantity) && item.quantity > 0);
   }).map(item => {
-    const qualityCode = item.qualityCode === '2' || item.qualityCode === '3' ? item.qualityCode : '1';
+    const qualityCode: '1' | '2' | '3' = item.qualityCode === '2' ? '2' : item.qualityCode === '3' ? '3' : '1';
     const productSku = item.productSku || item.sku || '';
     return {
       ...item,
@@ -153,7 +153,7 @@ function toApiPayload(cart: StoreCartState) {
 
 function fromApiCart(value: CartApiResponse): StoreCartState {
   const items = Array.isArray(value.items) ? value.items.map(item => {
-    const qualityCode = item.qualityCode === '2' || item.qualityCode === '3' ? item.qualityCode : '1';
+    const qualityCode: '1' | '2' | '3' = item.qualityCode === '2' ? '2' : item.qualityCode === '3' ? '3' : '1';
     const productSku = item.productSku || item.sku || '';
     return {
     id: item.id || item.productId + '::' + item.unitCode + '::' + qualityCode,
