@@ -10,6 +10,7 @@ export enum OrderSourceSystem {
   TRADE = 'dehaat-trade',
   CORE_PANEL = 'core-panel',
   LOGISTICS = 'dehaat-logistics',
+  SERVICE_PROVIDER = 'dehaat-service',
 }
 
 export enum OrderPaymentMethod {
