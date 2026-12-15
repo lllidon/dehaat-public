@@ -12,8 +12,8 @@ import { JobsModule } from './jobs/jobs.module';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      // One shared environment file at the repository root.
-      envFilePath: resolve(__dirname, '../../.env'),
+      // From apps/api/dist (production) or apps/api/src (development) to repo root.
+      envFilePath: resolve(__dirname, '../../../.env'),
       validate: validateEnvironment,
     }),
     MongooseModule.forRootAsync({
