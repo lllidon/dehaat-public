@@ -15,6 +15,11 @@ import {
 } from '@/lib/catalog';
 
 const number = new Intl.NumberFormat('fa-IR');
+const qualityOptions: Array<{ value: '1' | '2' | '3'; label: string }> = [
+  { value: '1', label: 'عالی' },
+  { value: '2', label: 'متوسط' },
+  { value: '3', label: 'معمولی' },
+];
 
 function imageList(product: CatalogProduct) {
   return [...new Set([
@@ -241,7 +246,7 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
 
 
 function PurchaseCard({
-  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, ready, added, onAdd,
+  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, ready, added, onAdd,
 }: {
   selected: CatalogProduct;
   unitCode: string;
@@ -249,6 +254,8 @@ function PurchaseCard({
   unitOptions: string[];
   quantity: number;
   setQuantity: (value: number) => void;
+  qualityCode: '1' | '2' | '3';
+  setQualityCode: (value: '1' | '2' | '3') => void;
   ready: boolean;
   added: boolean;
   onAdd: () => void;
@@ -283,6 +290,14 @@ function PurchaseCard({
         <select value={unitCode} onChange={event => setUnitCode(event.target.value)}>
           {unitOptions.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
         </select>
+      </label>
+
+      <label className="store-purchase-unit">
+        <span>کیفیت محصول</span>
+        <select value={qualityCode} onChange={event => setQualityCode(event.target.value as '1' | '2' | '3')}>
+          {qualityOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <small>شناسه این ردیف: <bdi>{selected.sku}{qualityCode}</bdi></small>
       </label>
 
       <div className="store-purchase-quantity">
@@ -322,6 +337,7 @@ export default function ProductDetailView({
   const [unitCode, setUnitCode] = useState(product.baseUnitCode);
   const [added, setAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [qualityCode, setQualityCode] = useState<'1' | '2' | '3'>('1');
   const { addItem, ready } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
@@ -354,9 +370,9 @@ export default function ProductDetailView({
             {variants.length > 0 && (
               <fieldset className="store-variant-picker">
                 <legend>گزینه‌های محصول</legend>
-                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setQuantity(1); setAdded(false); }}/><span>محصول اصلی</span></label>
+                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setQuantity(1); setQualityCode('1'); setAdded(false); }}/><span>محصول اصلی</span></label>
                 {variants.map(variant => (
-                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setQuantity(1); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
+                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setQuantity(1); setQualityCode('1'); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
                 ))}
               </fieldset>
             )}
@@ -371,7 +387,8 @@ export default function ProductDetailView({
           </section>
           <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
             unitOptions={unitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
-            ready={ready} added={added} onAdd={() => { addItem(selected, unitCode, quantity); setAdded(true); }}/>
+            qualityCode={qualityCode} setQualityCode={value => { setQualityCode(value); setAdded(false); }}
+            ready={ready} added={added} onAdd={() => { addItem(selected, unitCode, quantity, qualityCode); setAdded(true); }}/>
         </article>
 
         <nav className="store-detail-tabs" aria-label="بخش‌های صفحه محصول">
