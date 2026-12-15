@@ -1,0 +1,103 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
+type MarketplaceOffer = {
+  id: string;
+  sellerType: 'producer' | 'business';
+  sellerId: string;
+  sellerName: string;
+  sellerCode?: string;
+  productId: string;
+  productName: string;
+  productSku: string;
+  priceAmount: number;
+  currencyCode: string;
+  unitCode: string;
+  physicalQuantity: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+  location?: {
+    warehouseName?: string;
+    address?: string;
+    city?: string;
+    province?: string;
+    latitude?: number;
+    longitude?: number;
+  };
+};
+
+type OfferResponse = { items?: MarketplaceOffer[]; total?: number };
+
+function apiBase(value: string | undefined, fallback: string) {
+  const base = (value || fallback).trim().replace(/\\/+$/, '');
+  return /\\/api$/i.test(base) ? base : base + '/api';
+}
+
+async function readOffers(url: string, key: string): Promise<OfferResponse> {
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json', 'x-service-integration-key': key },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15000),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof payload?.message === 'string' ? payload.message : 'دریافت عرضه‌ها از سامانه فروشنده ناموفق بود.');
+  }
+  return payload as OfferResponse;
+}
+
+export async function GET(request: NextRequest) {
+  const coreProductId = request.nextUrl.searchParams.get('coreProductId')?.trim() ?? '';
+  if (!/^[a-f\\d]{24}$/i.test(coreProductId)) {
+    return NextResponse.json({ message: 'شناسه محصول مرجع معتبر نیست.' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  const integrationKey = process.env.SERVICE_INTEGRATION_API_KEY?.trim();
+  if (!integrationKey || Buffer.byteLength(integrationKey, 'utf8') < 32) {
+    return NextResponse.json(
+      { message: 'کلید اتصال امن به سامانه‌های فروشنده در تنظیمات وب‌سایت تعریف نشده است.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  const serviceBase = apiBase(process.env.SERVICE_API_URL, 'http://localhost:5030/api');
+  const businessBase = apiBase(process.env.BUSINESS_API_URL, 'http://localhost:4030/api');
+  const [producerResult, businessResult] = await Promise.allSettled([
+    readOffers(serviceBase + '/integration/marketplace/producer-offers/' + encodeURIComponent(coreProductId), integrationKey),
+    readOffers(businessBase + '/integration/marketplace/business-offers/' + encodeURIComponent(coreProductId), integrationKey),
+  ]);
+
+  const producerOk = producerResult.status === 'fulfilled';
+  const businessOk = businessResult.status === 'fulfilled';
+  if (!producerOk && !businessOk) {
+    return NextResponse.json(
+      { message: 'در حال حاضر دریافت فهرست فروشندگان از سامانه‌های تولیدکنندگان و کسب‌وکارها امکان‌پذیر نیست.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
+    );
+  }
+
+  const producers = producerOk && Array.isArray(producerResult.value.items) ? producerResult.value.items : [];
+  const businesses = businessOk && Array.isArray(businessResult.value.items) ? businessResult.value.items : [];
+  const items = [...producers, ...businesses].filter(item =>
+    item && typeof item.id === 'string' &&
+    typeof item.sellerName === 'string' &&
+    Number.isFinite(Number(item.priceAmount)) && Number(item.priceAmount) > 0 &&
+    Number(item.availableQuantity) > 0,
+  ).sort((left, right) =>
+    Number(left.priceAmount) - Number(right.priceAmount) ||
+    Number(right.availableQuantity) - Number(left.availableQuantity) ||
+    left.sellerName.localeCompare(right.sellerName, 'fa'),
+  );
+
+  const warnings = [
+    ...(!producerOk ? ['فهرست تولیدکنندگان موقتاً در دسترس نیست.'] : []),
+    ...(!businessOk ? ['فهرست کسب‌وکارها موقتاً در دسترس نیست.'] : []),
+  ];
+  return NextResponse.json({
+    items,
+    total: items.length,
+    sources: { producers: producerOk, businesses: businessOk },
+    warnings,
+  }, { headers: { 'Cache-Control': 'no-store' } });
+}
