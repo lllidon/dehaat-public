@@ -515,6 +515,7 @@ export class CoreIntegrationService {
 
   async getProducerAuthorization(subjectId: string, organizationId: string): Promise<{
     isProducer: boolean; approved: boolean; productCategoryCodes: string[];
+    productCategories: Array<{ code: string; name: string }>;
   }> {
     const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
     const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
@@ -537,6 +538,9 @@ export class CoreIntegrationService {
       isProducer: payload.isProducer === true,
       approved: payload.approved === true,
       productCategoryCodes: Array.isArray(payload.productCategoryCodes) ? payload.productCategoryCodes.map((code: unknown) => String(code).toUpperCase()) : [],
+      productCategories: Array.isArray(payload.productCategories)
+        ? payload.productCategories.map((item: any) => ({ code: String(item.code ?? ''), name: String(item.name ?? item.code ?? '') }))
+        : [],
     };
   }
 
