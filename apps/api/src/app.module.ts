@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
+import { resolve } from 'node:path';
 import { validateEnvironment } from './config/environment';
 import { CoreIdentityModule } from './core-identity/core-identity.module';
 import { HealthController } from './health/health.controller';
@@ -9,7 +10,12 @@ import { JobsModule } from './jobs/jobs.module';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true, envFilePath: '.env', validate: validateEnvironment }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      // One shared environment file at the repository root.
+      envFilePath: resolve(__dirname, '../../.env'),
+      validate: validateEnvironment,
+    }),
     MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
