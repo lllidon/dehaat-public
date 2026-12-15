@@ -6,6 +6,23 @@ const AuthContext = createContext(null);
 const BASE_PATH = new URL(import.meta.env.BASE_URL, window.location.origin).pathname.replace(/\/$/, '');
 const SSO_CALLBACK_PATH = BASE_PATH + '/sso/callback';
 
+function persistSelectedBusiness(business, fallbackBusinessCode = '') {
+  const businessCode = business?.code || business?.businessCode || fallbackBusinessCode;
+  const businessName = business?.name;
+  try {
+    if (businessCode) {
+      const normalizedCode = String(businessCode).trim().toUpperCase();
+      window.localStorage.setItem('business.selectedOrganizationCode', normalizedCode);
+      window.localStorage.setItem('business.selectedBusinessIdentifier', normalizedCode);
+    }
+    if (businessName) {
+      window.localStorage.setItem('business.selectedBusinessName', String(businessName).trim());
+    }
+  } catch {
+    // Authentication remains available when browser storage is disabled.
+  }
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [business, setBusiness] = useState(null);
@@ -21,20 +38,7 @@ export function AuthProvider({ children }) {
     setBusiness(session.business || null);
 
     // Keep only the selected organization identity, never credentials or tokens.
-    const businessCode = session.business?.code || session.business?.businessCode || fallbackBusinessCode;
-    const businessName = session.business?.name;
-    try {
-      if (businessCode) {
-        const normalizedCode = String(businessCode).trim().toUpperCase();
-        window.localStorage.setItem('business.selectedOrganizationCode', normalizedCode);
-        window.localStorage.setItem('business.selectedBusinessIdentifier', normalizedCode);
-      }
-      if (businessName) {
-        window.localStorage.setItem('business.selectedBusinessName', String(businessName).trim());
-      }
-    } catch {
-      // Authentication remains available when browser storage is disabled.
-    }
+    persistSelectedBusiness(session.business, fallbackBusinessCode);
     return actor;
   }, []);
 
@@ -76,6 +80,7 @@ export function AuthProvider({ children }) {
         if (active) {
           setUser(actor);
           setBusiness(session.business || null);
+          persistSelectedBusiness(session.business);
         }
       } catch {
         clearTokens();
