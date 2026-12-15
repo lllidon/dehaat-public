@@ -58,10 +58,11 @@ export class CoreIdentityClient {
   }
 
   async getProducerAuthorization(subjectId: string, organizationId: string): Promise<{
-    isProducer: boolean; approved: boolean; profileStatus: string; productCategoryCodes: string[];
+    isProducer: boolean; approved: boolean; productCategoryCodes: string[];
+    productCategories: Array<{ code: string; name: string }>;
   }> {
-    const url = this.baseUrl + '/integration/producer-profiles/' +
-      encodeURIComponent(organizationId) + '/authorization?subjectId=' + encodeURIComponent(subjectId);
+    const url = this.baseUrl + '/integration/account-upgrades/producer-authorization/' +
+      encodeURIComponent(organizationId) + '?memberId=' + encodeURIComponent(subjectId);
     let response: Response;
     try {
       response = await fetch(url, {
@@ -69,17 +70,19 @@ export class CoreIdentityClient {
         signal: AbortSignal.timeout(6000),
         cache: 'no-store',
       });
-    } catch { throw new ServiceUnavailableException('دریافت وضعیت پرونده تولیدکننده از هسته مرکزی ناموفق بود.'); }
+    } catch { throw new ServiceUnavailableException('دریافت دسته‌بندی‌های مجاز تولیدکننده از هسته مرکزی ناموفق بود.'); }
     const payload = await response.json().catch(() => ({})) as any;
-    if (response.status === 403) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'عضویت مجاز در سازمان تولیدکننده ندارید.');
     if (response.status === 400) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'شناسه سازمان یا عضو معتبر نیست.');
-    if (!response.ok) throw new ServiceUnavailableException('بررسی پرونده تولیدکننده در هسته مرکزی ناموفق بود.');
+    if (response.status === 401 || response.status === 403) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'دسترسی به اطلاعات مجوز تولیدکننده مجاز نیست.');
+    if (!response.ok) throw new ServiceUnavailableException('دریافت مجوز تولیدکننده از هسته مرکزی ناموفق بود.');
     return {
       isProducer: payload.isProducer === true,
       approved: payload.approved === true,
-      profileStatus: String(payload.profileStatus ?? 'missing'),
       productCategoryCodes: Array.isArray(payload.productCategoryCodes)
         ? payload.productCategoryCodes.map((code: unknown) => String(code).toUpperCase())
+        : [],
+      productCategories: Array.isArray(payload.productCategories)
+        ? payload.productCategories.map((item: any) => ({ code: String(item.code ?? ''), name: String(item.name ?? item.code ?? '') }))
         : [],
     };
   }
