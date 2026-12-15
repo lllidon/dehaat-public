@@ -34,11 +34,22 @@ export default function Workspace({ token, onLogout }) {
       setProfiles(Array.isArray(profileData) ? profileData : []);
       setAssignments(Array.isArray(assignmentData) ? assignmentData : []);
       setListings(Array.isArray(listingData) ? listingData : []);
-      setOrganizations(Array.isArray(organizationData) ? organizationData.filter(item => item.status === 'approved') : []);
+      const approvedOrganizations = Array.isArray(organizationData) ? organizationData.filter(item => item.status === 'approved') : [];
+      setOrganizations(approvedOrganizations);
+      const query = new URLSearchParams(window.location.search);
+      const requestedOrganizationCode = query.get('organizationCode')?.trim().toLowerCase();
+      const requestedProviderCategory = query.get('providerCategory')?.trim();
+      const requestedOrganization = approvedOrganizations.find(item => String(item.code ?? '').toLowerCase() === requestedOrganizationCode);
       const first = Array.isArray(profileData) ? profileData[0] : null;
       if (first) {
         setSelectedProfile(first);
-        setProfileForm({ displayName: first.displayName ?? '', providerKind: first.providerKind ?? 'person', providerCategory: first.providerCategory ?? 'general', qualificationData: JSON.stringify(first.qualificationData ?? {}, null, 2), credentials: JSON.stringify(first.credentials ?? [], null, 2), organizationId: first.organizationId ?? '', serviceTypes: (first.serviceTypes ?? []).join(', '), skills: (first.skills ?? []).join(', '), biography: first.biography ?? '', provinceCode: first.serviceAreas?.[0]?.provinceCode ?? '', cityCode: first.serviceAreas?.[0]?.cityCode ?? '', capacity: first.capacity ?? 1 });
+        setProfileForm({ displayName: first.displayName ?? '', providerKind: first.providerKind ?? 'person', providerCategory: first.providerCategory ?? 'general', qualificationData: JSON.stringify(first.qualificationData ?? {}, null, 2), credentials: JSON.stringify(first.credentials ?? [], null, 2), organizationId: first.organizationId ?? requestedOrganization?.id ?? '', serviceTypes: (first.serviceTypes ?? []).join(', '), skills: (first.skills ?? []).join(', '), biography: first.biography ?? '', provinceCode: first.serviceAreas?.[0]?.provinceCode ?? '', cityCode: first.serviceAreas?.[0]?.cityCode ?? '', capacity: first.capacity ?? 1 });
+      } else if (requestedOrganization || requestedProviderCategory === 'producer') {
+        setProfileForm(current => ({
+          ...current,
+          ...(requestedOrganization ? { organizationId: requestedOrganization.id } : {}),
+          ...(requestedProviderCategory === 'producer' ? { providerCategory: 'producer' } : {}),
+        }));
       }
     } catch (reason) {
       if (reason.status === 401) {
