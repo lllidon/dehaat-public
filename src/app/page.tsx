@@ -122,7 +122,7 @@ export default async function HomePage() {
         <div className="join-banner">
           <div className="field-art"><span>🌱</span><span>🌾</span><span>🚜</span></div>
           <div className="join-copy"><small>همکاری در اکوسیستم دهات</small><h2>کسب‌وکار یا ارائه‌دهنده خدمات هستید؟</h2><p>به دهات بپیوندید و از مسیرهای اختصاصی مدیریت فروش، عملیات و خدمات استفاده کنید.</p></div>
-          <a className="button button-primary" href="#entry-paths">ثبت‌نام و همکاری <ArrowLeft size={16}/></a>
+          <div className="join-actions"><a className="button button-primary" href="#entry-paths">ثبت‌نام و همکاری <ArrowLeft size={16}/></a><a className="button button-outline" href="/services">مشاهده سرویس‌دهندگان <Truck size={16}/></a></div>
         </div>
       </section>
 
@@ -141,7 +141,7 @@ export default async function HomePage() {
       <div className="container footer-main">
         <div className="footer-brand"><a className="brand" href="#top"><Image src="/images/dehaat-logo.png" alt="لوگوی دهات" width={58} height={58}/><span className="brand-copy"><strong>دهات</strong><small>بازار آنلاین محصولات کشاورزی</small></span></a><p>پیوندی میان تولیدکنندگان، کسب‌وکارها، مشتریان و سرویس‌دهندگان؛ از تولید تا بازار.</p></div>
         <div><b>بازار دهات</b><a href="#categories">دسته‌بندی کالاها</a><a href="#products">محصولات منتخب</a><a href="#offers">پیشنهادهای ویژه</a></div>
-        <div><b>همکاری با دهات</b><a href="#entry-paths">ورود مشتریان</a><a href="#entry-paths">کسب‌وکارها</a><a href="#entry-paths">سرویس‌دهندگان</a></div>
+        <div><b>همکاری با دهات</b><a href="#entry-paths">ورود مشتریان</a><a href="#entry-paths">کسب‌وکارها</a><a href="/services">فهرست خدمات دهات</a><a href="#entry-paths">ورود سرویس‌دهندگان</a></div>
         <div><b>راهنما و پشتیبانی</b><a href="#contact">پشتیبانی دهات</a><a href="#services">خدمات و لجستیک</a><a href="#about">درباره دهات</a></div>
       </div>
       <div className="container footer-bottom"><span>© {new Date().getFullYear()} دهات. تمامی حقوق محفوظ است.</span><span>از مزرعه تا سفره‌ی شما</span></div>

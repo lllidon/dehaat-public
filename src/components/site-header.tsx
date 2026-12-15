@@ -24,6 +24,7 @@ const navItems = [
   { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '/products', menu: true },
   { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '#offers', accent: true },
   { title: 'محصولات کشاورزی', icon: Leaf, href: '/products' },
+  { title: 'خدمات دهات', icon: Truck, href: '/services' },
   { title: 'مواد غذایی', icon: ShoppingBasket, href: '/products' },
   { title: 'نوشیدنی‌ها', icon: Coffee, href: '/products' },
   { title: 'لبنیات', icon: Milk, href: '/products' },
@@ -96,6 +97,7 @@ export default function SiteHeader() {
 
       {mobileOpen && <div className="mobile-nav">
         {categoryItems.map(({title,icon:Icon,href}) => <a href={href} key={title} onClick={close}><Icon size={18}/>{title}<ArrowLeft size={15}/></a>)}
+        <a href="/services" onClick={close}><Truck size={18}/>مشاهده خدمات دهات<ArrowLeft size={15}/></a>
         <a href="#entry-paths" onClick={close}><Store size={18}/>ورود کسب‌وکارها و سرویس‌دهندگان<ArrowLeft size={15}/></a>
       </div>}
       {menuOpen && <button className="menu-scrim" aria-label="بستن منوی دسته‌بندی" onClick={() => setMenuOpen(false)}/>}

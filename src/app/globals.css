@@ -636,3 +636,39 @@
   .store-purchase-card{padding:13px}
   .store-detail-inline-description{margin-top:15px;padding-top:12px}
 }
+
+.join-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.service-directory{min-height:70vh;background:var(--bg)}
+.service-directory-hero{padding:58px 0 42px;background:radial-gradient(ellipse at 82% 30%,#4a7c1d32 0,transparent 38%),linear-gradient(112deg,#111419,#17231a);border-bottom:1px solid var(--line)}
+.service-directory-kicker{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid #526d2c66;border-radius:30px;background:#1b2816;color:var(--lime);font-size:10px;font-weight:800}
+.service-directory-hero h1{max-width:760px;margin:17px 0 7px;font-size:clamp(29px,4vw,46px);font-weight:900;line-height:1.55}
+.service-directory-hero p{max-width:700px;color:#aab1bb;font-size:12px}
+.service-directory-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}
+.service-directory-stats{display:flex;gap:22px;flex-wrap:wrap;margin-top:25px;color:#aeb8c2;font-size:10px}
+.service-directory-stats span{display:flex;align-items:center;gap:7px}.service-directory-stats svg{color:var(--lime)}
+.service-directory-content{padding-top:38px;padding-bottom:65px}
+.service-directory-heading{display:flex;align-items:end;justify-content:space-between;margin-bottom:20px}
+.service-directory-heading small{color:var(--lime);font-size:10px;font-weight:800}
+.service-directory-heading h2{margin:4px 0 0;font-size:22px;font-weight:900}
+.service-directory-heading p{margin:3px 0 0;color:var(--muted);font-size:10px}
+.service-listing-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.service-listing-card{display:flex;flex-direction:column;min-width:0;padding:17px;border:1px solid #2c333d;border-radius:15px;background:#181d24;transition:border-color .18s,transform .18s}
+.service-listing-card:hover{border-color:#688d36;transform:translateY(-2px)}
+.service-listing-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.service-category{padding:4px 9px;border-radius:20px;background:#29351d;color:#b8e76d;font-size:9px;font-weight:800}
+.service-verified{display:flex;align-items:center;gap:4px;color:#9fdb65;font-size:9px}
+.service-listing-card h3{margin:13px 0 4px;font-size:16px;font-weight:900}
+.service-listing-card>p{min-height:46px;margin:0;color:#9ca6b2;font-size:10px;line-height:2}
+.service-provider{display:flex;align-items:center;gap:9px;padding:12px 0;margin-top:8px;border-top:1px solid #2a3039}
+.service-provider>span{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#202c20;color:var(--lime)}
+.service-provider>div{display:flex;flex-direction:column}.service-provider strong{font-size:10px}.service-provider small{font-size:9px;color:var(--muted)}
+.service-listing-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:11px;border-radius:10px;background:#12161c}
+.service-listing-details>div{display:flex;flex-direction:column;gap:3px}.service-listing-details small{color:#8f99a5;font-size:8px}.service-listing-details strong{font-size:10px}
+.service-listing-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px}
+.service-listing-footer>span{display:flex;align-items:center;gap:5px;color:#9ca6b2;font-size:8px;min-width:0}
+.service-listing-footer a{display:flex;align-items:center;gap:5px;color:var(--lime);font-size:9px;font-weight:800;white-space:nowrap}
+.service-validity{display:flex;align-items:center;gap:5px;margin-top:9px;color:#87929f;font-size:8px}
+.service-directory-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:260px;padding:30px;border:1px dashed #3b4652;border-radius:16px;text-align:center;color:#9ca6b2}
+.service-directory-empty>svg{color:var(--lime)}.service-directory-empty h3{margin:12px 0 3px;color:#f0f2f5;font-size:16px}.service-directory-empty p{max-width:520px;font-size:10px}
+@media(max-width:1050px){.service-listing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.service-directory-hero{padding:38px 0 28px}.service-directory-stats{gap:12px}.service-listing-grid{grid-template-columns:1fr}.service-directory-content{padding-top:28px}.service-listing-card>p{min-height:0}}
