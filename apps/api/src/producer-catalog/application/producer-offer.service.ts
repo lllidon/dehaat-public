@@ -677,8 +677,11 @@ export class ProducerOfferService {
 
   async getWalletTransactions(subjectId: string, organizationId: string) {
     const wallet = await this.getWallet(subjectId, organizationId) as any;
-    const transactions = await this.commerce.getWalletTransactions(String(wallet._id), 100);
-    return { wallet, transactions };
+    const [transactions, withdrawals] = await Promise.all([
+      this.commerce.getWalletTransactions(String(wallet._id), 100),
+      this.commerce.getWalletWithdrawals(String(wallet._id), 100),
+    ]);
+    return { wallet, transactions, withdrawals };
   }
 
   async requestWalletWithdrawal(subjectId: string, input: ProducerWalletWithdrawalDto) {
