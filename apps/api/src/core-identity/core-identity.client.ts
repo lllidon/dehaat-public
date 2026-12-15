@@ -113,7 +113,7 @@ export class CoreIdentityClient {
     organizationId: string; name: string; code: string; type: string;
     location?: { city?: string; province?: string; address?: string; latitude?: number; longitude?: number };
   } | null> {
-    if (!/^[a-f\\d]{24}$/i.test(organizationId ?? '')) return null;
+    if (!/^[a-f\d]{24}$/i.test(organizationId ?? '')) return null;
     let response: Response;
     try {
       response = await fetch(this.baseUrl + '/integration/business-tenants/' +
