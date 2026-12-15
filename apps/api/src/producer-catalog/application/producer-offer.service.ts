@@ -479,7 +479,8 @@ export class ProducerOfferService {
         });
       } catch (error: any) {
         if (error?.code !== 11000) throw error;
-        batch = await this.priceBatches.findOne({ idempotencyKey: input.idempotencyKey }).exec();
+        batch = await this.priceBatches.findOne({ idempotencyKey: input.idempotencyKey }).exec()
+          ?? await this.priceBatches.findOne({ subjectId, organizationId: input.organizationId, status: 'pending' }).exec();
         if (!batch || batch.requestFingerprint !== requestFingerprint) {
           throw new ConflictException('عملیات قیمت‌گذاری هم‌زمان با درخواست دیگری ثبت شده است.');
         }
