@@ -24,6 +24,10 @@ import { CustomerAuthController } from './presentation/http/customer-auth.contro
 import { CustomerCartController } from './presentation/http/customer-cart.controller';
 import { CustomerCartService } from './application/customer-cart.service';
 import { CustomerCartRecord, CustomerCartSchema } from './infrastructure/persistence/customer-cart.schema';
+import { CustomerWeeklyBasketRecord, CustomerWeeklyBasketSchema, CustomerWeeklyOccurrenceRecord, CustomerWeeklyOccurrenceSchema, CustomerWeeklySubscriptionRecord, CustomerWeeklySubscriptionSchema } from './infrastructure/persistence/customer-weekly-basket.schema';
+import { CustomerWeeklyBasketService } from './application/customer-weekly-basket.service';
+import { CustomerWeeklyBasketController } from './presentation/http/customer-weekly-basket.controller';
+import { PanelWeeklyBasketController } from './presentation/http/panel-weekly-basket.controller';
 
 @Module({
   imports: [
@@ -36,9 +40,12 @@ import { CustomerCartRecord, CustomerCartSchema } from './infrastructure/persist
       { name: AddressRecord.name, schema: AddressSchema },
       { name: OrderRecord.name, schema: OrderSchema },
       { name: CustomerCartRecord.name, schema: CustomerCartSchema },
+      { name: CustomerWeeklyBasketRecord.name, schema: CustomerWeeklyBasketSchema },
+      { name: CustomerWeeklySubscriptionRecord.name, schema: CustomerWeeklySubscriptionSchema },
+      { name: CustomerWeeklyOccurrenceRecord.name, schema: CustomerWeeklyOccurrenceSchema },
     ]),
   ],
-  controllers: [PanelCustomerController, AddressController, CustomerAuthController, CustomerCartController],
+  controllers: [PanelCustomerController, AddressController, CustomerAuthController, CustomerCartController, CustomerWeeklyBasketController, PanelWeeklyBasketController],
   providers: [
     PanelAccessGuard,
     MongooseCustomerRepository,
@@ -52,6 +59,7 @@ import { CustomerCartRecord, CustomerCartSchema } from './infrastructure/persist
     UpdateCustomerUseCase,
     ArchiveCustomerUseCase,
     CustomerCartService,
+    CustomerWeeklyBasketService,
   ],
 })
 export class CustomerModule {}

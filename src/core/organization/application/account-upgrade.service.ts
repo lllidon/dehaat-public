@@ -343,6 +343,11 @@ export class AccountUpgradeService {
     if (hasRole && !previous) throw new ConflictException('این مجوز از قبل فعال است؛ برای تغییر اطلاعات از گزینه ویرایش پرونده استفاده کنید.');
     if (!hasRole && previous?.status === 'approved' && roleCode !== 'inspector') throw new ConflictException('مجوز این پرونده دیگر فعال نیست و قابل ویرایش نیست.');
 
+    const producerSite = roleCode === 'producer' && Array.isArray(details.sites) && isRecord(details.sites[0])
+      ? details.sites[0]
+      : undefined;
+    const producerLatitude = producerSite?.latitude;
+    const producerLongitude = producerSite?.longitude;
     const createsOrganization = ['producer','business_owner'].includes(roleCode);
     const organizationType: OrganizationType = roleCode === 'producer'
       ? OrganizationType.PRODUCER
@@ -376,6 +381,8 @@ export class AccountUpgradeService {
                 ...(input.provinceCode ? { provinceCode: input.provinceCode } : {}),
                 ...(input.cityCode ? { cityCode: input.cityCode } : {}),
                 ...(input.address?.trim() ? { address: input.address.trim() } : {}),
+                ...(numberField(producerLatitude, -90, 90) ? { latitude: producerLatitude } : {}),
+                ...(numberField(producerLongitude, -180, 180) ? { longitude: producerLongitude } : {}),
                 isPrimary: true,
               }],
           ownerUserId: memberObjectId, status: OrganizationStatus.DRAFT, documents: [],
