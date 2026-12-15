@@ -44,6 +44,8 @@ export default function WorkspaceHub() {
   }
 
   const approvedOrganizations = snapshot.organizations.filter(item => item.status === 'approved');
+  const producerOrganizations = approvedOrganizations.filter(item => item.type === 'producer');
+  const businessOrganizations = approvedOrganizations.filter(item => item.type !== 'producer');
   const roles = [...new Set(snapshot.activeRoles.filter(role => role !== 'dehaat_workspace'))];
   const serviceRoles = ['producer', 'service_provider', 'driver', 'inspector'];
   const hasServiceAccess = roles.some(role => serviceRoles.includes(role));
@@ -69,15 +71,15 @@ export default function WorkspaceHub() {
         <div className="workspace-role-tags">{roles.map(role => <span key={role}>{roleLabels[role] || role}</span>)}</div>
 
         <div className="workspace-module-grid">
-          {hasBusinessAccess && approvedOrganizations.map(organization => (
+          {hasBusinessAccess && businessOrganizations.map(organization => (
             <a className="workspace-module-card" key={organization.id} href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)}>
               <span><Building2 size={25}/></span>
               <div><small>کسب‌وکار و تولید</small><b>مدیریت کالا، سفارش و انبار</b><p>{organization.name}</p></div>
               <ArrowLeft size={18}/>
             </a>
           ))}
-          {hasServiceAccess && roles.includes('producer') && approvedOrganizations.length > 0
-            ? approvedOrganizations.map(organization => (
+          {hasServiceAccess && roles.includes('producer') && producerOrganizations.length > 0
+            ? producerOrganizations.map(organization => (
               <a className="workspace-module-card" key={'producer-' + organization.id} href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code) + '&providerCategory=producer'}>
                 <span><Wheat size={25}/></span>
                 <div><small>فضای کاری تولیدکننده</small><b>مدیریت پروفایل تولید و عرضه</b><p>{organization.name}</p></div>
