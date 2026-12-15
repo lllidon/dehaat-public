@@ -24,6 +24,13 @@ import { CreateServiceListingDto, ReviewProviderProfileDto, UpdateProviderProfil
 export class MemberProviderController {
   constructor(private readonly providers: ProviderService) {}
 
+  @Get('access')
+  @ApiOperation({ summary: 'Get role-specific workspace access for the current member.' })
+  @ApiOkResponse({ description: 'Active workspace roles and service permissions returned.' })
+  access(@Req() request: ServiceMemberRequest) {
+    return this.providers.getWorkspaceAccess(request.member);
+  }
+
   @Get()
   @ApiOperation({ summary: 'Get the current member provider profiles', description: 'Returns provider profiles owned by the authenticated Core member.' })
   @ApiOkResponse({ description: 'Provider profiles returned.' })
