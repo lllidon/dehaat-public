@@ -7,6 +7,7 @@ import type { Request, Response } from 'express';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
+import { AUTH_SESSION_TTL_MILLISECONDS } from '../../../identity/session-policy';
 import { CreateCustomerUseCase } from '../../application/use-cases/create-customer.use-case';
 import { CustomerRecord } from '../../infrastructure/persistence/customer.schema';
 import {
@@ -42,7 +43,7 @@ export class CustomerAuthController {
       secure: this.config.get<string>('NODE_ENV') === 'production' || sameSite === 'none',
       sameSite,
       path: COOKIE_PATH,
-      maxAge: 8 * 60 * 60 * 1000,
+      maxAge: AUTH_SESSION_TTL_MILLISECONDS,
     } as const;
   }
 
