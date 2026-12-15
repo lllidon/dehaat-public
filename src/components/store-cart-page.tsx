@@ -8,9 +8,9 @@ import {
   Plus, ShoppingCart, Trash2, Truck, Wallet,
 } from 'lucide-react';
 import { useStoreCart, type CartDeliveryMethod, type CartPaymentMethod, type StoreCartItem } from '@/components/store-cart-provider';
+import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
 const number = new Intl.NumberFormat('fa-IR');
-const money = (value: number) => number.format(value) + ' کارسا';
 
 function CartLine({
   item, setQuantity, setUnit, removeItem,
@@ -50,7 +50,7 @@ function CartLine({
           </div>
           <div className="dehaat-cart-line-price">
             <span>قیمت فعلی</span>
-            <strong>{money(0)}</strong>
+            <strong>استعلام قیمت</strong>
           </div>
         </div>
       </div>
@@ -162,13 +162,13 @@ export default function StoreCartPage() {
                 </fieldset>
               </section>
 
-              <section className="dehaat-cart-panel dehaat-cart-summary">
+              <section id="dehaat-cart-summary" className="dehaat-cart-panel dehaat-cart-summary">
                 <h2>خلاصه سفارش</h2>
                 <dl>
                   <div><dt>تعداد اقلام</dt><dd>{number.format(count)} واحد</dd></div>
-                  <div><dt>جمع کالاها</dt><dd>{money(0)}</dd></div>
-                  <div><dt>هزینه ارسال</dt><dd>{money(0)}</dd></div>
-                  <div className="dehaat-cart-total"><dt>مبلغ نهایی</dt><dd>{money(0)}</dd></div>
+                  <div><dt>جمع کالاها</dt><dd>پس از استعلام قیمت</dd></div>
+                  <div><dt>هزینه ارسال</dt><dd>پس از تعیین روش ارسال</dd></div>
+                  <div className="dehaat-cart-total"><dt>مبلغ نهایی</dt><dd>پس از تأیید عرضه‌کننده</dd></div>
                 </dl>
                 <label className="dehaat-cart-order-note">
                   <span>توضیحات سفارش <small>(اختیاری)</small></span>
@@ -192,6 +192,7 @@ export default function StoreCartPage() {
             </aside>
           </div>
         )}
+        <WeeklyBasketCartSummary/>
       </div>
     </main>
   );
