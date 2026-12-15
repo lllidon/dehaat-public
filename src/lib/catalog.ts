@@ -32,6 +32,8 @@ export type CatalogProduct = {
   _id: string;
   name: string;
   title?: string;
+  metaTitle?: string;
+  metaDescription?: string;
   slug: string;
   sku: string;
   barcode?: string;
