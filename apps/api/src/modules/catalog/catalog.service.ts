@@ -547,7 +547,7 @@ export class CatalogService {
     await this.ensureProductSkuMigration(request);
     const selectedCategory = await categories.findOne({ _id: normalizedInput.categoryId, isActive: true, archivedAt: null }).lean().exec();
     if (!selectedCategory) throw new BadRequestException('دسته‌بندی محصول معتبر نیست.');
-    if (Number(selectedCategory.level) < 2) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم یا سوم متصل شود؛ انتخاب دسته‌بندی ریشه مجاز نیست.');
+    if (Number(selectedCategory.level) < 2 || Number(selectedCategory.level) > 3) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم یا سوم متصل شود؛ انتخاب دسته‌بندی ریشه یا سطوح عمیق‌تر مجاز نیست.');
     await this.assertProducerCategoryAllowed(request, selectedCategory);
     const codedCategory = await this.ensureCategoryCode(request, selectedCategory);
     const sku = await this.generateProductSku(request, codedCategory);
