@@ -52,6 +52,13 @@ BusinessBrandSchema.index({ coreId: 1 }, { unique: true, sparse: true });
 const ProductPriceSchema = new Schema({
   tierCode: { type: String, enum: ['retail', 'wholesale', 'contract'], required: true },
   amountMinor: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+  minQuantity: { type: Number, min: 0, default: 0 },
+  maxQuantity: { type: Number, min: 0, default: null },
+  customerId: { type: Schema.Types.ObjectId, default: null },
+  warehouseId: { type: Schema.Types.ObjectId, default: null },
+  effectiveFrom: { type: Date, default: null },
+  effectiveTo: { type: Date, default: null },
+  priority: { type: Number, min: 0, max: 10000, default: 0 },
 }, { _id: false, strict: 'throw' });
 
 export const BusinessProductSchema = new Schema({

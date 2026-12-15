@@ -81,6 +81,51 @@
         ]
       }
     },
+    "/api/service-requests/{id}/accept-quote": {
+      "post": {
+        "operationId": "BusinessServiceRequestsController_acceptQuote",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptBusinessServiceQuoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Business / Service Requests"
+        ]
+      }
+    },
     "/api/service-requests/{id}": {
       "get": {
         "operationId": "BusinessServiceRequestsController_get",
@@ -1345,6 +1390,50 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "business-catalog"
+        ]
+      }
+    },
+    "/api/catalog/products/{id}/price-history": {
+      "get": {
+        "operationId": "CatalogController_priceHistory",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
           }
         },
         "security": [
@@ -3173,6 +3262,18 @@
           "location"
         ]
       },
+      "AcceptBusinessServiceQuoteDto": {
+        "type": "object",
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "description": "Assignment ObjectId containing the selected provider quote."
+          }
+        },
+        "required": [
+          "assignmentId"
+        ]
+      },
       "BusinessLookupDto": {
         "type": "object",
         "properties": {
@@ -3645,6 +3746,35 @@
             "minimum": 0,
             "maximum": 9007199254740991,
             "description": "Integer amount in the tenant currency unit, per base unit."
+          },
+          "minQuantity": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Minimum quantity in the product base unit."
+          },
+          "maxQuantity": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Maximum quantity in the product base unit."
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "warehouseId": {
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "type": "string",
+            "description": "ISO 8601 start of price validity."
+          },
+          "effectiveTo": {
+            "type": "string",
+            "description": "ISO 8601 end of price validity."
+          },
+          "priority": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
           }
         },
         "required": [
@@ -3733,7 +3863,7 @@
             "maximum": 9007199254740991
           },
           "prices": {
-            "maxItems": 3,
+            "maxItems": 100,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProductPriceDto"
@@ -3816,7 +3946,7 @@
             "maximum": 9007199254740991
           },
           "prices": {
-            "maxItems": 3,
+            "maxItems": 100,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProductPriceDto"

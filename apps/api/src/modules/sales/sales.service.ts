@@ -90,7 +90,7 @@ export class SalesService {
     const quantity = Number(input.quantity);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, input.unitCode);
     const tierCode = input.priceTierCode ?? 'retail';
-    const tier = (product.prices ?? []).find((price: any) => price.tierCode === tierCode);
+    const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
     if (!tier) throw new BadRequestException('برای این محصول در سطح قیمت انتخاب‌شده قیمت تعریف نشده است.');
     const factor = baseQuantity / quantity;
     const unitPriceMinor = Math.round(Number(tier.amountMinor) * factor);
@@ -122,6 +122,7 @@ export class SalesService {
       conversionDenominator,
       priceTierCode: tierCode,
       unitPriceMinor,
+      priceRuleSnapshot: this.buildPriceRuleSnapshot(tier, product.currencyCode, baseQuantity),
       grossMinor,
       discountMinor,
       taxRateBps,
@@ -148,7 +149,7 @@ export class SalesService {
     const tierCode = input.priceTierCode ?? item.priceTierCode;
     const discountMinor = input.discountMinor ?? Number(item.discountMinor);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, unitCode);
-    const tier = (product.prices ?? []).find((price: any) => price.tierCode === tierCode);
+    const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
     if (!tier) throw new BadRequestException('قیمت انتخاب‌شده برای محصول تعریف نشده است.');
     const factor = baseQuantity / quantity;
     const unitPriceMinor = Math.round(Number(tier.amountMinor) * factor);
@@ -167,6 +168,7 @@ export class SalesService {
     item.conversionDenominator = unitCode === product.baseUnitCode ? 1 : Number(product.secondaryToBaseDenominator);
     item.priceTierCode = tierCode;
     item.unitPriceMinor = unitPriceMinor;
+    item.priceRuleSnapshot = this.buildPriceRuleSnapshot(tier, product.currencyCode, baseQuantity);
     item.grossMinor = grossMinor;
     item.discountMinor = discountMinor;
     item.taxMinor = taxMinor;
@@ -365,9 +367,10 @@ export class SalesService {
     if (invoice?.marketplaceSource?.provider !== 'dehaat' || !/^[a-f0-9]{64}$/i.test(orderId)) {
       throw new ConflictException('فاکتور سفارش بازارگاه برای صدور معتبر نیست.');
     }
+    await this.inventory.reserveMarketplaceOrder(request, invoice);
     await this.core.reserveBusinessMarketplaceOrder(businessId, orderId);
     const issued = await this.issueMarketplaceOrderInvoice(request, String(invoice._id));
-    await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(issued._id));
+    await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(issued.number ?? issued._id));
     return issued;
   }
 
@@ -376,7 +379,7 @@ export class SalesService {
     const invoice = await this.findMarketplaceOrderInvoice(request, orderId);
     if (!invoice) return null;
     const sourceStatus = String(order.fulfillmentStatus ?? 'pending');
-    const status = ['pending', 'accepted', 'preparing', 'ready', 'handed_over', 'completed'].includes(sourceStatus)
+    const status = ['pending', 'accepted', 'preparing', 'ready', 'handed_over', 'completed', 'cancelled'].includes(sourceStatus)
       ? sourceStatus : 'pending';
     const customerDeliveryPreference = this.marketplaceDeliveryPreference(order.delivery);
     const businessLoadingSchedule = this.marketplaceBusinessLoadingSchedule(order.fulfillmentSchedule);
@@ -393,14 +396,20 @@ export class SalesService {
       } },
     );
     let updated = await this.findMarketplaceOrderInvoice(request, orderId);
-    if (updated?.status === 'draft' && status !== 'pending') {
-      await this.ensureMarketplaceOrderIssued(request, updated);
-      updated = await this.findMarketplaceOrderInvoice(request, orderId);
+    if (updated && ['accepted', 'preparing', 'ready', 'handed_over', 'completed'].includes(status)) {
+      await this.inventory.reserveMarketplaceOrder(request, updated);
+      if (['handed_over', 'completed'].includes(status) && updated.status === 'draft') {
+        await this.ensureMarketplaceOrderIssued(request, updated);
+        updated = await this.findMarketplaceOrderInvoice(request, orderId);
+      }
     }
-    if (updated && status !== 'pending' && updated.status !== 'draft' && order.businessSyncStatus !== 'synced') {
+    if (updated && status === 'cancelled') {
+      await this.inventory.releaseMarketplaceOrder(request, updated);
+    }
+    if (updated && ['accepted', 'preparing', 'ready', 'handed_over', 'completed'].includes(status) && order.businessSyncStatus !== 'synced') {
       await this.core.reserveBusinessMarketplaceOrder(String(request.tenant.businessId), orderId);
       await this.core.acknowledgeBusinessMarketplaceOrder(
-        String(request.tenant.businessId), orderId, String(updated._id),
+        String(request.tenant.businessId), orderId, String(updated.number ?? updated._id),
       );
       await this.recordMarketplaceOrderEvent(
         request, orderId, String(updated.marketplaceSource?.orderNumber ?? orderId),
@@ -438,20 +447,16 @@ export class SalesService {
     const orderNumber = String(invoice.marketplaceSource?.orderNumber ?? orderId);
     try {
       if (target === 'accepted') {
-        await this.core.reserveBusinessMarketplaceOrder(businessId, orderId);
+        await this.inventory.reserveMarketplaceOrder(request, invoice);
         await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'inventory.reserved', 'succeeded');
-        stage = 'invoice.issue';
-        const issued = await this.issueMarketplaceOrderInvoice(request, String(invoice._id));
-        await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'invoice.issued', 'succeeded', {
-          invoiceNumber: String(issued.number ?? ''),
-        });
+        await this.core.reserveBusinessMarketplaceOrder(businessId, orderId);
         stage = 'fulfillment.accepted';
         await this.core.updateBusinessMarketplaceOrderFulfillment(businessId, orderId, 'accepted', schedule);
         await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'fulfillment.accepted', 'succeeded', {
           loadingDate: schedule?.loadingDate, loadingSlot: schedule?.loadingSlot,
         });
         stage = 'order.acknowledge';
-        await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(issued.number ?? issued._id));
+        await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(invoice.number ?? invoice._id));
         await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'order.acknowledged', 'succeeded');
       } else {
         await this.core.updateBusinessMarketplaceOrderFulfillment(businessId, orderId, target);
@@ -877,19 +882,25 @@ export class SalesService {
     }
 
     let cogsMinor = 0;
-    for (const item of invoice.items) {
-      const movement = await this.inventory.postMovement(request, {
-        productId: String(item.productId),
-        warehouseId: String(item.warehouseId ?? invoice.warehouseId),
-        type: 'sale',
-        quantityDeltaBase: -Number(item.baseQuantity),
-        unitCostMinor: 0,
-        idempotencyKey: 'invoice:' + String(invoice._id) + ':' + invoice.issueAttemptId + ':' + String(item._id),
-        referenceType: 'invoice',
-        referenceId: invoice.number,
-        reason: 'صدور فاکتور ' + invoice.number,
-        actorId: request.actor.id,
-      });
+    const marketplaceMovements = invoice.marketplaceSource?.provider === 'dehaat'
+      ? await this.inventory.consumeMarketplaceOrder(request, invoice)
+      : null;
+    for (let index = 0; index < invoice.items.length; index += 1) {
+      const item = invoice.items[index];
+      const movement = marketplaceMovements
+        ? marketplaceMovements[index]
+        : await this.inventory.postMovement(request, {
+            productId: String(item.productId),
+            warehouseId: String(item.warehouseId ?? invoice.warehouseId),
+            type: 'sale',
+            quantityDeltaBase: -Number(item.baseQuantity),
+            unitCostMinor: 0,
+            idempotencyKey: 'invoice:' + String(invoice._id) + ':' + invoice.issueAttemptId + ':' + String(item._id),
+            referenceType: 'invoice',
+            referenceId: invoice.number,
+            reason: 'صدور فاکتور ' + invoice.number,
+            actorId: request.actor.id,
+          });
       cogsMinor += Math.round(Number(item.baseQuantity) * Number(movement.unitCostMinor ?? 0));
     }
 
@@ -1040,6 +1051,46 @@ export class SalesService {
     }
     this.recalculateCart(cart);
     cart.markModified('items');
+  }
+
+  private resolveProductPrice(product: any, tierCode: string, baseQuantity: number, customerId: string, warehouseId: string) {
+    const now = Date.now();
+    const eligible = (product.prices ?? []).filter((price: any) => {
+      if (price.tierCode !== tierCode) return false;
+      if (Number(price.minQuantity ?? 0) > baseQuantity) return false;
+      if (price.maxQuantity != null && Number(price.maxQuantity) < baseQuantity) return false;
+      if (price.customerId && String(price.customerId) !== customerId) return false;
+      if (price.warehouseId && String(price.warehouseId) !== warehouseId) return false;
+      if (price.effectiveFrom && new Date(price.effectiveFrom).getTime() > now) return false;
+      if (price.effectiveTo && new Date(price.effectiveTo).getTime() <= now) return false;
+      return Number.isSafeInteger(Number(price.amountMinor)) && Number(price.amountMinor) >= 0;
+    });
+    eligible.sort((left: any, right: any) => {
+      const leftSpecificity = Number(Boolean(left.customerId)) + Number(Boolean(left.warehouseId));
+      const rightSpecificity = Number(Boolean(right.customerId)) + Number(Boolean(right.warehouseId));
+      return rightSpecificity - leftSpecificity ||
+        Number(right.priority ?? 0) - Number(left.priority ?? 0) ||
+        Number(right.minQuantity ?? 0) - Number(left.minQuantity ?? 0) ||
+        new Date(right.effectiveFrom ?? 0).getTime() - new Date(left.effectiveFrom ?? 0).getTime();
+    });
+    if (!eligible.length) throw new BadRequestException('برای مقدار، مشتری، انبار و بازه زمانی انتخاب‌شده قیمت معتبر تعریف نشده است.');
+    return eligible[0];
+  }
+
+  private buildPriceRuleSnapshot(price: any, currencyCode: string, baseQuantity: number) {
+    return {
+      tierCode: price.tierCode,
+      amountMinor: Number(price.amountMinor),
+      currencyCode: String(currencyCode || 'IRR').toUpperCase(),
+      baseQuantity,
+      minQuantity: Number(price.minQuantity ?? 0),
+      maxQuantity: price.maxQuantity == null ? null : Number(price.maxQuantity),
+      customerId: price.customerId ? String(price.customerId) : null,
+      warehouseId: price.warehouseId ? String(price.warehouseId) : null,
+      effectiveFrom: price.effectiveFrom ?? null,
+      effectiveTo: price.effectiveTo ?? null,
+      priority: Number(price.priority ?? 0),
+    };
   }
 
   private recalculateCart(cart: any) {
