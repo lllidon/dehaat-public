@@ -41,7 +41,7 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const { login, lookupBusiness } = useAuth();
   const [initialBusinessIdentifier] = useState(readSavedBusinessIdentifier);
-  const [mode, setMode] = useState('password');
+  const [mode, setMode] = useState(() => (!STANDALONE && readSavedOrganizationCode()) ? 'core' : 'password');
   const [businessIdentifier, setBusinessIdentifier] = useState(initialBusinessIdentifier);
   const [businessLookup, setBusinessLookup] = useState(null);
   const [businessLookupError, setBusinessLookupError] = useState('');
