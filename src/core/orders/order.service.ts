@@ -706,19 +706,27 @@ export class OrderService implements OnModuleInit {
       preparing: 'شروع آماده‌سازی سفارش',
       ready_for_dispatch: 'آماده تحویل به حمل‌ونقل',
     };
-    await this.applyMetaEvent(orderCode, {
-      scope: OrderMetaScope.ORDER,
-      eventType: 'seller_order_status_changed',
-      toStatus: input.toStatus,
-      idempotencyKey: input.idempotencyKey,
-      reason: input.reason?.trim() || statusLabels[input.toStatus],
-      sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
-    }, { actorType: 'service' });
+    const currentState = await this.meta.findOne({
+      orderCode,
+      recordType: OrderMetaRecordType.STATE,
+    }).lean().exec();
+    if (!currentState) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
+
+    if (currentState.orderStatus !== input.toStatus) {
+      await this.applyMetaEvent(orderCode, {
+        scope: OrderMetaScope.ORDER,
+        eventType: 'seller_order_status_changed',
+        toStatus: input.toStatus,
+        idempotencyKey: input.idempotencyKey,
+        reason: input.reason?.trim() || statusLabels[input.toStatus],
+        sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
+      }, { actorType: 'service' });
+    }
 
     const fulfillmentStatus = input.toStatus === 'accepted' ? OrderFulfillmentStatus.ACCEPTED
       : input.toStatus === 'preparing' ? OrderFulfillmentStatus.PREPARING
         : input.toStatus === 'ready_for_dispatch' ? OrderFulfillmentStatus.READY : null;
-    if (fulfillmentStatus) {
+    if (fulfillmentStatus && currentState.fulfillmentStatus !== fulfillmentStatus) {
       await this.applyMetaEvent(orderCode, {
         scope: OrderMetaScope.FULFILLMENT,
         eventType: 'seller_fulfillment_status_changed',
