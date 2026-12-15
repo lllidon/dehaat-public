@@ -110,28 +110,30 @@ export default function CustomerProfileManager({ section, onProfileUpdated }: Cu
     async function load() {
       try {
         const [profileData, addressData, provinceData] = await Promise.all([
-          coreRequest<CustomerProfile>('/customer/profile'),
-          coreRequest<CustomerAddress[]>('/customer/addresses'),
-          coreRequest<Province[]>('/geography/provinces'),
+          section === 'profile' ? coreRequest<CustomerProfile>('/customer/profile') : Promise.resolve(null),
+          section === 'addresses' ? coreRequest<CustomerAddress[]>('/customer/addresses') : Promise.resolve([]),
+          section === 'addresses' ? coreRequest<Province[]>('/geography/provinces') : Promise.resolve([]),
         ]);
         if (!alive) return;
-        setProfile(profileData);
-        setProfileDraft({
-          firstName: profileData.firstName || '',
-          lastName: profileData.lastName || '',
-          email: profileData.email || '',
-        });
+        if (profileData) {
+          setProfile(profileData);
+          setProfileDraft({
+            firstName: profileData.firstName || '',
+            lastName: profileData.lastName || '',
+            email: profileData.email || '',
+          });
+        }
         setAddresses(addressData);
         setProvinces(provinceData);
       } catch (reason) {
-        if (alive) setError(errorMessage(reason, 'دریافت اطلاعات پروفایل انجام نشد.'));
+        if (alive) setError(errorMessage(reason, 'دریافت اطلاعات حساب انجام نشد.'));
       } finally {
         if (alive) setLoading(false);
       }
     }
     void load();
     return () => { alive = false; };
-  }, []);
+  }, [section]);
 
   useEffect(() => {
     if (!addressDraft?.provinceCode) {
