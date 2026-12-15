@@ -9,25 +9,25 @@ import {
 import Image from 'next/image';
 
 const categoryItems = [
-  { title: 'میوه و سبزیجات', detail: 'تازه و روزانه از تولیدکنندگان', icon: Apple, href: '#categories' },
-  { title: 'محصولات کشاورزی', detail: 'محصولات باغی و زراعی', icon: Leaf, href: '#categories' },
-  { title: 'مواد غذایی', detail: 'کالاهای مصرفی و سوپرمارکتی', icon: ShoppingBasket, href: '#products' },
-  { title: 'نوشیدنی‌ها', detail: 'انواع نوشیدنی و آبمیوه', icon: Coffee, href: '#products' },
-  { title: 'لبنیات', detail: 'شیر و فرآورده‌های لبنی', icon: Milk, href: '#products' },
-  { title: 'تنقلات', detail: 'خوراکی‌های روزمره', icon: Package, href: '#products' },
-  { title: 'خانه و آشپزخانه', detail: 'ملزومات خانه', icon: House, href: '#products' },
-  { title: 'بهداشت و سلامت', detail: 'مراقبت و بهداشت خانواده', icon: HeartPulse, href: '#products' },
+  { title: 'میوه و سبزیجات', detail: 'تازه و روزانه از تولیدکنندگان', icon: Apple, href: '/products' },
+  { title: 'محصولات کشاورزی', detail: 'محصولات باغی و زراعی', icon: Leaf, href: '/products' },
+  { title: 'مواد غذایی', detail: 'کالاهای مصرفی و سوپرمارکتی', icon: ShoppingBasket, href: '/products' },
+  { title: 'نوشیدنی‌ها', detail: 'انواع نوشیدنی و آبمیوه', icon: Coffee, href: '/products' },
+  { title: 'لبنیات', detail: 'شیر و فرآورده‌های لبنی', icon: Milk, href: '/products' },
+  { title: 'تنقلات', detail: 'خوراکی‌های روزمره', icon: Package, href: '/products' },
+  { title: 'خانه و آشپزخانه', detail: 'ملزومات خانه', icon: House, href: '/products' },
+  { title: 'بهداشت و سلامت', detail: 'مراقبت و بهداشت خانواده', icon: HeartPulse, href: '/products' },
 ];
 
 const navItems = [
-  { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '#categories', menu: true },
+  { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '/products', menu: true },
   { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '#offers', accent: true },
-  { title: 'محصولات کشاورزی', icon: Leaf, href: '#categories' },
-  { title: 'مواد غذایی', icon: ShoppingBasket, href: '#products' },
-  { title: 'نوشیدنی‌ها', icon: Coffee, href: '#products' },
-  { title: 'لبنیات', icon: Milk, href: '#products' },
-  { title: 'تنقلات', icon: Utensils, href: '#products' },
-  { title: 'خانه و آشپزخانه', icon: House, href: '#products' },
+  { title: 'محصولات کشاورزی', icon: Leaf, href: '/products' },
+  { title: 'مواد غذایی', icon: ShoppingBasket, href: '/products' },
+  { title: 'نوشیدنی‌ها', icon: Coffee, href: '/products' },
+  { title: 'لبنیات', icon: Milk, href: '/products' },
+  { title: 'تنقلات', icon: Utensils, href: '/products' },
+  { title: 'خانه و آشپزخانه', icon: House, href: '/products' },
   { title: 'پشتیبانی', icon: Headphones, href: '#contact' },
 ];
 
@@ -49,7 +49,7 @@ export default function SiteHeader() {
             <MapPin size={18}/><span>انتخاب موقعیت تحویل</span><ChevronDown size={15}/>
           </button>
 
-          <form className="search-box" action="#products">
+          <form className="search-box" action="/products">
             <input type="search" name="q" placeholder="جستجوی کالا، برند یا فروشگاه ..." aria-label="جستجوی کالا، برند یا فروشگاه"/>
             <button type="submit" aria-label="جستجو"><Search size={21}/></button>
           </form>
