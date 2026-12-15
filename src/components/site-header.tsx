@@ -171,7 +171,7 @@ export default function SiteHeader() {
                   {(approvedOrganizations.length > 0 || hasBusinessWorkspace || hasServiceWorkspace) && <div className="header-account-workspaces">
                     <small>ورود به فضای کاری</small>
                     {approvedOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={organization.id} onClick={() => setAccountOpen(false)}>
-                      <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>{activeRoles.includes('business_owner') ? 'ورود مستقیم به پنل کسب‌وکار' : 'پنل تولیدکننده و مدیریت عرضه'}</small></span><ArrowLeft size={15}/>
+                      <span><Building2 size={17}/></span><span><b>{organization.name}</b><small>{activeRoles.includes('business_owner') ? 'ورود مستقیم؛ سفارش‌ها، فروش و انبارداری' : 'سفارش‌های قابل پردازش، محصولات و موجودی'}</small></span><ArrowLeft size={15}/>
                     </a>)}
                     {hasBusinessWorkspace && approvedOrganizations.length === 0 && <a href="/workspace" onClick={() => setAccountOpen(false)}>
                       <span><Wheat size={17}/></span><span><b>پنل تولیدکننده / کسب‌وکار</b><small>ورود به فضای کاری و بررسی دسترسی‌ها</small></span><ArrowLeft size={15}/>
