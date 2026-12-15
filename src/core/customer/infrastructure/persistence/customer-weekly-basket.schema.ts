@@ -45,7 +45,7 @@ export class CustomerWeeklySubscriptionRecord {
   updatedAt!: Date;
 }
 export const CustomerWeeklySubscriptionSchema = SchemaFactory.createForClass(CustomerWeeklySubscriptionRecord);
-CustomerWeeklySubscriptionSchema.index({ customerId: 1 }, { unique: true, name: 'uniq_customer_weekly_subscription_owner' });
+CustomerWeeklySubscriptionSchema.index({ customerId: 1 }, { unique: true, partialFilterExpression: { status: 'active' }, name: 'uniq_customer_weekly_subscription_active_owner' });
 CustomerWeeklySubscriptionSchema.index({ status: 1, nextDeliveryAt: 1 }, { name: 'weekly_subscription_next_delivery' });
 
 @Schema({ collection: 'customer_weekly_occurrences', timestamps: true, versionKey: false, strict: 'throw' })

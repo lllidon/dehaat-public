@@ -30,7 +30,7 @@ export class PanelWeeklyBasketController {
     return this.weeklyBasket.adminList({
       page: Number(query.page) || 1,
       limit: Number(query.limit) || 20,
-      status: query.status || 'active',
+      status: query.status ?? 'active',
       search: query.search || '',
       ...(query.zoneId ? { zoneId: query.zoneId } : {}),
       ...(!global ? { zoneIds } : {}),
