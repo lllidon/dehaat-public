@@ -126,7 +126,7 @@ export default function Workspace({ token, onLogout }) {
       <span className="eyebrow">SERVICE ACCESS</span>
       <h1>مجوز سرویس‌دهندگان برای این حساب فعال نیست</h1>
       <p className="muted">ورود به حساب مرکزی با موفقیت انجام شده است؛ اما این حساب هنوز مجوز ورود به فضای کاری سرویس‌دهندگان را ندارد.</p>
-      <div className="login-hint"><ShieldCheck size={18}/><span>برای دریافت دسترسی، از حساب مشتری درخواست «ارائه خدمات تخصصی» را ثبت کنید. پس از بررسی و تأیید مدیریت، مجوز فعال می‌شود.</span></div>
+      <div className="login-hint"><ShieldCheck size={18}/><span>برای دریافت دسترسی، از حساب مشتری درخواست «ارائه خدمات تخصصی» را ثبت کنید. پس از بررسی و تأیید مدیریت، مجوز فعال می‌شود. اگر درخواست شما قبلاً تأیید شده است، از مدیریت بخواهید مجوزهای فضای کاری سرویس‌دهندگان را بررسی کند.</span></div>
       <div className="access-denied-actions">
         <a className="primary full" href="/account">ثبت درخواست مجوز سرویس‌دهندگی <ArrowLeft size={17}/></a>
         <a className="secondary full" href="/workspace">بازگشت به فضای کاری دهات</a>
