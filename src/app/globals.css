@@ -901,3 +901,5 @@
  .weekly-subscription-occurrence{flex-wrap:wrap}
  .weekly-demo-disclaimer{align-items:flex-start;font-size:8px}
 }
+
+@media(max-width:1100px){.weekly-products-table tbody tr.weekly-table-product td.weekly-table-select{right:13px;left:auto}}
