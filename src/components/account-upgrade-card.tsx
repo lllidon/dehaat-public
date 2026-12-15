@@ -372,9 +372,14 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
           organizationType: details.organizationType,
           ...(!editingRequest ? { requestedBusinessCode: requestedBusinessCode.trim().toUpperCase() } : {}),
         } : {}),
-        ...(provinceCode.trim() ? { provinceCode: provinceCode.trim() } : {}),
-        ...(cityCode.trim() ? { cityCode: cityCode.trim() } : {}),
-        ...(address.trim() ? { address: address.trim() } : {}),
+        ...(selectedRole === 'producer' ? {
+          provinceCode: String(details.siteProvinceCode ?? '').trim(),
+          cityCode: String(details.siteCityCode ?? '').trim(),
+          ...(String(details.siteAddress ?? '').trim() ? { address: String(details.siteAddress).trim() } : {}),
+        } : {}),
+        ...(selectedRole !== 'producer' && provinceCode.trim() ? { provinceCode: provinceCode.trim() } : {}),
+        ...(selectedRole !== 'producer' && cityCode.trim() ? { cityCode: cityCode.trim() } : {}),
+        ...(selectedRole !== 'producer' && address.trim() ? { address: address.trim() } : {}),
         activityDescription: activityDescription.trim(),
         details: buildDetails(),
         documentIds: documents.map(doc => doc.id),
@@ -419,26 +424,34 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <Field label="تاریخ اعتبار معاینه فنی" type="date" value={details.technicalInspectionExpiresAt} onChange={v=>setDetail('technicalInspectionExpiresAt',v)}/>
       <TextAreaField label="کد استان‌های قابل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)} rows={2}/>
     </>;
-    if (selectedRole === 'producer') return <>
-      <div className="qualification-section-label">مشخصات تولید و محصولات</div>
-      <SelectField label="نوع تولیدکننده" value={details.producerKind} required onChange={v=>setDetail('producerKind',v)} options={[
-        ['farm','کشاورزی'],['orchard','باغداری'],['livestock','دامداری'],['poultry','طیور'],['aquaculture','آبزی‌پروری'],['greenhouse','گلخانه'],['processing','فرآوری'],['cooperative','تعاونی'],['other','سایر'],
-      ]}/>
-      <CategoryPicker label="دسته‌بندی محصولات قابل عرضه" categories={productCategories} value={details.productCategoryCodes} onChange={v=>setDetail('productCategoryCodes',v)}/>
-      <Field label="ظرفیت تولید سالانه" type="number" min={0} value={details.annualCapacity} onChange={v=>setDetail('annualCapacity',v)}/>
-      <Field label="واحد ظرفیت (مثلاً kg یا ton)" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
-      <TextAreaField label="روش‌های تولید" value={details.productionMethods} onChange={v=>setDetail('productionMethods',v)} rows={2}/>
-      <TextAreaField label="ماه‌های برداشت (۱ تا ۱۲، با کاما جدا کنید)" value={details.harvestMonths} onChange={v=>setDetail('harvestMonths',v)} rows={2}/>
-      <div className="qualification-section-label">موقعیت و مشخصات باغ، مزرعه یا محل تولید</div>
-      <Field label="نام محل تولید" value={details.siteName} required onChange={v=>setDetail('siteName',v)}/>
-      <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
-      <SelectField label="شهر محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>setDetail('siteCityCode',v)} options={cities.map(item=>[item.code,item.name] as [string,string])}/>
-      <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
-      <Field label="عرض جغرافیایی" type="number" min={-90} max={90} step={0.000001} value={details.latitude} required onChange={v=>setDetail('latitude',v)}/>
-      <Field label="طول جغرافیایی" type="number" min={-180} max={180} step={0.000001} value={details.longitude} required onChange={v=>setDetail('longitude',v)}/>
-      <button type="button" className="qualification-geolocation-button" onClick={captureProducerCoordinates}> <UploadCloud size={14}/> ثبت مختصات موقعیت فعلی باغ یا مزرعه</button>
-      <Field label="نشانی محل تولید" value={details.siteAddress} wide onChange={v=>setDetail('siteAddress',v)}/>
-    </>;
+    if (selectedRole === 'producer') {
+      const producerProvince = provinces.find(item => item.code === details.siteProvinceCode);
+      const producerCity = cities.find(item => item.code === details.siteCityCode);
+      const producerLocation = toGeoPoint(details.latitude, details.longitude);
+      return <>
+        <div className="qualification-section-label">مشخصات تولید و محصولات</div>
+        <SelectField label="نوع تولیدکننده" value={details.producerKind} required onChange={v=>setDetail('producerKind',v)} options={[
+          ['farm','کشاورزی'],['orchard','باغداری'],['livestock','دامداری'],['poultry','طیور'],['aquaculture','آبزی‌پروری'],['greenhouse','گلخانه'],['processing','فرآوری'],['cooperative','تعاونی'],['other','سایر'],
+        ]}/>
+        <CategoryPicker label="دسته‌بندی محصولات قابل عرضه" categories={productCategories} value={details.productCategoryCodes} onChange={v=>setDetail('productCategoryCodes',v)}/>
+        <Field label="ظرفیت تولید سالانه" type="number" min={0} value={details.annualCapacity} onChange={v=>setDetail('annualCapacity',v)}/>
+        <Field label="واحد ظرفیت (مثلاً kg یا ton)" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
+        <TextAreaField label="روش‌های تولید" value={details.productionMethods} onChange={v=>setDetail('productionMethods',v)} rows={2}/>
+        <TextAreaField label="ماه‌های برداشت (۱ تا ۱۲، با کاما جدا کنید)" value={details.harvestMonths} onChange={v=>setDetail('harvestMonths',v)} rows={2}/>
+        <div className="qualification-section-label">موقعیت و مشخصات باغ، مزرعه یا محل تولید</div>
+        <Field label="نام محل تولید" value={details.siteName} required onChange={v=>setDetail('siteName',v)}/>
+        <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');setDetail('latitude','');setDetail('longitude','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
+        <SelectField label="شهرستان محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>{setDetail('siteCityCode',v);setDetail('latitude','');setDetail('longitude','');}} options={cities.map(item=>[item.code,item.name] as [string,string])}/>
+        <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
+        <Field label="نشانی محل تولید" value={details.siteAddress} wide onChange={v=>setDetail('siteAddress',v)}/>
+        <div className="qualification-map-field wide">
+          <div className="qualification-map-heading"><b>موقعیت دقیق باغ، مزرعه یا محل تولید روی نقشه <i>*</i></b><small>پس از انتخاب استان و شهرستان، نقشه روی محدوده شهرستان متمرکز می‌شود. نقطه دقیق محل تولید را روی نقشه انتخاب کنید.</small></div>
+          <AddressMapPicker cityKey={details.siteProvinceCode+':'+details.siteCityCode} centerLatitude={producerCity?.latitude} centerLongitude={producerCity?.longitude} fallbackLatitude={producerProvince?.latitude} fallbackLongitude={producerProvince?.longitude} zoom={Number.isFinite(producerCity?.latitude)&&Number.isFinite(producerCity?.longitude)?14:9} location={producerLocation} disabled={!details.siteCityCode} onChange={point=>{setDetail('latitude',point.coordinates[1].toFixed(6));setDetail('longitude',point.coordinates[0].toFixed(6));}}/>
+          {!details.siteCityCode&&<small className="qualification-map-help">برای فعال شدن نقشه ابتدا استان و شهرستان محل تولید را انتخاب کنید.</small>}
+          {details.siteCityCode&&!producerLocation&&<small className="qualification-map-help">برای ثبت پرونده، انتخاب نقطه دقیق محل تولید روی نقشه الزامی است.</small>}
+        </div>
+      </>;
+    }
     if (selectedRole === 'inspector') return <>
       <div className="qualification-section-label">اطلاعات هویتی و تحصیلی</div>
       <Field label="کد ملی" value={details.nationalId} required onChange={v=>setDetail('nationalId',v)}/>
@@ -527,6 +540,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const hasBusinessRegistration = documents.some(doc => ['company_registration','business_license'].includes(doc.documentType));
   const missingLocalRequired = modalRole ? slots.filter(slot => slot.required && !documents.some(doc => doc.documentType === slot.type)) : [];
   const roleSpecificReady = modalRole !== 'producer' || hasProducerLandProof;
+  const producerLocationReady = modalRole !== 'producer' || Boolean(
+    details.siteProvinceCode && details.siteCityCode && toGeoPoint(details.latitude, details.longitude),
+  );
   const businessDocsReady = modalRole !== 'business_owner' || details.organizationType === 'sole_proprietor' || hasBusinessRegistration;
   const businessCodeReady = modalRole !== 'business_owner' || Boolean(editingRequest) || /^[A-Z]{4}$/.test(requestedBusinessCode.trim().toUpperCase());
   const businessLocationReady = modalRole !== 'business_owner' || Boolean(provinceCode && cityCode && address.trim() && String(details.officeLatitude ?? '').trim() && String(details.officeLongitude ?? '').trim());
@@ -618,6 +634,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
             </div>
             {missingLocalRequired.length > 0 && <small className="qualification-validation-hint">مدارک ستاره‌دار الزامی هستند.</small>}
             {modalRole === 'producer' && !hasProducerLandProof && <small className="qualification-validation-hint">حداقل یکی از سند مالکیت، اجاره‌نامه یا مجوز بهره‌برداری باید بارگذاری شود.</small>}
+            {modalRole === 'producer' && !producerLocationReady && <small className="qualification-validation-hint">استان و شهرستان را انتخاب کنید و نقطه دقیق محل تولید را روی نقشه مشخص کنید.</small>}
             {modalRole === 'business_owner' && details.organizationType !== 'sole_proprietor' && !businessDocsReady && <small className="qualification-validation-hint">برای شرکت یا تعاونی، آگهی ثبت یا مجوز فعالیت الزامی است.</small>}
             {(modalRole === 'producer' || modalRole === 'business_owner') && !categorySelectionReady && <small className="qualification-validation-hint">حداقل یک دسته‌بندی فعال از فهرست مرکزی انتخاب کنید.</small>}
             {modalRole === 'business_owner' && !businessCodeReady && <small className="qualification-validation-hint">اختصار کسب‌وکار باید دقیقاً چهار حرف انگلیسی باشد؛ مانند EAGL.</small>}
@@ -632,7 +649,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
           <footer className="qualification-modal-footer">
             <p><ShieldCheck size={15}/> {editingRequest ? 'نسخه تأییدشده قبلی تا تصمیم مدیریت معتبر می‌ماند.' : 'ثبت درخواست به معنی صدور مجوز نیست؛ دسترسی فقط پس از تأیید مدیریت فعال می‌شود.'}</p>
             <div><button type="button" className="qualification-cancel" onClick={closeForm} disabled={busy || uploading.length > 0}>انصراف</button>
-              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady || !businessLocationReady || !businessWarehouseReady}>
+              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !producerLocationReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady || !businessLocationReady || !businessWarehouseReady}>
                 {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
                 {busy ? 'در حال ثبت پرونده...' : editingRequest ? 'ثبت نسخه جدید برای تأیید' : 'ارسال پرونده برای بررسی'}
               </button>
