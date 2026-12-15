@@ -18,6 +18,7 @@ type HomepageSlide = {
   sortOrder: number;
 };
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+const CORE_MEDIA_BASE = (import.meta.env.VITE_CORE_MEDIA_BASE_URL || '').replace(/\/+$/, '');
 const DEFAULT_SLIDES: HomepageSlide[] = [
   { key: 'products', title: 'دهات، بازار آنلاین', highlight: 'محصولات کشاورزی و سوپرمارکتی', description: 'خرید آسان و سریع محصولات تازه، مواد غذایی و کالاهای موردنیاز خانه؛ با دسترسی به تولیدکنندگان و کسب‌وکارهای معتبر در یک مسیر یکپارچه.', imageUrl: '', primaryButtonText: 'خرید و مشاهده محصولات', primaryButtonUrl: '/products', secondaryButtonText: 'مشاهده دسته‌بندی‌ها', secondaryButtonUrl: '/products', enabled: true, sortOrder: 1 },
   { key: 'weekly-basket', title: 'خرید هوشمند و منظم', highlight: 'سبد خرید هفتگی دهات', description: 'مایحتاج تازه و روزمره خانه را برنامه‌ریزی کنید و خریدهای هفتگی خود را ساده‌تر، منظم‌تر و یکپارچه‌تر انجام دهید.', imageUrl: '', primaryButtonText: 'ساخت سبد هفتگی', primaryButtonUrl: '/weekly-basket', secondaryButtonText: 'مشاهده محصولات', secondaryButtonUrl: '/products', enabled: true, sortOrder: 2 },
@@ -40,7 +41,7 @@ function imagePreviewUrl(value: string) {
   if (!value) return '';
   if (/^https?:\/\//i.test(value)) return value;
   if (value.startsWith('/upload/')) {
-    const base = /^https?:\/\//i.test(API_BASE) ? API_BASE.replace(/\/api$/i, '') : '';
+    const base = CORE_MEDIA_BASE || (/^https?:\/\//i.test(API_BASE) ? API_BASE.replace(/\/api$/i, '') : '');
     return base + value;
   }
   return value;
