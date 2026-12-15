@@ -170,6 +170,12 @@ export class ProducerOfferService {
     }).lean().exec();
     if (!offer) throw new NotFoundException('عرضه محصول برای ثبت گردش انبار پیدا نشد.');
 
+    const pendingStockOperation = (offer.stockOperations ?? []).find(item => item.idempotencyKey === input.idempotencyKey);
+    if (input.reservation?.kind === 'complete' && !pendingStockOperation) {
+      const currentReservation = (offer.reservations ?? []).find(item => item.idempotencyKey === input.reservation!.idempotencyKey);
+      if (!currentReservation || currentReservation.status !== 'reserved') return null;
+    }
+
     if (!movement) {
       try {
         movement = await this.movements.create({
@@ -633,9 +639,10 @@ export class ProducerOfferService {
 
   async updateOrderStatus(subjectId: string, orderCode: string, input: UpdateProducerOrderStatusDto) {
     await this.assertProducer(subjectId, input.organizationId);
+    let orderForReservation: any = null;
     if (input.toStatus === 'accepted') {
-      const order = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
-      await this.reserveOrderStock(subjectId, input.organizationId, order);
+      orderForReservation = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
+      await this.reserveOrderStock(subjectId, input.organizationId, orderForReservation);
     }
     try {
       return await this.commerce.updateSellerOrderStatus(input.organizationId, orderCode, {
@@ -644,11 +651,19 @@ export class ProducerOfferService {
         reason: input.reason,
       });
     } catch (error) {
-      if (input.toStatus === 'accepted') {
-        const detail = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
-        const lines = Array.isArray(detail.items) ? detail.items : [];
-        for (let index = 0; index < lines.length; index += 1) {
-          await this.completeOrderReservation(subjectId, input.organizationId, orderCode, Number(lines[index].lineNo) || index + 1, 'released');
+      if (input.toStatus === 'accepted' && orderForReservation) {
+        let shouldRelease = true;
+        try {
+          const latest = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
+          shouldRelease = latest.meta?.orderStatus !== 'accepted';
+        } catch {
+          shouldRelease = false;
+        }
+        if (shouldRelease) {
+          const lines = Array.isArray(orderForReservation.items) ? orderForReservation.items : [];
+          for (let index = 0; index < lines.length; index += 1) {
+            await this.completeOrderReservation(subjectId, input.organizationId, orderCode, Number(lines[index].lineNo) || index + 1, 'released');
+          }
         }
       }
       throw error;
