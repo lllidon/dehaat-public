@@ -314,7 +314,7 @@ export class CatalogService {
           .distinct('_id')
       : null;
     const categoryFilter = producerScope
-      ? { $in: authorizedCategoryIds }
+      ? { $in: authorizedCategoryIds ?? [] }
       : categoryId;
     const filter: any = {
       archivedAt: null,
@@ -323,7 +323,7 @@ export class CatalogService {
       ...(brandId && { brandId }),
       ...(pattern && { $or: [{ name: pattern }, { sku: pattern }, { barcode: pattern }] }),
     };
-    if (producerScope && categoryId && !authorizedCategoryIds.some((id: any) => String(id) === String(categoryId))) {
+    if (producerScope && categoryId && !(authorizedCategoryIds ?? []).some((id: any) => String(id) === String(categoryId))) {
       filter.categoryId = { $in: [] };
     }
     const [items, total] = await Promise.all([
