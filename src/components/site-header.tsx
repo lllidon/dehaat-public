@@ -47,7 +47,7 @@ const categoryItems = [
 
 const navItems = [
   { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '/products', menu: true },
-  { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '#offers', accent: true },
+  { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '/products', accent: true },
   { title: 'سبد هفتگی', icon: ListChecks, href: '/weekly-basket' },
   { title: 'محصولات کشاورزی', icon: Leaf, href: '/products' },
   { title: 'خدمات دهات', icon: Truck, href: '/services' },
@@ -56,7 +56,7 @@ const navItems = [
   { title: 'لبنیات', icon: Milk, href: '/products' },
   { title: 'تنقلات', icon: Utensils, href: '/products' },
   { title: 'خانه و آشپزخانه', icon: House, href: '/products' },
-  { title: 'پشتیبانی', icon: Headphones, href: '#contact' },
+  { title: 'پشتیبانی', icon: Headphones, href: '/services' },
 ];
 
 export default function SiteHeader() {
@@ -274,7 +274,7 @@ export default function SiteHeader() {
                 <span><Icon size={21}/></span><div><b>{title}</b><small>{detail}</small></div><ArrowLeft size={15} className="mega-arrow"/>
               </a>)}
             </div>
-            <a className="mega-bottom" href="#categories" onClick={close}>مشاهده همه گروه‌ها <ArrowLeft size={15}/></a>
+            <a className="mega-bottom" href="/products" onClick={close}>مشاهده همه گروه‌ها <ArrowLeft size={15}/></a>
           </div>}
           <button className="mobile-categories" type="button" onClick={() => setMobileOpen(v => !v)}><Grid2X2 size={17}/> دسته‌بندی کالاها <ChevronDown size={15}/></button>
         </div>
@@ -283,7 +283,7 @@ export default function SiteHeader() {
       {mobileOpen && <div className="mobile-nav">
         {categoryItems.map(({title,icon:Icon,href}) => <a href={href} key={title} onClick={close}><Icon size={18}/>{title}<ArrowLeft size={15}/></a>)}
         <a href="/services" onClick={close}><Truck size={18}/>مشاهده خدمات دهات<ArrowLeft size={15}/></a>
-        <a href="#entry-paths" onClick={close}><Store size={18}/>ورود کسب‌وکارها و سرویس‌دهندگان<ArrowLeft size={15}/></a>
+        <a href="/account" onClick={close}><Store size={18}/>ورود کسب‌وکارها و سرویس‌دهندگان<ArrowLeft size={15}/></a>
       </div>}
       {menuOpen && <button className="menu-scrim" aria-label="بستن منوی دسته‌بندی" onClick={() => setMenuOpen(false)}/>}
     </header>
