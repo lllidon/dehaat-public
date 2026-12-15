@@ -543,7 +543,7 @@ export class CoreIntegrationService {
       approved: payload.approved === true,
       profileStatus: String(payload.profileStatus ?? 'missing'),
       productCategoryCodes: codes,
-      productCategories: codes.map(code => ({ code, name: code })),
+      productCategories: codes.map((code: string) => ({ code, name: code })),
     };
   }
 
