@@ -109,6 +109,36 @@ export class CoreIdentityClient {
     return { items: payload.items, pages: Number(payload.pages) || 1 };
   }
 
+  async getOrganizationSummary(organizationId: string): Promise<{
+    organizationId: string; name: string; code: string; type: string;
+    location?: { city?: string; province?: string; address?: string; latitude?: number; longitude?: number };
+  } | null> {
+    if (!/^[a-f\\d]{24}$/i.test(organizationId ?? '')) return null;
+    let response: Response;
+    try {
+      response = await fetch(this.baseUrl + '/integration/business-tenants/' +
+        encodeURIComponent(organizationId) + '/summary', {
+        headers: { 'x-core-integration-key': this.integrationKey },
+        signal: AbortSignal.timeout(6000),
+        cache: 'no-store',
+      });
+    } catch {
+      throw new ServiceUnavailableException('دریافت مشخصات سازمان عرضه‌کننده از هسته مرکزی ناموفق بود.');
+    }
+    if (response.status === 403 || response.status === 404) return null;
+    const payload = await response.json().catch(() => ({})) as any;
+    if (!response.ok || typeof payload.name !== 'string') {
+      throw new ServiceUnavailableException('پاسخ مشخصات سازمان عرضه‌کننده از هسته مرکزی معتبر نیست.');
+    }
+    return {
+      organizationId: String(payload.organizationId ?? organizationId),
+      name: payload.name,
+      code: String(payload.code ?? ''),
+      type: String(payload.type ?? ''),
+      ...(payload.location && typeof payload.location === 'object' ? { location: payload.location } : {}),
+    };
+  }
+
   async assertCapability(subjectId: string, capability: string, organizationId?: string): Promise<void> {
     if (!await this.hasCapability(subjectId, capability, organizationId)) {
       throw new ForbiddenException('برای این عملیات مجوز خدماتی معتبر ندارید.');
