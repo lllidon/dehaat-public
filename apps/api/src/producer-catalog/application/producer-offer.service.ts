@@ -165,7 +165,7 @@ export class ProducerOfferService {
     const eligible = records.filter(item =>
       Number(item.priceAmount) > 0 &&
       Number(item.physicalQuantity) - Number(item.reservedQuantity) > 0 &&
-      /^[a-f\\d]{24}$/i.test(String(item.organizationId ?? '')),
+      /^[a-f\d]{24}$/i.test(String(item.organizationId ?? '')),
     );
     const organizationIds = [...new Set(eligible.map(item => String(item.organizationId)))];
     const organizationSummaries = new Map<string, NonNullable<Awaited<ReturnType<CoreIdentityClient['getOrganizationSummary']>>>>();
