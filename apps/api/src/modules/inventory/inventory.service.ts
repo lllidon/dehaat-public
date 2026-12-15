@@ -161,6 +161,7 @@ export class InventoryService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findById(productId).lean().exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    await this.assertProducerProductAccess(request, product);
     if (!product.coreProductId) {
       return { status: 'skipped', reason: 'این محصول از کاتالوگ دهات وارد نشده و شناسه محصول مرکزی ندارد.' };
     }
