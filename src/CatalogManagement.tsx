@@ -255,7 +255,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       categoryId:item.categoryId,brandId:item.brandId||'',baseUnitCode:item.baseUnitCode,
       alternativeUnitCodes:item.alternativeUnitCodes||[],shortDescription:item.shortDescription||'',
       description:item.description||'',imageUrl:item.imageUrl||'',thumbnailUrl:item.thumbnailUrl||'',
-      gallery:(item.gallery||[]).join('\n'),originCountryCode:'IR'
+      gallery:(item.gallery||[]).join('\n'),imageAlt:item.imageAlt||'',originCountryCode:'IR'
     }:{...initialProduct});
     PhysicalState(item?{
       standardDensityKgM3:item.physical?.standardDensityKgM3==null?'':String(item.physical.standardDensityKgM3),
@@ -585,6 +585,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
           <div className="catalog-media-field">
             <b>{tx('تصویر بندانگشتی','Thumbnail image')}</b>
             <label className="catalog-media-picker"><ImagePlus size={15}/>{uploadingMedia?tx('در حال بارگذاری...','Uploading...'):tx('انتخاب تصویر بندانگشتی','Choose thumbnail')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingMedia} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadSingleImage(file,'product',url=>ProductDraft((d:any)=>({...d,thumbnailUrl:url})));e.currentTarget.value='';}}/></label>
+          <label>{tx('متن جایگزین تصویر','Image alt text')}<input maxLength={240} value={productDraft.imageAlt} onChange={e=>ProductDraft((d:any)=>({...d,imageAlt:e.target.value}))}/></label>
             {productDraft.thumbnailUrl&&<div className="catalog-media-preview"><img src={productDraft.thumbnailUrl} alt={productDraft.imageAlt||productDraft.name}/><code>{productDraft.thumbnailUrl}</code><button type="button" className="catalog-media-clear" onClick={()=>ProductDraft((d:any)=>({...d,thumbnailUrl:''}))}><X size={14}/>{tx('حذف بندانگشتی','Remove thumbnail')}</button></div>}
           </div>
           <div className="catalog-media-field span-two">
