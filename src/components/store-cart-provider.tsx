@@ -63,7 +63,7 @@ type StoreCartContextValue = StoreCartState & {
   authenticated: boolean;
   syncError: string;
   count: number;
-  addItem: (product: CatalogProduct, unitCode?: string) => void;
+  addItem: (product: CatalogProduct, unitCode?: string, quantity?: number) => void;
   setQuantity: (itemId: string, quantity: number) => void;
   setUnit: (itemId: string, unitCode: string) => void;
   removeItem: (itemId: string) => void;
@@ -272,23 +272,24 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', syncOtherTab);
   }, []);
 
-  const addItem = useCallback((product: CatalogProduct, requestedUnitCode?: string) => {
+  const addItem = useCallback((product: CatalogProduct, requestedUnitCode?: string, requestedQuantity = 1) => {
     const unitCodes = [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes || [])].filter(Boolean))];
     const unitOptions = unitCodes.map(code => ({ code, name: catalogUnitName(code) }));
     const unitCode = unitCodes.includes(requestedUnitCode || '') ? requestedUnitCode as string : product.baseUnitCode;
     const id = product._id + '::' + unitCode;
+    const quantityToAdd = Math.max(1, Math.min(9999, Math.floor(Number.isFinite(requestedQuantity) ? requestedQuantity : 1)));
     const categoryName = typeof product.categoryId === 'object' ? product.categoryId.name : '';
     const current = cartRef.current;
     const existing = current.items.find(item => item.id === id);
     const next: StoreCartState = existing
-      ? { ...current, items: current.items.map(item => item.id === id ? { ...item, quantity: Math.min(9999, item.quantity + 1) } : item) }
+      ? { ...current, items: current.items.map(item => item.id === id ? { ...item, quantity: Math.min(9999, item.quantity + quantityToAdd) } : item) }
       : {
           ...current,
           items: [...current.items, {
             id, productId: product._id, slug: product.slug || product.sku,
             name: product.name, title: product.title || product.name, sku: product.sku,
             imageUrl: catalogProductImage(product), imageAlt: product.imageAlt || product.name,
-            categoryName, unitCode, unitName: catalogUnitName(unitCode), unitOptions, quantity: 1,
+            categoryName, unitCode, unitName: catalogUnitName(unitCode), unitOptions, quantity: quantityToAdd,
           }],
         };
     commit(next);

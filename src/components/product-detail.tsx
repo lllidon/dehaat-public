@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList,
+  ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList, MapPin, Minus, Plus, Star,
   Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2,
 } from 'lucide-react';
 import { useStoreCart } from '@/components/store-cart-provider';
@@ -83,6 +83,76 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
   );
 }
 
+
+function PurchaseCard({
+  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, ready, added, onAdd,
+}: {
+  selected: CatalogProduct;
+  unitCode: string;
+  setUnitCode: (value: string) => void;
+  unitOptions: string[];
+  quantity: number;
+  setQuantity: (value: number) => void;
+  ready: boolean;
+  added: boolean;
+  onAdd: () => void;
+}) {
+  const unitName = catalogUnitName(unitCode);
+  const mockPrice = 185000;
+  const mockStock = 250;
+
+  return (
+    <aside className="store-purchase-card" aria-label="خرید محصول">
+      <div className="store-purchase-card-heading">
+        <div><span>عرضه‌کننده محصول</span><h2>خرید محصول</h2></div>
+        <span className="store-mock-badge">اطلاعات نمونه</span>
+      </div>
+
+      <div className="store-mock-seller">
+        <span className="store-mock-seller-icon"><Store size={19}/></span>
+        <div><strong>تأمین‌کننده نمونه دهات</strong><small><MapPin size={13}/> قم، ایران</small></div>
+      </div>
+      <div className="store-mock-seller-meta">
+        <span><Star size={14} fill="currentColor"/> <bdi>۴٫۸ از ۵</bdi> <small>امتیاز نمونه</small></span>
+        <span><ShieldCheck size={14}/> پروفایل نمایشی</span>
+      </div>
+
+      <div className="store-mock-commercial">
+        <div><span>قیمت واحد <small>نمونه</small></span><strong>{number.format(mockPrice)} <small>تومان</small></strong></div>
+        <div><span>موجودی نمونه</span><strong>{number.format(mockStock)} <small>{unitName}</small></strong></div>
+      </div>
+
+      <label className="store-purchase-unit">
+        <span>واحد سفارش</span>
+        <select value={unitCode} onChange={event => setUnitCode(event.target.value)}>
+          {unitOptions.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
+        </select>
+      </label>
+
+      <div className="store-purchase-quantity">
+        <span>تعداد سفارش</span>
+        <div className="store-quantity-control">
+          <button type="button" aria-label="افزایش تعداد" disabled={quantity >= 9999} onClick={() => setQuantity(Math.min(9999, quantity + 1))}><Plus size={16}/></button>
+          <input aria-label="تعداد محصول" type="number" min={1} max={9999} value={quantity}
+            onChange={event => setQuantity(Math.max(1, Math.min(9999, Math.floor(Number(event.target.value) || 1))))}/>
+          <button type="button" aria-label="کاهش تعداد" disabled={quantity <= 1} onClick={() => setQuantity(Math.max(1, quantity - 1))}><Minus size={16}/></button>
+        </div>
+      </div>
+
+      <div className="store-purchase-total">
+        <span>جمع نمایشی</span>
+        <strong>{number.format(mockPrice * quantity)} <small>تومان</small></strong>
+      </div>
+
+      <button type="button" className="store-purchase-add" disabled={!ready} onClick={onAdd}>
+        <ShoppingCart size={17}/> افزودن به سبد خرید
+      </button>
+      {added && <Link className="store-purchase-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد <ArrowLeft size={15}/></Link>}
+      <p className="store-purchase-disclaimer">نام فروشنده، امتیاز، قیمت و موجودی صرفاً داده‌های ماک برای نمایش رابط کاربری هستند و پیشنهاد واقعی فروشنده محسوب نمی‌شوند.</p>
+    </aside>
+  );
+}
+
 export default function ProductDetailView({
   product, category, relatedProducts,
 }: {
@@ -94,6 +164,7 @@ export default function ProductDetailView({
   const [variantId, setVariantId] = useState('');
   const [unitCode, setUnitCode] = useState(product.baseUnitCode);
   const [added, setAdded] = useState(false);
+  const [quantity, setQuantity] = useState(1);
   const { addItem, ready } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
@@ -126,23 +197,24 @@ export default function ProductDetailView({
             {variants.length > 0 && (
               <fieldset className="store-variant-picker">
                 <legend>گزینه‌های محصول</legend>
-                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setAdded(false); }}/><span>محصول اصلی</span></label>
+                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setQuantity(1); setAdded(false); }}/><span>محصول اصلی</span></label>
                 {variants.map(variant => (
-                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
+                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setQuantity(1); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
                 ))}
               </fieldset>
             )}
 
-            <div className="store-detail-unit-box">
-              <label className="store-detail-unit-picker"><span><Package size={18}/> واحد خرید</span><select value={unitCode} onChange={event => { setUnitCode(event.target.value); setAdded(false); }}>{unitOptions.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}</select></label>
-            </div>
-
-            <div className="store-detail-actions">
-              <button type="button" className="store-detail-primary-action" disabled={!ready} onClick={() => { addItem(selected, unitCode); setAdded(true); }}><ShoppingCart size={17}/> افزودن به سبد خرید</button>
-              {added && <Link className="store-detail-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد خرید <ArrowLeft size={15}/></Link>}
-              <span><ShieldCheck size={16}/> قیمت و موجودی این محصول تا تکمیل اتصال عرضه‌کنندگان موقتاً صفر است.</span>
-            </div>
+            <section className="store-detail-inline-description">
+              <h2>توضیحات محصول</h2>
+              <p>{description}</p>
+              {selected.attributes?.length ? (
+                <div className="store-detail-attribute-chips">{selected.attributes.map(attribute => <span key={attribute.key}>{attribute.label}: <strong>{attribute.value}</strong></span>)}</div>
+              ) : null}
+            </section>
           </section>
+          <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
+            unitOptions={unitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
+            ready={ready} added={added} onAdd={() => { addItem(selected, unitCode, quantity); setAdded(true); }}/>
         </article>
 
         <nav className="store-detail-tabs" aria-label="بخش‌های صفحه محصول">
