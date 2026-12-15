@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness, ClipboardList, LogOut, MapPin, Plus, RefreshCw, Save, ShieldAlert, ShieldCheck, Truck } from 'lucide-react';
 import RoleDashboard from './RoleDashboard';
 import ProducerWorkspace from './ProducerWorkspace';
 import { api, coreApi } from '../lib/api';
 import { startCoreMemberLogin } from '../lib/sso';
 const emptyProfile = { displayName: '', providerKind: 'person', providerCategory: 'general', qualificationData: {}, credentials: [], organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', latitude: '', longitude: '', radiusKm: 50, capacity: 1 };
+const profileStatusLabels = { draft: 'پیش‌نویس', pending_review: 'در انتظار بررسی', approved: 'تأییدشده', rejected: 'نیازمند اصلاح', suspended: 'تعلیق‌شده' };
 
 function profileToForm(profile, fallbackCategory = 'general') {
   const qualificationData = profile?.qualificationData ?? {};
@@ -31,6 +32,43 @@ function profileToForm(profile, fallbackCategory = 'general') {
     radiusKm: profile?.serviceAreas?.[0]?.radiusKm ?? 50,
     capacity: profile?.capacity ?? 1,
   };
+}
+
+function profileValidationError(form) {
+  const serviceTypes = String(form.serviceTypes ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  if (!serviceTypes.length) return 'حداقل یک نوع خدمت قابل ارائه ثبت کنید.';
+  const hasArea = Boolean(String(form.provinceCode ?? '').trim() || String(form.cityCode ?? '').trim() ||
+    (form.latitude !== '' && form.latitude != null && form.longitude !== '' && form.longitude != null));
+  if (!hasArea) return 'برای پرونده، حداقل استان، شهر یا مختصات محدوده فعالیت را مشخص کنید.';
+  const data = form.qualificationData ?? {};
+  const privateKey = value => typeof value === 'string' && value.startsWith('provider-credentials/');
+  if (form.providerCategory === 'transport') {
+    if (!String(data.vehicleType ?? '').trim() || !Number.isInteger(Number(data.manufactureYear)) ||
+      Number(data.manufactureYear) < 1950 || Number(data.manufactureYear) > new Date().getFullYear() + 1 ||
+      !Number.isFinite(Number(data.capacityKg)) || Number(data.capacityKg) <= 0 ||
+      !privateKey(data.vehicleCardStorageKey) || !privateKey(data.drivingLicenseStorageKey)) {
+      return 'برای حمل‌ونقل، نوع خودرو، سال ساخت، ظرفیت و کلید خصوصی کارت خودرو و گواهینامه را تکمیل کنید.';
+    }
+  }
+  if (form.providerCategory === 'producer') {
+    const products = String(data.products ?? '').split(',').map(value => value.trim()).filter(Boolean);
+    if (!products.length || !Number.isFinite(Number(data.farmAreaHectares)) || Number(data.farmAreaHectares) <= 0) {
+      return 'برای تولیدکننده، حداقل یک محصول و مساحت مثبت مزرعه یا باغ لازم است.';
+    }
+  }
+  if (form.providerCategory === 'inspector' && (!/^\d{10}$/.test(String(data.nationalId ?? '')) ||
+    !form.credentials.some(item => privateKey(item.storageKey)))) {
+    return 'برای بازرس، کد ملی ده‌رقمی و حداقل یک مدرک دارای کلید فایل خصوصی لازم است.';
+  }
+  if (form.providerCategory === 'specialist' && (!String(data.specialty ?? '').trim() ||
+    !form.credentials.some(item => privateKey(item.storageKey)))) {
+    return 'برای خدمات تخصصی، عنوان تخصص و حداقل یک مدرک دارای کلید فایل خصوصی لازم است.';
+  }
+  if (form.providerCategory === 'warehouse' && (!String(data.storageType ?? '').trim() ||
+    !Number.isFinite(Number(data.capacityTons)) || Number(data.capacityTons) <= 0)) {
+    return 'برای انبارداری، نوع فضای نگهداری و ظرفیت مثبت به تن لازم است.';
+  }
+  return '';
 }
 
 function buildQualificationData(category, source = {}) {
@@ -142,9 +180,8 @@ export default function Workspace({ token, onLogout }) {
 
   useEffect(() => {
     if (!hasRoleWorkspace) return;
-    const priority = ['producer', 'driver', 'inspector', 'warehouse', 'serviceProvider'];
-    if (!activeRole || !roleFlags[activeRole]) setActiveRole(priority.find(role => roleFlags[role]) || '');
-  }, [access, profiles]);
+    if (!activeRole || (activeRole !== 'overview' && !roleFlags[activeRole])) setActiveRole('overview');
+  }, [access, profiles, activeRole]);
 
   async function saveProfile(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
@@ -173,6 +210,8 @@ export default function Workspace({ token, onLogout }) {
   }
   async function submitProfile() {
     if (!selectedProfile?._id) return;
+    const validationMessage = profileValidationError(profileForm);
+    if (validationMessage) { setError(validationMessage); return; }
     setBusy(true); setError(''); setMessage('');
     try { const result = await api('/providers/me/' + selectedProfile._id + '/submit', { token, method: 'POST' }); setSelectedProfile(result); setMessage('پروفایل برای بررسی ارسال شد.'); await load(); }
     catch (reason) { setError(reason.message); }
@@ -337,7 +376,7 @@ export default function Workspace({ token, onLogout }) {
     {message && <div className="notice">{message}</div>}{error && <div className="alert">{error}</div>}
     <section className="stats"><div className="stat"><BriefcaseBusiness/><span>پروفایل‌ها</span><strong>{profiles.length}</strong></div><div className="stat"><ClipboardList/><span>مأموریت‌ها</span><strong>{assignments.length}</strong></div><div className="stat"><ShieldCheck/><span>خدمات فعال</span><strong>{listings.length}</strong></div></section>
     <div className="content-grid">
-      <section className="panel"><div className="section-title"><div><h2>پروفایل ارائه‌دهنده</h2><p>مشخصات، مهارت‌ها و محدوده فعالیت</p></div><span className={'status ' + (selectedProfile?.status || 'draft')}>{selectedProfile?.status || 'پیش‌نویس'}</span></div>
+      <section className="panel"><div className="section-title"><div><h2>پروفایل ارائه‌دهنده</h2><p>مشخصات، مهارت‌ها و محدوده فعالیت</p></div><span className={'status ' + (selectedProfile?.status || 'draft')}>{profileStatusLabels[selectedProfile?.status] || 'پیش‌نویس'}</span></div>
         {profiles.length>1&&<label className="profile-switch">انتخاب پرونده
           <select value={selectedProfile?._id||''} onChange={event=>{const next=profiles.find(item=>item._id===event.target.value);if(next){setSelectedProfile(next);setProfileForm(profileToForm(next));}}}>
             {profiles.map(item=><option key={item._id} value={item._id}>{item.displayName} · {item.providerCategory} · {item.status}</option>)}
@@ -391,33 +430,33 @@ export default function Workspace({ token, onLogout }) {
               <div className="provider-subsection-heading"><div><strong>اطلاعات صلاحیت تخصصی</strong><small>فیلدهای زیر با توجه به حوزه فعالیت تغییر می‌کنند.</small></div><ShieldCheck size={19}/></div>
               {profileForm.providerCategory === 'transport' && <div className="form-grid">
                 <label>نوع وسیله نقلیه
-                  <select value={qualificationData.vehicleType ?? ''} onChange={e=>updateQualification('vehicleType',e.target.value)}>
+                  <select required value={qualificationData.vehicleType ?? ''} onChange={e=>updateQualification('vehicleType',e.target.value)}>
                     <option value="">انتخاب وسیله نقلیه</option><option value="motorcycle">موتورسیکلت</option><option value="sedan">سواری</option><option value="pickup">وانت</option><option value="van">ون</option><option value="truck">کامیون</option><option value="refrigerated-truck">کامیون یخچال‌دار</option><option value="other">سایر</option>
                   </select>
                 </label>
-                <label>سال ساخت<input type="number" min="1950" max={new Date().getFullYear()+1} value={qualificationData.manufactureYear ?? ''} onChange={e=>updateQualification('manufactureYear',e.target.value)}/></label>
-                <label>ظرفیت حمل (کیلوگرم)<input type="number" min="1" value={qualificationData.capacityKg ?? ''} onChange={e=>updateQualification('capacityKg',e.target.value)}/></label>
+                <label>سال ساخت<input required type="number" min="1950" max={new Date().getFullYear()+1} value={qualificationData.manufactureYear ?? ''} onChange={e=>updateQualification('manufactureYear',e.target.value)}/></label>
+                <label>ظرفیت حمل (کیلوگرم)<input required type="number" min="1" value={qualificationData.capacityKg ?? ''} onChange={e=>updateQualification('capacityKg',e.target.value)}/></label>
                 <label className="provider-check-field"><input type="checkbox" checked={Boolean(qualificationData.refrigerated)} onChange={e=>updateQualification('refrigerated',e.target.checked)}/><span>خودرو یخچال‌دار است</span></label>
                 <label className="wide">کلید فایل کارت خودرو
-                  <input value={qualificationData.vehicleCardStorageKey ?? ''} onChange={e=>updateQualification('vehicleCardStorageKey',e.target.value)} placeholder="provider-credentials/..."/>
+                  <input required value={qualificationData.vehicleCardStorageKey ?? ''} onChange={e=>updateQualification('vehicleCardStorageKey',e.target.value)} placeholder="provider-credentials/..."/>
                 </label>
                 <label className="wide">کلید فایل گواهینامه رانندگی
-                  <input value={qualificationData.drivingLicenseStorageKey ?? ''} onChange={e=>updateQualification('drivingLicenseStorageKey',e.target.value)} placeholder="provider-credentials/..."/>
+                  <input required value={qualificationData.drivingLicenseStorageKey ?? ''} onChange={e=>updateQualification('drivingLicenseStorageKey',e.target.value)} placeholder="provider-credentials/..."/>
                 </label>
               </div>}
               {profileForm.providerCategory === 'producer' && <div className="form-grid">
-                <label className="wide">محصولات قابل عرضه<input value={qualificationData.products ?? ''} onChange={e=>updateQualification('products',e.target.value)} placeholder="خیار، گوجه‌فرنگی، مرکبات"/></label>
-                <label>مساحت مزرعه یا باغ (هکتار)<input type="number" min="0.01" step="0.01" value={qualificationData.farmAreaHectares ?? ''} onChange={e=>updateQualification('farmAreaHectares',e.target.value)}/></label>
+                <label className="wide">محصولات قابل عرضه<input required value={qualificationData.products ?? ''} onChange={e=>updateQualification('products',e.target.value)} placeholder="خیار، گوجه‌فرنگی، مرکبات"/></label>
+                <label>مساحت مزرعه یا باغ (هکتار)<input required type="number" min="0.01" step="0.01" value={qualificationData.farmAreaHectares ?? ''} onChange={e=>updateQualification('farmAreaHectares',e.target.value)}/></label>
               </div>}
               {profileForm.providerCategory === 'inspector' && <div className="form-grid">
-                <label>کد ملی بازرس<input inputMode="numeric" maxLength="10" value={qualificationData.nationalId ?? ''} onChange={e=>updateQualification('nationalId',e.target.value)} placeholder="۱۰ رقم"/></label>
+                <label>کد ملی بازرس<input required inputMode="numeric" maxLength="10" value={qualificationData.nationalId ?? ''} onChange={e=>updateQualification('nationalId',e.target.value)} placeholder="۱۰ رقم"/></label>
               </div>}
               {profileForm.providerCategory === 'specialist' && <div className="form-grid">
-                <label className="wide">عنوان تخصص<input value={qualificationData.specialty ?? ''} onChange={e=>updateQualification('specialty',e.target.value)} placeholder="مثلاً کارشناس آبیاری قطره‌ای"/></label>
+                <label className="wide">عنوان تخصص<input required value={qualificationData.specialty ?? ''} onChange={e=>updateQualification('specialty',e.target.value)} placeholder="مثلاً کارشناس آبیاری قطره‌ای"/></label>
               </div>}
               {profileForm.providerCategory === 'warehouse' && <div className="form-grid">
-                <label>نوع فضای نگهداری<input value={qualificationData.storageType ?? ''} onChange={e=>updateQualification('storageType',e.target.value)} placeholder="سردخانه، انبار خشک..."/></label>
-                <label>ظرفیت (تن)<input type="number" min="0.01" step="0.01" value={qualificationData.capacityTons ?? ''} onChange={e=>updateQualification('capacityTons',e.target.value)}/></label>
+                <label>نوع فضای نگهداری<input required value={qualificationData.storageType ?? ''} onChange={e=>updateQualification('storageType',e.target.value)} placeholder="سردخانه، انبار خشک..."/></label>
+                <label>ظرفیت (تن)<input required type="number" min="0.01" step="0.01" value={qualificationData.capacityTons ?? ''} onChange={e=>updateQualification('capacityTons',e.target.value)}/></label>
               </div>}
               {profileForm.providerCategory === 'general' && <p className="provider-helper">برای خدمات عمومی، مهارت‌ها و کد خدمات را تکمیل کنید. در صورت نیاز می‌توانید مدارک پشتیبان را در بخش بعد اضافه کنید.</p>}
             </section>
@@ -434,7 +473,7 @@ export default function Workspace({ token, onLogout }) {
                     <label>مرجع صادرکننده<input value={credential.issuer ?? ''} onChange={e=>updateCredential(index,'issuer',e.target.value)}/></label>
                     <label>شماره مدرک<input value={credential.credentialNumber ?? ''} onChange={e=>updateCredential(index,'credentialNumber',e.target.value)}/></label>
                     <label>تاریخ انقضا<input type="date" value={credential.expiresAt ?? ''} onChange={e=>updateCredential(index,'expiresAt',e.target.value)}/></label>
-                    <label className="wide">کلید فایل خصوصی<input value={credential.storageKey ?? ''} onChange={e=>updateCredential(index,'storageKey',e.target.value)} placeholder="provider-credentials/member-id/document-id"/></label>
+                    <label className="wide">کلید فایل خصوصی<input required={['inspector','specialist'].includes(profileForm.providerCategory)} value={credential.storageKey ?? ''} onChange={e=>updateCredential(index,'storageKey',e.target.value)} placeholder="provider-credentials/member-id/document-id"/></label>
                   </div>
                   <button type="button" className="secondary small credential-remove" onClick={()=>setProfileForm(current=>({...current,credentials:current.credentials.filter((_,rowIndex)=>rowIndex!==index)}))}>حذف مدرک</button>
                 </div>)}
