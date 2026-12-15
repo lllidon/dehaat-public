@@ -15,6 +15,7 @@ import { ProducerIntegrationModule } from './modules/producer-integration/produc
 import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
+import { MarketplaceModule } from './modules/marketplace/marketplace.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { ProcurementModule } from './modules/procurement/procurement.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -50,6 +51,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     SettingsModule,
     AuditModule,
     IntegrationsModule,
+    MarketplaceModule,
     ReportsModule,
   ],
 })
