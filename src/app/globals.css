@@ -963,3 +963,96 @@
  .account-popover-wrap>.account-button span{max-width:86px;overflow:hidden;text-overflow:ellipsis}
  .header-account-pending{gap:5px}
 }
+
+
+/* Customer self-service profile and address book */
+.customer-profile-manager{display:grid;gap:14px;margin-top:17px}
+.profile-manager-heading{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:18px 20px;border:1px solid #35432f;border-radius:15px;background:linear-gradient(110deg,#202c1c,#1a2224)}
+.profile-manager-heading>div{display:grid;gap:2px}
+.profile-manager-heading small{color:#a4e82b;font-size:9px;font-weight:800}
+.profile-manager-heading h2{margin:0;color:#f0f3ed;font-size:16px;font-weight:900}
+.profile-manager-heading p{margin:0;color:#98a3ad;font-size:9px;line-height:1.9}
+.profile-manager-heading>span{width:42px;height:42px;display:grid;place-items:center;border:1px solid #4b6337;border-radius:12px;background:#a4e82b12;color:#b5e76e}
+.profile-manager-alert{display:flex;align-items:center;gap:8px;padding:10px 13px;border:1px solid;border-radius:10px;font-size:9px;line-height:1.8}
+.profile-manager-alert.error{border-color:#74404b;background:#351f27;color:#ffb1bc}
+.profile-manager-alert.success{border-color:#3e6446;background:#1c3023;color:#b7e5a0}
+.profile-manager-loading{display:flex;align-items:center;justify-content:center;gap:10px;min-height:110px;border:1px solid #303943;border-radius:14px;background:#191e25;color:#aab4bf;font-size:10px}
+.profile-edit-card,.customer-address-book{min-width:0;padding:19px;border:1px solid #303943;border-radius:15px;background:#191e25}
+.profile-edit-card>header,.customer-address-book>header{display:flex;align-items:center;justify-content:space-between;gap:13px;margin-bottom:15px}
+.profile-edit-card>header>div,.customer-address-book>header>div{display:flex;align-items:center;gap:10px;min-width:0}
+.profile-section-icon{width:38px;height:38px;display:grid;place-items:center;flex:0 0 38px;border-radius:11px;background:#29391f;color:#b2e66a}
+.profile-edit-card h3,.customer-address-book h3{margin:0;color:#e9edf0;font-size:12px;font-weight:900}
+.profile-edit-card header p,.customer-address-book header p{margin:3px 0 0;color:#8995a2;font-size:8px;line-height:1.8}
+.profile-outline-button,.profile-add-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:35px;padding:0 11px;border:1px solid #46583a;border-radius:9px;background:#20291d;color:#c3e68c;font:inherit;font-size:9px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background .18s,border-color .18s}
+.profile-outline-button:hover,.profile-add-button:hover{border-color:#a4e82b;background:#29391f}
+.profile-add-button{border-color:#4e7136;background:#2c421e;color:#d4f1a4}
+.profile-readonly-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.profile-readonly-grid>div{display:grid;gap:5px;min-width:0;padding:12px;border:1px solid #303943;border-radius:10px;background:#151a20}
+.profile-readonly-grid small{color:#8e9aa6;font-size:8px}
+.profile-readonly-grid b{overflow-wrap:anywhere;color:#e3e9ee;font-size:10px}
+.profile-edit-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.profile-edit-form>label{display:grid;gap:6px;min-width:0}
+.profile-edit-form>label>span{color:#aeb8c2;font-size:9px;font-weight:700}
+.profile-edit-form input,.profile-edit-form select,.profile-edit-form textarea{width:100%;min-width:0;min-height:40px;padding:9px 11px;border:1px solid #394550;border-radius:9px;outline:none;background:#11171d;color:#e5ebef;font:inherit;font-size:10px}
+.profile-edit-form textarea{min-height:75px;resize:vertical;line-height:1.9}
+.profile-edit-form input:focus,.profile-edit-form select:focus,.profile-edit-form textarea:focus{border-color:#91c94a;box-shadow:0 0 0 3px #a4e82b13}
+.profile-field-wide{grid-column:1/-1}
+.profile-readonly-field{display:flex;align-items:center;justify-content:space-between;min-height:40px;padding:9px 11px;border:1px solid #303943;border-radius:9px;background:#151a20;color:#b7c1ca;font-size:10px}
+.profile-readonly-field svg{color:#a4e82b}
+.profile-field-help{color:#82909b;font-size:8px;line-height:1.8}
+.profile-form-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:3px}
+.profile-cancel-button,.profile-save-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:38px;padding:0 14px;border:1px solid #3c4651;border-radius:9px;background:#20262d;color:#c0c9d1;font:inherit;font-size:9px;font-weight:800;cursor:pointer}
+.profile-save-button{border-color:#719f38;background:#8ebd3d;color:#17220e}
+.profile-save-button:disabled,.profile-cancel-button:disabled{opacity:.6;cursor:not-allowed}
+.customer-address-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.customer-address-card{min-width:0;padding:14px;border:1px solid #35404b;border-radius:12px;background:#151b21}
+.customer-address-card.is-default{border-color:#648b3c;background:linear-gradient(135deg,#1d291b,#151b21)}
+.customer-address-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.customer-address-card-top>div{display:flex;align-items:center;gap:9px;min-width:0}
+.address-title-icon{width:33px;height:33px;display:grid;place-items:center;flex:0 0 33px;border-radius:9px;background:#29391f;color:#b6e77b}
+.customer-address-card-top>div>div{display:grid;gap:2px;min-width:0}
+.customer-address-card-top b{color:#eef2ed;font-size:10px}
+.customer-address-card-top small{color:#8e9aa6;font-size:8px}
+.address-default-badge{display:inline-flex;align-items:center;gap:4px;padding:4px 7px;border-radius:20px;background:#344a22;color:#d2ed9f;font-size:7px;white-space:nowrap}
+.customer-address-location{margin-top:11px;color:#b7dc85;font-size:9px;font-weight:800}
+.customer-address-card>p{margin:4px 0 7px;color:#c1c9d0;font-size:9px;line-height:2;overflow-wrap:anywhere}
+.address-postal{color:#8995a2;font-size:8px}
+.address-postal b{color:#c6d0d8;font-family:ui-monospace,monospace}
+.customer-address-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:10px;border-top:1px solid #303943}
+.customer-address-actions button{display:inline-flex;align-items:center;gap:5px;min-height:29px;padding:0 8px;border:1px solid #39464f;border-radius:7px;background:#1d252b;color:#b7c5cf;font:inherit;font-size:8px;cursor:pointer}
+.customer-address-actions button:hover{border-color:#7caa4a;color:#d6edb1}
+.customer-address-actions button:disabled{opacity:.5;cursor:wait}
+.customer-address-actions .address-remove-button{margin-right:auto;border-color:#593c43;background:#2b1d22;color:#f1a4ad}
+.profile-empty-address{display:grid;justify-items:center;gap:7px;padding:28px 15px;border:1px dashed #3c4b3a;border-radius:12px;background:#151c1a;color:#9aa7b0;text-align:center}
+.profile-empty-address>svg{color:#a4e82b}
+.profile-empty-address>b{color:#e1e9e1;font-size:10px}
+.profile-empty-address>span{font-size:8px}
+.profile-empty-address>button{display:inline-flex;align-items:center;gap:6px;margin-top:5px;padding:8px 12px;border:1px solid #55763a;border-radius:8px;background:#2c421e;color:#d8f0b0;font:inherit;font-size:9px;cursor:pointer}
+.customer-address-editor{padding:14px;border:1px solid #46583b;border-radius:12px;background:#151b1b}
+.address-editor-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:13px;color:#d8e9c5;font-size:11px}
+.address-editor-title button{display:grid;place-items:center;width:30px;height:30px;border:1px solid #3a454c;border-radius:8px;background:#20272b;color:#aebbc4;cursor:pointer}
+.address-default-check{display:flex!important;grid-column:1/-1;align-items:center;gap:8px!important;padding:9px 11px;border:1px solid #3c4b37;border-radius:9px;background:#1a2419}
+.address-default-check input{width:15px;min-height:15px;accent-color:#a4e82b}
+.address-default-check span{color:#c4d4b7!important;font-size:9px!important}
+.customer-address-editor .qualification-map-heading{margin-bottom:7px}
+.customer-address-editor .qualification-map-heading>b{font-size:9px}
+.customer-address-editor .qualification-map-picker{border-color:#3b4a39}
+.customer-address-editor .qualification-map-canvas{height:250px}
+@media(max-width:680px){
+ .profile-manager-heading{padding:14px}
+ .profile-manager-heading h2{font-size:14px}
+ .profile-edit-card,.customer-address-book{padding:13px}
+ .profile-edit-card>header,.customer-address-book>header{align-items:flex-start}
+ .profile-edit-card header p,.customer-address-book header p{max-width:230px}
+ .profile-outline-button,.profile-add-button{min-height:32px;padding:0 8px;font-size:8px}
+ .profile-readonly-grid{grid-template-columns:1fr}
+ .profile-edit-form{grid-template-columns:1fr;gap:10px}
+ .profile-field-wide{grid-column:auto}
+ .profile-form-actions{grid-column:auto}
+ .customer-address-list{grid-template-columns:1fr}
+ .customer-address-card{padding:12px}
+ .customer-address-card-top{flex-wrap:wrap}
+ .customer-address-actions{gap:5px}
+ .customer-address-actions button{font-size:7px;padding:0 7px}
+ .customer-address-editor .qualification-map-canvas{height:220px}
+}
