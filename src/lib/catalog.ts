@@ -167,8 +167,19 @@ export function catalogProductHref(product: Pick<CatalogProduct, 'slug' | 'sku'>
   return `/products/${encodeURIComponent(product.slug || product.sku)}`;
 }
 
+export function catalogMediaUrl(value?: string) {
+  if (!value) return '';
+  if (/^https?:\/\//i.test(value) || value.startsWith('data:') || value.startsWith('blob:')) return value;
+  if (value.startsWith('/upload/')) {
+    const apiBase = (process.env.NEXT_PUBLIC_CORE_API_URL || process.env.CORE_API_URL || 'http://localhost:6030/api').replace(/\/+$/, '');
+    const mediaBase = /^https?:\/\//i.test(apiBase) ? apiBase.replace(/\/api$/i, '') : 'http://localhost:6030';
+    return mediaBase + value;
+  }
+  return value;
+}
+
 export function catalogProductImage(product: Pick<CatalogProduct, 'imageUrl' | 'thumbnailUrl' | 'gallery'>) {
-  return product.thumbnailUrl || product.imageUrl || product.gallery?.[0] || '/images/hero-grocery.jpg';
+  return catalogMediaUrl(product.thumbnailUrl || product.imageUrl || product.gallery?.[0]) || '/images/hero-grocery.jpg';
 }
 
 export function catalogId(value: string | { _id?: string } | null | undefined) {

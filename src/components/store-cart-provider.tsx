@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { CatalogProduct } from '@/lib/catalog';
-import { catalogProductImage, catalogUnitName } from '@/lib/catalog';
+import { catalogMediaUrl, catalogProductImage, catalogUnitName } from '@/lib/catalog';
 import { coreRequest } from '@/lib/core-api';
 
 export type CartDeliveryMethod = 'platform_logistics' | 'seller_delivery' | 'customer_pickup';
@@ -141,7 +141,7 @@ function fromApiCart(value: CartApiResponse): StoreCartState {
     name: item.name || 'محصول',
     title: item.title || item.name || 'محصول',
     sku: item.sku || '',
-    imageUrl: item.imageUrl || '',
+    imageUrl: catalogMediaUrl(item.imageUrl) || '',
     imageAlt: item.imageAlt || item.name || 'تصویر محصول',
     categoryName: item.categoryName || '',
     unitCode: item.unitCode,

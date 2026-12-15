@@ -10,7 +10,7 @@ import {
 import { useStoreCart } from '@/components/store-cart-provider';
 import {
   CatalogCategory, CatalogProduct, catalogId, catalogName,
-  catalogProductHref, catalogProductImage, catalogUnitName,
+  catalogMediaUrl, catalogProductHref, catalogProductImage, catalogUnitName,
 } from '@/lib/catalog';
 
 const number = new Intl.NumberFormat('fa-IR');
@@ -20,7 +20,7 @@ function imageList(product: CatalogProduct) {
     product.imageUrl,
     product.thumbnailUrl,
     ...(product.gallery || []),
-  ].filter((value): value is string => Boolean(value)))];
+  ].filter((value): value is string => Boolean(value)).map(catalogMediaUrl))];
 }
 
 function ProductGallery({ product }: { product: CatalogProduct }) {
