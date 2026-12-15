@@ -304,6 +304,7 @@ export class CatalogService {
       { baseUnitCode: { $in: ['', null] } },
       { $set: { baseUnitCode: 'kg', updatedAt: new Date() } },
     ).exec();
+    await this.ensureProductSkuMigration(request);
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
@@ -327,7 +328,7 @@ export class CatalogService {
       filter.categoryId = { $in: [] };
     }
     const [items, total] = await Promise.all([
-      products.find(filter).populate('categoryId', 'name slug source').populate('brandId', 'name slug source')
+      products.find(filter).populate('categoryId', 'name slug source code').populate('brandId', 'name slug source')
         .sort({ name: 1, _id: 1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean().exec(),
       products.countDocuments(filter).exec(),
     ]);
@@ -415,6 +416,7 @@ export class CatalogService {
 
   async updateProduct(request: TenantRequest, id: string, input: Partial<ProductDto>) {
     if (!isObjectIdOrHexString(id)) throw new NotFoundException('محصول پیدا نشد.');
+    await this.ensureProductSkuMigration(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
@@ -498,6 +500,7 @@ export class CatalogService {
   }
 
   async archiveProduct(request: TenantRequest, id: string) {
+    await this.ensureProductSkuMigration(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
@@ -541,8 +544,10 @@ export class CatalogService {
       }
     }
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    await this.ensureProductSkuMigration(request);
     const selectedCategory = await categories.findOne({ _id: normalizedInput.categoryId, isActive: true, archivedAt: null }).lean().exec();
     if (!selectedCategory) throw new BadRequestException('دسته‌بندی محصول معتبر نیست.');
+    if (Number(selectedCategory.level) < 2) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم یا سوم متصل شود؛ انتخاب دسته‌بندی ریشه مجاز نیست.');
     await this.assertProducerCategoryAllowed(request, selectedCategory);
     const codedCategory = await this.ensureCategoryCode(request, selectedCategory);
     const sku = await this.generateProductSku(request, codedCategory);
@@ -690,33 +695,126 @@ export class CatalogService {
     }
   }
 
-  private async ensureCategoryCode(request: TenantRequest, category: any) {
-    if (/^\d{2}$/.test(String(category.code ?? ''))) return category;
+  private async ensureProductSkuMigration(request: TenantRequest) {
+    const db = request.tenantConnection.db;
+    if (!db) throw new Error('Tenant database is not connected.');
+    const migrations = db.collection('business_migrations');
+    const migrationId = 'product-sku-category-code-v2';
+    if (await migrations.findOne({ _id: migrationId, completedAt: { $exists: true } })) return;
+
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-    const last = await categories.findOne({ code: /^\d{2}$/ }).sort({ code: -1 }).lean().exec();
-    const next = await this.nextSequence(request, 'category-code', Number(last?.code ?? 0));
-    if (next > 99) throw new BadRequestException('ظرفیت کدهای دو رقمی دسته‌بندی تکمیل شده است.');
-    const code = String(next).padStart(2, '0');
+    const rows = await products.find({ categoryId: { $exists: true, $ne: null } })
+      .sort({ categoryId: 1, createdAt: 1, _id: 1 }).lean().exec();
+    const groups = new Map<string, { categoryId: any; items: any[] }>();
+    for (const product of rows) {
+      const categoryId = String(product.categoryId);
+      if (!groups.has(categoryId)) groups.set(categoryId, { categoryId: product.categoryId, items: [] });
+      groups.get(categoryId)!.items.push(product);
+    }
+
+    for (const group of groups.values()) {
+      const category = await categories.findById(group.categoryId).lean().exec();
+      if (!category) continue;
+      const codedCategory = await this.ensureCategoryCode(request, category);
+      const code = String(codedCategory.code ?? '');
+      if (!/^[A-Z]\d{2}$/.test(code)) throw new BadRequestException('کد سه‌کاراکتری دسته‌بندی برای مهاجرت شناسه محصولات معتبر نیست.');
+      if (group.items.length > 999) {
+        throw new ConflictException('تعداد محصولات این دسته‌بندی از ظرفیت شناسه سه‌رقمی بیشتر است؛ پیش از مهاجرت باید ظرفیت شناسه تعیین تکلیف شود.');
+      }
+
+      const skuPattern = new RegExp('^' + code + '(\\d{3})
+
+  private isDuplicateKey(error: unknown) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+  }
+}
+);
+      const used = new Set<number>();
+      for (const product of group.items) {
+        const match = String(product.sku ?? '').match(skuPattern);
+        if (match) used.add(Number(match[1]));
+      }
+      let maxCounter = used.size ? Math.max(...used) : 0;
+
+      for (const product of group.items) {
+        if (skuPattern.test(String(product.sku ?? ''))) continue;
+        let counter = 1;
+        while (counter <= 999 && used.has(counter)) counter += 1;
+        while (counter <= 999) {
+          const candidate = code + String(counter).padStart(3, '0');
+          const conflict = await products.exists({ sku: candidate, _id: { $ne: product._id } });
+          if (!conflict) break;
+          used.add(counter);
+          counter += 1;
+          while (counter <= 999 && used.has(counter)) counter += 1;
+        }
+        if (counter > 999) throw new ConflictException('ظرفیت شناسه محصولات این دسته‌بندی تکمیل شده است.');
+        const sku = code + String(counter).padStart(3, '0');
+        const result = await products.collection.updateOne(
+          { _id: product._id, sku: product.sku },
+          { $set: { sku, updatedAt: new Date() } },
+        );
+        if (result.modifiedCount !== 1) {
+          const current = await products.findById(product._id).select('sku').lean().exec();
+          if (String(current?.sku ?? '') !== sku) {
+            throw new ConflictException('مهاجرت شناسه محصول هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.');
+          }
+        }
+        used.add(counter);
+        maxCounter = Math.max(maxCounter, counter);
+      }
+      await this.nextSequence(request, 'product:' + String(group.categoryId), maxCounter);
+    }
+
+    await migrations.updateOne(
+      { _id: migrationId },
+      { $set: { version: 2, completedAt: new Date() } },
+      { upsert: true },
+    );
+  }
+
+  private async ensureCategoryCode(request: TenantRequest, category: any) {
+    if (/^[A-Z]\d{2}$/.test(String(category.code ?? ''))) return category;
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const last = await categories.findOne({ code: /^[A-Z]\d{2}$/ }).sort({ code: -1 }).lean().exec();
+    const lastCode = String(last?.code ?? '');
+    const lastSequence = /^[A-Z]\d{2}$/.test(lastCode)
+      ? (lastCode.charCodeAt(0) - 64) * 99 + Number(lastCode.slice(1))
+      : 0;
+    const next = await this.nextSequence(request, 'category-code', lastSequence);
+    if (next > 26 * 99) throw new BadRequestException('ظرفیت کدهای سه‌کاراکتری دسته‌بندی تکمیل شده است.');
+    const letter = String.fromCharCode(65 + Math.floor((next - 1) / 99));
+    const suffix = String(((next - 1) % 99) + 1).padStart(2, '0');
+    const code = letter + suffix;
     await categories.collection.updateOne(
-      { _id: category._id, $or: [{ code: { $exists: false } }, { code: null }] },
+      { _id: category._id, $or: [{ code: { $exists: false } }, { code: null }, { code: /^\d{2}$/ }] },
       { $set: { code, updatedAt: new Date() } },
     );
     const updated = await categories.findById(category._id).lean().exec();
-    if (!updated?.code) throw new ConflictException('تخصیص کد دسته‌بندی هم‌زمان انجام شده است؛ دوباره تلاش کنید.');
+    if (!updated?.code || !/^[A-Z]\d{2}$/.test(String(updated.code))) {
+      throw new ConflictException('تخصیص کد یکتای دسته‌بندی هم‌زمان انجام شده است؛ دوباره تلاش کنید.');
+    }
     return updated;
   }
 
   private async generateProductSku(request: TenantRequest, category: any): Promise<string> {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const code = String(category.code ?? '');
-    if (!/^\d{2}$/.test(code)) throw new BadRequestException('کد دسته‌بندی محصول معتبر نیست.');
-    const pattern = new RegExp('^' + code + '\\d{4}$');
+    if (!/^[A-Z]\d{2}$/.test(code)) throw new BadRequestException('کد سه‌کاراکتری دسته‌بندی محصول معتبر نیست.');
+    const pattern = new RegExp('^' + code + '\\d{3}
+
+  private isDuplicateKey(error: unknown) {
+    return typeof error === 'object' && error !== null && 'code' in error && error.code === 11000;
+  }
+}
+);
     const last = await products.findOne({ categoryId: category._id, sku: pattern }).sort({ sku: -1 }).lean().exec();
     const key = 'product:' + String(category._id);
-    let next = await this.nextSequence(request, key, Number(String(last?.sku ?? '').slice(2)) || 0);
-    for (let attempt = 0; attempt < 10000; attempt += 1) {
-      if (next > 9999) throw new BadRequestException('ظرفیت شناسه چهاررقمی این دسته‌بندی تکمیل شده است.');
-      const sku = code + String(next).padStart(4, '0');
+    let next = await this.nextSequence(request, key, Number(String(last?.sku ?? '').slice(code.length)) || 0);
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      if (next > 999) throw new BadRequestException('ظرفیت شمارنده سه‌رقمی محصولات این دسته‌بندی تکمیل شده است.');
+      const sku = code + String(next).padStart(3, '0');
       if (!await products.exists({ sku })) return sku;
       next = await this.nextSequence(request, key, next);
     }
