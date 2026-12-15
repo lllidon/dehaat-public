@@ -213,7 +213,8 @@ export class CustomerWeeklyBasketService {
       const cancellationDeadline = new Date(deliveryAt.getTime() - CANCELLATION_LEAD_MS);
       const existing = await this.occurrences.findOne({ subscriptionId: subscription._id, deliveryAt }).lean().exec();
       if (existing) {
-        if (existing.status === 'skipped' && ['schedule_changed', 'subscription_paused', 'subscription_cancelled'].includes(existing.skipReason)) {
+        const reusableSkipReasons = new Set<string>(['schedule_changed', 'subscription_paused', 'subscription_cancelled']);
+        if (existing.status === 'skipped' && typeof existing.skipReason === 'string' && reusableSkipReasons.has(existing.skipReason)) {
           await this.occurrences.updateOne({ _id: existing._id, status: 'skipped' }, { $set: {
             status: 'scheduled', skipReason: null, deliveryDate: date, deliveryAt,
             scheduleSnapshot: { ...subscription.schedule, weekdays: [...subscription.schedule.weekdays] },
@@ -266,7 +267,7 @@ export class CustomerWeeklyBasketService {
     if (current && ['active', 'paused'].includes(current.status)) throw new ConflictException('برای این حساب یک اشتراک فعال یا متوقف‌شده وجود دارد؛ ابتدا همان اشتراک را ادامه دهید یا لغو کنید.');
     const now = new Date();
     const document = {
-      customerId: owner, status: 'active',
+      customerId: owner, status: 'active' as const,
       schedule: { frequency: normalized.frequency, weekdays: normalized.weekdays, deliveryTime: normalized.deliveryTime, timezone: TIME_ZONE },
       delivery: { addressId: normalized.addressId, method: normalized.deliveryMethod, slot: normalized.deliverySlot },
       discount: { firstOrderCompleted: false, rate: 10 },
@@ -391,7 +392,10 @@ export class CustomerWeeklyBasketService {
     const allSubscriptions = await this.subscriptions.find(baseFilter).select('status').lean().exec();
     const counts = { active: 0, paused: 0, cancelled: 0 };
     for (const subscription of allSubscriptions) if (subscription.status in counts) counts[subscription.status as keyof typeof counts] += 1;
-    const filter = { ...baseFilter, ...(query.status && ['active', 'paused', 'cancelled'].includes(query.status) ? { status: query.status } : {}) };
+    const validStatus = query.status === 'active' || query.status === 'paused' || query.status === 'cancelled'
+      ? query.status
+      : undefined;
+    const filter = { ...baseFilter, ...(validStatus ? { status: validStatus } : {}) };
     const [subscriptions, total] = await Promise.all([
       this.subscriptions.find(filter).sort({ updatedAt: -1 }).skip((page - 1) * limit).limit(limit).lean().exec(),
       this.subscriptions.countDocuments(filter),
