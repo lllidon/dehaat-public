@@ -949,13 +949,16 @@ export class InventoryService {
     const status = String(current?.marketplaceSource?.inventoryReservationStatus ?? '');
     if (status === 'released') return { status, orderId };
     if (status === 'consumed') throw new ConflictException('موجودی سفارش تحویل‌شده قابل آزادسازی نیست.');
-    if (status !== 'reserved') return { status: status || 'not_reserved', orderId };
+    if (!['reserved', 'reserving', 'failed'].includes(status)) return { status: status || 'not_reserved', orderId };
+    const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
     for (const item of invoice.items ?? []) {
       const productId = String(item.productId ?? '');
       const warehouseId = String(item.warehouseId ?? invoice.warehouseId ?? '');
       const itemId = String(item._id ?? '');
       const quantityBase = this.roundQuantity(Number(item.baseQuantity));
       const reservationKey = 'dehaat:' + orderId + ':' + itemId;
+      const activeReservation = await balances.exists({ productId: new Types.ObjectId(productId), warehouseId: new Types.ObjectId(warehouseId), reservationKeys: reservationKey }).exec();
+      if (!activeReservation) continue;
       await this.postMovement(request, {
         productId,
         warehouseId,
@@ -972,7 +975,7 @@ export class InventoryService {
       });
     }
     await invoices.updateOne(
-      { _id: invoice._id, 'marketplaceSource.inventoryReservationStatus': 'reserved' },
+      { _id: invoice._id, 'marketplaceSource.inventoryReservationStatus': { $in: ['reserved', 'reserving', 'failed'] } },
       { $set: {
         'marketplaceSource.inventoryReservationStatus': 'released',
         'marketplaceSource.inventoryReleasedAt': new Date(),
