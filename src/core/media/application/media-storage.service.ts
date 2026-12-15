@@ -42,7 +42,7 @@ export class MediaStorageService implements OnModuleInit {
 
   private assertCategory(value: string): asserts value is MediaCategory {
     if (!MEDIA_CATEGORIES.includes(value as MediaCategory)) {
-      throw new BadRequestException('دسته فایل معتبر نیست. دسته‌های مجاز: product، customer، business، category و brand.');
+      throw new BadRequestException('دسته فایل معتبر نیست. دسته‌های مجاز: product، customer، business، category، brand و homepage.');
     }
   }
 
