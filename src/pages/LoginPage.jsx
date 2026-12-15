@@ -6,11 +6,32 @@ import { ErrorBanner } from '../components/Feedback';
 import { startCoreMemberLogin } from '../lib/core-sso';
 
 const BUSINESS_STORAGE_KEY = 'business.selectedBusinessIdentifier';
+const BUSINESS_ORGANIZATION_CODE_KEY = 'business.selectedOrganizationCode';
+const BUSINESS_NAME_STORAGE_KEY = 'business.selectedBusinessName';
 const STANDALONE = import.meta.env.VITE_BUSINESS_STANDALONE === 'true';
 
 function readSavedBusinessIdentifier() {
   try {
     return window.localStorage.getItem(BUSINESS_STORAGE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+function readSavedOrganizationCode() {
+  try {
+    const saved = window.localStorage.getItem(BUSINESS_ORGANIZATION_CODE_KEY);
+    if (saved) return saved;
+    const legacy = window.localStorage.getItem(BUSINESS_STORAGE_KEY) || '';
+    return /^[a-z0-9]{4}$/i.test(legacy) ? legacy : '';
+  } catch {
+    return '';
+  }
+}
+
+function readSavedBusinessName() {
+  try {
+    return window.localStorage.getItem(BUSINESS_NAME_STORAGE_KEY) || '';
   } catch {
     return '';
   }
@@ -28,7 +49,10 @@ export default function LoginPage() {
   const [restoringBusiness, setRestoringBusiness] = useState(Boolean(initialBusinessIdentifier));
   const [lookupLoading, setLookupLoading] = useState(false);
   const [username, setUsername] = useState('');
-  const [businessCode, setBusinessCode] = useState('');
+  const [businessCode, setBusinessCode] = useState(readSavedOrganizationCode);
+  const [savedOrganizationCode] = useState(readSavedOrganizationCode);
+  const [savedBusinessName] = useState(readSavedBusinessName);
+  const [isEditingCoreBusiness, setIsEditingCoreBusiness] = useState(() => !(readSavedOrganizationCode() && readSavedBusinessName()));
   const [password, setPassword] = useState('');
   const [error, setError] = useState(() => { try { const message = window.sessionStorage.getItem('dehaat.sso.error') || ''; window.sessionStorage.removeItem('dehaat.sso.error'); return message; } catch { return ''; } });
   const [submitting, setSubmitting] = useState(false);
@@ -99,6 +123,7 @@ export default function LoginPage() {
       setIsEditingBusiness(false);
       try {
         window.localStorage.setItem(BUSINESS_STORAGE_KEY, value);
+        window.localStorage.setItem(BUSINESS_NAME_STORAGE_KEY, resolved.name);
       } catch {
         // Login remains available when browser storage is disabled.
       }
@@ -260,11 +285,29 @@ export default function LoginPage() {
           )}
           {mode === 'core' && (
             <>
-            <label className="form-field">
-              <span>کد سازمان یا کسب‌وکار</span>
-              <input type="text" value={businessCode} onChange={event => setBusinessCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40))} placeholder="مثلاً EAGL یا کد سازمان قدیمی" maxLength={40} autoComplete="off" />
-              <small>برای کسب‌وکارهای جدید، کد چهارحرفی انگلیسی وارد کنید؛ کد سازمان‌های قدیمی نیز پذیرفته می‌شود.</small>
-            </label>
+            {!isEditingCoreBusiness && savedOrganizationCode && savedBusinessName ? (
+              <div className="form-field business-selector-field">
+                <span>کسب‌وکار انتخاب‌شده</span>
+                <div className="business-selected-card">
+                  <div className="business-selected-icon"><Building2 size={20} /></div>
+                  <div className="business-selected-content">
+                    <small>کسب‌وکار پیش‌فرض شما</small>
+                    <strong>{savedBusinessName}</strong>
+                    <span className="business-selected-identifier">کد سازمان: <bdi>{savedOrganizationCode}</bdi></span>
+                    <span className="business-selected-status"><CheckCircle2 size={13} /> ذخیره‌شده در این مرورگر</span>
+                  </div>
+                  <button type="button" className="business-edit-button" onClick={() => setIsEditingCoreBusiness(true)} aria-label="تغییر کسب‌وکار" title="تغییر کسب‌وکار">
+                    <Pencil size={16} /><span>تغییر</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <label className="form-field">
+                <span>کد سازمان یا کسب‌وکار</span>
+                <input type="text" value={businessCode} onChange={event => { setBusinessCode(event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40)); setIsEditingCoreBusiness(true); }} placeholder="مثلاً EAGL یا کد سازمان قدیمی" maxLength={40} autoComplete="organization" />
+                <small>برای کسب‌وکارهای جدید، کد چهارحرفی انگلیسی وارد کنید؛ کد سازمان‌های قدیمی نیز پذیرفته می‌شود.</small>
+              </label>
+            )}
             <div className="login-hint"><ShieldCheck size={17} /><span>در صفحه امن هویت مرکزی دهات احراز هویت کنید. اگر قبلاً وارد شده باشید، بدون درخواست مجدد رمز عبور به این پنل بازمی‌گردید.</span></div>
             </>
           )}
