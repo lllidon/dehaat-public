@@ -505,7 +505,9 @@ export class CatalogAdminController {
     await this.units.bulkWrite(packageUnits.map((unit) => ({
       updateOne: {
         filter: { code: unit.code },
-        update: { $setOnInsert: { ...unit, isActive: true, createdAt: now, updatedAt: now } },
+        // UnitSchema uses timestamps; Mongoose adds createdAt/updatedAt during bulkWrite.
+        // Keep them out of $setOnInsert to avoid a conflict with its generated $set.updatedAt.
+        update: { $setOnInsert: { ...unit, isActive: true } },
         upsert: true,
       },
     })), { ordered: false });
