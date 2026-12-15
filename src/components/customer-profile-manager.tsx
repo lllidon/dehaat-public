@@ -50,6 +50,7 @@ type AddressDraft = {
   isDefault: boolean;
 };
 type CustomerProfileManagerProps = {
+  section: 'profile' | 'addresses';
   onProfileUpdated?: (profile: Pick<CustomerProfile, 'firstName' | 'lastName' | 'email'>) => void;
 };
 
@@ -74,7 +75,7 @@ function errorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback;
 }
 
-export default function CustomerProfileManager({ onProfileUpdated }: CustomerProfileManagerProps) {
+export default function CustomerProfileManager({ section, onProfileUpdated }: CustomerProfileManagerProps) {
   const [profile, setProfile] = useState<CustomerProfile | null>(null);
   const [profileDraft, setProfileDraft] = useState({ firstName: '', lastName: '', email: '' });
   const [profileEditing, setProfileEditing] = useState(false);
@@ -279,20 +280,15 @@ export default function CustomerProfileManager({ onProfileUpdated }: CustomerPro
   };
 
   return (
-    <section className="customer-profile-manager" aria-label="مدیریت پروفایل و نشانی‌ها">
-      <div className="profile-manager-heading">
-        <div><small>تنظیمات حساب</small><h2>پروفایل و نشانی‌های من</h2><p>اطلاعات شخصی و نشانی‌های تحویل سفارش را مدیریت کنید.</p></div>
-        <span><ShieldCheck size={19}/></span>
-      </div>
-
+    <section className="customer-profile-manager" aria-label={section === 'profile' ? 'اطلاعات کاربری' : 'نشانی‌های من'}>
       {error && <div className="profile-manager-alert error">{error}</div>}
       {notice && <div className="profile-manager-alert success"><CheckCircle2 size={15}/>{notice}</div>}
 
       {loading ? (
-        <div className="profile-manager-loading"><LoaderCircle className="spin" size={22}/> در حال دریافت پروفایل و نشانی‌ها...</div>
+        <div className="profile-manager-loading"><LoaderCircle className="spin" size={22}/> {section === 'profile' ? 'در حال دریافت اطلاعات کاربری...' : 'در حال دریافت نشانی‌ها...'}</div>
       ) : (
         <>
-          <section className="profile-edit-card">
+          {section === 'profile' && <section className="profile-edit-card">
             <header>
               <div><span className="profile-section-icon"><UserRound size={18}/></span><div><h3>اطلاعات شخصی</h3><p>مشخصات حساب مشتری شما در هسته مرکزی دهات</p></div></div>
               {!profileEditing && <button type="button" className="profile-outline-button" onClick={() => setProfileEditing(true)}><Pencil size={14}/> ویرایش اطلاعات</button>}
@@ -315,9 +311,9 @@ export default function CustomerProfileManager({ onProfileUpdated }: CustomerPro
                 <div><small>ایمیل</small><b dir="ltr">{profile?.email || 'ثبت نشده'}</b></div>
               </div>
             )}
-          </section>
+          </section>}
 
-          <section className="customer-address-book">
+          {section === 'addresses' && <section className="customer-address-book">
             <header>
               <div><span className="profile-section-icon"><MapPin size={18}/></span><div><h3>دفترچه نشانی‌ها</h3><p>برای هر سفارش می‌توانید یکی از نشانی‌های ثبت‌شده را انتخاب کنید.</p></div></div>
               {!addressDraft && <button type="button" className="profile-add-button" onClick={openNewAddress}><Plus size={15}/> افزودن نشانی</button>}
@@ -382,7 +378,7 @@ export default function CustomerProfileManager({ onProfileUpdated }: CustomerPro
                 </div>
               </form>
             )}
-          </section>
+          </section>}
         </>
       )}
     </section>
