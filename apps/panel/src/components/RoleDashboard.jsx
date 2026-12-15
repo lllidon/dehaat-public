@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { ArrowLeft, ArrowUpRight, BadgeCheck, ClipboardCheck, ClipboardList, Package, RefreshCw, ShieldCheck, Truck, Wrench } from 'lucide-react';
 
 const roleMeta = {
@@ -19,7 +20,7 @@ const statusLabels = {
 
 export default function RoleDashboard({
   roles, profiles, assignments, listings, producerOrganizations, activeRole,
-  onSelectRole, onOpenProfile, onRefresh, onLogout, onRespond, onUpdateJob, busy,
+  onSelectRole, onOpenProfile, onRefresh, onLogout, onRespond, onSubmitQuote, onUpdateJob, busy,
 }) {
   const availableRoles = Object.keys(roleMeta).filter(key => roles?.[key]);
   const selectedRole = availableRoles.includes(activeRole) ? activeRole : availableRoles[0];
@@ -36,6 +37,7 @@ export default function RoleDashboard({
   const offeredCount = roleAssignments.filter(item => item.status === 'offered').length;
   const activeCount = roleAssignments.filter(item => ['accepted', 'quoted', 'in_progress'].includes(item.status)).length;
   const completedCount = roleAssignments.filter(item => item.status === 'completed').length;
+  const [quoteDrafts, setQuoteDrafts] = useState({});
   const portalBase = import.meta.env.VITE_PORTAL_URL || (window.location.port === '5035' ? 'http://localhost:3000' : window.location.origin);
 
   function businessWorkspaceUrl(organization) {
@@ -85,7 +87,12 @@ export default function RoleDashboard({
                 {item.status === 'accepted' && String(item.requestId?.selectedAssignmentId || '') === String(item._id) &&
                   <button className="primary small" disabled={busy} onClick={() => onUpdateJob(item._id, 'in_progress')}>شروع عملیات</button>}
                 {item.status === 'accepted' && String(item.requestId?.selectedAssignmentId || '') !== String(item._id) &&
-                  <span className="quote-summary">در انتظار انتخاب پیشنهاد توسط درخواست‌دهنده</span>}
+                  <div className="quote-editor">
+                    <input type="number" min="1" placeholder="مبلغ پیشنهادی" value={quoteDrafts[item._id]?.amountMinor || ''} onChange={event => setQuoteDrafts(current => ({ ...current, [item._id]: { ...current[item._id], amountMinor: event.target.value } }))}/>
+                    <input maxLength="3" placeholder="IRR" value={quoteDrafts[item._id]?.currencyCode || 'IRR'} onChange={event => setQuoteDrafts(current => ({ ...current, [item._id]: { ...current[item._id], currencyCode: event.target.value.toUpperCase() } }))}/>
+                    <input placeholder="واحد (اختیاری)" value={quoteDrafts[item._id]?.unitCode || ''} onChange={event => setQuoteDrafts(current => ({ ...current, [item._id]: { ...current[item._id], unitCode: event.target.value } }))}/>
+                    <button className="primary small" disabled={busy} onClick={() => onSubmitQuote(item._id, quoteDrafts[item._id] || {})}>ارسال پیشنهاد قیمت</button>
+                  </div>}
                 {item.status === 'quoted' && <span className="quote-summary">پیشنهاد: {Number(item.quotedAmountMinor ?? 0).toLocaleString('fa-IR')} {item.quoteCurrencyCode || 'IRR'}</span>}
                 {item.status === 'in_progress' &&
                   <button className="primary small" disabled={busy} onClick={() => onUpdateJob(item._id, 'completed')}>ثبت اتمام عملیات</button>}
