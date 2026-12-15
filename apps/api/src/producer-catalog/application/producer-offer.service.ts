@@ -46,7 +46,13 @@ export class ProducerOfferService {
     const authorization = await this.assertProducer(subjectId, organizationId);
     const allowedCodes = new Set(authorization.productCategoryCodes.map(code => String(code).toUpperCase()));
     const allCategories = await this.allCatalogItems('categories');
-    const categories = allCategories.filter(item => allowedCodes.has(String(item.code ?? '').toUpperCase()));
+    const approvedCategories = allCategories.filter(item => allowedCodes.has(String(item.code ?? '').toUpperCase()));
+    const approvedCategoryIds = new Set(approvedCategories.map(item => String(item._id)));
+    // An approved parent category also grants its descendant categories.
+    const categories = allCategories.filter(item =>
+      approvedCategoryIds.has(String(item._id)) ||
+      (Array.isArray(item.ancestorIds) && item.ancestorIds.some((id: unknown) => approvedCategoryIds.has(String(id)))),
+    );
     const categoryIds = categories.map(item => String(item._id));
     const products = categoryIds.length
       ? await this.allCatalogItems('products', { publishedOnly: 'true', categoryIds: categoryIds.join(',') })
@@ -59,6 +65,7 @@ export class ProducerOfferService {
         code: String(item.code),
         name: String(item.name),
         level: Number(item.level) || 1,
+        approved: allowedCodes.has(String(item.code ?? '').toUpperCase()),
       })),
       products: products.map(item => ({
         id: String(item._id),
@@ -76,9 +83,11 @@ export class ProducerOfferService {
 
   async list(subjectId: string, organizationId: string) {
     await this.assertProducer(subjectId, organizationId);
+    const authorization = await this.assertProducer(subjectId, organizationId);
     const records = await this.offers.find({
       subjectId,
       organizationId,
+      categoryCode: { $in: authorization.productCategoryCodes },
       isActive: true,
     }).sort({ updatedAt: -1, productName: 1 }).lean().exec();
     return records.map(item => ({
