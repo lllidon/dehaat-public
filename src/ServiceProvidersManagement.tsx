@@ -4,7 +4,7 @@ import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 
 type Row = Record<string, any>;
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 async function request(path:string,token:string,init:RequestInit={}) {
   const response = await fetch(API_BASE + path, { ...init, headers:{ Accept:'application/json','Content-Type':'application/json',Authorization:'Bearer '+token,...init.headers } });
   const payload = await response.json().catch(()=>null);
