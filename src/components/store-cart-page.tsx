@@ -11,13 +11,16 @@ import { useStoreCart, type CartDeliveryMethod, type CartPaymentMethod, type Sto
 import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
 const number = new Intl.NumberFormat('fa-IR');
+const qualityLabels = { '1':'عالی', '2':'متوسط', '3':'معمولی' };
+const qualityOptions = Object.entries(qualityLabels) as Array<['1' | '2' | '3', string]>;
 
 function CartLine({
-  item, setQuantity, setUnit, removeItem,
+  item, setQuantity, setUnit, setQuality, removeItem,
 }: {
   item: StoreCartItem;
   setQuantity: (id: string, quantity: number) => void;
   setUnit: (id: string, unitCode: string) => void;
+  setQuality: (id: string, qualityCode: '1' | '2' | '3') => void;
   removeItem: (id: string) => void;
 }) {
   return (
@@ -41,6 +44,12 @@ function CartLine({
             <span>واحد خرید</span>
             <select value={item.unitCode} onChange={event => setUnit(item.id, event.target.value)}>
               {item.unitOptions.map(unit => <option value={unit.code} key={unit.code}>{unit.name}</option>)}
+            </select>
+          </label>
+          <label className="dehaat-cart-unit">
+            <span>کیفیت</span>
+            <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value as '1' | '2' | '3')}>
+              {qualityOptions.map(([value,label]) => <option value={value} key={value}>{label}</option>)}
             </select>
           </label>
           <div className="dehaat-cart-quantity" aria-label={'تعداد ' + item.name}>
@@ -73,7 +82,7 @@ const paymentOptions: Array<{ value: CartPaymentMethod; title: string; descripti
 export default function StoreCartPage() {
   const {
     items, count, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
-    setQuantity, setUnit, removeItem, clearCart, setDeliveryMethod,
+    setQuantity, setUnit, setQuality, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
   } = useStoreCart();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -121,7 +130,7 @@ export default function StoreCartPage() {
                 </div>
               )}
               <div className="dehaat-cart-lines">
-                {items.map(item => <CartLine key={item.id} item={item} setQuantity={setQuantity} setUnit={setUnit} removeItem={removeItem}/>)}
+                {items.map(item => <CartLine key={item.id} item={item} setQuantity={setQuantity} setUnit={setUnit} setQuality={setQuality} removeItem={removeItem}/>)}
               </div>
               <div className="dehaat-cart-continue"><Link href="/products"><ArrowRight size={16}/> ادامه خرید و افزودن کالا</Link></div>
             </section>
