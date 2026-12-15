@@ -231,7 +231,8 @@ export class PanelCustomerController {
       membershipsByUser.set(key, values);
     }
 
-    const organizationsById = new Map(organizations.map(item => [String(item._id), item]));
+    const organizationsById = new Map<string, any>();
+    for (const organization of organizations) organizationsById.set(String(organization._id), organization);
     const organizationPriority: Record<string, number> = {
       producer: 0,
       logistics_provider: 1,
