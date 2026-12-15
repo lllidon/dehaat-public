@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; category?: string; brand?: string }>;
 }) {
   const [{ categories, brands, products, unavailable }, query] = await Promise.all([
     readCatalogBootstrap(),
@@ -32,6 +32,8 @@ export default async function ProductsPage({
         initialTotal={products.total}
         initialUnavailable={unavailable}
         initialSearch={query.q || ''}
+        initialCategory={query.category || ''}
+        initialBrand={query.brand || ''}
       />
       <footer className="storefront-footer">
         <div className="storefront-footer-inner">
