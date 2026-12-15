@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Archive, Boxes, Pencil, Plus } from 'lucide-react';
+import { Archive, Boxes, History, Pencil, Plus } from 'lucide-react';
 import { api } from '../lib/api';
 import { formatMoney, getId, slugify } from '../lib/format';
 import PageHeader from '../components/PageHeader';
@@ -17,7 +17,7 @@ const tabs = [
   { id: 'attributes', label: 'ویژگی‌ها' },
   { id: 'core', label: 'کاتالوگ دهات' },
 ];
-const blankProduct = { name:'', categoryId:'', brandId:'', baseUnitCode:'kg', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', retailPriceMinor:'', wholesalePriceMinor:'', contractPriceMinor:'', description:'', imageUrl:'', attributes:{} };
+const blankProduct = { name:'', categoryId:'', brandId:'', baseUnitCode:'kg', secondaryUnitCode:'', secondaryToBaseNumerator:'1', secondaryToBaseDenominator:'1', purchasePriceMinor:'0', prices:[], description:'', imageUrl:'', attributes:{} };
 const attributeTypeLabels = { text:'متن', number:'عدد', select:'انتخابی', boolean:'بله / خیر' };
 const coreReferenceId = (value) => {
   if (typeof value === 'string') return value.trim();
@@ -67,6 +67,10 @@ export default function ProductsPage() {
   const [coreLoading, setCoreLoading] = useState(false);
   const [coreProductForCategory, setCoreProductForCategory] = useState(null);
   const [coreCategoryOverride, setCoreCategoryOverride] = useState('');
+  const [priceHistoryOpen, setPriceHistoryOpen] = useState(false);
+  const [priceHistoryProduct, setPriceHistoryProduct] = useState(null);
+  const [priceHistory, setPriceHistory] = useState([]);
+  const [priceHistoryLoading, setPriceHistoryLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -116,6 +120,9 @@ export default function ProductsPage() {
   const marketplaceSyncMap = useMemo(() => new Map(marketplaceSyncStates.map(item => [String(item.productId || item._id), item])), [marketplaceSyncStates]);
 
   function update(name, value) { setForm((current) => ({ ...current, [name]: value })); }
+  function updatePriceRule(index,key,value) { setForm(current=>({...current,prices:(current.prices||[]).map((price,i)=>i===index?{...price,[key]:value}:price)})); }
+  function addPriceRule() { setForm(current=>({...current,prices:[...(current.prices||[]),{tierCode:'retail',amountMinor:'',minQuantity:'0',maxQuantity:'',customerId:'',warehouseId:'',effectiveFrom:'',effectiveTo:'',priority:'0'}]})); }
+  function removePriceRule(index) { setForm(current=>({...current,prices:(current.prices||[]).filter((_,i)=>i!==index)})); }
   function updateBaseUnit(value) {
     const nextBaseDimension = units.find((unit) => unit.code === value)?.dimension || (value === 'kg' ? 'mass' : undefined);
     setForm((current) => {
@@ -129,6 +136,13 @@ export default function ProductsPage() {
       };
     });
   }
+  async function openPriceHistory(row) {
+    setPriceHistoryProduct(row); setPriceHistory([]); setPriceHistoryLoading(true); setPriceHistoryOpen(true);
+    try { const result = await api.get(`/catalog/products/${getId(row)}/price-history?limit=50`); setPriceHistory(result.items || []); }
+    catch (err) { setError(err.message || 'دریافت تاریخچه قیمت ناموفق بود.'); }
+    finally { setPriceHistoryLoading(false); }
+  }
+
   function openProduct(row) {
     setEditingProduct(row || null);
     if (!row) setForm({ ...blankProduct, attributes:{} });
@@ -139,9 +153,7 @@ export default function ProductsPage() {
       baseUnitCode:row.baseUnitCode||'kg',secondaryUnitCode:row.secondaryUnitCode||'',
       secondaryToBaseNumerator:String(row.secondaryToBaseNumerator||1),secondaryToBaseDenominator:String(row.secondaryToBaseDenominator||1),
       purchasePriceMinor:String(row.purchasePriceMinor||0),
-      retailPriceMinor:String(row.prices?.find(price=>price.tierCode==='retail')?.amountMinor??''),
-      wholesalePriceMinor:String(row.prices?.find(price=>price.tierCode==='wholesale')?.amountMinor??''),
-      contractPriceMinor:String(row.prices?.find(price=>price.tierCode==='contract')?.amountMinor??''),
+      prices:(row.prices||[]).map(price=>({tierCode:price.tierCode,amountMinor:String(price.amountMinor??''),minQuantity:String(price.minQuantity??0),maxQuantity:price.maxQuantity==null?'':String(price.maxQuantity),customerId:price.customerId?String(price.customerId):'',warehouseId:price.warehouseId?String(price.warehouseId):'',effectiveFrom:price.effectiveFrom?new Date(price.effectiveFrom).toISOString().slice(0,16):'',effectiveTo:price.effectiveTo?new Date(price.effectiveTo).toISOString().slice(0,16):'',priority:String(price.priority??0)})),
       description:row.description||'',imageUrl:row.imageUrl||'',
     });
     setModal('product');setError('');
@@ -186,11 +198,17 @@ export default function ProductsPage() {
         const payload = {
           name: form.name, categoryId: form.categoryId, attributes:productAttributes,
           baseUnitCode: form.baseUnitCode || 'kg', purchasePriceMinor: Number(form.purchasePriceMinor || 0),
-          prices: [
-            ['retail',form.retailPriceMinor],
-            ['wholesale',form.wholesalePriceMinor],
-            ['contract',form.contractPriceMinor],
-          ].filter(([,amount])=>amount!==''&&amount!==undefined).map(([tierCode,amountMinor])=>({tierCode,amountMinor:Number(amountMinor)})),
+          prices: (form.prices||[]).filter(price=>price.amountMinor!==''&&price.amountMinor!==undefined).map(price=>({
+            tierCode:price.tierCode,
+            amountMinor:Number(price.amountMinor),
+            minQuantity:Number(price.minQuantity||0),
+            ...(price.maxQuantity!==''?{maxQuantity:Number(price.maxQuantity)}:{}),
+            ...(price.customerId?{customerId:price.customerId}:{}),
+            ...(price.warehouseId?{warehouseId:price.warehouseId}:{}),
+            ...(price.effectiveFrom?{effectiveFrom:new Date(price.effectiveFrom).toISOString()}:{}),
+            ...(price.effectiveTo?{effectiveTo:new Date(price.effectiveTo).toISOString()}:{}),
+            priority:Number(price.priority||0),
+          })),
         };
         if (!payload.prices.length) throw new Error('حداقل یک سطح قیمت برای کالا تعریف کنید.');
         if (form.brandId) payload.brandId = form.brandId;
@@ -254,7 +272,7 @@ export default function ProductsPage() {
       {key:'unit',label:'واحد اصلی',render:(r)=>r.baseUnitCode || 'kg'},
       {key:'price',label:'سطوح قیمت',render:(r)=><div className="price-stack">{[['retail','خرده‌فروشی'],['wholesale','عمده‌فروشی'],['contract','قراردادی']].map(([code,label])=>{const price=r.prices?.find(item=>item.tierCode===code);return price?<span key={code}>{label}: {formatMoney(price.amountMinor,r.currencyCode)}</span>:null})}{!r.prices?.length&&<span className="muted-text">تعریف نشده</span>}</div>},
       {key:'marketplace',label:'وضعیت سایت دهات',render:(r)=>{if(!r.coreProductId)return <span className="muted-text">محصول محلی</span>;const sync=marketplaceSyncMap.get(getId(r));if(!sync)return <span className="muted-text">در انتظار همگام‌سازی</span>;const labels={pending:'در حال انتشار',published:'منتشر شده',disabled:'غیرفعال',skipped:'نیازمند بررسی',failed:'خطای انتشار'};return <div className="price-stack"><span className="source-pill">{labels[sync.status]||sync.status}</span>{sync.reason&&<small title={sync.reason}>{sync.reason}</small>}</div>}},
-      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openProduct(r)} title="ویرایش"><Pencil size={15}/></button><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button></div>:'—'},
+      {key:'actions',label:'عملیات',render:(r)=>can('catalog.write')?<div className="row-actions"><button className="icon-button" onClick={()=>openProduct(r)} title="ویرایش"><Pencil size={15}/></button><button className="icon-button" onClick={()=>openPriceHistory(r)} title="تاریخچه قیمت"><History size={15}/></button><button className="icon-button danger-hover" onClick={()=>archive('product',r)} title="غیرفعال‌سازی"><Archive size={16}/></button></div>:'—'},
     ],
     categories: [
       {key:'name',label:'دسته‌بندی',render:(r)=><strong>{'— '.repeat(Math.max(0,Number(r.level||1)-1))}{r.name}</strong>},
@@ -360,9 +378,24 @@ export default function ProductsPage() {
           <FormField label="واحد دوم" name="secondaryUnitCode" value={form.secondaryUnitCode} onChange={(v)=>update('secondaryUnitCode',v)} options={secondaryUnitOptions}/>
           {form.secondaryUnitCode && <><FormField label="صورت نسبت تبدیل" name="secondaryToBaseNumerator" type="number" min="1" value={form.secondaryToBaseNumerator} onChange={(v)=>update('secondaryToBaseNumerator',v)}/><FormField label="مخرج نسبت تبدیل" name="secondaryToBaseDenominator" type="number" min="1" value={form.secondaryToBaseDenominator} onChange={(v)=>update('secondaryToBaseDenominator',v)}/></>}
           <FormField label="قیمت خرید (ریال)" name="purchasePriceMinor" type="number" min="0" value={form.purchasePriceMinor} onChange={(v)=>update('purchasePriceMinor',v)}/>
-          <FormField label="قیمت خرده‌فروشی (ریال)" name="retailPriceMinor" type="number" min="0" value={form.retailPriceMinor} onChange={(v)=>update('retailPriceMinor',v)}/>
-          <FormField label="قیمت عمده‌فروشی (ریال)" name="wholesalePriceMinor" type="number" min="0" value={form.wholesalePriceMinor} onChange={(v)=>update('wholesalePriceMinor',v)}/>
-          <FormField label="قیمت قراردادی (ریال)" name="contractPriceMinor" type="number" min="0" value={form.contractPriceMinor} onChange={(v)=>update('contractPriceMinor',v)}/>
+          <section className="form-full product-prices-editor">
+            <div className="product-attributes-heading"><div><strong>قواعد قیمت‌گذاری</strong><small>قیمت‌ها به ازای واحد پایه هستند؛ در صورت تطبیق چند قاعده، اولویت و اختصاصی‌بودن مشتری/انبار اعمال می‌شود.</small></div><button type="button" className="button button-soft button-small" onClick={addPriceRule}><Plus size={14}/> افزودن قاعده قیمت</button></div>
+            {(form.prices||[]).map((price,index)=><div className="product-price-rule" key={index}>
+              <div className="product-price-rule-heading"><strong>قاعده {index+1}</strong><button type="button" className="button button-ghost button-small danger-text" onClick={()=>removePriceRule(index)}>حذف</button></div>
+              <div className="product-price-rule-grid">
+                <label className="form-field"><span>سطح قیمت</span><select value={price.tierCode} onChange={e=>updatePriceRule(index,'tierCode',e.target.value)}><option value="retail">خرده‌فروشی</option><option value="wholesale">عمده‌فروشی</option><option value="contract">قراردادی</option></select></label>
+                <label className="form-field"><span>مبلغ هر واحد پایه (ریال)</span><input type="number" min="0" value={price.amountMinor} onChange={e=>updatePriceRule(index,'amountMinor',e.target.value)}/></label>
+                <label className="form-field"><span>حداقل مقدار</span><input type="number" min="0" step="0.000001" value={price.minQuantity} onChange={e=>updatePriceRule(index,'minQuantity',e.target.value)}/></label>
+                <label className="form-field"><span>حداکثر مقدار</span><input type="number" min="0" step="0.000001" value={price.maxQuantity} onChange={e=>updatePriceRule(index,'maxQuantity',e.target.value)}/></label>
+                <label className="form-field"><span>شناسه مشتری (اختیاری)</span><input value={price.customerId} onChange={e=>updatePriceRule(index,'customerId',e.target.value)} placeholder="ObjectId"/></label>
+                <label className="form-field"><span>شناسه انبار (اختیاری)</span><input value={price.warehouseId} onChange={e=>updatePriceRule(index,'warehouseId',e.target.value)} placeholder="ObjectId"/></label>
+                <label className="form-field"><span>اعتبار از</span><input type="datetime-local" value={price.effectiveFrom} onChange={e=>updatePriceRule(index,'effectiveFrom',e.target.value)}/></label>
+                <label className="form-field"><span>اعتبار تا</span><input type="datetime-local" value={price.effectiveTo} onChange={e=>updatePriceRule(index,'effectiveTo',e.target.value)}/></label>
+                <label className="form-field"><span>اولویت</span><input type="number" min="0" max="10000" value={price.priority} onChange={e=>updatePriceRule(index,'priority',e.target.value)}/></label>
+              </div>
+            </div>)}
+            {!(form.prices||[]).length&&<p className="muted-text">هنوز قاعده قیمتی تعریف نشده است. برای انتشار محصول در بازارگاه، حداقل یک قیمت خرده‌فروشی معتبر لازم است.</p>}
+          </section>
           <section className="form-full product-attributes-editor">
             <div className="product-attributes-heading"><strong>مشخصات و ویژگی‌های محصول</strong><small>ویژگی‌ها از بخش مدیریت ویژگی‌ها قابل تنظیم و توسعه هستند.</small></div>
             <div className="product-attributes-grid">
@@ -400,6 +433,16 @@ export default function ProductsPage() {
         <div className="form-full"><ErrorBanner>{error}</ErrorBanner></div>
         <div className="form-actions form-full"><button type="button" className="button button-ghost" onClick={()=>{setModal('');setEditingAttribute(null);}}>انصراف</button><button className="button button-primary" disabled={saving}>{saving?'در حال ذخیره...':'ذخیره اطلاعات'}</button></div>
       </form>
+    </Modal>
+    <Modal open={priceHistoryOpen} onClose={()=>setPriceHistoryOpen(false)} title={'تاریخچه قیمت · '+(priceHistoryProduct?.name||'محصول')} description="سوابق تغییر قواعد قیمت‌گذاری محصول در این کسب‌وکار." size="large">
+      <div className="price-history-list">
+        {priceHistoryLoading?<p className="muted-text">در حال دریافت سوابق...</p>:!priceHistory.length?<p className="muted-text">تغییری در قیمت این محصول ثبت نشده است.</p>:priceHistory.map(item=><article className="price-history-item" key={item._id}>
+          <div className="price-history-heading"><strong>{new Date(item.createdAt).toLocaleString('fa-IR')}</strong><span className={'status-pill '+(item.status==='applied'?'status-paid':item.status==='failed'?'status-failed':'status-pending')}>{item.status==='applied'?'اعمال‌شده':item.status==='failed'?'ناموفق':'در انتظار'}</span></div>
+          <small>ثبت‌کننده: {item.changedBy||'—'} · ارز: {item.currencyCode||'IRR'}</small>
+          <div className="price-history-columns"><div><b>قیمت‌های قبلی</b><pre>{JSON.stringify(item.previousPrices||[],null,2)}</pre></div><div><b>قیمت‌های جدید</b><pre>{JSON.stringify(item.nextPrices||[],null,2)}</pre></div></div>
+        </article>)}
+      </div>
+      <div className="form-actions"><button type="button" className="button button-primary" onClick={()=>setPriceHistoryOpen(false)}>بستن</button></div>
     </Modal>
   </>;
 }

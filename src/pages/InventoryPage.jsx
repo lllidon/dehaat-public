@@ -205,7 +205,9 @@ export default function InventoryPage(){
   const stockColumns=[
     {key:'product',label:'کالا',render:r=><div className="person-cell"><span className="product-thumb"><Boxes size={16}/></span><div><strong>{productMap.get(String(r.productId))?.name||'کالای حذف‌شده'}</strong><small>{productMap.get(String(r.productId))?.sku||String(r.productId).slice(-6)}</small></div></div>},
     {key:'warehouse',label:'انبار',render:r=>warehouseMap.get(String(r.warehouseId))?.name||'—'},
-    {key:'quantity',label:'موجودی پایه',render:r=><strong>{formatNumber(r.quantityBase,3)} {productMap.get(String(r.productId))?.baseUnitCode||''}</strong>},
+    {key:'quantity',label:'موجودی فیزیکی',render:r=><strong>{formatNumber(r.quantityBase,3)} {productMap.get(String(r.productId))?.baseUnitCode||''}</strong>},
+    {key:'reserved',label:'رزروشده',render:r=><strong className={Number(r.reservedQuantityBase)>0?'warning-text':''}>{formatNumber(r.reservedQuantityBase||0,3)}</strong>},
+    {key:'available',label:'قابل فروش',render:r=><strong className="positive-text">{formatNumber(r.availableQuantityBase ?? (Number(r.quantityBase)-Number(r.reservedQuantityBase||0)),3)}</strong>},
     {key:'cost',label:'بهای میانگین',render:r=>formatMoney(r.averageCostMinor)},
     {key:'version',label:'نسخه گردش',render:r=>formatNumber(r.version,0)},
   ];
@@ -214,7 +216,7 @@ export default function InventoryPage(){
     {key:'product',label:'کالا',render:r=>productMap.get(String(r.productId))?.name||'—'},
     {key:'warehouse',label:'انبار',render:r=>warehouseMap.get(String(r.warehouseId))?.name||'—'},
     {key:'type',label:'نوع گردش',render:r=><span className="source-pill">{statusLabel(r.type)}</span>},
-    {key:'quantity',label:'تغییر مقدار',render:r=><strong className={Number(r.quantityDeltaBase)>=0?'positive-text':'negative-text'}>{Number(r.quantityDeltaBase)>0?'+':''}{formatNumber(r.quantityDeltaBase,3)}</strong>},
+    {key:'quantity',label:'تغییر مقدار',render:r=><strong className={Number(r.quantityDeltaBase)>=0?'positive-text':'negative-text'}>{r.type==='reserve'?`رزرو ${formatNumber(r.reservedDeltaBase,3)}`:r.type==='release'?`آزادسازی ${formatNumber(Math.abs(r.reservedDeltaBase),3)}`:`${Number(r.quantityDeltaBase)>0?'+':''}${formatNumber(r.quantityDeltaBase,3)}`}</strong>},
     {key:'status',label:'وضعیت',render:r=><span className={`status-pill status-${r.status}`}>{statusLabel(r.status)}</span>},
   ];
   const warehouseColumns=[

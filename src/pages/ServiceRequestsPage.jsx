@@ -29,6 +29,17 @@ export default function ServiceRequestsPage() {
     } catch(reason) { setError(reason.message || 'ثبت درخواست خدمت ناموفق بود.'); }
     finally { setBusy(false); }
   }
+  async function acceptQuote(assignmentId) {
+    if (!result?._id && !result?.id) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api.post('/service-requests/' + encodeURIComponent(result._id || result.id) + '/accept-quote', { assignmentId });
+      setNotice('پیشنهاد انتخاب شد و مأموریت به ارائه‌دهنده تخصیص یافت.');
+      const refreshed = await api.get('/service-requests/' + encodeURIComponent(result._id || result.id));
+      setResult(refreshed);
+    } catch(reason) { setError(reason.message || 'انتخاب پیشنهاد ناموفق بود.'); }
+    finally { setBusy(false); }
+  }
   async function lookup(event) {
     event.preventDefault(); if(!requestId.trim()) return;
     setBusy(true); setError(''); setNotice('');
@@ -58,7 +69,9 @@ export default function ServiceRequestsPage() {
     </section>
     <section className="panel-card"><div className="section-heading"><div><h2>پیگیری درخواست</h2><p>شناسه درخواست ثبت‌شده را وارد کنید.</p></div><Search size={18}/></div>
       <form className="service-lookup" onSubmit={lookup}><input value={requestId} onChange={e=>setRequestId(e.target.value)} placeholder="شناسه درخواست خدمت"/><button className="button button-secondary" disabled={busy}><Search size={15}/> دریافت وضعیت</button></form>
-      {result&&<div className="service-result"><div><ClipboardList size={18}/><strong>{result.title || 'درخواست خدمت'}</strong></div><dl><dt>وضعیت</dt><dd>{result.status || '—'}</dd><dt>کد خدمت</dt><dd>{result.serviceCode || '—'}</dd><dt>تعداد ارائه‌دهندگان واجد شرایط</dt><dd>{result.candidateCount ?? '—'}</dd><dt>شناسه درخواست</dt><dd className="ltr">{result._id || result.id || requestId}</dd></dl></div>}
+      {result&&<div className="service-result"><div><ClipboardList size={18}/><strong>{result.title || 'درخواست خدمت'}</strong></div><dl><dt>وضعیت</dt><dd>{result.status || '—'}</dd><dt>کد خدمت</dt><dd>{result.serviceCode || '—'}</dd><dt>تعداد ارائه‌دهندگان واجد شرایط</dt><dd>{result.candidateCount ?? '—'}</dd><dt>شناسه درخواست</dt><dd className="ltr">{result._id || result.id || requestId}</dd></dl>
+        <div className="service-proposals"><h3>پیشنهادهای ارائه‌دهندگان</h3>{(result.proposals || []).map(proposal=><article className="service-proposal" key={proposal._id}><div><strong>{proposal.providerProfileId?.displayName || 'ارائه‌دهنده خدمات'}</strong><small>{proposal.status === 'quoted' ? 'قیمت ارائه شده' : proposal.status === 'accepted' ? 'پذیرش اولیه؛ در انتظار قیمت' : proposal.status}</small></div><div className="service-proposal-price">{proposal.quotedAmountMinor != null ? `${Number(proposal.quotedAmountMinor).toLocaleString('fa-IR')} ${proposal.quoteCurrencyCode || ''} ${proposal.quoteUnitCode || ''}` : 'بدون قیمت'}</div>{proposal.quoteNote && <p>{proposal.quoteNote}</p>}{proposal.status === 'quoted' && result.status !== 'assigned' && <button className="button button-primary" disabled={busy} onClick={()=>acceptQuote(proposal._id)}>انتخاب این پیشنهاد</button>}{String(result.selectedAssignmentId || '') === String(proposal._id) && <span className="status status-success">انتخاب شده</span>}</article>)}{!(result.proposals || []).length && <p className="empty">هنوز پیشنهادی برای این درخواست ثبت نشده است.</p>}</div>
+      </div>}
     </section>
   </div>;
 }
