@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
-  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Wheat, Truck, ListChecks,
+  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Wheat, Truck, ListChecks, Minus, Plus, Trash2,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useStoreCart } from '@/components/store-cart-provider';
+import { useWeeklyBasket } from '@/components/weekly-basket-provider';
 
 const categoryItems = [
   { title: 'میوه و سبزیجات', detail: 'تازه و روزانه از تولیدکنندگان', icon: Apple, href: '/products' },
@@ -35,10 +36,24 @@ const navItems = [
 ];
 
 export default function SiteHeader() {
-  const { count } = useStoreCart();
+  const { count, items, ready: cartReady, setQuantity, removeItem } = useStoreCart();
+  const weekly = useWeeklyBasket();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const cartMenuRef = useRef<HTMLDivElement>(null);
   const close = () => { setMenuOpen(false); setMobileOpen(false); };
+  useEffect(() => {
+    if (!cartOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!cartMenuRef.current?.contains(event.target as Node)) setCartOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setCartOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
+  }, [cartOpen]);
+  const formatCount = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
 
   return (
     <header className="site-header" id="top">
@@ -60,7 +75,25 @@ export default function SiteHeader() {
 
           <div className="top-actions">
             <a className="account-button" href="/login"><UserRound size={19}/><span>ورود / ثبت‌نام</span></a>
-            <a className="cart-button" href="/cart" aria-label="سبد خرید"><ShoppingCart size={23}/><i>{new Intl.NumberFormat("fa-IR").format(count)}</i></a>
+            <div className="cart-popover-wrap" ref={cartMenuRef}>
+              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => setCartOpen(value => !value)}>
+                <ShoppingCart size={23}/><i>{formatCount(count)}</i>
+              </button>
+              {cartOpen && <section className="header-cart-popover" id="header-cart-popover" dir="rtl" aria-label="خلاصه سبد خرید">
+                <div className="header-cart-popover-head"><div><strong>سبد خرید شما</strong><small>{formatCount(count)} واحد کالا</small></div><button type="button" onClick={() => setCartOpen(false)} aria-label="بستن سبد خرید"><X size={17}/></button></div>
+                {!cartReady ? <div className="header-cart-empty">در حال دریافت سبد خرید...</div> : items.length === 0 ? <div className="header-cart-empty"><ShoppingCart size={28}/><strong>سبد خرید خالی است</strong><small>محصولات موردنیازتان را به سبد اضافه کنید.</small><a href="/products" onClick={() => setCartOpen(false)}>مشاهده محصولات <ArrowLeft size={14}/></a></div> : <>
+                  <div className="header-cart-items">{items.slice(0, 4).map(item => <article className="header-cart-item" key={item.id}>
+                    <a className="header-cart-item-main" href={'/products/' + encodeURIComponent(item.slug)} onClick={() => setCartOpen(false)}><Image src={item.imageUrl || '/images/hero-grocery.jpg'} alt={item.imageAlt || item.name} width={54} height={54} unoptimized/><span><b>{item.title || item.name}</b><small>{formatCount(item.quantity)} {item.unitName || 'واحد'}</small></span></a>
+                    <div className="header-cart-item-actions"><button type="button" disabled={item.quantity <= 1} aria-label="کاهش تعداد" onClick={() => setQuantity(item.id, item.quantity - 1)}><Minus size={13}/></button><button type="button" aria-label="افزایش تعداد" onClick={() => setQuantity(item.id, item.quantity + 1)}><Plus size={13}/></button><button type="button" aria-label="حذف کالا" onClick={() => removeItem(item.id)}><Trash2 size={13}/></button></div>
+                  </article>)}</div>
+                  {items.length > 4 && <small className="header-cart-more">و {formatCount(items.length - 4)} قلم دیگر در سبد خرید</small>}
+                  <div className="header-cart-totals"><div><span>تعداد کل</span><strong>{formatCount(count)} واحد</strong></div><div><span>مجموع مبلغ</span><strong>پس از استعلام قیمت</strong></div></div>
+                  <div className="header-cart-actions"><a className="header-cart-view" href="/cart" onClick={() => setCartOpen(false)}>مشاهده سبد خرید</a><a className="header-cart-checkout" href="/cart#dehaat-cart-summary" onClick={() => setCartOpen(false)}>ادامه به پرداخت <ArrowLeft size={15}/></a></div>
+                </>}
+                <div className="header-cart-weekly"><span><ListChecks size={15}/> سبد هفتگی <b>{formatCount(weekly.items.reduce((sum, item) => sum + item.quantity, 0))} واحد</b></span><a href="/weekly-basket" onClick={() => setCartOpen(false)}>مشاهده <ArrowLeft size={13}/></a></div>
+                <small className="header-cart-disclaimer">مبلغ نهایی پس از استعلام قیمت و تأیید عرضه‌کننده مشخص می‌شود.</small>
+              </section>}
+            </div>
             <button className="mobile-menu-toggle" type="button" aria-label={mobileOpen ? 'بستن منو' : 'باز کردن منو'} onClick={() => setMobileOpen(v => !v)}>
               {mobileOpen ? <X size={23}/> : <Menu size={23}/>}
             </button>
