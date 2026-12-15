@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
     credentials: true,
   });
   const uploadRoot = resolve(process.cwd(), config.get<string>('UPLOAD_ROOT', './upload'));
-  for (const category of ['product', 'business', 'category', 'brand']) {
+  for (const category of ['product', 'business', 'category', 'brand', 'homepage']) {
     app.use('/upload/' + category, express.static(resolve(uploadRoot, category), {
       index: false, immutable: true, maxAge: '30d', fallthrough: false,
     }));
