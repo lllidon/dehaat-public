@@ -45,9 +45,9 @@ export default function WorkspaceHub() {
 
   const approvedOrganizations = snapshot.organizations.filter(item => item.status === 'approved');
   const roles = [...new Set(snapshot.activeRoles.filter(role => role !== 'dehaat_workspace'))];
-  const serviceRoles = ['service_provider', 'driver', 'inspector'];
+  const serviceRoles = ['producer', 'service_provider', 'driver', 'inspector'];
   const hasServiceAccess = roles.some(role => serviceRoles.includes(role));
-  const hasBusinessAccess = roles.some(role => ['producer', 'business_owner'].includes(role));
+  const hasBusinessAccess = roles.includes('business_owner');
   const inspectorNeedsScope = snapshot.requests.some(request => request.status === 'approved' && request.requestedRoles.includes('inspector') && !roles.includes('inspector'));
 
   return (
@@ -76,25 +76,28 @@ export default function WorkspaceHub() {
               <ArrowLeft size={18}/>
             </a>
           ))}
-          {hasServiceAccess && (
-            <a className="workspace-module-card" href="/workspace/services">
-              <span><Truck size={25}/></span>
-              <div><small>خدمات و لجستیک</small><b>مدیریت خدمات و مأموریت‌ها</b><p>پروفایل ارائه‌دهنده، خدمات و درخواست‌های تخصیص‌یافته</p></div>
-              <ArrowLeft size={18}/>
-            </a>
-          )}
+          {hasServiceAccess && roles.includes('producer') && approvedOrganizations.length > 0
+            ? approvedOrganizations.map(organization => (
+              <a className="workspace-module-card" key={'producer-' + organization.id} href={'/workspace/services?organizationCode=' + encodeURIComponent(organization.code)}>
+                <span><Wheat size={25}/></span>
+                <div><small>فضای کاری تولیدکننده</small><b>مدیریت پروفایل تولید و عرضه</b><p>{organization.name}</p></div>
+                <ArrowLeft size={18}/>
+              </a>
+            ))
+            : hasServiceAccess && (
+              <a className="workspace-module-card" href="/workspace/services">
+                <span><Truck size={25}/></span>
+                <div><small>خدمات و لجستیک</small><b>مدیریت خدمات و مأموریت‌ها</b><p>پروفایل ارائه‌دهنده، خدمات و درخواست‌های تخصیص‌یافته</p></div>
+                <ArrowLeft size={18}/>
+              </a>
+            )}
           {inspectorNeedsScope && (
             <div className="workspace-module-card workspace-module-static">
               <span><ShieldCheck size={25}/></span>
               <div><small>درخواست نظارت تأیید شده</small><b>تکمیل محدوده بازرسی</b><p>برای فعال‌شدن دسترسی بازرسی، مدیریت باید محدوده جغرافیایی شما را در هسته دهات تعیین کند.</p></div>
             </div>
           )}
-          {roles.includes('producer') && (
-            <div className="workspace-module-card workspace-module-static">
-              <span><Wheat size={25}/></span>
-              <div><small>فعالیت تولیدی</small><b>پروفایل تولیدکننده</b><p>اطلاعات تولید و عرضه در فضای کاری کسب‌وکار مدیریت می‌شود.</p></div>
-            </div>
-          )}
+
         </div>
 
         <p className="workspace-hub-security"><ShieldCheck size={15}/> تمام بخش‌ها در همین وب‌سایت دهات و با نشست یکپارچه باز می‌شوند؛ مجوز هر عملیات در API مالک کنترل می‌شود.</p>
