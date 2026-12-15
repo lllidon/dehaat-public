@@ -72,6 +72,8 @@ export class CoreIdentityClient {
       });
     } catch { throw new ServiceUnavailableException('دریافت مجوز تولیدکنندگی از هسته مرکزی ناموفق بود.'); }
     const payload = await response.json().catch(() => ({})) as any;
+    if (response.status === 403) throw new ForbiddenException('عضویت فعال در سازمان تولیدکننده برای دریافت دسته‌بندی‌های مجاز الزامی است.');
+    if (response.status === 400) throw new ForbiddenException('اطلاعات سازمان تولیدکننده معتبر نیست.');
     if (!response.ok) throw new ServiceUnavailableException('بررسی دسته‌بندی‌های مجاز تولیدکننده ناموفق بود.');
     return {
       isProducer: payload.isProducer === true,
