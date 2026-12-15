@@ -23,13 +23,29 @@ export async function startCoreMemberLogin() {
   url.searchParams.set('scope','openid profile organizations capabilities');
   window.location.assign(url.toString());
 }
-export async function completeCoreMemberLogin() {
+// React StrictMode intentionally replays effects in development. Keep one in-flight
+// token exchange per authorization code so the one-time code is never redeemed twice.
+const completionByCode = new Map();
+
+export function completeCoreMemberLogin() {
   const query=new URLSearchParams(window.location.search);
   const code=query.get('code'),state=query.get('state');
   const verifier=sessionStorage.getItem(STORAGE.verifier),expected=sessionStorage.getItem(STORAGE.state);
-  if(!code||!state||!verifier||!expected||state!==expected) throw new Error('پاسخ ورود مرکزی معتبر نیست یا نشست مرورگر تغییر کرده است.');
-  const token=await postJson('/identity/token',{code,clientId:CLIENT_ID,redirectUri:REDIRECT_URI,codeVerifier:verifier});
-  sessionStorage.removeItem(STORAGE.verifier);sessionStorage.removeItem(STORAGE.state);
-  if(!token.accessToken) throw new Error('توکن دسترسی از هسته دهات دریافت نشد.');
-  return token.accessToken;
+  if(!code||!state||!verifier||!expected||state!==expected) {
+    return Promise.reject(new Error('پاسخ ورود مرکزی معتبر نیست یا نشست مرورگر تغییر کرده است.'));
+  }
+
+  const existing=completionByCode.get(code);
+  if(existing) return existing;
+
+  const completion=(async()=>{
+    const token=await postJson('/identity/token',{code,clientId:CLIENT_ID,redirectUri:REDIRECT_URI,codeVerifier:verifier});
+    if(!token.accessToken) throw new Error('توکن دسترسی از هسته دهات دریافت نشد.');
+    sessionStorage.removeItem(STORAGE.verifier);
+    sessionStorage.removeItem(STORAGE.state);
+    return token.accessToken;
+  })();
+
+  completionByCode.set(code,completion);
+  return completion;
 }
