@@ -1267,3 +1267,5 @@
  .home-material-chip{font-size:8px;opacity:.12}
  .homepage-minimal-footer>.container{align-items:flex-start;flex-direction:column;gap:6px}
 }
+
+.home-slide-float svg{flex:none;color:var(--lime);stroke-width:2.1}
