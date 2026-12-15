@@ -736,6 +736,16 @@ export class OrderService implements OnModuleInit {
         sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
       }, { actorType: 'service' });
     }
+    if (input.toStatus === 'ready_for_dispatch' && currentState.shipmentStatus === OrderShipmentStatus.NOT_READY) {
+      await this.applyMetaEvent(orderCode, {
+        scope: OrderMetaScope.SHIPMENT,
+        eventType: 'seller_shipment_ready',
+        toStatus: OrderShipmentStatus.READY,
+        idempotencyKey: input.idempotencyKey.slice(0, 104) + ':shipment',
+        reason: statusLabels[input.toStatus],
+        sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
+      }, { actorType: 'service' });
+    }
     return this.getSellerOrderDetail(orderCode, sellerOrganizationId);
   }
 
