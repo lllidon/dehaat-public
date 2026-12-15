@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongoSchema, Types } from 'mongoose';
 
-export const MEDIA_CATEGORIES = ['product', 'customer', 'business', 'category', 'brand'] as const;
+export const MEDIA_CATEGORIES = ['product', 'customer', 'business', 'category', 'brand', 'homepage'] as const;
 export type MediaCategory = typeof MEDIA_CATEGORIES[number];
 
 @Schema({ collection: 'media_files', timestamps: true, versionKey: false, strict: 'throw' })
