@@ -501,7 +501,6 @@ export class CatalogAdminController {
       { code: 'box', symbol: 'جعبه', nameFa: 'جعبه', nameEn: 'Box', dimension: UnitDimension.PACKAGE, baseUnitCode: 'box', factorToBase: 1, isBase: true, decimalPlaces: 0 },
       { code: 'carton', symbol: 'کارتن', nameFa: 'کارتن', nameEn: 'Carton', dimension: UnitDimension.PACKAGE, baseUnitCode: 'carton', factorToBase: 1, isBase: true, decimalPlaces: 0 },
     ];
-    const now = new Date();
     await this.units.bulkWrite(packageUnits.map((unit) => ({
       updateOne: {
         filter: { code: unit.code },
