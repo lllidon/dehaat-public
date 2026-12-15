@@ -642,11 +642,18 @@ export class OrderService implements OnModuleInit {
     if (!orders.length) return { items: [], total, limit, skip };
     const orderIds = orders.map(order => order._id);
     const orderCodes = orders.map(order => order.orderCode);
+    const headerOrderIds = orders
+      .filter(order => String(order.sellerOrganizationId ?? '') === String(organizationId))
+      .map(order => order._id);
+    const lineFilter: Record<string, any> = {
+      orderId: { $in: orderIds },
+      $or: [
+        { sellerOrganizationId: organizationId },
+        ...(headerOrderIds.length ? [{ orderId: { $in: headerOrderIds } }] : []),
+      ],
+    };
     const [lines, states] = await Promise.all([
-      this.items.find({
-        orderId: { $in: orderIds },
-        sellerOrganizationId: organizationId,
-      }).sort({ lineNo: 1 }).lean().exec(),
+      this.items.find(lineFilter).sort({ lineNo: 1 }).lean().exec(),
       this.meta.find({
         orderCode: { $in: orderCodes },
         recordType: OrderMetaRecordType.STATE,
@@ -673,8 +680,13 @@ export class OrderService implements OnModuleInit {
   async getSellerOrderDetail(orderCode: string, sellerOrganizationId: string) {
     const order = await this.requireSellerOrder(orderCode, sellerOrganizationId);
     const organizationId = objectId(sellerOrganizationId);
+    const orderHeaderMatches = String(order.sellerOrganizationId ?? '') === String(organizationId);
+    const itemFilter: Record<string, any> = {
+      orderId: order._id,
+      ...(orderHeaderMatches ? {} : { sellerOrganizationId: organizationId }),
+    };
     const [items, meta, events] = await Promise.all([
-      this.items.find({ orderId: order._id, sellerOrganizationId: organizationId }).sort({ lineNo: 1 }).lean().exec(),
+      this.items.find(itemFilter).sort({ lineNo: 1 }).lean().exec(),
       this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).lean().exec(),
       this.meta.find({ orderCode, recordType: OrderMetaRecordType.EVENT })
         .sort({ occurredAt: -1, _id: -1 }).limit(100).lean().exec(),
