@@ -21,6 +21,7 @@ import { BranchNetworkModule } from '../branch-network/branch-network.module';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
 import { OrderRecord, OrderSchema } from '../orders/infrastructure/persistence/order.schema';
 import { CustomerAuthController } from './presentation/http/customer-auth.controller';
+import { CustomerProfileController } from './presentation/http/customer-profile.controller';
 import { CustomerCartController } from './presentation/http/customer-cart.controller';
 import { CustomerCartService } from './application/customer-cart.service';
 import { CustomerCartRecord, CustomerCartSchema } from './infrastructure/persistence/customer-cart.schema';
@@ -45,7 +46,7 @@ import { PanelWeeklyBasketController } from './presentation/http/panel-weekly-ba
       { name: CustomerWeeklyOccurrenceRecord.name, schema: CustomerWeeklyOccurrenceSchema },
     ]),
   ],
-  controllers: [PanelCustomerController, AddressController, CustomerAuthController, CustomerCartController, CustomerWeeklyBasketController, PanelWeeklyBasketController],
+  controllers: [PanelCustomerController, AddressController, CustomerAuthController, CustomerProfileController, CustomerCartController, CustomerWeeklyBasketController, PanelWeeklyBasketController],
   providers: [
     PanelAccessGuard,
     MongooseCustomerRepository,

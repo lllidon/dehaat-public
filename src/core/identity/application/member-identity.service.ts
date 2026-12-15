@@ -174,6 +174,34 @@ export class MemberIdentityService {
     };
   }
 
+  async updateCustomerMemberProfile(memberId: string, input: { name: string; email?: string | null }) {
+    if (!Types.ObjectId.isValid(memberId)) throw new UnauthorizedException('حساب کاربری معتبر نیست.');
+    const email = input.email?.trim().toLowerCase() || undefined;
+    if (email && await this.members.exists({ email, _id: { $ne: new Types.ObjectId(memberId) } })) {
+      throw new ConflictException('این ایمیل قبلاً برای حساب دیگری ثبت شده است.');
+    }
+    try {
+      const member = await this.members.findOneAndUpdate(
+        { _id: memberId, status: 'active' },
+        {
+          $set: { name: input.name.trim(), ...(email ? { email } : {}) },
+          ...(!email ? { $unset: { email: 1 } } : {}),
+        },
+        { new: true, runValidators: true },
+      ).select('_id name email phone customerId').lean().exec();
+      if (!member) throw new UnauthorizedException('حساب کاربری فعال نیست.');
+      return {
+        id: String(member._id), name: member.name, email: member.email ?? null,
+        phone: member.phone, customerId: member.customerId ? String(member.customerId) : null,
+      };
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: number }).code === 11000) {
+        throw new ConflictException('این ایمیل قبلاً برای حساب دیگری ثبت شده است.');
+      }
+      throw error;
+    }
+  }
+
   async deleteUnlinkedMemberAccount(memberId: string) {
     if (!Types.ObjectId.isValid(memberId)) return;
     await this.members.deleteOne({
