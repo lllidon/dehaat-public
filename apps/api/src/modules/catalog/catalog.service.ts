@@ -34,6 +34,13 @@ export class CatalogService {
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
     const producerScope = await this.getProducerCategoryScope(request);
+    if (producerScope) {
+      // Import only the central categories explicitly approved for this producer,
+      // including their parent chain, so the tenant category picker is ready on first entry.
+      for (const coreCategoryId of producerScope.allowedCoreCategoryIds) {
+        await this.importCoreCategory(request, coreCategoryId);
+      }
+    }
     const filter: any = {
       archivedAt: null,
       ...(producerScope ? { source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] } } : {}),
@@ -474,7 +481,11 @@ export class CatalogService {
   async listProductPriceHistory(request: TenantRequest, id: string, page = 1, limit = 50) {
     if (!isObjectIdOrHexString(id)) throw new NotFoundException('محصول پیدا نشد.');
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
-    if (!await products.exists({ _id: id })) throw new NotFoundException('محصول پیدا نشد.');
+    const product = await products.findOne({ _id: id, archivedAt: null }).lean().exec();
+    if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    const productCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const productCategory = await productCategories.findById(product.categoryId).lean().exec();
+    if (productCategory) await this.assertProducerCategoryAllowed(request, productCategory);
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const collection = request.tenantConnection.collection<any>('product_price_history');
@@ -490,6 +501,9 @@ export class CatalogService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    const productCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const productCategory = await productCategories.findById(product.categoryId).lean().exec();
+    if (productCategory) await this.assertProducerCategoryAllowed(request, productCategory);
     const carts = request.tenantConnection.collection('carts');
     const invoices = request.tenantConnection.collection('invoices');
     const usedInCart = await carts.countDocuments({ 'items.productId': product._id, status: 'open' });
