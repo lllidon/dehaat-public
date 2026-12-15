@@ -125,7 +125,7 @@ function ProductCard({ product, categories }: { product: CatalogProduct; categor
 }
 
 export default function ProductCatalog({
-  categories, brands, initialProducts, initialTotal, initialUnavailable = false, initialSearch = '',
+  categories, brands, initialProducts, initialTotal, initialUnavailable = false, initialSearch = '', initialCategory = '', initialBrand = '',
 }: {
   categories: CatalogCategory[];
   brands: CatalogBrand[];
