@@ -26,6 +26,7 @@ export enum UnitDimension {
   COUNT = 'count',
   TIME = 'time',
   TEMPERATURE = 'temperature',
+  PACKAGE = 'package',
 }
 
 export enum TagScope {
