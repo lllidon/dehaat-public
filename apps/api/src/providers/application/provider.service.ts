@@ -49,6 +49,11 @@ export class ProviderService {
     };
   }
 
+  async getProducerAuthorization(member: CoreMemberPrincipal, organizationId: string) {
+    await this.identity.assertCapability(member.sub, 'service.producer.access');
+    return this.identity.getProducerAuthorization(member.sub, organizationId);
+  }
+
   async saveProfile(member: CoreMemberPrincipal, input: UpdateProviderProfileDto) {
     await this.identity.assertCapability(member.sub, 'service.profile.manage', input.organizationId);
     const organizationId = input.organizationId ?? null;
