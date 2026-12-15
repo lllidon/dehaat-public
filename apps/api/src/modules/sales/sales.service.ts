@@ -13,6 +13,12 @@ import { InventoryBalanceSchema, WarehouseSchema } from '../inventory/inventory.
 import { CartItemDto, CreateCartDto, InvoicePaymentDto, UpdateCartItemDto } from './sales.dto';
 import { CartSchema, InvoiceSchema } from './sales.schemas';
 
+const PRODUCT_QUALITY_LABELS: Record<'1' | '2' | '3', string> = {
+  '1': 'عالی',
+  '2': 'متوسط',
+  '3': 'معمولی',
+};
+
 @Injectable()
 export class SalesService {
   constructor(
@@ -87,6 +93,9 @@ export class SalesService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: input.productId, isActive: true, archivedAt: null }).lean().exec();
     if (!product) throw new NotFoundException('محصول فعال پیدا نشد.');
+    const qualityCode = input.qualityCode ?? '1';
+    const qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
+    if (!qualityLabel) throw new BadRequestException('کیفیت انتخاب‌شده برای محصول معتبر نیست.');
     const quantity = Number(input.quantity);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, input.unitCode);
     const tierCode = input.priceTierCode ?? 'retail';
@@ -112,7 +121,10 @@ export class SalesService {
     cart.items.push({
       productId: product._id,
       name: product.name,
-      sku: product.sku,
+      productSku: product.sku,
+      sku: product.sku + qualityCode,
+      qualityCode,
+      qualityLabel,
       imageUrl: product.imageUrl,
       quantity,
       unitCode: input.unitCode,
@@ -147,6 +159,9 @@ export class SalesService {
     const quantity = input.quantity ?? Number(item.quantity);
     const unitCode = input.unitCode ?? item.unitCode;
     const tierCode = input.priceTierCode ?? item.priceTierCode;
+    const qualityCode = input.qualityCode ?? item.qualityCode ?? '1';
+    const qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
+    if (!qualityLabel) throw new BadRequestException('کیفیت انتخاب‌شده برای محصول معتبر نیست.');
     const discountMinor = input.discountMinor ?? Number(item.discountMinor);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, unitCode);
     const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
@@ -163,6 +178,10 @@ export class SalesService {
     item.taxRateBps = taxRateBps;
     item.quantity = quantity;
     item.unitCode = unitCode;
+    item.productSku = product.sku;
+    item.sku = product.sku + qualityCode;
+    item.qualityCode = qualityCode;
+    item.qualityLabel = qualityLabel;
     item.baseQuantity = baseQuantity;
     item.conversionNumerator = unitCode === product.baseUnitCode ? 1 : Number(product.secondaryToBaseNumerator);
     item.conversionDenominator = unitCode === product.baseUnitCode ? 1 : Number(product.secondaryToBaseDenominator);
