@@ -140,7 +140,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           <ShieldCheck size={21}/>
         </div>
         <div className="producer-category-chips">
-          {catalog.categories.map(category => <span key={category.code}>{category.name}<small>{category.code}</small></span>)}
+          {catalog.categories.filter(category => category.approved).map(category => <span key={category.code}>{category.name}<small>{category.code}</small></span>)}
           {!catalog.categories.length && <p className="empty">دسته‌بندی مجاز فعالی در کاتالوگ مرکزی پیدا نشد.</p>}
         </div>
       </section>
@@ -156,7 +156,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 setForm(current => ({ ...current, categoryCode, coreProductId: product?.id ?? '', priceAmount: '', physicalQuantity: '' }));
               }}>
                 <option value="">انتخاب دسته‌بندی</option>
-                {catalog.categories.map(category => <option key={category.code} value={category.code}>{category.name}</option>)}
+                {catalog.categories.map(category => <option key={category.code} value={category.code}>{'　'.repeat(Math.max(0, category.level - 1))}{category.name}</option>)}
               </select>
             </label>
             <label>محصول از کاتالوگ دهات
