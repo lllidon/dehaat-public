@@ -145,7 +145,7 @@ export default function RoleDashboard({
               <div className="approved-categories">
                 <strong>دسته‌بندی‌های مجاز برای عرضه</strong>
                 {approved
-                  ? <div className="category-chips">{authorization.productCategoryCodes.map(code => <span key={code}>{code}</span>)}</div>
+                  ? <div className="category-chips">{(authorization.productCategories?.length ? authorization.productCategories : authorization.productCategoryCodes.map(code => ({ code, name: code }))).map(category => <span key={category.code}>{category.name}</span>)}</div>
                   : <p>تا زمان تأیید پروفایل و دسته‌بندی‌ها، امکان ثبت محصول جدید فعال نمی‌شود.</p>}
               </div>
               <div className="producer-actions">
