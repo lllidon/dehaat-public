@@ -365,9 +365,10 @@ export class SalesService {
     if (invoice?.marketplaceSource?.provider !== 'dehaat' || !/^[a-f0-9]{64}$/i.test(orderId)) {
       throw new ConflictException('فاکتور سفارش بازارگاه برای صدور معتبر نیست.');
     }
+    await this.inventory.reserveMarketplaceOrder(request, invoice);
     await this.core.reserveBusinessMarketplaceOrder(businessId, orderId);
     const issued = await this.issueMarketplaceOrderInvoice(request, String(invoice._id));
-    await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(issued._id));
+    await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(issued.number ?? issued._id));
     return issued;
   }
 
@@ -376,7 +377,7 @@ export class SalesService {
     const invoice = await this.findMarketplaceOrderInvoice(request, orderId);
     if (!invoice) return null;
     const sourceStatus = String(order.fulfillmentStatus ?? 'pending');
-    const status = ['pending', 'accepted', 'preparing', 'ready', 'handed_over', 'completed'].includes(sourceStatus)
+    const status = ['pending', 'accepted', 'preparing', 'ready', 'handed_over', 'completed', 'cancelled'].includes(sourceStatus)
       ? sourceStatus : 'pending';
     const customerDeliveryPreference = this.marketplaceDeliveryPreference(order.delivery);
     const businessLoadingSchedule = this.marketplaceBusinessLoadingSchedule(order.fulfillmentSchedule);
@@ -393,14 +394,20 @@ export class SalesService {
       } },
     );
     let updated = await this.findMarketplaceOrderInvoice(request, orderId);
-    if (updated?.status === 'draft' && status !== 'pending') {
-      await this.ensureMarketplaceOrderIssued(request, updated);
-      updated = await this.findMarketplaceOrderInvoice(request, orderId);
+    if (updated && ['accepted', 'preparing', 'ready', 'handed_over', 'completed'].includes(status)) {
+      await this.inventory.reserveMarketplaceOrder(request, updated);
+      if (['handed_over', 'completed'].includes(status) && updated.status === 'draft') {
+        await this.ensureMarketplaceOrderIssued(request, updated);
+        updated = await this.findMarketplaceOrderInvoice(request, orderId);
+      }
     }
-    if (updated && status !== 'pending' && updated.status !== 'draft' && order.businessSyncStatus !== 'synced') {
+    if (updated && status === 'cancelled') {
+      await this.inventory.releaseMarketplaceOrder(request, updated);
+    }
+    if (updated && ['accepted', 'preparing', 'ready', 'handed_over', 'completed'].includes(status) && order.businessSyncStatus !== 'synced') {
       await this.core.reserveBusinessMarketplaceOrder(String(request.tenant.businessId), orderId);
       await this.core.acknowledgeBusinessMarketplaceOrder(
-        String(request.tenant.businessId), orderId, String(updated._id),
+        String(request.tenant.businessId), orderId, String(updated.number ?? updated._id),
       );
       await this.recordMarketplaceOrderEvent(
         request, orderId, String(updated.marketplaceSource?.orderNumber ?? orderId),
@@ -438,20 +445,16 @@ export class SalesService {
     const orderNumber = String(invoice.marketplaceSource?.orderNumber ?? orderId);
     try {
       if (target === 'accepted') {
-        await this.core.reserveBusinessMarketplaceOrder(businessId, orderId);
+        await this.inventory.reserveMarketplaceOrder(request, invoice);
         await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'inventory.reserved', 'succeeded');
-        stage = 'invoice.issue';
-        const issued = await this.issueMarketplaceOrderInvoice(request, String(invoice._id));
-        await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'invoice.issued', 'succeeded', {
-          invoiceNumber: String(issued.number ?? ''),
-        });
+        await this.core.reserveBusinessMarketplaceOrder(businessId, orderId);
         stage = 'fulfillment.accepted';
         await this.core.updateBusinessMarketplaceOrderFulfillment(businessId, orderId, 'accepted', schedule);
         await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'fulfillment.accepted', 'succeeded', {
           loadingDate: schedule?.loadingDate, loadingSlot: schedule?.loadingSlot,
         });
         stage = 'order.acknowledge';
-        await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(issued.number ?? issued._id));
+        await this.core.acknowledgeBusinessMarketplaceOrder(businessId, orderId, String(invoice.number ?? invoice._id));
         await this.recordMarketplaceOrderEvent(request, orderId, orderNumber, 'order.acknowledged', 'succeeded');
       } else {
         await this.core.updateBusinessMarketplaceOrderFulfillment(businessId, orderId, target);
@@ -877,19 +880,25 @@ export class SalesService {
     }
 
     let cogsMinor = 0;
-    for (const item of invoice.items) {
-      const movement = await this.inventory.postMovement(request, {
-        productId: String(item.productId),
-        warehouseId: String(item.warehouseId ?? invoice.warehouseId),
-        type: 'sale',
-        quantityDeltaBase: -Number(item.baseQuantity),
-        unitCostMinor: 0,
-        idempotencyKey: 'invoice:' + String(invoice._id) + ':' + invoice.issueAttemptId + ':' + String(item._id),
-        referenceType: 'invoice',
-        referenceId: invoice.number,
-        reason: 'صدور فاکتور ' + invoice.number,
-        actorId: request.actor.id,
-      });
+    const marketplaceMovements = invoice.marketplaceSource?.provider === 'dehaat'
+      ? await this.inventory.consumeMarketplaceOrder(request, invoice)
+      : null;
+    for (let index = 0; index < invoice.items.length; index += 1) {
+      const item = invoice.items[index];
+      const movement = marketplaceMovements
+        ? marketplaceMovements[index]
+        : await this.inventory.postMovement(request, {
+            productId: String(item.productId),
+            warehouseId: String(item.warehouseId ?? invoice.warehouseId),
+            type: 'sale',
+            quantityDeltaBase: -Number(item.baseQuantity),
+            unitCostMinor: 0,
+            idempotencyKey: 'invoice:' + String(invoice._id) + ':' + invoice.issueAttemptId + ':' + String(item._id),
+            referenceType: 'invoice',
+            referenceId: invoice.number,
+            reason: 'صدور فاکتور ' + invoice.number,
+            actorId: request.actor.id,
+          });
       cogsMinor += Math.round(Number(item.baseQuantity) * Number(movement.unitCostMinor ?? 0));
     }
 
