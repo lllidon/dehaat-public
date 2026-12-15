@@ -31,6 +31,9 @@ import { PlatformRole } from '../../../identity/domain/platform-role';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { CustomerRecord } from '../../infrastructure/persistence/customer.schema';
+import { AddressRecord } from '../../infrastructure/persistence/address.schema';
+import { MemberAccountRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
+import { OrganizationMembershipRecord, OrganizationRecord } from '../../../organization/infrastructure/persistence/organization.schema';
 import { OrderRecord } from '../../../orders/infrastructure/persistence/order.schema';
 import { BranchDirectory } from '../../../branch-network/application/branch-network.service';
 import {
@@ -57,6 +60,10 @@ export class PanelCustomerController {
     private readonly updateCustomer: UpdateCustomerUseCase,
     private readonly archiveCustomer: ArchiveCustomerUseCase,
     @InjectModel(CustomerRecord.name) private readonly customerModel: Model<CustomerRecord>,
+    @InjectModel(AddressRecord.name) private readonly addressModel: Model<AddressRecord>,
+    @InjectModel(MemberAccountRecord.name) private readonly memberAccountModel: Model<MemberAccountRecord>,
+    @InjectModel(OrganizationMembershipRecord.name) private readonly membershipModel: Model<OrganizationMembershipRecord>,
+    @InjectModel(OrganizationRecord.name) private readonly organizationModel: Model<OrganizationRecord>,
     @InjectModel(OrderRecord.name) private readonly orderModel: Model<OrderRecord>,
     private readonly branchDirectory: BranchDirectory,
   ) {}
@@ -135,12 +142,178 @@ export class PanelCustomerController {
       customerIds = buyers.map(id => String(id));
     }
 
-    return this.listCustomers.execute({
+    const result = await this.listCustomers.execute({
       ...query,
       zoneIds,
       ...(selectedZoneId ? { zoneId: selectedZoneId } : {}),
       ...(customerIds ? { customerIds } : {}),
     });
+    return this.enrichCustomerDirectory(result);
+  }
+
+  /**
+   * Enriches the paginated customer rows with their default address and any
+   * active organization relationship belonging to the linked member account.
+   * The customer record remains the source of truth for customer identity;
+   * organization membership determines whether the person is a platform partner.
+   */
+  private async enrichCustomerDirectory(result: any) {
+    const items = Array.isArray(result?.items) ? result.items : [];
+    if (!items.length) return result;
+
+    const customerIds = items
+      .filter((item: any) => Types.ObjectId.isValid(item.id))
+      .map((item: any) => new Types.ObjectId(item.id));
+    if (!customerIds.length) return result;
+
+    const validCustomerIds = new Set(customerIds.map(id => String(id)));
+    const customerIdByMobile = new Map<string, string>();
+    for (const item of items) {
+      const mobile = String(item.mobile || '');
+      if (mobile) customerIdByMobile.set(mobile, String(item.id));
+    }
+    const [addressRecords, memberRecords] = await Promise.all([
+      this.addressModel.find({
+        customerId: { $in: customerIds },
+        isActive: true,
+        deletedAt: null,
+      }).sort({ isDefault: -1, createdAt: -1 }).lean().exec(),
+      this.memberAccountModel.find({
+        $or: [
+          { customerId: { $in: customerIds } },
+          { phone: { $in: [...customerIdByMobile.keys()].filter(Boolean) } },
+        ],
+      }).select('_id customerId phone').lean().exec(),
+    ]);
+
+    const addressByCustomer = new Map<string, any>();
+    for (const address of addressRecords) {
+      const key = String(address.customerId);
+      if (!addressByCustomer.has(key)) addressByCustomer.set(key, address);
+    }
+
+    const customerIdByMember = new Map<string, string>();
+    for (const member of memberRecords) {
+      const memberId = String(member._id);
+      const explicitCustomerId = member.customerId ? String(member.customerId) : '';
+      const customerId = validCustomerIds.has(explicitCustomerId)
+        ? explicitCustomerId
+        : customerIdByMobile.get(String(member.phone || ''));
+      if (customerId) customerIdByMember.set(memberId, customerId);
+    }
+
+    const memberIds = [...customerIdByMember.keys()].map(id => new Types.ObjectId(id));
+    const memberships = memberIds.length
+      ? await this.membershipModel.find({
+          userId: { $in: memberIds },
+          status: 'active',
+        }).select('organizationId userId roles').lean().exec()
+      : [];
+    const organizationIds = [...new Set(memberships.map(item => String(item.organizationId)))];
+    const organizationQuery: Record<string, any> = { archivedAt: null };
+    const organizationConditions: Record<string, any>[] = [];
+    if (organizationIds.length) {
+      organizationConditions.push({ _id: { $in: organizationIds.map(id => new Types.ObjectId(id)) } });
+    }
+    if (memberIds.length) organizationConditions.push({ ownerUserId: { $in: memberIds } });
+    if (organizationConditions.length) organizationQuery.$or = organizationConditions;
+
+    const organizations = organizationConditions.length
+      ? await this.organizationModel.find(organizationQuery)
+          .select('_id name code type ownerUserId status').lean().exec()
+      : [];
+
+    const membershipsByUser = new Map<string, any[]>();
+    for (const membership of memberships) {
+      const key = String(membership.userId);
+      const values = membershipsByUser.get(key) || [];
+      values.push(membership);
+      membershipsByUser.set(key, values);
+    }
+
+    const organizationsById = new Map<string, any>();
+    for (const organization of organizations) organizationsById.set(String(organization._id), organization);
+    const organizationPriority: Record<string, number> = {
+      producer: 0,
+      logistics_provider: 1,
+      company: 2,
+      sole_proprietor: 2,
+      cooperative: 2,
+      trade_partner: 2,
+      platform: 3,
+    };
+    const natureForType = (type: string) => {
+      if (type === 'producer') return 'producer';
+      if (type === 'logistics_provider') return 'logistics';
+      if (['company', 'sole_proprietor', 'cooperative', 'trade_partner'].includes(type)) return 'business';
+      if (type === 'platform') return 'platform';
+      return 'customer';
+    };
+
+    return {
+      ...result,
+      items: items.map((customer: any) => {
+        const customerId = String(customer.id);
+        const linkedMemberIds = [...customerIdByMember.entries()]
+          .filter(([, linkedCustomerId]) => linkedCustomerId === customerId)
+          .map(([memberId]) => memberId);
+        const relatedOrganizations = new Map<string, any>();
+
+        for (const memberId of linkedMemberIds) {
+          const memberMemberships = membershipsByUser.get(memberId) || [];
+          for (const membership of memberMemberships) {
+            const organizationId = String(membership.organizationId);
+            const organization = organizationsById.get(organizationId);
+            if (organization) {
+              relatedOrganizations.set(organizationId, {
+                ...organization,
+                roles: membership.roles || [],
+              });
+            }
+          }
+          for (const organization of organizations) {
+            if (String(organization.ownerUserId) === memberId) {
+              const organizationId = String(organization._id);
+              const existing = relatedOrganizations.get(organizationId);
+              relatedOrganizations.set(organizationId, {
+                ...organization,
+                roles: [...new Set([...(existing?.roles || []), 'owner'])],
+              });
+            }
+          }
+        }
+
+        const linked = [...relatedOrganizations.values()].sort(
+          (a, b) => (organizationPriority[a.type] ?? 10) - (organizationPriority[b.type] ?? 10),
+        );
+        const primaryOrganization = linked[0];
+        const address = addressByCustomer.get(customerId);
+        const nature = primaryOrganization ? natureForType(primaryOrganization.type) : 'customer';
+
+        return {
+          ...customer,
+          ...(address ? {
+            provinceCode: address.provinceCode || customer.provinceCode,
+            cityCode: address.cityCode || customer.cityCode,
+            province: address.province || customer.province,
+            city: address.city || customer.city,
+            address: address.fullAddress || customer.address,
+            postalCode: address.postalCode || customer.postalCode,
+          } : {}),
+          isCollaborator: linked.length > 0,
+          nature,
+          collaboratorOrganizationName: primaryOrganization?.name || null,
+          collaboratorOrganizations: linked.map(organization => ({
+            id: String(organization._id),
+            name: organization.name,
+            code: organization.code,
+            type: organization.type,
+            status: organization.status,
+            roles: organization.roles || [],
+          })),
+        };
+      }),
+    };
   }
 
   @Get(':id')
