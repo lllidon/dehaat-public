@@ -512,6 +512,31 @@ export class AccountUpgradeService {
     }
   }
 
+  private async grantServiceCapabilities(memberId: Types.ObjectId, reviewerId: Types.ObjectId, now: Date) {
+    // Approved service-provider/driver applications unlock the service workspace
+    // and its required operations. The Service API still blocks listing creation
+    // until the provider profile itself has been approved.
+    for (const capability of [
+      'service.workspace.access',
+      'service.profile.manage',
+      'service.listing.manage',
+      'service.assignment.accept',
+      'service.job.update',
+    ]) {
+      await this.capabilityGrants.findOneAndUpdate(
+        { subjectId: memberId, organizationId: null, capability, scopeType: 'global', status: 'active' },
+        {
+          $setOnInsert: {
+            subjectId: memberId, organizationId: null, capability, scopeType: 'global',
+            scopeId: null, status: 'active', validFrom: now, validUntil: null,
+            grantedBy: reviewerId, reason: 'تأیید درخواست ارائه خدمات یا رانندگی توسط مدیریت کل',
+          },
+        },
+        { upsert: true, new: true, runValidators: true },
+      ).exec();
+    }
+  }
+
   async review(requestId: string, reviewerId: string, decision: 'approved' | 'rejected' | 'changes_requested', reviewNote?: string, businessCode?: string) {
     if (!Types.ObjectId.isValid(requestId) || !Types.ObjectId.isValid(reviewerId)) {
       throw new BadRequestException('شناسه درخواست یا مدیر بررسی‌کننده معتبر نیست.');
@@ -609,6 +634,9 @@ export class AccountUpgradeService {
         for (const roleCode of request.requestedRoles) {
           const granted = await this.grantRole(request.customerId, roleCode, reviewerObjectId, now);
           if (!granted) deferredRoles.push(roleCode);
+        }
+        if (request.requestedRoles.some(code => ['service_provider', 'driver'].includes(code))) {
+          await this.grantServiceCapabilities(request.memberId, reviewerObjectId, now);
         }
         if (deferredRoles.length) {
           const deferredLabels = deferredRoles.map(code => code === 'inspector' ? 'ناظر و بازرس' : code).join('، ');

@@ -12,6 +12,7 @@
 - Approval activates the organization and grants the dehaat_workspace self-scoped role.
 - Requested roles are assigned only if their role definition allows self. Inspector requests remain visible as approved but require a separate geographic scope assignment in IAM.
 - Producer and business-owner approvals also grant organization-scoped catalog product capabilities.
+- Service-provider and driver approvals also grant the global service workspace, profile, listing, assignment and job-update capabilities. The Service API still requires the provider profile itself to be approved before creating listings.
 - Tenant database provisioning remains lazy and is performed by Business API when the approved organization is first resolved.
 
 ## Same-origin workspace
