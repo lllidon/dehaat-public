@@ -13,6 +13,7 @@ const CartItemSchema = new Schema({
   conversionDenominator: { type: Number, required: true },
   priceTierCode: { type: String, enum: ['retail', 'wholesale', 'contract'], required: true },
   unitPriceMinor: { type: Number, required: true, min: 0 },
+  priceRuleSnapshot: { type: Schema.Types.Mixed },
   grossMinor: { type: Number, required: true, min: 0 },
   discountMinor: { type: Number, required: true, min: 0, default: 0 },
   taxRateBps: { type: Number, required: true, min: 0, max: 2000, default: 0 },
