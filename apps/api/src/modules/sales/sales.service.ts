@@ -220,6 +220,21 @@ export class SalesService {
     this.assertOpenCart(cart);
     if (!cart.items?.length) throw new BadRequestException('سبد خرید خالی است.');
 
+    // Refresh line snapshots at conversion so carts created before quality support
+    // also receive the current immutable base SKU plus their selected quality code.
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
+    for (const item of cart.items as any[]) {
+      const product = await products.findOne({ _id: item.productId, isActive: true, archivedAt: null }).select('sku').lean().exec();
+      if (!product) throw new NotFoundException('یکی از محصولات سبد دیگر فعال نیست؛ سبد را به‌روزرسانی کنید.');
+      const qualityCode = (item.qualityCode === '2' || item.qualityCode === '3' ? item.qualityCode : '1') as '1' | '2' | '3';
+      item.productSku = product.sku;
+      item.sku = product.sku + qualityCode;
+      item.qualityCode = qualityCode;
+      item.qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
+    }
+    cart.markModified('items');
+    await cart.save();
+
     const customers = tenantModel<any>(request.tenantConnection, 'BusinessCustomer', CustomerSchema, 'customers');
     const customer = await customers.findById(cart.customerId).lean().exec();
     if (!customer) throw new NotFoundException('مشتری فاکتور پیدا نشد.');
