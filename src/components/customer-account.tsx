@@ -6,8 +6,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Activity, ArrowLeft, Building2, CheckCircle2, CircleUserRound, ClipboardCheck,
-  ClipboardList, CreditCard, LoaderCircle, LogOut, MapPinned, Mail, Phone,
-  ShieldCheck, ShoppingBag, Truck, UserRound, WalletCards,
+  LoaderCircle, LogOut, MapPinned, ShieldCheck, ShoppingBag, Truck, UserRound, WalletCards,
 } from 'lucide-react';
 import AccountUpgradeCard from './account-upgrade-card';
 import CustomerProfileManager from './customer-profile-manager';
@@ -66,10 +65,16 @@ export default function CustomerAccount() {
   }, []);
 
   useEffect(() => {
+    const requestedTab = new URLSearchParams(window.location.search).get('tab');
+    if (requestedTab && ACCOUNT_TABS.some(tab => tab.id === requestedTab)) {
+      setActiveTab(requestedTab as AccountTab);
+    }
+  }, []);
+
+  useEffect(() => {
     let alive = true;
     async function loadAccount() {
       try {
-        // Refresh the broader customer cookie path before requesting the upgrade endpoint.
         const profile = await coreRequest<CustomerSession>('/customer/auth/me');
         const [upgradeData, walletData] = await Promise.all([
           coreRequest<AccountUpgradeSnapshot>('/customer/account-upgrade').catch(() => null),
@@ -92,7 +97,37 @@ export default function CustomerAccount() {
       }
     }
     void loadAccount();
-    const activeTabConfig = ACCOUNT_TABS.find(tab => tab.id === activeTab) || ACCOUNT_TABS[0];
+    return () => { alive = false; };
+  }, [router]);
+
+  const logout = async () => {
+    setLoggingOut(true);
+    try {
+      await coreRequest('/customer/auth/logout', { method: 'POST', body: '{}' });
+    } finally {
+      resetSessionCart();
+      resetWeeklySession();
+      router.replace('/login');
+    }
+  };
+
+  if (loading) {
+    return <main className="customer-account-page"><div className="account-loading"><LoaderCircle className="spin" size={28}/> در حال دریافت اطلاعات حساب...</div></main>;
+  }
+  if (!session) {
+    return <main className="customer-account-page"><div className="account-loading">{error || 'در حال انتقال به صفحه ورود...'}</div></main>;
+  }
+
+  const customer = session.customer;
+  const activeRoles = upgrade?.activeRoles ?? [];
+  const approvedOrganizations = upgrade?.organizations.filter(item => item.status === 'approved') ?? [];
+  const hasBusinessAccess = (activeRoles.includes('producer') || activeRoles.includes('business_owner')) && approvedOrganizations.length > 0;
+  const hasServiceAccess = activeRoles.includes('service_provider') || activeRoles.includes('driver');
+  const inspectorApproved = upgrade?.requests.some(request =>
+    request.status === 'approved' && request.requestedRoles.includes('inspector')
+  ) ?? false;
+  const inspectorAccessActive = activeRoles.includes('inspector');
+  const activeTabConfig = ACCOUNT_TABS.find(tab => tab.id === activeTab) || ACCOUNT_TABS[0];
 
   return (
     <main className="customer-account-page">
@@ -147,44 +182,43 @@ export default function CustomerAccount() {
                 member: { ...current.member, name: updated.firstName + ' ' + updated.lastName, email: updated.email },
                 customer: { ...current.customer, ...updated },
               }) : current)}/>
-        {(hasBusinessAccess || hasServiceAccess || inspectorApproved) && (
-          <section className="account-services">
-            <header>
-              <div><small>دسترسی‌های تأییدشده</small><h2>خدمات فعال حساب شما</h2><p>برای ورود، بخش موردنظر را مستقیماً انتخاب کنید.</p></div>
-              <ShieldCheck size={22}/>
-            </header>
-            <div className="account-service-grid">
-              {hasBusinessAccess && approvedOrganizations.map(organization => (
-                <Link className="account-service-link" key={organization.id} href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)}>
-                  <span><Building2 size={21}/></span>
-                  <div><small>مدیریت کسب‌وکار و تولید</small><b>{organization.name}</b><em>ورود به کالا، سفارش‌ها و انبار</em></div>
-                  <ArrowLeft size={17}/>
-                </Link>
-              ))}
-              {hasServiceAccess && (
-                <Link className="account-service-link" href="/workspace/services">
-                  <span><Truck size={21}/></span>
-                  <div><small>خدمات و لجستیک</small><b>پنل ارائه خدمات و حمل‌ونقل</b><em>پروفایل، خدمات و مأموریت‌ها</em></div>
-                  <ArrowLeft size={17}/>
-                </Link>
+              {(hasBusinessAccess || hasServiceAccess || inspectorApproved) && (
+                <section className="account-services">
+                  <header>
+                    <div><small>دسترسی‌های تأییدشده</small><h2>خدمات فعال حساب شما</h2><p>برای ورود، بخش موردنظر را مستقیماً انتخاب کنید.</p></div>
+                    <ShieldCheck size={22}/>
+                  </header>
+                  <div className="account-service-grid">
+                    {hasBusinessAccess && approvedOrganizations.map(organization => (
+                      <Link className="account-service-link" key={organization.id} href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)}>
+                        <span><Building2 size={21}/></span>
+                        <div><small>مدیریت کسب‌وکار و تولید</small><b>{organization.name}</b><em>ورود به کالا، سفارش‌ها و انبار</em></div>
+                        <ArrowLeft size={17}/>
+                      </Link>
+                    ))}
+                    {hasServiceAccess && (
+                      <Link className="account-service-link" href="/workspace/services">
+                        <span><Truck size={21}/></span>
+                        <div><small>خدمات و لجستیک</small><b>پنل ارائه خدمات و حمل‌ونقل</b><em>پروفایل، خدمات و مأموریت‌ها</em></div>
+                        <ArrowLeft size={17}/>
+                      </Link>
+                    )}
+                    {inspectorApproved && !inspectorAccessActive && (
+                      <div className="account-service-pending">
+                        <span><ClipboardCheck size={21}/></span>
+                        <div><small>درخواست نظارت و بازرسی تأیید شده</small><b>در انتظار تعیین محدوده دسترسی</b><em>پس از تعیین محدوده جغرافیایی توسط مدیریت، مجوز بازرسی فعال خواهد شد.</em></div>
+                      </div>
+                    )}
+                    {inspectorAccessActive && (
+                      <div className="account-service-pending active">
+                        <span><ClipboardCheck size={21}/></span>
+                        <div><small>مجوز نظارت و بازرسی</small><b>دسترسی تأیید و فعال شده است</b><em>مسیر اختصاصی پنل بازرسی پس از استقرار ماژول مربوطه به حساب اضافه می‌شود.</em></div>
+                      </div>
+                    )}
+                  </div>
+                </section>
               )}
-              {inspectorApproved && !inspectorAccessActive && (
-                <div className="account-service-pending">
-                  <span><ClipboardCheck size={21}/></span>
-                  <div><small>درخواست نظارت و بازرسی تأیید شده</small><b>در انتظار تعیین محدوده دسترسی</b><em>پس از تعیین محدوده جغرافیایی توسط مدیریت، مجوز بازرسی فعال خواهد شد.</em></div>
-                </div>
-              )}
-              {inspectorAccessActive && (
-                <div className="account-service-pending active">
-                  <span><ClipboardCheck size={21}/></span>
-                  <div><small>مجوز نظارت و بازرسی</small><b>دسترسی تأیید و فعال شده است</b><em>مسیر اختصاصی پنل بازرسی پس از استقرار ماژول مربوطه به حساب اضافه می‌شود.</em></div>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        <AccountUpgradeCard snapshot={upgrade} onUpdated={loadUpgrade}/>
+              <AccountUpgradeCard snapshot={upgrade} onUpdated={loadUpgrade}/>
             </>}
             {activeTab === 'addresses' && <CustomerProfileManager section="addresses"/>}
             {activeTab === 'orders' && <CustomerOrdersPanel/>}
