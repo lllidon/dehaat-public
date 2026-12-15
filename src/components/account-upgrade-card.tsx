@@ -410,9 +410,6 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       <TextAreaField label="کد استان‌های قابل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)} rows={2}/>
     </>;
     if (selectedRole === 'producer') {
-      const producerProvince = provinces.find(item => item.code === details.siteProvinceCode);
-      const producerCity = cities.find(item => item.code === details.siteCityCode);
-      const producerLocation = toGeoPoint(details.latitude, details.longitude);
       return <>
         <div className="qualification-section-label">مشخصات تولید و محصولات</div>
         <SelectField label="نوع تولیدکننده" value={details.producerKind} required onChange={v=>setDetail('producerKind',v)} options={[
@@ -423,18 +420,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
         <Field label="واحد ظرفیت (مثلاً kg یا ton)" value={details.capacityUnitCode} onChange={v=>setDetail('capacityUnitCode',v)}/>
         <TextAreaField label="روش‌های تولید" value={details.productionMethods} onChange={v=>setDetail('productionMethods',v)} rows={2}/>
         <TextAreaField label="ماه‌های برداشت (۱ تا ۱۲، با کاما جدا کنید)" value={details.harvestMonths} onChange={v=>setDetail('harvestMonths',v)} rows={2}/>
-        <div className="qualification-section-label">موقعیت و مشخصات باغ، مزرعه یا محل تولید</div>
+        <div className="qualification-section-label">مشخصات محل تولید</div>
         <Field label="نام محل تولید" value={details.siteName} required onChange={v=>setDetail('siteName',v)}/>
-        <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');setDetail('latitude','');setDetail('longitude','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
-        <SelectField label="شهرستان محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>{setDetail('siteCityCode',v);setDetail('latitude','');setDetail('longitude','');}} options={cities.map(item=>[item.code,item.name] as [string,string])}/>
         <Field label="مساحت (هکتار)" type="number" min={0.01} max={10000000} step={0.01} value={details.areaHectares} required onChange={v=>setDetail('areaHectares',v)}/>
-        <Field label="نشانی محل تولید" value={details.siteAddress} wide onChange={v=>setDetail('siteAddress',v)}/>
-        <div className="qualification-map-field wide">
-          <div className="qualification-map-heading"><b>موقعیت دقیق باغ، مزرعه یا محل تولید روی نقشه <i>*</i></b><small>پس از انتخاب استان و شهرستان، نقشه روی محدوده شهرستان متمرکز می‌شود. نقطه دقیق محل تولید را روی نقشه انتخاب کنید.</small></div>
-          <AddressMapPicker cityKey={details.siteProvinceCode+':'+details.siteCityCode} centerLatitude={producerCity?.latitude} centerLongitude={producerCity?.longitude} fallbackLatitude={producerProvince?.latitude} fallbackLongitude={producerProvince?.longitude} zoom={Number.isFinite(producerCity?.latitude)&&Number.isFinite(producerCity?.longitude)?14:9} location={producerLocation} disabled={!details.siteCityCode} onChange={point=>{setDetail('latitude',point.coordinates[1].toFixed(6));setDetail('longitude',point.coordinates[0].toFixed(6));}}/>
-          {!details.siteCityCode&&<small className="qualification-map-help">برای فعال شدن نقشه ابتدا استان و شهرستان محل تولید را انتخاب کنید.</small>}
-          {details.siteCityCode&&!producerLocation&&<small className="qualification-map-help">برای ثبت پرونده، انتخاب نقطه دقیق محل تولید روی نقشه الزامی است.</small>}
-        </div>
       </>;
     }
     if (selectedRole === 'inspector') return <>
@@ -520,6 +508,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   }
 
   const modalRole = selectedRole;
+  const producerProvince = provinces.find(item => item.code === details.siteProvinceCode);
+  const producerCity = cities.find(item => item.code === details.siteCityCode);
+  const producerLocation = toGeoPoint(details.latitude, details.longitude);
   const slots = modalRole ? documentSlots[modalRole] : [];
   const hasProducerLandProof = documents.some(doc => ['land_ownership','land_lease','farm_permit'].includes(doc.documentType));
   const hasBusinessRegistration = documents.some(doc => ['company_registration','business_license'].includes(doc.documentType));
@@ -595,7 +586,19 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
                 <small>این کد پیشنهادی شماست؛ مدیریت دهات پس از بررسی یکتایی آن را تأیید یا اصلاح می‌کند. پس از تخصیص، کد ثابت خواهد بود.</small>
               </label>}
               {modalRole === 'business_owner' && editingRequest && <small className="qualification-validation-hint">شناسه نهایی کسب‌وکار پس از تخصیص توسط مدیریت ثابت است و در ویرایش پرونده تغییر نمی‌کند.</small>}
-              {modalRole !== 'business_owner' && <>
+              {modalRole === 'producer' && <>
+                <div className="qualification-section-label wide">موقعیت جغرافیایی محل تولید</div>
+                <SelectField label="استان محل تولید" value={details.siteProvinceCode} required onChange={v=>{setDetail('siteProvinceCode',v);setDetail('siteCityCode','');setDetail('latitude','');setDetail('longitude','');}} options={provinces.map(item=>[item.code,item.name] as [string,string])}/>
+                <SelectField label="شهرستان محل تولید" value={details.siteCityCode} required disabled={!details.siteProvinceCode || cities.length===0} onChange={v=>{setDetail('siteCityCode',v);setDetail('latitude','');setDetail('longitude','');}} options={cities.map(item=>[item.code,item.name] as [string,string])}/>
+                <Field label="نشانی محل تولید" value={details.siteAddress} wide onChange={v=>setDetail('siteAddress',v)}/>
+                <div className="qualification-map-field wide">
+                  <div className="qualification-map-heading"><b>موقعیت دقیق باغ، مزرعه یا محل تولید روی نقشه <i>*</i></b><small>پس از انتخاب استان و شهرستان، نقشه روی محدوده شهرستان متمرکز می‌شود. نقطه دقیق محل تولید را روی نقشه انتخاب کنید.</small></div>
+                  <AddressMapPicker cityKey={details.siteProvinceCode+':'+details.siteCityCode} centerLatitude={producerCity?.latitude} centerLongitude={producerCity?.longitude} fallbackLatitude={producerProvince?.latitude} fallbackLongitude={producerProvince?.longitude} zoom={Number.isFinite(producerCity?.latitude)&&Number.isFinite(producerCity?.longitude)?14:9} location={producerLocation} disabled={!details.siteCityCode} onChange={point=>{setDetail('latitude',point.coordinates[1].toFixed(6));setDetail('longitude',point.coordinates[0].toFixed(6));}}/>
+                  {!details.siteCityCode&&<small className="qualification-map-help">برای فعال شدن نقشه ابتدا استان و شهرستان محل تولید را انتخاب کنید.</small>}
+                  {details.siteCityCode&&!producerLocation&&<small className="qualification-map-help">برای ثبت پرونده، انتخاب نقطه دقیق محل تولید روی نقشه الزامی است.</small>}
+                </div>
+              </>}
+              {modalRole !== 'business_owner' && modalRole !== 'producer' && <>
                 <Field label="کد استان" value={provinceCode} onChange={setProvinceCode}/>
                 <Field label="کد شهر" value={cityCode} onChange={setCityCode}/>
                 <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
