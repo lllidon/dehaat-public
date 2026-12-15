@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
@@ -33,7 +33,12 @@ export class CatalogService {
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
-    const filter = { archivedAt: null, ...(pattern && { name: pattern }) };
+    const producerScope = await this.getProducerCategoryScope(request);
+    const filter: any = {
+      archivedAt: null,
+      ...(producerScope ? { source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] } } : {}),
+      ...(pattern && { name: pattern }),
+    };
     const [items, total] = await Promise.all([
       categories.find(filter).sort({ level: 1, name: 1 }).skip((Math.max(1, page) - 1) * safeLimit).limit(safeLimit).lean().exec(),
       categories.countDocuments(filter).exec(),
@@ -295,13 +300,25 @@ export class CatalogService {
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
-    const filter = {
+    const producerScope = await this.getProducerCategoryScope(request);
+    const authorizedCategoryIds = producerScope
+      ? await tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories')
+          .find({ source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] }, archivedAt: null })
+          .distinct('_id')
+      : null;
+    const categoryFilter = producerScope
+      ? { $in: authorizedCategoryIds }
+      : categoryId;
+    const filter: any = {
       archivedAt: null,
       isActive: true,
-      ...(categoryId && { categoryId }),
+      ...(producerScope ? { categoryId: categoryFilter } : categoryId ? { categoryId } : {}),
       ...(brandId && { brandId }),
       ...(pattern && { $or: [{ name: pattern }, { sku: pattern }, { barcode: pattern }] }),
     };
+    if (producerScope && categoryId && !authorizedCategoryIds.some((id: any) => String(id) === String(categoryId))) {
+      filter.categoryId = { $in: [] };
+    }
     const [items, total] = await Promise.all([
       products.find(filter).populate('categoryId', 'name slug source').populate('brandId', 'name slug source')
         .sort({ name: 1, _id: 1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean().exec(),
@@ -319,6 +336,9 @@ export class CatalogService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const existing = await products.findOne({ coreProductId: id }).lean().exec();
     if (existing) {
+      const existingCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+      const existingCategory = await existingCategories.findById(existing.categoryId).lean().exec();
+      if (existingCategory) await this.assertProducerCategoryAllowed(request, existingCategory);
       if (!String(existing.baseUnitCode ?? '').trim()) {
         await this.ensureKilogramUnit(request);
         await products.updateOne({ _id: existing._id }, { $set: { baseUnitCode: 'kg', updatedAt: new Date() } }).exec();
@@ -391,6 +411,9 @@ export class CatalogService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    const productCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const productCategory = await productCategories.findById(product.categoryId).lean().exec();
+    if (productCategory) await this.assertProducerCategoryAllowed(request, productCategory);
     if (input.categoryId && String(input.categoryId) !== String(product.categoryId)) {
       throw new BadRequestException('دسته‌بندی محصول پس از ایجاد قابل تغییر نیست تا شناسه اختصاصی آن معتبر بماند.');
     }
@@ -506,6 +529,7 @@ export class CatalogService {
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const selectedCategory = await categories.findOne({ _id: normalizedInput.categoryId, isActive: true, archivedAt: null }).lean().exec();
     if (!selectedCategory) throw new BadRequestException('دسته‌بندی محصول معتبر نیست.');
+    await this.assertProducerCategoryAllowed(request, selectedCategory);
     const codedCategory = await this.ensureCategoryCode(request, selectedCategory);
     const sku = await this.generateProductSku(request, codedCategory);
     const attributes = await this.normalizeProductAttributes(request, normalizedInput.attributes ?? []);
@@ -610,6 +634,46 @@ export class CatalogService {
     const value = Number(document?.value);
     if (!Number.isSafeInteger(value) || value < 1) throw new BadRequestException('تولید شمارنده یکتا ناموفق بود.');
     return value;
+  }
+
+  private async getProducerCategoryScope(request: TenantRequest): Promise<{ allowedCoreCategoryIds: Set<string> } | null> {
+    const actor = request.actor;
+    if (actor.authMethod !== 'sso' || !actor.coreMemberId || !actor.coreOrganizationId) return null;
+    const authorization = await this.core.getProducerAuthorization(actor.coreMemberId, actor.coreOrganizationId);
+    if (!authorization.isProducer) return null;
+    if (!authorization.approved || !authorization.productCategoryCodes.length) {
+      throw new ForbiddenException('مجوز تولیدکنندگی یا دسته‌بندی‌های مجاز این سازمان تأیید نشده است.');
+    }
+
+    const firstPage = await this.core.listCoreCatalog('categories', 1, 100) as any;
+    const coreCategories = [...(Array.isArray(firstPage?.items) ? firstPage.items : [])];
+    const total = Number(firstPage?.total ?? coreCategories.length);
+    const pageCount = Math.ceil(total / 100);
+    for (let page = 2; page <= pageCount; page++) {
+      const result = await this.core.listCoreCatalog('categories', page, 100) as any;
+      if (Array.isArray(result?.items)) coreCategories.push(...result.items);
+    }
+
+    const allowedCodes = new Set(authorization.productCategoryCodes.map(code => String(code).toUpperCase()));
+    const allowedRoots = new Set(coreCategories
+      .filter((category: any) => allowedCodes.has(String(category.code ?? '').toUpperCase()))
+      .map((category: any) => String(category._id)));
+    if (!allowedRoots.size) {
+      throw new ForbiddenException('دسته‌بندی‌های تأییدشده تولیدکننده در کاتالوگ مرکزی پیدا نشدند.');
+    }
+    const allowedCoreCategoryIds = new Set(coreCategories
+      .filter((category: any) => allowedRoots.has(String(category._id)) ||
+        (category.ancestorIds ?? []).some((id: unknown) => allowedRoots.has(String(id))))
+      .map((category: any) => String(category._id)));
+    return { allowedCoreCategoryIds };
+  }
+
+  private async assertProducerCategoryAllowed(request: TenantRequest, category: any) {
+    const scope = await this.getProducerCategoryScope(request);
+    if (!scope) return;
+    if (category?.source !== 'core' || !category.coreId || !scope.allowedCoreCategoryIds.has(String(category.coreId))) {
+      throw new ForbiddenException('ثبت یا ویرایش محصول فقط در دسته‌بندی‌های تأییدشده تولیدکننده مجاز است.');
+    }
   }
 
   private async ensureCategoryCode(request: TenantRequest, category: any) {
