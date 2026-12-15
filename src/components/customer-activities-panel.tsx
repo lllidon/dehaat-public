@@ -43,7 +43,7 @@ export default function CustomerActivitiesPanel() {
     </header>
     {error && <div className="account-panel-alert error">{error}</div>}
     {loading ? <div className="account-panel-loading"><LoaderCircle className="spin" size={22}/> در حال دریافت تاریخچه فعالیت...</div> : items.length === 0 ? (
-      <div className="account-panel-empty"><Activity size={30}/><b>فعالیتی برای نمایش وجود ندارد</b><span>با ادامه استفاده از وب‌سایت، فعالیت‌های ثبت‌شده در این بخش قابل مشاهده خواهند بود.</span></div>
+      <div className="account-panel-empty"><Activity size={30}/><b>فعالیتی برای نمایش وجود ندارد</b><span>هنوز رویدادی به شناسه حساب شما متصل نشده است. پس از فعال‌سازی ثبت تعاملات، تاریخچه در این بخش نمایش داده می‌شود.</span></div>
     ) : <div className="account-activity-list">
       {items.map((item, index) => <article className="account-activity-item" key={item.eventName + '-' + item.occurredAt + '-' + index}>
         <span className="account-activity-icon"><Activity size={16}/></span>
