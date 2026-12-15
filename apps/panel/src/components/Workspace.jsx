@@ -87,7 +87,8 @@ export default function Workspace({ token, onLogout }) {
     driver: Boolean(access?.roles?.driver || profiles.some(item => item.providerCategory === 'transport')),
     inspector: Boolean(access?.roles?.inspector || profiles.some(item => item.providerCategory === 'inspector')),
     warehouse: profiles.some(item => item.providerCategory === 'warehouse'),
-    serviceProvider: Boolean(access?.roles?.serviceProvider || profiles.some(item => ['general', 'specialist'].includes(item.providerCategory))),
+    serviceProvider: Boolean(profiles.some(item => ['general', 'specialist'].includes(item.providerCategory)) ||
+      (access?.roles?.serviceProvider && !profiles.some(item => item.providerCategory === 'warehouse'))),
   };
   const hasRoleWorkspace = Object.values(roleFlags).some(Boolean);
 
