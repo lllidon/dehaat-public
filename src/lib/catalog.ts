@@ -77,7 +77,7 @@ const CORE_API_BASE = (
   process.env.CORE_API_URL ||
   process.env.NEXT_PUBLIC_CORE_API_URL ||
   'http://localhost:6030/api'
-).replace(/\\/+$/, '');
+).replace(/\/+$/, '');
 
 function integrationHeaders() {
   const key = process.env.CORE_INTEGRATION_API_KEY;
