@@ -161,15 +161,24 @@ export class ProducerOfferService {
         throw new ConflictException('کلید تکرار عملیات انبار قبلاً با اطلاعات دیگری استفاده شده است.');
       }
       if (movement.status === 'completed') return movement.toObject();
-    } else {
+    }
+
+    let offer = await this.offers.findOne({
+      _id: input.offerId,
+      subjectId: input.subjectId,
+      organizationId: input.organizationId,
+    }).lean().exec();
+    if (!offer) throw new NotFoundException('عرضه محصول برای ثبت گردش انبار پیدا نشد.');
+
+    if (!movement) {
       try {
         movement = await this.movements.create({
           subjectId: input.subjectId,
           organizationId: input.organizationId,
           offerId: input.offerId,
-          coreProductId: '',
-          productName: '',
-          unitCode: 'unit',
+          coreProductId: offer.coreProductId,
+          productName: offer.productName,
+          unitCode: offer.unitCode,
           movementType: input.movementType,
           quantity: input.quantity,
           physicalBefore: 0,
@@ -193,13 +202,6 @@ export class ProducerOfferService {
         if (movement.status === 'completed') return movement.toObject();
       }
     }
-
-    let offer = await this.offers.findOne({
-      _id: input.offerId,
-      subjectId: input.subjectId,
-      organizationId: input.organizationId,
-    }).lean().exec();
-    if (!offer) throw new NotFoundException('عرضه محصول برای ثبت گردش انبار پیدا نشد.');
 
     let operation = (offer.stockOperations ?? []).find(item => item.idempotencyKey === input.idempotencyKey);
     if (!operation) {
@@ -635,23 +637,20 @@ export class ProducerOfferService {
     return detail;
   }
 
-  async updateOrderStatus(subjectId: string, input: UpdateProducerOrderStatusDto) {
+  async updateOrderStatus(subjectId: string, orderCode: string, input: UpdateProducerOrderStatusDto) {
     await this.assertProducer(subjectId, input.organizationId);
     if (input.toStatus === 'accepted') {
-      const order = await this.commerce.getSellerOrder(input.organizationId, (input as any).orderCode) as any;
+      const order = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
       await this.reserveOrderStock(subjectId, input.organizationId, order);
     }
     try {
-      const orderCode = String((input as any).orderCode ?? '');
-      const result = await this.commerce.updateSellerOrderStatus(input.organizationId, orderCode, {
+      return await this.commerce.updateSellerOrderStatus(input.organizationId, orderCode, {
         toStatus: input.toStatus,
         idempotencyKey: input.idempotencyKey,
         reason: input.reason,
       });
-      return result;
     } catch (error) {
       if (input.toStatus === 'accepted') {
-        const orderCode = String((input as any).orderCode ?? '');
         const detail = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
         const lines = Array.isArray(detail.items) ? detail.items : [];
         for (let index = 0; index < lines.length; index += 1) {
