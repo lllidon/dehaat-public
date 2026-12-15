@@ -401,6 +401,15 @@ export class CatalogService {
     if (normalizedInput.baseUnitCode === 'kg') await this.ensureKilogramUnit(request);
     const merged = { ...product.toObject(), ...normalizedInput };
     await this.validateProductReferences(request, merged);
+    if (normalizedInput.prices) {
+      if (normalizedInput.prices.length > 100) throw new BadRequestException('حداکثر ۱۰۰ قاعده قیمت برای هر محصول مجاز است.');
+      const keys = normalizedInput.prices.map(price => [price.tierCode, price.minQuantity ?? 0, price.maxQuantity ?? '', price.customerId ?? '', price.warehouseId ?? '', price.effectiveFrom ?? '', price.effectiveTo ?? ''].join('|'));
+      if (new Set(keys).size !== keys.length) throw new BadRequestException('قاعده قیمت تکراری است.');
+      for (const price of normalizedInput.prices) {
+        if (price.maxQuantity != null && price.minQuantity != null && price.minQuantity > price.maxQuantity) throw new BadRequestException('حداقل مقدار بازه قیمت نمی‌تواند از حداکثر آن بیشتر باشد.');
+        if (price.effectiveFrom && price.effectiveTo && new Date(price.effectiveFrom) >= new Date(price.effectiveTo)) throw new BadRequestException('بازه اعتبار قیمت محصول معتبر نیست.');
+      }
+    }
     const normalizedAttributes = normalizedInput.attributes === undefined
       ? undefined
       : await this.normalizeProductAttributes(request, normalizedInput.attributes);
