@@ -798,6 +798,183 @@ export class InventoryService {
     return warehouse;
   }
 
+  async reserveMarketplaceOrder(request: TenantRequest, invoice: any) {
+    const orderId = String(invoice?.marketplaceSource?.orderId ?? '');
+    if (invoice?.marketplaceSource?.provider !== 'dehaat' || !/^[a-f0-9]{64}$/i.test(orderId)) {
+      throw new BadRequestException('شناسه سفارش بازارگاه برای رزرو موجودی معتبر نیست.');
+    }
+    const invoices = request.tenantConnection.collection<any>('invoices');
+    const current = await invoices.findOne({ _id: invoice._id });
+    const status = String(current?.marketplaceSource?.inventoryReservationStatus ?? '');
+    if (status === 'reserved' || status === 'consumed') return { status, orderId };
+    if (status === 'failed' || status === 'released') {
+      throw new ConflictException('رزرو موجودی این سفارش قبلاً ناموفق یا آزاد شده است؛ سفارش باید مجدداً بررسی شود.');
+    }
+    await invoices.updateOne(
+      { _id: invoice._id, 'marketplaceSource.provider': 'dehaat' },
+      { $set: {
+        'marketplaceSource.inventoryReservationId': orderId,
+        'marketplaceSource.inventoryReservationStatus': 'reserving',
+        'marketplaceSource.inventoryReservationStartedAt': new Date(),
+      } },
+    );
+
+    const completed: Array<{ productId: string; warehouseId: string; quantityBase: number; reservationKey: string; itemId: string }> = [];
+    try {
+      for (const item of invoice.items ?? []) {
+        const productId = String(item.productId ?? '');
+        const warehouseId = String(item.warehouseId ?? invoice.warehouseId ?? '');
+        const itemId = String(item._id ?? '');
+        const quantityBase = this.roundQuantity(Number(item.baseQuantity));
+        if (!isObjectIdOrHexString(productId) || !isObjectIdOrHexString(warehouseId) ||
+            !/^[a-f0-9]{24}$/i.test(itemId) || !Number.isFinite(quantityBase) || quantityBase <= 0) {
+          throw new BadRequestException('یکی از اقلام سفارش برای رزرو موجودی معتبر نیست.');
+        }
+        const reservationKey = 'dehaat:' + orderId + ':' + itemId;
+        await this.postMovement(request, {
+          productId,
+          warehouseId,
+          type: 'reserve',
+          quantityDeltaBase: 0,
+          reservedDeltaBase: quantityBase,
+          reservationKey,
+          unitCostMinor: 0,
+          idempotencyKey: 'dehaat-reserve:' + orderId + ':' + itemId,
+          referenceType: 'marketplace_order',
+          referenceId: orderId,
+          reason: 'رزرو موجودی سفارش دهات',
+          actorId: String(request.actor?.id || 'system:dehaat'),
+        });
+        completed.push({ productId, warehouseId, quantityBase, reservationKey, itemId });
+      }
+      await invoices.updateOne(
+        { _id: invoice._id, 'marketplaceSource.inventoryReservationStatus': 'reserving' },
+        { $set: {
+          'marketplaceSource.inventoryReservationStatus': 'reserved',
+          'marketplaceSource.inventoryReservedAt': new Date(),
+        } },
+      );
+      return { status: 'reserved', orderId, itemCount: completed.length };
+    } catch (error) {
+      for (const item of completed) {
+        try {
+          await this.postMovement(request, {
+            productId: item.productId,
+            warehouseId: item.warehouseId,
+            type: 'release',
+            quantityDeltaBase: 0,
+            reservedDeltaBase: -item.quantityBase,
+            reservationKey: item.reservationKey,
+            unitCostMinor: 0,
+            idempotencyKey: 'dehaat-reserve-rollback:' + orderId + ':' + item.itemId,
+            referenceType: 'marketplace_order',
+            referenceId: orderId,
+            reason: 'آزادسازی رزرو ناقص سفارش دهات',
+            actorId: String(request.actor?.id || 'system:dehaat'),
+          });
+        } catch (releaseError) {
+          this.logger.error('Failed to release partial marketplace reservation for order ' + orderId + ': ' +
+            (releaseError instanceof Error ? releaseError.message : 'Unknown error'));
+        }
+      }
+      await invoices.updateOne(
+        { _id: invoice._id, 'marketplaceSource.inventoryReservationStatus': 'reserving' },
+        { $set: {
+          'marketplaceSource.inventoryReservationStatus': 'failed',
+          'marketplaceSource.inventoryReservationFailedAt': new Date(),
+          'marketplaceSource.inventoryReservationError': (error instanceof Error ? error.message : 'Unknown error').slice(0, 500),
+        } },
+      );
+      throw error;
+    }
+  }
+
+  async consumeMarketplaceOrder(request: TenantRequest, invoice: any) {
+    const orderId = String(invoice?.marketplaceSource?.orderId ?? '');
+    if (invoice?.marketplaceSource?.provider !== 'dehaat' || !/^[a-f0-9]{64}$/i.test(orderId)) {
+      throw new BadRequestException('شناسه سفارش بازارگاه برای مصرف موجودی معتبر نیست.');
+    }
+    const invoices = request.tenantConnection.collection<any>('invoices');
+    const current = await invoices.findOne({ _id: invoice._id });
+    const status = String(current?.marketplaceSource?.inventoryReservationStatus ?? '');
+    if (status === 'consumed') return [];
+    if (status !== 'reserved') throw new ConflictException('پیش از تحویل سفارش، رزرو معتبر موجودی الزامی است.');
+
+    const movements: any[] = [];
+    for (const item of invoice.items ?? []) {
+      const productId = String(item.productId ?? '');
+      const warehouseId = String(item.warehouseId ?? invoice.warehouseId ?? '');
+      const itemId = String(item._id ?? '');
+      const quantityBase = this.roundQuantity(Number(item.baseQuantity));
+      const reservationKey = 'dehaat:' + orderId + ':' + itemId;
+      const movement = await this.postMovement(request, {
+        productId,
+        warehouseId,
+        type: 'sale',
+        quantityDeltaBase: -quantityBase,
+        reservedDeltaBase: -quantityBase,
+        reservationKey,
+        unitCostMinor: 0,
+        idempotencyKey: 'dehaat-consume:' + orderId + ':' + itemId,
+        referenceType: 'marketplace_order',
+        referenceId: orderId,
+        reason: 'تحویل سفارش دهات به راننده و خروج از انبار',
+        actorId: String(request.actor?.id || 'system:dehaat'),
+      });
+      movements.push(movement);
+    }
+    await invoices.updateOne(
+      { _id: invoice._id, 'marketplaceSource.inventoryReservationStatus': 'reserved' },
+      { $set: {
+        'marketplaceSource.inventoryReservationStatus': 'consumed',
+        'marketplaceSource.inventoryConsumedAt': new Date(),
+      } },
+    );
+    return movements;
+  }
+
+  async releaseMarketplaceOrder(request: TenantRequest, invoice: any) {
+    const orderId = String(invoice?.marketplaceSource?.orderId ?? '');
+    if (invoice?.marketplaceSource?.provider !== 'dehaat' || !/^[a-f0-9]{64}$/i.test(orderId)) {
+      throw new BadRequestException('شناسه سفارش بازارگاه برای آزادسازی موجودی معتبر نیست.');
+    }
+    const invoices = request.tenantConnection.collection<any>('invoices');
+    const current = await invoices.findOne({ _id: invoice._id });
+    const status = String(current?.marketplaceSource?.inventoryReservationStatus ?? '');
+    if (status === 'released') return { status, orderId };
+    if (status === 'consumed') throw new ConflictException('موجودی سفارش تحویل‌شده قابل آزادسازی نیست.');
+    if (status !== 'reserved') return { status: status || 'not_reserved', orderId };
+    for (const item of invoice.items ?? []) {
+      const productId = String(item.productId ?? '');
+      const warehouseId = String(item.warehouseId ?? invoice.warehouseId ?? '');
+      const itemId = String(item._id ?? '');
+      const quantityBase = this.roundQuantity(Number(item.baseQuantity));
+      const reservationKey = 'dehaat:' + orderId + ':' + itemId;
+      await this.postMovement(request, {
+        productId,
+        warehouseId,
+        type: 'release',
+        quantityDeltaBase: 0,
+        reservedDeltaBase: -quantityBase,
+        reservationKey,
+        unitCostMinor: 0,
+        idempotencyKey: 'dehaat-release:' + orderId + ':' + itemId,
+        referenceType: 'marketplace_order',
+        referenceId: orderId,
+        reason: 'آزادسازی موجودی سفارش لغوشده دهات',
+        actorId: String(request.actor?.id || 'system:dehaat'),
+      });
+    }
+    await invoices.updateOne(
+      { _id: invoice._id, 'marketplaceSource.inventoryReservationStatus': 'reserved' },
+      { $set: {
+        'marketplaceSource.inventoryReservationStatus': 'released',
+        'marketplaceSource.inventoryReleasedAt': new Date(),
+      } },
+    );
+    return { status: 'released', orderId };
+  }
+
   toBaseQuantity(product: any, quantity: number, unitCode: string): number {
     if (!Number.isFinite(quantity) || quantity <= 0) throw new BadRequestException('مقدار کالا باید بیشتر از صفر باشد.');
     if (unitCode === product.baseUnitCode) return this.roundQuantity(quantity);
