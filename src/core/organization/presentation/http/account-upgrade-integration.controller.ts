@@ -15,7 +15,7 @@ export class AccountUpgradeIntegrationController {
     @Param('organizationId') organizationId: string,
     @Query('memberId') memberId: string,
   ) {
-    if (!/^[a-f\\d]{24}$/i.test(memberId ?? '')) {
+    if (!/^[a-f\d]{24}$/i.test(memberId ?? '')) {
       throw new BadRequestException('شناسه عضو برای بررسی مجوز تولیدکنندگی معتبر نیست.');
     }
     return this.upgrades.getProducerAuthorization(memberId, organizationId);
