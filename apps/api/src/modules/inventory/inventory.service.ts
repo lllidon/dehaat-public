@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import { tenantModel } from '../../common/tenant-model';
 import { TenantRequest } from '../../common/tenant-request';
-import { BusinessProductSchema } from '../catalog/catalog.schemas';
+import { BusinessCategorySchema, BusinessProductSchema } from '../catalog/catalog.schemas';
 import { CoreIntegrationService } from '../core-integration/core-integration.service';
 import { InventoryAdjustmentDto, InventoryReceiptDto, InventoryTransferDto, WarehouseDto } from './inventory.dto';
 import { InventoryBalanceSchema, InventoryMovementSchema, WarehouseSchema } from './inventory.schemas';
