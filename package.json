@@ -7,8 +7,11 @@
   "scripts": {
     "dev": "concurrently -k -n API,PANEL \"npm run dev:api\" \"npm run dev:panel\"",
     "build": "npm run build:api && npm run build:panel",
+    "start": "concurrently -k -n API,PANEL \"npm run start:api\" \"npm run start:panel\"",
     "build:api": "npm --workspace @dehaat/service-api run build",
     "build:panel": "npm --workspace @dehaat/service-panel run build",
+    "start:api": "npm --workspace @dehaat/service-api run start:prod",
+    "start:panel": "npm --workspace @dehaat/service-panel run preview",
     "typecheck:api": "npm --workspace @dehaat/service-api run typecheck",
     "dev:api": "npm --workspace @dehaat/service-api run start:dev",
     "dev:panel": "npm --workspace @dehaat/service-panel run dev"
