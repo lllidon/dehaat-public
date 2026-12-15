@@ -135,7 +135,7 @@ function SellerOffersPanel({ productId }: { productId: string }) {
     <section className="store-detail-panel store-sellers-panel">
       <div className="store-sellers-heading">
         <div>
-          <span className="store-sellers-kicker">عرضه‌های فعال و قابل سفارش</span>
+          <span className="store-sellers-kicker">عرضه‌های فعال</span>
           <h2>فروشندگان و شرایط عرضه</h2>
           <p>قیمت و موجودی از اطلاعات ثبت‌شده تولیدکنندگان و پایگاه‌های اختصاصی کسب‌وکارها دریافت می‌شود.</p>
         </div>
@@ -185,7 +185,7 @@ function SellerOffersPanel({ productId }: { productId: string }) {
 
                 <div className="store-seller-commercial">
                   <div><span>قیمت هر واحد</span><strong>{number.format(offer.priceAmount)} <small>ریال</small></strong></div>
-                  <div><span>موجودی قابل سفارش</span><strong>{number.format(offer.availableQuantity)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
+                  <div><span>موجودی آزاد</span><strong>{number.format(offer.availableQuantity)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
                 </div>
 
                 {(location || offer.location?.warehouseName) && (
@@ -209,7 +209,7 @@ function SellerOffersPanel({ productId }: { productId: string }) {
           <CheckCircle2 size={18}/>
           <div>
             <strong>عرضه «{selectedOffer.sellerName}» انتخاب شد.</strong>
-            <p>این انتخاب مشخص می‌کند قصد خرید از کدام فروشنده را دارید. اتصال انتخاب فروشنده به سبد خرید و ثبت سفارش اختصاصی، مرحله بعدی یکپارچه‌سازی سفارش‌هاست.</p>
+            <p>این انتخاب فعلاً در همین صفحه نگه داشته می‌شود. برای ثبت سفارش اختصاصی از این فروشنده، اتصال انتخاب عرضه به سبد خرید و گردش سفارش باید در گام بعد تکمیل شود.</p>
           </div>
           <button type="button" onClick={() => setSelectedOfferId('')}>لغو انتخاب</button>
         </div>
