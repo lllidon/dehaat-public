@@ -442,6 +442,16 @@ export class ProducerOfferService {
       }
       if (batch.status === 'completed') return batch.toObject();
     } else {
+      batch = await this.priceBatches.findOne({
+        subjectId,
+        organizationId: input.organizationId,
+        status: 'pending',
+      }).exec();
+      if (batch && batch.requestFingerprint !== requestFingerprint) {
+        throw new ConflictException('یک عملیات قیمت‌گذاری گروهی ناتمام وجود دارد؛ ابتدا همان ضریب را تکمیل کنید.');
+      }
+    }
+    if (!batch) {
       const offers = await this.offers.find({
         subjectId,
         organizationId: input.organizationId,
