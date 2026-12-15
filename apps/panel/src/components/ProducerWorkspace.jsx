@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight, Boxes, Check, ChevronLeft, Package, RefreshCw, Save,
+  ArrowRight, Boxes, Check, Package, RefreshCw, Save,
   Search, ShieldCheck, Warehouse, CircleDollarSign,
 } from 'lucide-react';
 import { api } from '../lib/api';
@@ -89,7 +89,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
   const registeredCount = offers.length;
-  const availableCount = offers.reduce((sum, item) => sum + Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)), 0);
+  const stockedOfferCount = offers.filter(item => Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)) > 0).length;
 
   function chooseProduct(coreProductId) {
     const existing = offers.find(item => item.coreProductId === coreProductId);
@@ -187,7 +187,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         <article><span className="producer-stat-icon"><ShieldCheck size={18}/></span><div><strong>{formatNumber(catalog.categories.filter(item => item.approved).length)}</strong><small>دسته‌بندی مجاز</small></div></article>
         <article><span className="producer-stat-icon"><Package size={18}/></span><div><strong>{formatNumber(catalog.products.length)}</strong><small>محصول مرجع قابل عرضه</small></div></article>
         <article><span className="producer-stat-icon"><Warehouse size={18}/></span><div><strong>{formatNumber(registeredCount)}</strong><small>عرضه ثبت‌شده</small></div></article>
-        <article><span className="producer-stat-icon"><Boxes size={18}/></span><div><strong>{formatNumber(availableCount)}</strong><small>مجموع موجودی قابل عرضه</small></div></article>
+        <article><span className="producer-stat-icon"><Boxes size={18}/></span><div><strong>{formatNumber(stockedOfferCount)}</strong><small>محصول دارای موجودی آزاد</small></div></article>
       </div>
 
       {error && <div className="alert producer-feedback"><span>{error}</span><button type="button" onClick={() => setError('')}>بستن</button></div>}
