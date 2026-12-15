@@ -25,6 +25,10 @@ export default function MemberLoginBridge() {
       return;
     }
 
+    const validClientId = clientId;
+    const validRedirectUri = redirectUri;
+    const validCodeChallenge = codeChallenge;
+    const validState = state;
     const resumePath = window.location.pathname + window.location.search;
 
     async function continueAuthorization() {
@@ -50,10 +54,10 @@ export default function MemberLoginBridge() {
         }
 
         const authorize = new URL(CORE_API + '/identity/member/authorize');
-        authorize.searchParams.set('clientId', clientId);
-        authorize.searchParams.set('redirectUri', redirectUri);
-        authorize.searchParams.set('codeChallenge', codeChallenge);
-        authorize.searchParams.set('state', state);
+        authorize.searchParams.set('clientId', validClientId);
+        authorize.searchParams.set('redirectUri', validRedirectUri);
+        authorize.searchParams.set('codeChallenge', validCodeChallenge);
+        authorize.searchParams.set('state', validState);
         authorize.searchParams.set('scope', scope);
         window.location.replace(authorize.toString());
       } catch (reason) {
