@@ -111,6 +111,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [warnings, setWarnings] = useState([]);
+  const [operationKeys, setOperationKeys] = useState({});
   const [orderFilter, setOrderFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [priceFactor, setPriceFactor] = useState('1.05');
@@ -119,6 +120,21 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [movementSaving, setMovementSaving] = useState(false);
   const [withdrawalForm, setWithdrawalForm] = useState({ amountMinor: '', destination: '', customerNote: '' });
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
+
+  function getOperationKey(operation, prefix) {
+    if (operationKeys[operation]) return operationKeys[operation];
+    const key = makeIdempotencyKey(prefix);
+    setOperationKeys(current => current[operation] ? current : { ...current, [operation]: key });
+    return key;
+  }
+
+  function clearOperationKey(operation) {
+    setOperationKeys(current => {
+      const next = { ...current };
+      delete next[operation];
+      return next;
+    });
+  }
 
   async function load() {
     if (!organizationId) return;
@@ -328,10 +344,11 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         body: {
           organizationId,
           toStatus,
-          idempotencyKey: makeIdempotencyKey('dehaat-service:order:' + orderCode + ':' + toStatus),
+          idempotencyKey: getOperationKey('order:' + orderCode + ':' + toStatus, 'dehaat-service:order:' + orderCode + ':' + toStatus),
         },
       });
       setMessage('وضعیت سفارش به‌روزرسانی شد.');
+      clearOperationKey('order:' + orderCode + ':' + toStatus);
       setSelectedOrder(null);
       await load();
     } catch (reason) {
@@ -361,9 +378,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           movementType: movementForm.movementType,
           quantity,
           reason: movementForm.reason.trim(),
-          idempotencyKey: makeIdempotencyKey('dehaat-service:stock'),
+          idempotencyKey: getOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason, 'dehaat-service:stock'),
         },
       });
+      clearOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason);
       setMovementForm(current => ({ ...current, quantity: '', reason: '' }));
       setMessage('گردش انبار ثبت و موجودی به‌روزرسانی شد.');
       await load();
@@ -391,9 +409,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         body: {
           organizationId,
           factorBps,
-          idempotencyKey: makeIdempotencyKey('dehaat-service:price-batch'),
+          idempotencyKey: getOperationKey('price:' + factorBps, 'dehaat-service:price-batch'),
         },
       });
+      clearOperationKey('price:' + factorBps);
       setMessage('قیمت ' + formatNumber(result?.affectedCount ?? offers.length) + ' محصول با ضریب ' + priceFactorNumber.toLocaleString('fa-IR') + ' به‌روزرسانی شد. قیمت‌ها رو به بالا گرد شده‌اند.');
       await load();
     } catch (reason) {
@@ -426,9 +445,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           amountMinor,
           destination: withdrawalForm.destination.trim(),
           customerNote: withdrawalForm.customerNote.trim(),
-          idempotencyKey: makeIdempotencyKey('dehaat-service:withdrawal'),
+          idempotencyKey: getOperationKey('withdrawal:' + amountMinor + ':' + withdrawalForm.destination + ':' + withdrawalForm.customerNote, 'dehaat-service:withdrawal'),
         },
       });
+      clearOperationKey('withdrawal:' + amountMinor + ':' + withdrawalForm.destination + ':' + withdrawalForm.customerNote);
       setWithdrawalForm({ amountMinor: '', destination: '', customerNote: '' });
       setMessage('درخواست برداشت ثبت شد؛ مبلغ تا بررسی مالی در موجودی رزروشده قرار می‌گیرد.');
       await load();
