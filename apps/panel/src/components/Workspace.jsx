@@ -135,11 +135,11 @@ export default function Workspace({ token, onLogout }) {
     return <main className="login-page"><section className="login-card access-denied-card">
       <div className="brand"><span className="brand-icon"><ShieldAlert size={22}/></span><div><strong>دهات</strong><small>فضای کاری ارائه‌دهندگان خدمات</small></div></div>
       <span className="eyebrow">SERVICE ACCESS</span>
-      <h1>مجوز سرویس‌دهندگان برای این حساب فعال نیست</h1>
-      <p className="muted">ورود به حساب مرکزی با موفقیت انجام شده است؛ اما این حساب هنوز مجوز ورود به فضای کاری سرویس‌دهندگان را ندارد.</p>
-      <div className="login-hint"><ShieldCheck size={18}/><span>برای دریافت دسترسی، از حساب مشتری درخواست «ارائه خدمات تخصصی» را ثبت کنید. پس از بررسی و تأیید مدیریت، مجوز فعال می‌شود. اگر درخواست شما قبلاً تأیید شده است، از مدیریت بخواهید مجوزهای فضای کاری سرویس‌دهندگان را بررسی کند.</span></div>
+      <h1>دسترسی پنل سرویس‌دهندگان همگام نشده است</h1>
+      <p className="muted">ورود به حساب مرکزی موفق بوده، اما هسته دهات هنوز مجوز مستقل ورود به پنل سرویس‌دهندگان را برای این نشست تأیید نکرده است.</p>
+      <div className="login-hint"><ShieldCheck size={18}/><span>نقش «تولیدکننده» و مجوز ورود به پنل سرویس‌دهندگان دو مجوز جداگانه‌اند. اگر درخواست تولیدکنندگی شما تأیید شده و در حساب کاربری فعال است، درخواست جدید ثبت نکنید؛ دسترسی باید در هسته دهات با سازمان تأییدشده همگام شود. پس از اصلاح، «بررسی مجدد دسترسی» را انتخاب کنید.</span></div>
       <div className="access-denied-actions">
-        <a className="primary full" href="/account">ثبت درخواست مجوز سرویس‌دهندگی <ArrowLeft size={17}/></a>
+        <a className="primary full" href="/account">مشاهده وضعیت مجوزهای حساب <ArrowLeft size={17}/></a>
         <button className="secondary full" onClick={load}>بررسی مجدد دسترسی</button>
         <a className="secondary full" href="/workspace">بازگشت به فضای کاری دهات</a>
         <button className="ghost full" onClick={onLogout}><LogOut size={16}/> خروج از حساب</button>
