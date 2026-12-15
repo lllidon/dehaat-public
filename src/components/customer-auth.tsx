@@ -214,6 +214,7 @@ export default function CustomerAuth() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(data, 'ورود یا ثبت‌نام انجام نشد.'));
+      await syncWithAccount();
       router.replace(getSafeReturnTo());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ارتباط با سامانه برقرار نشد.');
