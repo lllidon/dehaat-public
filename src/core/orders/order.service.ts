@@ -48,6 +48,12 @@ type OrderActor = {
   actorId?: string | null;
 };
 
+const ORDER_QUALITY_LABELS: Record<'1' | '2' | '3', string> = {
+  '1': 'عالی',
+  '2': 'متوسط',
+  '3': 'معمولی',
+};
+
 const STATUS_FIELD: Record<OrderMetaScope, string> = {
   [OrderMetaScope.ORDER]: 'orderStatus',
   [OrderMetaScope.PAYMENT]: 'paymentStatus',
@@ -501,6 +507,9 @@ export class OrderService implements OnModuleInit {
               sourceProductId: item.sourceProductId ?? null,
               productId: objectId(item.productId),
               productSku: item.productSku ?? null,
+              lineSku: item.productSku ? item.productSku + (item.qualityCode ?? '1') : null,
+              qualityCode: item.qualityCode ?? '1',
+              qualityLabel: ORDER_QUALITY_LABELS[item.qualityCode ?? '1'],
               productName: item.productName,
               brandId: objectId(item.brandId),
               brandName: item.brandName ?? null,
