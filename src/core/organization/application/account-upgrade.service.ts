@@ -519,6 +519,7 @@ export class AccountUpgradeService {
     for (const capability of [
       'service.workspace.access',
       'service.profile.manage',
+      'service.listing.manage',
       'service.assignment.accept',
       'service.job.update',
     ]) {
