@@ -1,10 +1,11 @@
 import Image from 'next/image';
 import {
   ArrowLeft, BadgeCheck, BadgePercent, Building2, CheckCircle2, ChevronLeft,
-  Clock3, Headphones, Heart, Leaf, MapPin, PackageCheck, ShieldCheck,
+  Clock3, Headphones, Leaf, MapPin, PackageCheck, ShieldCheck,
   ShoppingBasket, Sprout, Store, Truck, Users, WalletCards, Wheat, Zap,
 } from 'lucide-react';
 import SiteHeader from '@/components/site-header';
+import { catalogProductHref, catalogProductImage, readCatalogProducts } from '@/lib/catalog';
 
 const categories = [
   { title: 'میوه و سبزیجات', detail: 'تازه و روزانه', icon: Leaf, tone: 'green' },
@@ -13,14 +14,6 @@ const categories = [
   { title: 'لبنیات', detail: 'شیر و فرآورده‌ها', icon: PackageCheck, tone: 'blue' },
   { title: 'حبوبات و غلات', detail: 'محصولات دانه‌ای', icon: Wheat, tone: 'gold' },
   { title: 'خانه و آشپزخانه', detail: 'ملزومات روزمره', icon: Store, tone: 'purple' },
-];
-
-const products = [
-  { name: 'موز تازه درجه‌یک', detail: 'محصول منتخب بازار دهات', image: '/images/bananas.jpg', badge: 'پیشنهاد ویژه', tone: 'pink' },
-  { name: 'شیر پرچرب یک لیتری', detail: 'لبنیات و فرآورده‌های تازه', image: '/images/milk.jpg', badge: 'محبوب', tone: 'green' },
-  { name: 'ناگت مرغ ۳۰۰ گرمی', detail: 'محصولات پروتئینی', image: '/images/chicken-nuggets.jpg', badge: 'منتخب', tone: 'pink' },
-  { name: 'سفره یکبار مصرف', detail: 'کالاهای مصرفی خانه', image: '/images/tablecloth.jpg', badge: 'پیشنهاد روز', tone: 'green' },
-  { name: 'سبزی خشک معطر', detail: 'محصولات خشک و بسته‌بندی', image: '/images/herbs.jpg', badge: 'ویژه دهات', tone: 'pink' },
 ];
 
 const sideDeals = [
@@ -41,8 +34,10 @@ function PortalCard({ title, description, href, icon: Icon, tone, action }: {
   </article>;
 }
 
-export default function HomePage() {
+export default async function HomePage() {
   const customerUrl = '/login';
+  let featuredProducts: Awaited<ReturnType<typeof readCatalogProducts>>['items'] = [];
+  try { featuredProducts = (await readCatalogProducts({ page: 1, limit: 5, sort: 'newest' })).items; } catch { featuredProducts = []; }
   const businessUrl = process.env.NEXT_PUBLIC_BUSINESS_PANEL_URL || '';
   const serviceUrl = process.env.NEXT_PUBLIC_SERVICE_PANEL_URL || '';
 
@@ -57,7 +52,7 @@ export default function HomePage() {
             <h1>دهات، بازار آنلاین<br/><em>محصولات کشاورزی و سوپرمارکتی</em></h1>
             <p>خرید آسان و سریع محصولات تازه، مواد غذایی و کالاهای موردنیاز خانه؛ با دسترسی به تولیدکنندگان و کسب‌وکارهای معتبر در یک مسیر یکپارچه.</p>
             <div className="hero-actions">
-              <a className="button button-primary" href="#entry-paths"><ShoppingBasket size={18}/> خرید و مشاهده محصولات <ChevronLeft size={17}/></a>
+              <a className="button button-primary" href="/products"><ShoppingBasket size={18}/> خرید و مشاهده محصولات <ChevronLeft size={17}/></a>
               <a className="button button-outline" href="#categories">مشاهده همه دسته‌بندی‌ها <ArrowLeft size={16}/></a>
             </div>
             <div className="hero-meta"><span><ShieldCheck size={16}/> مسیر خرید شفاف</span><span><Truck size={16}/> پیگیری خدمات و ارسال</span></div>
@@ -106,21 +101,20 @@ export default function HomePage() {
       </section>
 
       <section className="container section-block" id="categories">
-        <div className="section-title"><div><small>دسته‌بندی کالاها</small><h2>از هر آنچه نیاز دارید، یک مسیر ساده‌تر</h2><p>گروه‌های اصلی بازار دهات را مرور کنید.</p></div><a href="#entry-paths">مشاهده همه <ArrowLeft size={16}/></a></div>
-        <div className="category-grid">{categories.map(({title,detail,icon:Icon,tone}) => <a className="category-card" href="#entry-paths" key={title}>
+        <div className="section-title"><div><small>دسته‌بندی کالاها</small><h2>از هر آنچه نیاز دارید، یک مسیر ساده‌تر</h2><p>گروه‌های اصلی بازار دهات را مرور کنید.</p></div><a href="/products">مشاهده همه <ArrowLeft size={16}/></a></div>
+        <div className="category-grid">{categories.map(({title,detail,icon:Icon,tone}) => <a className="category-card" href="/products" key={title}>
           <span className={'category-icon ' + tone}><Icon size={25}/></span><div><b>{title}</b><small>{detail}</small></div><ChevronLeft size={17} className="category-arrow"/>
         </a>)}</div>
       </section>
 
       <section className="section-dark">
         <div className="container section-block" id="products">
-          <div className="section-title"><div><small><Zap size={13}/> ویترین بازار دهات</small><h2>محصولات منتخب</h2><p>نمونه‌ای از گروه کالاهایی که در بازار دهات عرضه می‌شوند.</p></div><a href="#entry-paths">ورود به بازار <ArrowLeft size={16}/></a></div>
-          <div className="product-grid">{products.map((product) => <article className="product-card" key={product.name}>
-            <span className={'product-badge ' + product.tone}>{product.badge}</span>
-            <span className="wishlist-mark"><Heart size={17}/></span>
-            <a href="#entry-paths" className="product-image"><Image src={product.image} alt={product.name} width={260} height={100}/></a>
-            <div className="product-info"><small>{product.detail}</small><h3>{product.name}</h3><div className="product-bottom"><span>قیمت و موجودی در سامانه مشتریان</span><a href="#entry-paths" aria-label={'مشاهده مسیر خرید ' + product.name}><ArrowLeft size={16}/></a></div></div>
-          </article>)}</div>
+          <div className="section-title"><div><small><Zap size={13}/> ویترین بازار دهات</small><h2>محصولات منتخب</h2><p>نمونه‌ای از گروه کالاهایی که در بازار دهات عرضه می‌شوند.</p></div><a href="/products">مشاهده همه محصولات <ArrowLeft size={16}/></a></div>
+          <div className="product-grid">{featuredProducts.map((product) => <article className="product-card" key={product._id}>
+            <span className="product-badge green">کاتالوگ دهات</span>
+            <a href={catalogProductHref(product)} className="product-image"><Image src={catalogProductImage(product)} alt={product.imageAlt || product.name} width={260} height={160} unoptimized/></a>
+            <div className="product-info"><small>{product.shortDescription || product.sku}</small><h3>{product.title || product.name}</h3><div className="product-bottom"><span>مشاهده مشخصات و جزئیات</span><a href={catalogProductHref(product)} aria-label={'مشاهده محصول ' + product.name}><ArrowLeft size={16}/></a></div></div>
+          </article>)}{featuredProducts.length === 0 && <p className="homepage-catalog-empty">محصول منتشرشده‌ای در کاتالوگ دهات برای نمایش وجود ندارد.</p>}</div>
         </div>
       </section>
 
