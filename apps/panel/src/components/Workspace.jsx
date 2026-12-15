@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldCheck, Truck } from 'lucide-react';
+import { ArrowLeft, BriefcaseBusiness, ClipboardList, LogOut, Plus, RefreshCw, ShieldAlert, ShieldCheck, Truck } from 'lucide-react';
 import { api, coreApi } from '../lib/api';
+import { startCoreMemberLogin } from '../lib/sso';
 const emptyProfile = { displayName: '', providerKind: 'person', providerCategory: 'general', qualificationData: '{}', credentials: '[]', organizationId: '', serviceTypes: '', skills: '', biography: '', provinceCode: '', cityCode: '', latitude: '', longitude: '', radiusKm: 50, capacity: 1 };
 
 export default function Workspace({ token, onLogout }) {
@@ -14,12 +15,22 @@ export default function Workspace({ token, onLogout }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
   const [quoteDrafts, setQuoteDrafts] = useState({});
 
   const load = useCallback(async () => {
-    setBusy(true); setError('');
+    setBusy(true); setError(''); setAccessDenied(false); setSessionExpired(false);
+    let serviceAccessConfirmed = false;
     try {
-      const [profileData, assignmentData, listingData, organizationData] = await Promise.all([api('/providers/me', { token }), api('/assignments', { token }), api('/providers/me/listings', { token }), coreApi('/identity/member/organizations', token)]);
+      // Check workspace entitlement first; 403 means missing permission, not an SSO failure.
+      const profileData = await api('/providers/me', { token });
+      serviceAccessConfirmed = true;
+      const [assignmentData, listingData, organizationData] = await Promise.all([
+        api('/assignments', { token }),
+        api('/providers/me/listings', { token }),
+        coreApi('/identity/member/organizations', token),
+      ]);
       setProfiles(Array.isArray(profileData) ? profileData : []);
       setAssignments(Array.isArray(assignmentData) ? assignmentData : []);
       setListings(Array.isArray(listingData) ? listingData : []);
@@ -29,8 +40,17 @@ export default function Workspace({ token, onLogout }) {
         setSelectedProfile(first);
         setProfileForm({ displayName: first.displayName ?? '', providerKind: first.providerKind ?? 'person', providerCategory: first.providerCategory ?? 'general', qualificationData: JSON.stringify(first.qualificationData ?? {}, null, 2), credentials: JSON.stringify(first.credentials ?? [], null, 2), organizationId: first.organizationId ?? '', serviceTypes: (first.serviceTypes ?? []).join(', '), skills: (first.skills ?? []).join(', '), biography: first.biography ?? '', provinceCode: first.serviceAreas?.[0]?.provinceCode ?? '', cityCode: first.serviceAreas?.[0]?.cityCode ?? '', capacity: first.capacity ?? 1 });
       }
-    } catch (reason) { setError(reason.message); }
-    finally { setBusy(false); }
+    } catch (reason) {
+      if (reason.status === 401) {
+        setSessionExpired(true);
+        setError('نشست ورود شما معتبر نیست یا منقضی شده است. برای ورود مجدد، دکمه زیر را انتخاب کنید.');
+      } else if (reason.status === 403 && !serviceAccessConfirmed) {
+        setAccessDenied(true);
+        setError('حساب شما وارد شده است، اما مجوز ورود به فضای کاری سرویس‌دهندگان هنوز فعال نیست.');
+      } else {
+        setError(reason.message || 'دریافت اطلاعات فضای کاری ناموفق بود.');
+      }
+    } finally { setBusy(false); }
   }, [token]);
   useEffect(() => { load(); }, [load]);
 
@@ -92,6 +112,40 @@ export default function Workspace({ token, onLogout }) {
       setMessage('وضعیت مأموریت به‌روزرسانی شد.'); await load();
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
+  }
+
+  async function reauthenticate() {
+    setError('');
+    try { await startCoreMemberLogin(); }
+    catch (reason) { setError(reason.message || 'شروع ورود مجدد ناموفق بود.'); }
+  }
+
+  if (accessDenied) {
+    return <main className="login-page"><section className="login-card access-denied-card">
+      <div className="brand"><span className="brand-icon"><ShieldAlert size={22}/></span><div><strong>دهات</strong><small>فضای کاری ارائه‌دهندگان خدمات</small></div></div>
+      <span className="eyebrow">SERVICE ACCESS</span>
+      <h1>مجوز سرویس‌دهندگان برای این حساب فعال نیست</h1>
+      <p className="muted">ورود به حساب مرکزی با موفقیت انجام شده است؛ اما این حساب هنوز مجوز ورود به فضای کاری سرویس‌دهندگان را ندارد.</p>
+      <div className="login-hint"><ShieldCheck size={18}/><span>برای دریافت دسترسی، از حساب مشتری درخواست «ارائه خدمات تخصصی» را ثبت کنید. پس از بررسی و تأیید مدیریت، مجوز فعال می‌شود.</span></div>
+      <div className="access-denied-actions">
+        <a className="primary full" href="/account">ثبت درخواست مجوز سرویس‌دهندگی <ArrowLeft size={17}/></a>
+        <a className="secondary full" href="/workspace">بازگشت به فضای کاری دهات</a>
+        <button className="ghost full" onClick={onLogout}><LogOut size={16}/> خروج از حساب</button>
+      </div>
+    </section></main>;
+  }
+
+  if (sessionExpired) {
+    return <main className="login-page"><section className="login-card access-denied-card">
+      <div className="brand"><span className="brand-icon"><ShieldAlert size={22}/></span><div><strong>دهات</strong><small>فضای کاری ارائه‌دهندگان خدمات</small></div></div>
+      <span className="eyebrow">SESSION EXPIRED</span>
+      <h1>نشست ورود نیاز به تمدید دارد</h1>
+      <p className="muted">{error || 'نشست مرکزی معتبر نیست یا منقضی شده است.'}</p>
+      <div className="access-denied-actions">
+        <button className="primary full" onClick={reauthenticate}>ورود مجدد با حساب دهات <ArrowLeft size={17}/></button>
+        <button className="ghost full" onClick={onLogout}><LogOut size={16}/> خروج از حساب</button>
+      </div>
+    </section></main>;
   }
 
   return <main className="workspace">
