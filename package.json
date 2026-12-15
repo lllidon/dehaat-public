@@ -19,7 +19,8 @@
     "seed:geography": "node scripts/seed-geography.mjs",
     "seed:core": "node scripts/seed-core-and-migrate.mjs",
     "seed:catalog-units": "node scripts/seed-catalog-units.mjs",
-    "backfill:producer-service-access": "node scripts/backfill-producer-service-access.mjs"
+    "backfill:producer-service-access": "node scripts/backfill-producer-service-access.mjs",
+    "backfill:service-role-workspaces": "node scripts/backfill-service-role-workspaces.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.11",
