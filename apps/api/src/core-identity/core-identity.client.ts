@@ -57,6 +57,30 @@ export class CoreIdentityClient {
     return payload.allowed === true;
   }
 
+  async getProducerAuthorization(subjectId: string, organizationId: string): Promise<{
+    isProducer: boolean; approved: boolean; productCategoryCodes: string[];
+  }> {
+    let response: Response;
+    const url = this.baseUrl + '/integration/account-upgrades/producer-authorization/' +
+      encodeURIComponent(organizationId) + '?memberId=' + encodeURIComponent(subjectId);
+    try {
+      response = await fetch(url, {
+        headers: { 'x-core-integration-key': this.integrationKey },
+        signal: AbortSignal.timeout(6000),
+        cache: 'no-store',
+      });
+    } catch { throw new ServiceUnavailableException('دریافت مجوز تولیدکنندگی از هسته مرکزی ناموفق بود.'); }
+    const payload = await response.json().catch(() => ({})) as any;
+    if (!response.ok) throw new ServiceUnavailableException('بررسی دسته‌بندی‌های مجاز تولیدکننده ناموفق بود.');
+    return {
+      isProducer: payload.isProducer === true,
+      approved: payload.approved === true,
+      productCategoryCodes: Array.isArray(payload.productCategoryCodes)
+        ? payload.productCategoryCodes.map((code: unknown) => String(code).toUpperCase())
+        : [],
+    };
+  }
+
   async assertCapability(subjectId: string, capability: string, organizationId?: string): Promise<void> {
     if (!await this.hasCapability(subjectId, capability, organizationId)) {
       throw new ForbiddenException('برای این عملیات مجوز خدماتی معتبر ندارید.');
