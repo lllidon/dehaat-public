@@ -56,3 +56,7 @@ export class ProducerPriceBatchRecord {
 }
 export const ProducerPriceBatchSchema = SchemaFactory.createForClass(ProducerPriceBatchRecord);
 ProducerPriceBatchSchema.index({ organizationId: 1, createdAt: -1 }, { name: 'producer_price_batch_history' });
+ProducerPriceBatchSchema.index(
+  { subjectId: 1, organizationId: 1 },
+  { unique: true, partialFilterExpression: { status: 'pending' }, name: 'uniq_pending_producer_price_batch' },
+);
