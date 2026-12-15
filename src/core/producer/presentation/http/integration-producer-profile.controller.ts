@@ -18,6 +18,12 @@ class IntegrationProducerSubmitDto {
 export class IntegrationProducerProfileController {
   constructor(private readonly profiles: ProducerProfileService) {}
 
+  @Get(':organizationId/authorization')
+  authorization(@Param('organizationId') organizationId: string, @Query('subjectId') subjectId: string) {
+    if (!subjectId || !/^[a-f\d]{24}$/i.test(subjectId)) throw new BadRequestException('شناسه عضو معتبر نیست.');
+    return this.profiles.getAuthorizationForIntegration(organizationId, subjectId);
+  }
+
   @Get(':organizationId')
   get(@Param('organizationId') organizationId: string, @Query('subjectId') subjectId: string) {
     if (!subjectId || !/^[a-f\d]{24}$/i.test(subjectId)) throw new BadRequestException('شناسه عضو معتبر نیست.');

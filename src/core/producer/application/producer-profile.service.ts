@@ -22,7 +22,8 @@ export class ProducerProfileService {
       this.memberships.findOne({ organizationId, userId: member.sub, status: MembershipStatus.ACTIVE, roles: { $in: [OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN, OrganizationMemberRole.MANAGER] } }).lean().exec(),
     ]);
     if (!organization) throw new NotFoundException('سازمان تولیدکننده پیدا نشد.');
-    if (!membership) throw new ForbiddenException('فقط مالک یا مدیر سازمان تولیدکننده می‌تواند پروفایل را مدیریت کند.');
+    const isOwner = String(organization.ownerUserId) === String(member.sub);
+    if (!isOwner && !membership) throw new ForbiddenException('فقط مالک یا مدیر سازمان تولیدکننده می‌تواند پروفایل را مدیریت کند.');
     return organization;
   }
 
@@ -33,6 +34,23 @@ export class ProducerProfileService {
 
   async getForIntegration(organizationId: string, subjectId: string) {
     return this.get(organizationId, { sub: subjectId } as MemberPrincipal);
+  }
+
+  async getAuthorizationForIntegration(organizationId: string, subjectId: string) {
+    const organization = await this.assertManager(organizationId, { sub: subjectId } as MemberPrincipal);
+    if (organization.status !== OrganizationStatus.APPROVED) {
+      throw new ForbiddenException('ابتدا باید هویت سازمان تولیدکننده تأیید شود.');
+    }
+    const profile = await this.profiles.findOne({ organizationId }).lean().exec();
+    const productCategoryCodes = Array.isArray(profile?.productCategoryCodes)
+      ? [...new Set(profile.productCategoryCodes.map(code => String(code).trim().toUpperCase()).filter(Boolean))]
+      : [];
+    return {
+      isProducer: true,
+      approved: profile?.status === 'approved' && productCategoryCodes.length > 0,
+      profileStatus: profile?.status ?? 'missing',
+      productCategoryCodes,
+    };
   }
 
   async saveForIntegration(organizationId: string, subjectId: string, input: UpdateProducerProfileDto) {
