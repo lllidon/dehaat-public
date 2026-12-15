@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { AlertCircle, Download, Eye, MapPin, Pencil, Plus, RefreshCw, Search, ShieldCheck, Trash2, Users, X, Star } from 'lucide-react';
+import { AlertCircle, Download, Eye, MapPin, Pencil, Plus, RefreshCw, Search, Trash2, Users, X, Star } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 import AddressMapPicker, { type GeoPoint } from './AddressMapPicker';
@@ -256,7 +256,7 @@ export default function CustomerManagement({ session, language }: { session: Aut
 
   const rows = page.items;
   const exportCsv = () => {
-    const columns = ['firstName','lastName','mobile','nationalId','email','organization','province','city','status','createdAt'];
+    const columns = ['firstName','lastName','mobile','nationalId','email','organization','nature','isCollaborator','collaboratorOrganizationName','province','city','address','status','createdAt'];
     const csv = [columns.join(','), ...rows.map(customer => columns.map(key => JSON.stringify(String((customer as any)[key] ?? ''))).join(','))].join('\n');
     const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'dehaat-customers.csv'; anchor.click(); URL.revokeObjectURL(url);
