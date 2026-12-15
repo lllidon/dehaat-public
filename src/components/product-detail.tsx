@@ -390,7 +390,7 @@ export default function ProductDetailView({
           </section>
         )}
 
-        {tab === 'sellers' && <SellerOffersPanel productId={product._id}/ >}
+        {tab === 'sellers' && <SellerOffersPanel productId={product._id} />}
 
         {tab === 'specifications' && (
           <section className="store-detail-panel">
