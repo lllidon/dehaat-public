@@ -17,7 +17,10 @@ export class ProducerOfferService {
 
   private async assertProducer(subjectId: string, organizationId: string) {
     if (!Types.ObjectId.isValid(organizationId)) throw new BadRequestException('شناسه سازمان تولیدکننده معتبر نیست.');
-    await this.identity.assertCapability(subjectId, 'service.producer.access', organizationId);
+    // Producer workspace entitlement is granted globally. Organization membership,
+    // organization type/status and approved product categories are validated separately
+    // by Core's producer-authorization endpoint below.
+    await this.identity.assertCapability(subjectId, 'service.producer.access');
     const authorization = await this.identity.getProducerAuthorization(subjectId, organizationId);
     if (!authorization.isProducer || !authorization.approved || !authorization.productCategoryCodes.length) {
       throw new ForbiddenException('مجوز تولیدکنندگی یا دسته‌بندی مجاز برای این سازمان فعال نیست.');
