@@ -176,7 +176,7 @@ export default function StoreCartPage() {
                 </label>
                 <div className="dehaat-cart-zero-notice">
                   <CheckCircle2 size={17}/>
-                  <span>قیمت کالاها و هزینه حمل در این نسخه موقتاً صفر است و پس از تکمیل قیمت‌گذاری و لجستیک محاسبه خواهد شد.</span>
+                  <span>قیمت نهایی پس از استعلام از عرضه‌کننده و محاسبه هزینه ارسال مشخص می‌شود.</span>
                 </div>
                 {syncError && <p className="dehaat-cart-submit-hint" role="alert">خطا در همگام‌سازی سبد: {syncError}</p>}
                 {!authenticated ? (
