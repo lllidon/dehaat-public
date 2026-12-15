@@ -24,6 +24,12 @@ import { CreateServiceListingDto, ReviewProviderProfileDto, UpdateProviderProfil
 export class MemberProviderController {
   constructor(private readonly providers: ProviderService) {}
 
+  @Get('producer-authorization/:organizationId')
+  @ApiOperation({ summary: 'Get the approved producer category codes for one organization.' })
+  producerAuthorization(@Req() request: ServiceMemberRequest, @Param('organizationId') organizationId: string) {
+    return this.providers.getProducerAuthorization(request.member, organizationId);
+  }
+
   @Get('access')
   @ApiOperation({ summary: 'Get role-specific workspace access for the current member.' })
   @ApiOkResponse({ description: 'Active workspace roles and service permissions returned.' })
