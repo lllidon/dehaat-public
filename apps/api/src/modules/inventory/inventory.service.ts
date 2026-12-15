@@ -192,7 +192,13 @@ export class InventoryService {
       return disableOffer('عرضه محصول در بازارگاه غیرفعال شد.');
     }
 
-    const retailPrice = (product.prices ?? []).find((price: any) => price.tierCode === 'retail');
+    const now = Date.now();
+    const retailPrice = (product.prices ?? []).filter((price: any) => price.tierCode === 'retail' &&
+      !price.customerId && !price.warehouseId && Number(price.minQuantity ?? 0) <= 1 &&
+      (price.maxQuantity == null || Number(price.maxQuantity) >= 1) &&
+      (!price.effectiveFrom || new Date(price.effectiveFrom).getTime() <= now) &&
+      (!price.effectiveTo || new Date(price.effectiveTo).getTime() > now))
+      .sort((a: any, b: any) => Number(b.priority ?? 0) - Number(a.priority ?? 0) || Number(b.minQuantity ?? 0) - Number(a.minQuantity ?? 0))[0];
     if (!retailPrice || !Number.isSafeInteger(Number(retailPrice.amountMinor)) || Number(retailPrice.amountMinor) <= 0) {
       return disableOffer('برای انتشار در بازارگاه باید قیمت خرده‌فروشی مثبت تعریف شود.');
     }
