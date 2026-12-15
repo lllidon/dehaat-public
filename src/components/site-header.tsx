@@ -306,11 +306,11 @@ export default function SiteHeader() {
         <a href="/products" className={pathname.startsWith('/products') ? 'active' : ''} aria-current={pathname.startsWith('/products') ? 'page' : undefined}>
           <Grid2X2 size={21}/><span>دسته‌بندی</span>
         </a>
-        <a href={accountSession ? '/account' : '/login'} className={pathname.startsWith('/account') || pathname.startsWith('/login') ? 'active' : ''} aria-current={pathname.startsWith('/account') || pathname.startsWith('/login') ? 'page' : undefined}>
-          <CircleUserRound size={21}/><span>پروفایل</span>
-        </a>
         <a href="/cart" className={pathname.startsWith('/cart') ? 'active' : ''} aria-current={pathname.startsWith('/cart') ? 'page' : undefined}>
           <span className="mobile-bottom-cart-icon"><ShoppingCart size={21}/>{count > 0 && <i>{formatCount(count)}</i>}</span><span>سبد خرید</span>
+        </a>
+        <a href={accountSession ? '/account' : '/login'} className={pathname.startsWith('/account') || pathname.startsWith('/login') ? 'active' : ''} aria-current={pathname.startsWith('/account') || pathname.startsWith('/login') ? 'page' : undefined}>
+          <CircleUserRound size={21}/><span>پروفایل</span>
         </a>
       </nav>
     </header>
