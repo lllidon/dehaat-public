@@ -129,6 +129,7 @@ export default function Workspace({ token, onLogout }) {
       <div className="login-hint"><ShieldCheck size={18}/><span>برای دریافت دسترسی، از حساب مشتری درخواست «ارائه خدمات تخصصی» را ثبت کنید. پس از بررسی و تأیید مدیریت، مجوز فعال می‌شود. اگر درخواست شما قبلاً تأیید شده است، از مدیریت بخواهید مجوزهای فضای کاری سرویس‌دهندگان را بررسی کند.</span></div>
       <div className="access-denied-actions">
         <a className="primary full" href="/account">ثبت درخواست مجوز سرویس‌دهندگی <ArrowLeft size={17}/></a>
+        <button className="secondary full" onClick={load}>بررسی مجدد دسترسی</button>
         <a className="secondary full" href="/workspace">بازگشت به فضای کاری دهات</a>
         <button className="ghost full" onClick={onLogout}><LogOut size={16}/> خروج از حساب</button>
       </div>
