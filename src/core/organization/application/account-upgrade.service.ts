@@ -238,9 +238,23 @@ export class AccountUpgradeService {
     if (!Types.ObjectId.isValid(memberId) || !Types.ObjectId.isValid(organizationId)) {
       throw new BadRequestException('شناسه عضو یا سازمان تولیدکننده معتبر نیست.');
     }
+    const memberObjectId = new Types.ObjectId(memberId);
+    const organizationObjectId = new Types.ObjectId(organizationId);
+    const [membership, organization] = await Promise.all([
+      this.memberships.findOne({
+        userId: memberObjectId, organizationId: organizationObjectId,
+        status: MembershipStatus.ACTIVE,
+        roles: { $in: [OrganizationMemberRole.OWNER, OrganizationMemberRole.ADMIN, OrganizationMemberRole.MANAGER] },
+      }).lean().exec(),
+      this.organizations.findOne({
+        _id: organizationObjectId, type: OrganizationType.PRODUCER,
+        status: OrganizationStatus.APPROVED, archivedAt: null,
+      }).lean().exec(),
+    ]);
+    if (!membership || !organization) throw new ForbiddenException('عضویت فعال در سازمان تولیدکننده برای دریافت دسته‌بندی‌های مجاز الزامی است.');
     const filter = {
-      memberId: new Types.ObjectId(memberId),
-      organizationId: new Types.ObjectId(organizationId),
+      memberId: memberObjectId,
+      organizationId: organizationObjectId,
       requestedRoles: 'producer',
     };
     const [hasProducerRequest, approvedRequest] = await Promise.all([
