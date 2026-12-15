@@ -514,14 +514,14 @@ export class CoreIntegrationService {
   }
 
   async getProducerAuthorization(subjectId: string, organizationId: string): Promise<{
-    isProducer: boolean; approved: boolean; productCategoryCodes: string[];
+    isProducer: boolean; approved: boolean; profileStatus: string; productCategoryCodes: string[];
     productCategories: Array<{ code: string; name: string }>;
   }> {
-    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
+    const baseUrl = this.config.get<string>('CORE_API_URL')?.replace(/\\/+$/, '');
     const integrationKey = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
-    if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال مجوز تولیدکننده به هسته مرکزی پیکربندی نشده است.');
-    const url = baseUrl + '/integration/account-upgrades/producer-authorization/' +
-      encodeURIComponent(organizationId) + '?memberId=' + encodeURIComponent(subjectId);
+    if (!baseUrl || !integrationKey) throw new ServiceUnavailableException('اتصال پروفایل تولیدکننده به هسته مرکزی پیکربندی نشده است.');
+    const url = baseUrl + '/integration/producer-profiles/' + encodeURIComponent(organizationId) +
+      '/authorization?subjectId=' + encodeURIComponent(subjectId);
     let response: Response;
     try {
       response = await fetch(url, {
@@ -529,18 +529,20 @@ export class CoreIntegrationService {
         signal: AbortSignal.timeout(7000),
         cache: 'no-store',
       });
-    } catch { throw new ServiceUnavailableException('دریافت دسته‌بندی‌های مجاز تولیدکننده از هسته مرکزی ناموفق بود.'); }
+    } catch { throw new ServiceUnavailableException('دریافت وضعیت پرونده تولیدکننده از هسته مرکزی ناموفق بود.'); }
     const payload = await response.json().catch(() => ({})) as any;
-    if (response.status === 400) throw new BadRequestException(typeof payload.message === 'string' ? payload.message : 'درخواست بررسی مجوز تولیدکننده معتبر نیست.');
-    if (response.status === 401 || response.status === 403) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'دسترسی به اطلاعات مجوز تولیدکننده مجاز نیست.');
-    if (!response.ok) throw new ServiceUnavailableException('دریافت مجوز تولیدکننده از هسته مرکزی ناموفق بود.');
+    if (response.status === 400) throw new BadRequestException(typeof payload.message === 'string' ? payload.message : 'شناسه سازمان یا عضو معتبر نیست.');
+    if (response.status === 401 || response.status === 403) throw new ForbiddenException(typeof payload.message === 'string' ? payload.message : 'دسترسی به پرونده تولیدکننده مجاز نیست.');
+    if (!response.ok) throw new ServiceUnavailableException('بررسی پرونده تولیدکننده در هسته مرکزی ناموفق بود.');
+    const codes = Array.isArray(payload.productCategoryCodes)
+      ? payload.productCategoryCodes.map((code: unknown) => String(code).toUpperCase())
+      : [];
     return {
       isProducer: payload.isProducer === true,
       approved: payload.approved === true,
-      productCategoryCodes: Array.isArray(payload.productCategoryCodes) ? payload.productCategoryCodes.map((code: unknown) => String(code).toUpperCase()) : [],
-      productCategories: Array.isArray(payload.productCategories)
-        ? payload.productCategories.map((item: any) => ({ code: String(item.code ?? ''), name: String(item.name ?? item.code ?? '') }))
-        : [],
+      profileStatus: String(payload.profileStatus ?? 'missing'),
+      productCategoryCodes: codes,
+      productCategories: codes.map(code => ({ code, name: code })),
     };
   }
 
