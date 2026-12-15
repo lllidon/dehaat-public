@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import { tenantModel } from '../../common/tenant-model';
@@ -508,9 +508,11 @@ export class InventoryService {
 
   async listBalances(request: TenantRequest, warehouseId?: string, productId?: string) {
     const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
-    const filter = {
+    const allowedProductIds = await this.getProducerAllowedProductIds(request);
+    const filter: any = {
       ...(warehouseId && { warehouseId }),
       ...(productId && { productId }),
+      ...(allowedProductIds ? { productId: { $in: [...allowedProductIds], ...(productId ? { $eq: productId } : {}) } } : {}),
     };
     const rows = await balances.find(filter).sort({ warehouseId: 1, productId: 1 }).lean().exec();
     return rows.map((row: any) => ({ ...row, reservedQuantityBase: Number(row.reservedQuantityBase ?? 0), availableQuantityBase: this.roundQuantity(Number(row.quantityBase ?? 0) - Number(row.reservedQuantityBase ?? 0)) }));
@@ -520,9 +522,11 @@ export class InventoryService {
     const movements = tenantModel<any>(request.tenantConnection, 'InventoryMovement', InventoryMovementSchema, 'inventory_movements');
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
-    const filter = {
+    const allowedProductIds = await this.getProducerAllowedProductIds(request);
+    const filter: any = {
       ...(productId && { productId }),
       ...(warehouseId && { warehouseId }),
+      ...(allowedProductIds ? { productId: { $in: [...allowedProductIds], ...(productId ? { $eq: productId } : {}) } } : {}),
     };
     const [items, total] = await Promise.all([
       movements.find(filter).sort({ createdAt: -1, _id: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean().exec(),
@@ -794,7 +798,52 @@ export class InventoryService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, isActive: true, archivedAt: null }).lean().exec();
     if (!product) throw new NotFoundException('محصول فعال پیدا نشد.');
+    await this.assertProducerProductAccess(request, product);
     return product;
+  }
+
+  private async getProducerAllowedCoreCategoryIds(request: TenantRequest): Promise<Set<string> | null> {
+    const actor = request.actor;
+    if (actor.authMethod !== 'sso' || !actor.coreMemberId || !actor.coreOrganizationId) return null;
+    const authorization = await this.core.getProducerAuthorization(actor.coreMemberId, actor.coreOrganizationId);
+    if (!authorization.isProducer) return null;
+    if (!authorization.approved || !authorization.productCategoryCodes.length) {
+      throw new ForbiddenException('مجوز تولیدکنندگی یا دسته‌بندی‌های مجاز این سازمان تأیید نشده است.');
+    }
+    const firstPage = await this.core.listCoreCatalog('categories', 1, 100) as any;
+    const categories = [...(Array.isArray(firstPage?.items) ? firstPage.items : [])];
+    const pageCount = Math.ceil(Number(firstPage?.total ?? categories.length) / 100);
+    for (let page = 2; page <= pageCount; page++) {
+      const result = await this.core.listCoreCatalog('categories', page, 100) as any;
+      if (Array.isArray(result?.items)) categories.push(...result.items);
+    }
+    const allowedCodes = new Set(authorization.productCategoryCodes.map(code => String(code).toUpperCase()));
+    const roots = new Set(categories.filter((item: any) => allowedCodes.has(String(item.code ?? '').toUpperCase())).map((item: any) => String(item._id)));
+    if (!roots.size) throw new ForbiddenException('دسته‌بندی‌های تأییدشده در کاتالوگ مرکزی پیدا نشدند.');
+    return new Set(categories.filter((item: any) => roots.has(String(item._id)) ||
+      (item.ancestorIds ?? []).some((id: unknown) => roots.has(String(id)))).map((item: any) => String(item._id)));
+  }
+
+  private async getProducerAllowedProductIds(request: TenantRequest): Promise<Set<string> | null> {
+    const allowedCoreIds = await this.getProducerAllowedCoreCategoryIds(request);
+    if (!allowedCoreIds) return null;
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
+    const localCategories = await categories.find({ source: 'core', coreId: { $in: [...allowedCoreIds] }, archivedAt: null }).select('_id').lean().exec();
+    if (!localCategories.length) return new Set();
+    const rows = await products.find({ categoryId: { $in: localCategories.map((item: any) => item._id) }, archivedAt: null })
+      .select('_id').lean().exec();
+    return new Set(rows.map((item: any) => String(item._id)));
+  }
+
+  private async assertProducerProductAccess(request: TenantRequest, product: any) {
+    const allowedCoreIds = await this.getProducerAllowedCoreCategoryIds(request);
+    if (!allowedCoreIds) return;
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const category = await categories.findById(product.categoryId).lean().exec();
+    if (!category || category.source !== 'core' || !category.coreId || !allowedCoreIds.has(String(category.coreId))) {
+      throw new ForbiddenException('مدیریت موجودی فقط برای محصولات دسته‌بندی‌شده در مجوز تولیدکننده مجاز است.');
+    }
   }
 
   private async getWarehouse(request: TenantRequest, id: string) {
