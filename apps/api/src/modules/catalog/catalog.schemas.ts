@@ -5,7 +5,7 @@ export const BusinessCategorySchema = new Schema({
   coreId: { type: String },
   name: { type: String, required: true, trim: true, maxlength: 160 },
   slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
-  code: { type: String, trim: true, match: /^\d{2}$/ },
+  code: { type: String, trim: true, uppercase: true, match: /^[A-Z]\d{2}$/ },
   parentId: { type: Schema.Types.ObjectId, ref: 'BusinessCategory', default: null },
   level: { type: Number, required: true, min: 1, max: 3 },
   imageUrl: { type: String, trim: true, maxlength: 2048 },
