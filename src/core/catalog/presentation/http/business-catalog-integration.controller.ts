@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { ApiTags } from '@nestjs/swagger';
 import { isObjectIdOrHexString, Model } from 'mongoose';
 import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-integration.guard';
+import { ProductKind } from '../../domain/catalog.enums';
 import { BrandRecord, CategoryRecord, ProductRecord } from '../../infrastructure/persistence/catalog.schema';
 
 type BusinessCatalogCollection = 'products' | 'categories' | 'brands';
@@ -25,31 +26,78 @@ export class BusinessCatalogIntegrationController {
     @Query('page') pageValue = '1',
     @Query('limit') limitValue = '25',
     @Query('search') search?: string,
+    @Query('publishedOnly') publishedOnlyValue = 'false',
+    @Query('categoryId') categoryId?: string,
+    @Query('categoryIds') categoryIdsValue?: string,
+    @Query('brandId') brandId?: string,
+    @Query('unitCode') unitCode?: string,
+    @Query('sort') sortValue = 'name',
   ) {
     const model = this.resolveModel(collection);
     const page = Math.max(1, Number(pageValue) || 1);
     const limit = Math.min(100, Math.max(1, Number(limitValue) || 25));
-    const filter: Record<string, unknown> = { isActive: true };
+    const filter: Record<string, any> = { isActive: true };
     if (collection !== 'brands') filter.archivedAt = null;
 
+    if (collection === 'products' && publishedOnlyValue === 'true') {
+      filter.isPublished = true;
+      filter.kind = ProductKind.MASTER;
+    }
+    if (collection === 'products' && categoryId) {
+      if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('شناسه دسته‌بندی معتبر نیست.');
+      filter.categoryId = categoryId;
+    }
+    if (collection === 'products' && categoryIdsValue?.trim()) {
+      const ids = [...new Set(categoryIdsValue.split(',').map((value) => value.trim()).filter(Boolean))];
+      if (ids.some((id) => !isObjectIdOrHexString(id))) throw new BadRequestException('شناسه یکی از دسته‌بندی‌ها معتبر نیست.');
+      if (ids.length) filter.categoryId = { $in: ids };
+    }
+    if (collection === 'products' && brandId) {
+      if (!isObjectIdOrHexString(brandId)) throw new BadRequestException('شناسه برند معتبر نیست.');
+      filter.brandId = brandId;
+    }
+
+    const clauses: Record<string, unknown>[] = [];
     if (search?.trim()) {
       const pattern = new RegExp(escapeRegex(search.trim()), 'iu');
-      filter.$or = collection === 'products'
+      clauses.push({ $or: collection === 'products'
         ? [{ name: pattern }, { title: pattern }, { sku: pattern }, { barcode: pattern }]
-        : collection === 'categories'
-          ? [{ name: pattern }, { code: pattern }, { slug: pattern }]
-          : [{ name: pattern }, { code: pattern }, { slug: pattern }];
+        : [{ name: pattern }, { code: pattern }, { slug: pattern }] });
     }
+    if (collection === 'products' && unitCode?.trim()) {
+      clauses.push({ $or: [{ baseUnitCode: unitCode.trim() }, { alternativeUnitCodes: unitCode.trim() }] });
+    }
+    if (clauses.length) filter.$and = clauses;
 
     let query = model.find(filter);
     if (collection === 'products') {
       query = query.populate('categoryId', 'name slug code').populate('brandId', 'name slug code');
     }
+    const sort: Record<string, 1 | -1> = sortValue === 'newest' ? { updatedAt: -1, _id: 1 } : { sortOrder: 1, name: 1, _id: 1 };
     const [items, total] = await Promise.all([
-      query.sort({ name: 1, _id: 1 }).skip((page - 1) * limit).limit(limit).lean().exec(),
+      query.sort(sort).skip((page - 1) * limit).limit(limit).lean().exec(),
       model.countDocuments(filter).exec(),
     ]);
     return { items, total, page, limit, pages: Math.ceil(total / limit) };
+  }
+
+  @Get(':collection/slug/:slug')
+  async getPublishedBySlug(@Param('collection') collection: string, @Param('slug') slug: string) {
+    if (collection !== 'products') throw new BadRequestException('فقط جزئیات محصول از این مسیر قابل دریافت است.');
+    const product = await this.products.findOne({
+      $or: [{ slug: slug.toLowerCase() }, { sku: slug.toUpperCase() }],
+      isActive: true,
+      isPublished: true,
+      kind: ProductKind.MASTER,
+      archivedAt: null,
+    }).populate('categoryId', 'name slug code').populate('brandId', 'name slug code').lean().exec();
+    if (!product) throw new NotFoundException('محصول منتشرشده‌ای با این شناسه پیدا نشد.');
+    const variants = await this.products.find({
+      masterProductId: product._id,
+      isActive: true,
+      archivedAt: null,
+    }).sort({ sortOrder: 1, name: 1 }).lean().exec();
+    return { ...product, variants };
   }
 
   @Get(':collection/:id')
