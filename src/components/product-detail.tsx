@@ -5,8 +5,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList,
-  Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck,
+  Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2,
 } from 'lucide-react';
+import { useStoreCart } from '@/components/store-cart-provider';
 import {
   CatalogCategory, CatalogProduct, catalogId, catalogName,
   catalogProductHref, catalogProductImage, catalogUnitName,
@@ -91,8 +92,12 @@ export default function ProductDetailView({
 }) {
   const variants = product.variants || [];
   const [variantId, setVariantId] = useState('');
+  const [unitCode, setUnitCode] = useState(product.baseUnitCode);
+  const [added, setAdded] = useState(false);
+  const { addItem } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
+  const unitOptions = [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))];
   const brand = catalogName(product.brandId);
   const categoryId = catalogId(product.categoryId);
   const title = product.title || product.name;
@@ -121,21 +126,21 @@ export default function ProductDetailView({
             {variants.length > 0 && (
               <fieldset className="store-variant-picker">
                 <legend>گزینه‌های محصول</legend>
-                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => setVariantId('')}/><span>محصول اصلی</span></label>
+                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setAdded(false); }}/><span>محصول اصلی</span></label>
                 {variants.map(variant => (
-                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => setVariantId(variant._id)}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
+                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
                 ))}
               </fieldset>
             )}
 
             <div className="store-detail-unit-box">
-              <div><Package size={18}/><span>واحد اصلی</span><strong>{catalogUnitName(selected.baseUnitCode)}</strong></div>
-              {!!selected.alternativeUnitCodes?.length && <div><Box size={18}/><span>واحدهای جایگزین</span><strong>{selected.alternativeUnitCodes.map(catalogUnitName).join('، ')}</strong></div>}
+              <label className="store-detail-unit-picker"><span><Package size={18}/> واحد خرید</span><select value={unitCode} onChange={event => { setUnitCode(event.target.value); setAdded(false); }}>{unitOptions.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}</select></label>
             </div>
 
             <div className="store-detail-actions">
-              <Link href="/login" className="store-detail-primary-action">ورود برای خرید و ثبت سفارش <ArrowLeft size={17}/></Link>
-              <span><ShieldCheck size={16}/> قیمت و موجودی بر اساس عرضه‌کننده و محل تحویل تعیین می‌شود.</span>
+              <button type="button" className="store-detail-primary-action" onClick={() => { addItem(selected, unitCode); setAdded(true); }}><ShoppingCart size={17}/> افزودن به سبد خرید</button>
+              {added && <Link className="store-detail-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد خرید <ArrowLeft size={15}/></Link>}
+              <span><ShieldCheck size={16}/> قیمت و موجودی این محصول تا تکمیل اتصال عرضه‌کنندگان موقتاً صفر است.</span>
             </div>
           </section>
         </article>

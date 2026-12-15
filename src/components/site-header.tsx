@@ -7,6 +7,7 @@ import {
   Store, UserRound, Utensils, X, Coffee, Headphones, Package, Wheat, Truck,
 } from 'lucide-react';
 import Image from 'next/image';
+import { useStoreCart } from '@/components/store-cart-provider';
 
 const categoryItems = [
   { title: 'میوه و سبزیجات', detail: 'تازه و روزانه از تولیدکنندگان', icon: Apple, href: '/products' },
@@ -32,6 +33,7 @@ const navItems = [
 ];
 
 export default function SiteHeader() {
+  const { count } = useStoreCart();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const close = () => { setMenuOpen(false); setMobileOpen(false); };
@@ -56,7 +58,7 @@ export default function SiteHeader() {
 
           <div className="top-actions">
             <a className="account-button" href="/login"><UserRound size={19}/><span>ورود / ثبت‌نام</span></a>
-            <a className="cart-button" href="/login" aria-label="ورود به حساب مشتری"><ShoppingCart size={23}/><i>ورود</i></a>
+            <a className="cart-button" href="/cart" aria-label="سبد خرید"><ShoppingCart size={23}/><i>{new Intl.NumberFormat("fa-IR").format(count)}</i></a>
             <button className="mobile-menu-toggle" type="button" aria-label={mobileOpen ? 'بستن منو' : 'باز کردن منو'} onClick={() => setMobileOpen(v => !v)}>
               {mobileOpen ? <X size={23}/> : <Menu size={23}/>}
             </button>

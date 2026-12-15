@@ -5,8 +5,9 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Filter, LayoutGrid,
-  Package, Search, SlidersHorizontal, X,
+  Package, Search, SlidersHorizontal, X, ShoppingCart, Check,
 } from 'lucide-react';
+import { useStoreCart } from '@/components/store-cart-provider';
 import {
   CatalogBrand, CatalogCategory, CatalogList, CatalogProduct, catalogId,
   catalogName, catalogProductHref, catalogProductImage, catalogUnitName,
@@ -101,6 +102,8 @@ function CategoryNode({
 function ProductCard({ product, categories }: { product: CatalogProduct; categories: CatalogCategory[] }) {
   const categoryId = catalogId(product.categoryId);
   const category = categories.find(item => item._id === categoryId);
+  const { addItem, ready } = useStoreCart();
+  const [added, setAdded] = useState(false);
   const brand = catalogName(product.brandId);
   const image = catalogProductImage(product);
   return (
@@ -117,7 +120,8 @@ function ProductCard({ product, categories }: { product: CatalogProduct; categor
         <p>{product.shortDescription || product.description || 'برای مشاهده توضیحات و مشخصات فنی محصول وارد صفحه جزئیات شوید.'}</p>
         <div className="store-product-bottom">
           <span><Package size={14}/>{catalogUnitName(product.baseUnitCode)}</span>
-          <Link href={catalogProductHref(product)} aria-label={'مشاهده ' + product.name}>جزئیات محصول <ArrowLeft size={15}/></Link>
+          <button type="button" className="store-product-add" disabled={!ready} onClick={() => { addItem(product, product.baseUnitCode); setAdded(true); }} aria-label={'افزودن ' + product.name + ' به سبد خرید'}>{added ? <><Check size={14}/> افزوده شد</> : <><ShoppingCart size={14}/> افزودن</>}</button>
+          <Link href={catalogProductHref(product)} aria-label={'مشاهده ' + product.name}>جزئیات <ArrowLeft size={15}/></Link>
         </div>
       </div>
     </article>
