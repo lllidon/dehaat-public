@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
+  Activity, Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
   Store, UserRound, Utensils, X, Coffee, Headphones, Package, Truck, ListChecks, Minus, Plus, Trash2,
-  Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, ShieldCheck, Wallet, Wheat,
+  Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, Wallet, Wheat,
 } from 'lucide-react';
 import Image from 'next/image';
 import { useStoreCart } from '@/components/store-cart-provider';
@@ -17,6 +17,17 @@ type HeaderCustomerSession = {
   member: { id: string; name: string; email?: string | null; phone?: string };
   customer: { id: string; firstName: string; lastName: string; mobile: string; email?: string | null; status: string; createdAt?: string };
 };
+type HeaderCustomerWallet = {
+  currencyCode: string;
+  availableMinor: number;
+  reservedMinor: number;
+  creditAvailableMinor: number;
+  currency?: { symbol: string; decimals: number; isBase: boolean } | null;
+};
+const formatWalletValue = (value: number, decimals = 0) => new Intl.NumberFormat('fa-IR', {
+  minimumFractionDigits: 0,
+  maximumFractionDigits: Math.max(0, Math.min(6, decimals)),
+}).format(value / Math.pow(10, Math.max(0, Math.min(6, decimals))));
 
 const roleLabels: Record<string, string> = {
   producer: 'تولیدکننده', business_owner: 'کسب‌وکار', service_provider: 'سرویس‌دهنده',
@@ -59,6 +70,7 @@ export default function SiteHeader() {
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountSession, setAccountSession] = useState<HeaderCustomerSession | null>(null);
   const [accountUpgrade, setAccountUpgrade] = useState<AccountUpgradeSnapshot | null>(null);
+  const [accountWallet, setAccountWallet] = useState<HeaderCustomerWallet | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
   const [accountError, setAccountError] = useState('');
   const cartMenuRef = useRef<HTMLDivElement>(null);
@@ -71,17 +83,21 @@ export default function SiteHeader() {
       .then(async profile => {
         if (!alive) return;
         setAccountSession(profile);
-        try {
-          const snapshot = await coreRequest<AccountUpgradeSnapshot>('/customer/account-upgrade');
-          if (alive) setAccountUpgrade(snapshot);
-        } catch {
-          if (alive) setAccountUpgrade(null);
+        const [snapshot, walletData] = await Promise.all([
+          coreRequest<AccountUpgradeSnapshot>('/customer/account-upgrade').catch(() => null),
+          coreRequest<{ items: HeaderCustomerWallet[] }>('/customer/wallet').catch(() => ({ items: [] })),
+        ]);
+        if (alive) {
+          setAccountUpgrade(snapshot);
+          const walletItems = walletData.items || [];
+          setAccountWallet(walletItems.find(item => item.currency?.isBase) || walletItems[0] || null);
         }
       })
       .catch(() => {
         if (!alive) return;
         setAccountSession(null);
         setAccountUpgrade(null);
+        setAccountWallet(null);
       })
       .finally(() => { if (alive) setAccountLoading(false); });
     return () => { alive = false; };
@@ -107,6 +123,7 @@ export default function SiteHeader() {
       weekly.resetSession();
       setAccountSession(null);
       setAccountUpgrade(null);
+      setAccountWallet(null);
       setAccountOpen(false);
       setCartOpen(false);
       router.refresh();
@@ -170,6 +187,13 @@ export default function SiteHeader() {
                     <span className="header-account-customer-role">مشتری دهات</span>
                     {activeRoles.filter(role => role !== 'dehaat_workspace').map(role => <span key={role}>{roleLabels[role] || role}</span>)}
                   </div>
+                  <div className="header-account-wallet">
+                    <div className="header-account-wallet-title"><span><Wallet size={15}/></span><small>اعتبار قابل استفاده مشتری</small></div>
+                    {accountWallet ? <>
+                      <strong>{formatWalletValue(accountWallet.creditAvailableMinor, accountWallet.currency?.decimals)} <small>{accountWallet.currency?.symbol || accountWallet.currencyCode}</small></strong>
+                      <div><span>موجودی: {formatWalletValue(accountWallet.availableMinor, accountWallet.currency?.decimals)}</span><span>رزروشده: {formatWalletValue(accountWallet.reservedMinor, accountWallet.currency?.decimals)}</span></div>
+                    </> : <p>کیف پول هنوز برای حساب شما فعال نشده است.</p>}
+                  </div>
                   {(approvedOrganizations.length > 0 || hasBusinessWorkspace || hasServiceWorkspace) && <div className="header-account-workspaces">
                     <small>ورود به فضای کاری</small>
                     {hasBusinessWorkspace && businessOrganizations.map(organization => <a href={'/workspace/business?organizationCode=' + encodeURIComponent(organization.code)} key={'business-' + organization.id} onClick={() => setAccountOpen(false)}>
@@ -186,16 +210,13 @@ export default function SiteHeader() {
                     </a>}
                   </div>}
                   <div className="header-account-links">
-                    <a href="/account" onClick={() => setAccountOpen(false)}><UserRound size={16}/> پروفایل و مجوزها <ArrowLeft size={13}/></a>
+                    <a href="/account" onClick={() => setAccountOpen(false)}><UserRound size={16}/> اطلاعات کاربری <ArrowLeft size={13}/></a>
+                    <a href="/account?tab=addresses" onClick={() => setAccountOpen(false)}><MapPinned size={16}/> آدرس‌های من <ArrowLeft size={13}/></a>
+                    <a href="/account?tab=orders" onClick={() => setAccountOpen(false)}><ClipboardList size={16}/> سفارشات من <ArrowLeft size={13}/></a>
+                    <a href="/account?tab=activities" onClick={() => setAccountOpen(false)}><Activity size={16}/> فعالیت‌های من <ArrowLeft size={13}/></a>
                     <a href="/cart" onClick={() => setAccountOpen(false)}><ShoppingCart size={16}/> سبد خرید <ArrowLeft size={13}/></a>
                     <a href="/weekly-basket" onClick={() => setAccountOpen(false)}><ListChecks size={16}/> سبد هفتگی <ArrowLeft size={13}/></a>
                   </div>
-                  <div className="header-account-pending">
-                    <div><ClipboardList size={15}/><span>سفارش‌های مشتری</span><small>در حال اتصال</small></div>
-                    <div><MapPinned size={15}/><span>نشانی‌های من</span><small>در حال اتصال</small></div>
-                    <div><Wallet size={15}/><span>اعتبار و کیف پول</span><small>در حال اتصال</small></div>
-                  </div>
-                  <p className="header-account-note"><ShieldCheck size={13}/> سفارش‌ها، نشانی‌ها و مانده اعتبار پس از اتصال API اختصاصی حساب مشتری در این منو نمایش داده می‌شوند.</p>
                   {accountError && <p className="header-account-error" role="alert">{accountError}</p>}
                   <button type="button" className="header-account-logout" onClick={() => void logout()} disabled={loggingOut}>
                     {loggingOut ? <span className="header-account-spinner"/> : <LogOut size={16}/>} خروج از حساب کاربری
