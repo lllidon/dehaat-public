@@ -18,6 +18,12 @@ The order/commerce service remains the source of truth for orders, customer frei
 
 The canonical order lifecycle and shipment projection are owned by the Orders module. The order financial endpoint returns both Wallet financial documents and wallet subledger transactions by the canonical orderCode reference. Logistics integrations should append idempotent `shipment` scope events to `POST /api/integration/orders/:orderCode/meta/events` for ready, assigned, picked-up, in-transit, delivered, failed and cancelled transitions. The event source is `dehaat-logistics`; stable event idempotency keys must include the orderCode and transition. Logistics request/trip collections remain operational records and are not a replacement for the cross-channel orderMeta history.
 
+## Producer inventory handover
+
+Seller acceptance in the Service workspace reserves the producer offer quantity in the Service database. When a consolidated trip leaves the loading stage and enters `in_transit`, Core appends the canonical shipment events `assigned`, `picked_up` and `in_transit` (with stable trip-scoped idempotency keys). Core then calls the trusted Service API handover endpoint using `SERVICE_API_URL` and `SERVICE_INTEGRATION_API_KEY`. Service verifies the canonical order shipment state and atomically converts each line reservation into a physical stock deduction. If the callback is temporarily unavailable, the Service seller-order query performs the same idempotent reconciliation when the provider workspace next refreshes.
+
+Trip cancellation before pickup returns the shipment projection to `ready`, so the order can be assigned again. A delivery confirmation appends shipment, fulfillment and order completion events. Returned goods are not silently re-added to stock; the producer records a return inspection and `return_in` inventory movement.
+
 ## Important financial boundary
 
 The logistics module does not debit wallets, collect customer money, or settle carrier payouts. A separate Core Wallet & Finance v1 module now provides multi-unit wallets and immutable double-entry financial documents, but Logistics is not yet wired to it. The current module accepts a trusted `freightPaid` fact and a carrier cost quote, and records the resulting transport allocation and platform margin for reconciliation. The next integration increment must connect order/trip settlement to Wallet using stable idempotency keys and explicit carrier/platform payee references; do not infer payment or payout completion from a Logistics status change.
