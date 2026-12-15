@@ -31,7 +31,7 @@ export default function RoleDashboard({
   const roleProfiles = profileCategory
     ? profiles.filter(profile => profile.providerCategory === profileCategory)
     : selectedRole === 'serviceProvider'
-      ? profiles.filter(profile => !['producer', 'transport', 'inspector'].includes(profile.providerCategory))
+      ? profiles.filter(profile => !['producer', 'transport', 'inspector', 'warehouse'].includes(profile.providerCategory))
       : [];
   const profileIds = new Set(roleProfiles.map(profile => String(profile._id)));
   const roleAssignments = assignments.filter(item => profileIds.has(String(item.providerProfileId?._id ?? item.providerProfileId)));
@@ -75,7 +75,7 @@ export default function RoleDashboard({
           {roleAssignments.map(item => (
             <article className="assignment" key={item._id}>
               <div>
-                <strong>{item.requestId?.title || (selectedRole === 'driver' ? 'درخواست حمل' : 'مأموریت بازرسی')}</strong>
+                <strong>{item.requestId?.title || (selectedRole === 'driver' ? 'درخواست حمل' : selectedRole === 'warehouse' ? 'درخواست انبارداری' : selectedRole === 'inspector' ? 'مأموریت بازرسی' : 'درخواست خدمت')}</strong>
                 <small>{item.requestId?.serviceCode || '—'} · {item.requestId?.location?.label || 'موقعیت مشخص نشده'}</small>
                 <span className={'status ' + item.status}>{statusLabels[item.status] || item.status}</span>
                 {item.requestId?.scheduledFrom && <small>زمان برنامه‌ریزی‌شده: {new Date(item.requestId.scheduledFrom).toLocaleString('fa-IR')}</small>}
