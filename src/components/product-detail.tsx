@@ -327,9 +327,11 @@ function PurchaseCard({
 
       <label className="store-purchase-unit">
         <span>واحد سفارش</span>
-        <select value={unitCode} onChange={event => setUnitCode(event.target.value)}>
-          {supportedUnits.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
-        </select>
+        {supportedUnits.length > 0
+          ? <select value={unitCode} onChange={event => setUnitCode(event.target.value)}>
+              {supportedUnits.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
+            </select>
+          : <strong>{unitName} · واحد عرضه با کاتالوگ محصول سازگار نیست</strong>}
       </label>
 
       {qualityOptions.length > 0 ? <label className="store-purchase-unit">
@@ -454,10 +456,10 @@ export default function ProductDetailView({
     [selectedOffer, unitOptions],
   );
   useEffect(() => {
-    if (selectedOffer && offerUnitRatio(selectedOffer, unitCode) === null) {
-      setUnitCode(selectedOffer.unitCode);
+    if (selectedOffer && supportedUnitOptions.length > 0 && !supportedUnitOptions.includes(unitCode)) {
+      setUnitCode(supportedUnitOptions[0]);
     }
-  }, [selectedOffer, unitCode]);
+  }, [selectedOffer, supportedUnitOptions, unitCode]);
   const selectedQualityLabel = productQualityOptions.find(option => option.value === qualityCode)?.label || 'طبقه‌بندی‌نشده';
   const selectedQualityAvailable = selectedOffer ? offerAvailableForQuality(selectedOffer, qualityCode) : 0;
   const brand = catalogName(product.brandId);
