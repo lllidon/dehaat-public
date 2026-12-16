@@ -60,6 +60,13 @@ export class BusinessMarketplaceOffersService {
     const cached = this.cache.get(coreProductId);
     if (cached && cached.expiresAt > Date.now()) return cached.value;
 
+    const coreProduct = await this.core.getCoreCatalogItem('products', coreProductId) as any;
+    const canonicalCoreSku = String(coreProduct.sku ?? '').trim().toUpperCase();
+    const canonicalProductName = String(coreProduct.name ?? coreProduct.title ?? '').trim();
+    if (!canonicalCoreSku || !canonicalProductName) {
+      throw new ServiceUnavailableException('اطلاعات مرجع محصول در کاتالوگ مرکزی کامل نیست.');
+    }
+
     const tenants: TenantDatabaseDescriptor[] = [];
     let cursor: string | undefined;
     for (let page = 0; page < 100; page += 1) {
@@ -77,7 +84,9 @@ export class BusinessMarketplaceOffersService {
     const concurrency = 10;
     for (let index = 0; index < tenants.length; index += concurrency) {
       const batch = tenants.slice(index, index + concurrency);
-      const results = await Promise.all(batch.map(tenant => this.readTenantOffers(tenant, coreProductId)));
+      const results = await Promise.all(batch.map(tenant =>
+        this.readTenantOffers(tenant, coreProductId, canonicalCoreSku, canonicalProductName),
+      ));
       for (const result of results) {
         if (result.failed) failedBusinessCount += 1;
         if (result.items.length) items.push(...result.items);
@@ -94,7 +103,12 @@ export class BusinessMarketplaceOffersService {
     return value;
   }
 
-  private async readTenantOffers(tenant: TenantDatabaseDescriptor, coreProductId: string): Promise<{ items: BusinessOffer[]; failed: boolean }> {
+  private async readTenantOffers(
+    tenant: TenantDatabaseDescriptor,
+    coreProductId: string,
+    canonicalCoreSku: string,
+    canonicalProductName: string,
+  ): Promise<{ items: BusinessOffer[]; failed: boolean }> {
     try {
       const connection = await this.connections.getTenantConnection(tenant);
       if (!connection.db) return { items: [], failed: true };
@@ -123,6 +137,12 @@ export class BusinessMarketplaceOffersService {
 
       const offers: BusinessOffer[] = [];
       for (const product of products) {
+        if (String(product.coreSku ?? '').trim().toUpperCase() !== canonicalCoreSku) {
+          await database.collection('business_products').updateOne(
+            { _id: product._id, source: 'core', coreProductId },
+            { $set: { coreSku: canonicalCoreSku, updatedAt: new Date() } },
+          );
+        }
         const currencyCode = String(product.currencyCode ?? 'IRR').toUpperCase();
         if (currencyCode !== 'IRR') continue;
         const retailPrice = (Array.isArray(product.prices) ? product.prices : [])
@@ -243,8 +263,8 @@ export class BusinessMarketplaceOffersService {
           sellerCode: String(business.code ?? tenant.businessCode ?? ''),
           organizationType: String(business.organizationType ?? ''),
           productId: coreProductId,
-          productName: String(product.name ?? product.title ?? ''),
-          productSku: String(product.coreSku ?? product.sku ?? ''),
+          productName: canonicalProductName,
+          productSku: canonicalCoreSku,
           ...(product.thumbnailUrl || product.imageUrl ? { imageUrl: String(product.thumbnailUrl || product.imageUrl) } : {}),
           priceAmount,
           currencyCode,
