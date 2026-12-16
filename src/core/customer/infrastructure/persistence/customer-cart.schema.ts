@@ -12,7 +12,7 @@ export class CustomerCartItemRecord {
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 30 })
   unitCode!: string;
 
-  @Prop({ required: true, type: Number, min: 1, max: 9999 })
+  @Prop({ required: true, type: Number, min: 0.001, max: 9999 })
   quantity!: number;
 
   @Prop({ type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' })
