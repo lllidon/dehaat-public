@@ -72,6 +72,7 @@ export type CatalogProduct = {
   updatedAt?: string;
   sortOrder?: number;
   kind?: string;
+  qualityOptions?: CatalogQualityOption[];
 };
 
 export type CatalogList<T> = {
