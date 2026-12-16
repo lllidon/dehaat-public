@@ -11,8 +11,6 @@ import { useStoreCart, type CartDeliveryMethod, type CartPaymentMethod, type Sto
 import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
 const number = new Intl.NumberFormat('fa-IR');
-const qualityLabels = { '1':'عالی', '2':'متوسط', '3':'معمولی' };
-const qualityOptions = Object.entries(qualityLabels) as Array<['1' | '2' | '3', string]>;
 
 function CartLine({
   item, setQuantity, setUnit, setQuality, removeItem,
@@ -20,7 +18,7 @@ function CartLine({
   item: StoreCartItem;
   setQuantity: (id: string, quantity: number) => void;
   setUnit: (id: string, unitCode: string) => void;
-  setQuality: (id: string, qualityCode: '1' | '2' | '3') => void;
+  setQuality: (id: string, qualityCode: string) => void;
   removeItem: (id: string) => void;
 }) {
   return (
@@ -46,12 +44,12 @@ function CartLine({
               {item.unitOptions.map(unit => <option value={unit.code} key={unit.code}>{unit.name}</option>)}
             </select>
           </label>
-          <label className="dehaat-cart-unit">
+          {item.qualityOptions.length > 0 ? <label className="dehaat-cart-unit">
             <span>کیفیت</span>
-            <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value as '1' | '2' | '3')}>
-              {qualityOptions.map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+            <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value)}>
+              {item.qualityOptions.map(option => <option value={option.code} key={option.code}>{option.label}</option>)}
             </select>
-          </label>
+          </label> : <div className="dehaat-cart-unit"><span>کیفیت</span><strong>{item.qualityLabel || 'طبقه‌بندی‌نشده'}</strong></div>}
           <div className="dehaat-cart-quantity" aria-label={'تعداد ' + item.name}>
             <button type="button" onClick={() => setQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label="کاهش تعداد"><Minus size={15}/></button>
             <output aria-live="polite">{number.format(item.quantity)}</output>
