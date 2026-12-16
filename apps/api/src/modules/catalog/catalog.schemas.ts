@@ -81,6 +81,7 @@ const ProductPriceSchema = new Schema({
 export const BusinessProductSchema = new Schema({
   source: { type: String, enum: ['core', 'custom'], required: true },
   coreProductId: { type: String },
+  coreCategoryId: { type: String, trim: true },
   coreSku: { type: String, trim: true },
   name: { type: String, required: true, trim: true, maxlength: 180 },
   sku: { type: String, required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ },
