@@ -54,17 +54,32 @@ export class CatalogService {
     return { items: codedItems, total, page: Math.max(1, page), limit: safeLimit };
   }
 
+  private normalizeQualityLevels(values: any[]) {
+    if (!Array.isArray(values) || values.length > 9) throw new BadRequestException('حداکثر ۹ سطح کیفیت برای هر دسته‌بندی ریشه مجاز است.');
+    const seen = new Set<string>();
+    return values.map((value, index) => {
+      const code = String(value?.code ?? '').trim().toUpperCase();
+      const label = String(value?.label ?? '').trim();
+      if (!/^[A-Z1-9]$/.test(code) || !label || label.length > 40 || seen.has(code)) {
+        throw new BadRequestException('کد کیفیت باید یک کاراکتر یکتا از A-Z یا 1-9 باشد؛ کد صفر برای موجودی طبقه‌بندی‌نشده رزرو شده است.');
+      }
+      seen.add(code);
+      return { code, label, sortOrder: Number.isInteger(Number(value.sortOrder)) ? Number(value.sortOrder) : index, isActive: value.isActive !== false };
+    }).sort((left, right) => left.sortOrder - right.sortOrder || left.code.localeCompare(right.code));
+  }
+
   async createCategory(request: TenantRequest, input: CategoryDto) {
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     let parent: any = null;
     if (input.parentId) {
       parent = await categories.findOne({ _id: input.parentId, archivedAt: null, isActive: true }).lean().exec();
-      if (!parent) throw new BadRequestException('دسته‌بندی والد پیدا نشد.');
+      if (!parent || Number(parent.level) !== 1) throw new BadRequestException('والد دسته‌بندی فقط می‌تواند یک دسته‌بندی ریشه باشد.');
     }
-    const level = parent ? Number(parent.level) + 1 : 1;
-    if (level > 3) throw new BadRequestException('دسته‌بندی اختصاصی حداکثر دو لایه فرزند می‌تواند داشته باشد.');
+    const level = parent ? 2 : 1;
+    const qualityLevels = this.normalizeQualityLevels(input.qualityLevels ?? []);
+    if (parent && qualityLevels.length) throw new BadRequestException('سطوح کیفیت فقط در دسته‌بندی ریشه تعریف می‌شوند.');
     try {
-      const created = await categories.create({ ...input, source: 'custom', parentId: parent?._id ?? null, level });
+      const created = await categories.create({ ...input, qualityLevels: parent ? [] : qualityLevels, source: 'custom', parentId: parent?._id ?? null, level });
       return this.ensureCategoryCode(request, created.toObject());
     } catch (error) {
       if (this.isDuplicateKey(error)) throw new ConflictException('نامک این دسته‌بندی قبلاً استفاده شده است.');
@@ -73,28 +88,34 @@ export class CatalogService {
   }
 
   async importCoreCategory(request: TenantRequest, id: string, depth = 0): Promise<any> {
-    if (!isObjectIdOrHexString(id) || depth > 2) throw new BadRequestException('شناسه یا عمق دسته‌بندی معتبر نیست.');
+    if (!isObjectIdOrHexString(id) || depth > 1) throw new BadRequestException('شناسه یا عمق دسته‌بندی معتبر نیست.');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-    const existing = await categories.findOne({ coreId: id }).lean().exec();
-    if (existing) return this.ensureCategoryCode(request, existing);
     const item = await this.core.getCoreCatalogItem('categories', id) as any;
+    const level = Number(item.level ?? (item.parentId ? 2 : 1));
+    if (level < 1 || level > 2) throw new BadRequestException('کاتالوگ مرکزی باید حداکثر دو سطح دسته‌بندی داشته باشد.');
     let parentId: unknown = null;
     if (item.parentId) {
       const parent = await this.importCoreCategory(request, String(item.parentId), depth + 1);
+      if (Number(parent.level) !== 1) throw new BadRequestException('دسته‌بندی والد مرکزی باید ریشه باشد.');
       parentId = parent._id;
+    }
+    const qualityLevels = level === 1 ? this.normalizeQualityLevels(item.qualityLevels ?? []) : [];
+    const existing = await categories.findOne({ coreId: id }).lean().exec();
+    if (existing) {
+      await categories.updateOne({ _id: existing._id }, { $set: {
+        name: item.name, slug: item.slug, parentId, level, qualityLevels,
+        imageUrl: item.imageUrl, thumbnailUrl: item.thumbnailUrl,
+        description: item.description, isActive: item.isActive !== false,
+      } }).exec();
+      const refreshed = await categories.findById(existing._id).lean().exec();
+      return this.ensureCategoryCode(request, refreshed ?? existing);
     }
     try {
       const created = await categories.create({
-        source: 'core',
-        coreId: id,
-        name: item.name,
-        slug: item.slug,
-        parentId,
-        level: Number(item.level ?? 1),
-        imageUrl: item.imageUrl,
-        thumbnailUrl: item.thumbnailUrl,
-        description: item.description,
-        isActive: true,
+        source: 'core', coreId: id, name: item.name, slug: item.slug,
+        parentId, level, qualityLevels,
+        imageUrl: item.imageUrl, thumbnailUrl: item.thumbnailUrl,
+        description: item.description, isActive: item.isActive !== false,
       });
       return this.ensureCategoryCode(request, created.toObject());
     } catch (error) {
@@ -115,7 +136,12 @@ export class CatalogService {
     if (input.parentId !== undefined && String(input.parentId ?? '') !== String(category.parentId ?? '')) {
       throw new BadRequestException('انتقال دسته‌بندی پس از ایجاد، برای حفظ ساختار درختی مجاز نیست.');
     }
-    category.set(Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== 'parentId' && value !== undefined)));
+    if (input.qualityLevels !== undefined && Number(category.level) !== 1) {
+      throw new BadRequestException('سطوح کیفیت فقط در دسته‌بندی ریشه قابل تعریف هستند.');
+    }
+    const update = Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== 'parentId' && value !== undefined));
+    if (input.qualityLevels !== undefined) update.qualityLevels = this.normalizeQualityLevels(input.qualityLevels);
+    category.set(update);
     try {
       return await category.save();
     } catch (error) {
@@ -328,7 +354,7 @@ export class CatalogService {
       filter.categoryId = { $in: [] };
     }
     const [items, total] = await Promise.all([
-      products.find(filter).populate('categoryId', 'name slug source code').populate('brandId', 'name slug source')
+      products.find(filter).populate('categoryId', 'name slug source code parentId level qualityLevels').populate('brandId', 'name slug source')
         .sort({ name: 1, _id: 1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean().exec(),
       products.countDocuments(filter).exec(),
     ]);
@@ -547,7 +573,7 @@ export class CatalogService {
     await this.ensureProductSkuMigration(request);
     const selectedCategory = await categories.findOne({ _id: normalizedInput.categoryId, isActive: true, archivedAt: null }).lean().exec();
     if (!selectedCategory) throw new BadRequestException('دسته‌بندی محصول معتبر نیست.');
-    if (Number(selectedCategory.level) < 2 || Number(selectedCategory.level) > 3) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم یا سوم متصل شود؛ انتخاب دسته‌بندی ریشه یا سطوح عمیق‌تر مجاز نیست.');
+    if (Number(selectedCategory.level) !== 2) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم متصل شود؛ انتخاب دسته‌بندی ریشه مجاز نیست.');
     await this.assertProducerCategoryAllowed(request, selectedCategory);
     const codedCategory = await this.ensureCategoryCode(request, selectedCategory);
     const sku = await this.generateProductSku(request, codedCategory);
