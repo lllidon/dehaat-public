@@ -1315,10 +1315,12 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                         <tr
                           className={'producer-offer-summary-row' + (expanded ? ' is-expanded' : '')}
                           tabIndex={0}
+                          aria-label={'نمایش جزئیات ' + offer.productName}
                           aria-expanded={expanded}
                           aria-controls={'producer-offer-details-desktop-' + offerId}
                           onClick={() => setExpandedOfferId(current => current === offerId ? null : offerId)}
                           onKeyDown={event => {
+                            if (event.target !== event.currentTarget) return;
                             if (event.key === 'Enter' || event.key === ' ') {
                               event.preventDefault();
                               setExpandedOfferId(current => current === offerId ? null : offerId);
