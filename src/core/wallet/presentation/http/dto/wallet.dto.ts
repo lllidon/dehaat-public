@@ -88,7 +88,7 @@ export class CreateWalletCardTransferDto {
  @ApiProperty({example:2500000,description:'Amount in integer IRR.'}) @IsInt() @Min(1000) amountMinor!:number;
  @ApiProperty({example:'card-transfer:550e8400-e29b-41d4-a716-446655440000'}) @IsString() @Matches(keyPattern) requestKey!:string;
  @ApiProperty({example:'MELLAT'}) @IsString() @MaxLength(100) bankName!:string;
- @ApiProperty({example:'1234'}) @IsString() @Matches(/^\\d{4}$/) senderCardLast4!:string;
+ @ApiProperty({example:'1234'}) @IsString() @Matches(/^\d{4}$/) senderCardLast4!:string;
  @ApiProperty({example:'123456789012'}) @IsString() @MaxLength(120) referenceNumber!:string;
  @ApiProperty({example:'2026-12-16T10:30:00.000Z'}) @IsDateString() transferredAt!:string;
  @ApiPropertyOptional({description:'Receipt or transfer tracking reference; do not send card credentials.'}) @IsOptional() @IsString() @MaxLength(500) receiptReference?:string;
