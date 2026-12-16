@@ -5,8 +5,8 @@ import type { Request, Response } from 'express';
 import { Model } from 'mongoose';
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
-import { WalletService } from '../wallet.service';
-import { WalletTopUpService } from '../wallet-topup.service';
+import { WalletService } from '../../wallet.service';
+import { WalletTopUpService } from '../../wallet-topup.service';
 import { CreateWalletCardTransferDto, CreateWalletGatewayPaymentDto } from './dto/wallet.dto';
 
 const CUSTOMER_COOKIE = 'dehaat_customer_session';
