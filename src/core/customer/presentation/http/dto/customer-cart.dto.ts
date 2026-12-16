@@ -20,10 +20,11 @@ export class CustomerCartItemDto {
   @Max(9999)
   quantity!: number;
 
-  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1' })
+  @ApiPropertyOptional({ example: '1', description: 'One-character quality code defined by the product root category. 0 is reserved for unclassified stock.' })
   @IsOptional()
-  @IsIn(['1', '2', '3'])
-  qualityCode?: '1' | '2' | '3';
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
 }
 
 export class CustomerCartDto {
