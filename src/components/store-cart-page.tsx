@@ -41,12 +41,14 @@ function CartLine({
           </button>
         </div>
         <div className="dehaat-cart-item-controls">
-          <label className="dehaat-cart-unit">
-            <span>واحد خرید</span>
-            <select value={item.unitCode} onChange={event => setUnit(item.id, event.target.value)}>
-              {item.unitOptions.map(unit => <option value={unit.code} key={unit.code}>{unit.name}</option>)}
-            </select>
-          </label>
+          {item.sellerType
+            ? <div className="dehaat-cart-unit"><span>واحد عرضه</span><strong>{item.unitName}</strong><small>واحد عرضه‌کننده برای حفظ تطابق موجودی ثابت است.</small></div>
+            : <label className="dehaat-cart-unit">
+                <span>واحد خرید</span>
+                <select value={item.unitCode} onChange={event => setUnit(item.id, event.target.value)}>
+                  {item.unitOptions.map(unit => <option value={unit.code} key={unit.code}>{unit.name}</option>)}
+                </select>
+              </label>}
           {item.qualityOptions.length > 0 ? <label className="dehaat-cart-unit">
             <span>کیفیت</span>
             <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value)}>
