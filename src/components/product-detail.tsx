@@ -277,6 +277,7 @@ function PurchaseCard({
   productBaseUnitCode: string;
   qualityLabel: string;
   qualityAvailableQuantity: number;
+  existingCartQuantity: number;
   offer: MarketplaceOffer | null;
   offersLoading: boolean;
   offersError: string;
@@ -294,7 +295,7 @@ function PurchaseCard({
   const pricePerSelectedUnit = offer && unitSupported ? Math.ceil(Number(offer.priceAmount) * Number(unitRatio)) : null;
   const currencyLabel = offer?.currencyCode === 'IRR' ? 'ریال' : offer?.currencyCode || '—';
   const canAdd = Boolean(ready && offer && unitSupported && qualityAvailableQuantity > 0 &&
-    requiredBaseQuantity <= qualityAvailableQuantity + 0.000001);
+    requiredBaseQuantity + existingCartQuantity <= qualityAvailableQuantity + 0.000001);
   const sellerLocation = offer
     ? [offer.location?.warehouseName, offer.location?.city, offer.location?.province].filter(Boolean).join('، ')
     : '';
@@ -395,7 +396,7 @@ export default function ProductDetailView({
   const [offersError, setOffersError] = useState('');
   const [offerWarnings, setOfferWarnings] = useState<string[]>([]);
   const [selectedOfferId, setSelectedOfferId] = useState('');
-  const { addItem, ready } = useStoreCart();
+  const { addItem, ready, items } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
   const productQualityOptions = useMemo(() => qualityOptionsForProduct(product), [product]);
@@ -469,6 +470,16 @@ export default function ProductDetailView({
   }, [selectedOffer, supportedUnitOptions, unitCode]);
   const selectedQualityLabel = productQualityOptions.find(option => option.value === qualityCode)?.label || 'طبقه‌بندی‌نشده';
   const selectedQualityAvailable = selectedOffer ? offerAvailableForQuality(selectedOffer, qualityCode) : 0;
+  const existingSellerCartQuantity = selectedOffer
+    ? items.filter(item =>
+        item.productId === selected._id &&
+        item.qualityCode === qualityCode &&
+        item.unitCode === selected.baseUnitCode &&
+        item.sellerType === selectedOffer.sellerType &&
+        item.sellerId === selectedOffer.sellerId &&
+        item.offerId === selectedOffer.offerId,
+      ).reduce((sum, item) => sum + Number(item.quantity || 0), 0)
+    : 0;
   const brand = catalogName(product.brandId);
   const categoryId = catalogId(product.categoryId);
   const title = product.title || product.name;
@@ -515,7 +526,7 @@ export default function ProductDetailView({
           <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
             unitOptions={supportedUnitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
             qualityCode={qualityCode} setQualityCode={value => { setQualityCode(value); setAdded(false); }}
-            qualityOptions={productQualityOptions} productBaseUnitCode={selected.baseUnitCode} qualityLabel={selectedQualityLabel} qualityAvailableQuantity={selectedQualityAvailable}
+            qualityOptions={productQualityOptions} productBaseUnitCode={selected.baseUnitCode} qualityLabel={selectedQualityLabel} qualityAvailableQuantity={selectedQualityAvailable} existingCartQuantity={existingSellerCartQuantity}
             offer={selectedOffer} offersLoading={offersLoading} offersError={offersError}
             ready={ready} added={added} onAdd={() => {
               if (!selectedOffer) return;
