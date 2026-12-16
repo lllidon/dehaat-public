@@ -24,7 +24,7 @@ type CardTransfer = {
   reviewNote?: string; createdAt: string;
 };
 type GatewayPayment = {
-  _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed';
+  _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed'; reviewNote?: string;
   provider: string; gatewayReference?: string; maskedCardPan?: string; createdAt: string; failureMessage?: string;
 };
 const money = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(value || 0);
