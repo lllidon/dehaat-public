@@ -1549,3 +1549,46 @@
   .store-sellers-table td[data-label="عملیات"]::before{display:block;margin-bottom:8px}
   .store-sellers-table .store-seller-select{min-height:39px;font-size:10px}
 }
+
+
+/* Refined role-entry cards on the homepage */
+.entry-section{padding-top:42px;padding-bottom:52px}
+.entry-section .section-title{margin-bottom:25px}
+.entry-section .section-title small{padding:5px 12px;border:1px solid #a4e82b35;border-radius:999px;background:#a4e82b0d}
+.entry-section .section-title h2{margin-top:10px;font-size:clamp(20px,2.2vw,27px);line-height:1.65}
+.entry-section .section-title p{font-size:11px;line-height:1.9}
+.portal-grid{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch;gap:18px}
+.portal-card{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:stretch;gap:17px;min-width:0;min-height:250px;padding:23px;overflow:hidden;border:1px solid #303844;border-radius:20px;background:linear-gradient(145deg,#1d222b 0%,#171b22 100%);box-shadow:0 12px 30px #00000012;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease}
+.portal-card::before{position:absolute;top:0;inset-inline:0;height:3px;background:var(--portal-accent);content:'';opacity:.85}
+.portal-card::after{position:absolute;z-index:-1;top:-76px;inset-inline-end:-70px;width:190px;height:190px;border-radius:50%;background:var(--portal-glow);content:'';filter:blur(25px);pointer-events:none}
+.portal-green{--portal-accent:#a7e83c;--portal-tint:rgba(167,232,60,.10);--portal-border:rgba(167,232,60,.28);--portal-glow:rgba(167,232,60,.12)}
+.portal-orange{--portal-accent:#f1a34b;--portal-tint:rgba(241,163,75,.10);--portal-border:rgba(241,163,75,.28);--portal-glow:rgba(241,163,75,.12)}
+.portal-blue{--portal-accent:#66c6f5;--portal-tint:rgba(102,198,245,.10);--portal-border:rgba(102,198,245,.28);--portal-glow:rgba(102,198,245,.12)}
+.portal-card-heading{display:flex;align-items:center;gap:15px;min-width:0}
+.portal-card .portal-icon{display:grid;place-items:center;flex:none;width:58px;height:58px;border:1px solid var(--portal-border);border-radius:17px;background:var(--portal-tint);color:var(--portal-accent);box-shadow:inset 0 1px 0 #ffffff0a}
+.portal-content{display:grid;gap:4px;flex:1;min-width:0}
+.portal-kicker{color:var(--portal-accent);font-size:10px;font-weight:800}
+.portal-content h3{margin:0;color:#f0f3f6;font-size:16px;font-weight:900;line-height:1.65}
+.portal-description{flex:1;max-width:38ch;min-height:48px;margin:0;color:#a1aab6;font-size:11px;line-height:2.05}
+.portal-action{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin-top:auto;padding:8px 12px;border:1px solid var(--portal-border);border-radius:12px;background:var(--portal-tint);color:var(--portal-accent);font-size:10px;font-weight:850;transition:background .18s ease,border-color .18s ease,transform .18s ease}
+.portal-action-icon{display:grid;place-items:center;flex:none;width:29px;height:29px;border-radius:9px;background:#ffffff0d}
+.portal-card.is-ready:hover{transform:translateY(-5px);border-color:var(--portal-accent);box-shadow:0 18px 38px #0005}
+.portal-card.is-ready:hover .portal-action{background:var(--portal-tint);filter:brightness(1.18)}
+.portal-action:focus-visible{outline:2px solid var(--portal-accent);outline-offset:3px}
+.portal-action.disabled{border-style:dashed;background:#ffffff04;color:#8b95a2;cursor:not-allowed}
+.portal-action.disabled .portal-action-icon{background:#ffffff08}
+.entry-note{max-width:900px;margin:18px auto 0;padding:10px 14px;border:1px solid #2c343e;border-radius:12px;background:#171b21;color:#9aa4b1;font-size:10px;line-height:1.9}
+.entry-note svg{flex:none}
+@media(max-width:1040px){.portal-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:680px){
+  .entry-section{padding-top:32px;padding-bottom:40px}
+  .entry-section .section-title{margin-bottom:18px}
+  .entry-section .section-title h2{font-size:20px}
+  .portal-grid{grid-template-columns:1fr;gap:12px}
+  .portal-card{min-height:0;padding:18px;gap:13px;border-radius:16px}
+  .portal-card .portal-icon{width:50px;height:50px;border-radius:14px}
+  .portal-content h3{font-size:14px}
+  .portal-description{min-height:0;max-width:none;font-size:10px;line-height:1.9}
+  .portal-action{min-height:43px;font-size:10px}
+  .entry-note{justify-content:flex-start;align-items:flex-start;padding:10px 11px;font-size:9px;line-height:1.9}
+}
