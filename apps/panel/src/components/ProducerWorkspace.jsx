@@ -1101,7 +1101,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                     </select>
                   </label>
                   {form.secondaryUnitCode && <label>تعداد واحد اصلی در هر {form.secondaryUnitCode}
-                    <input type="number" inputMode="decimal" min="0.000001" max="1000000" step="0.000001"
+                    <input required type="number" inputMode="decimal" min="0.000001" max="1000000" step="0.000001"
                       value={form.secondaryToBaseRatio}
                       onChange={event => setForm(current => ({ ...current, secondaryToBaseRatio: event.target.value }))}
                       placeholder="مثلاً ۱۰"/>
