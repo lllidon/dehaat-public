@@ -2,6 +2,30 @@ import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { Allow, ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsDefined, IsIn, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 
+export class CategoryQualityLevelDto {
+  @ApiProperty({ example: '1' })
+  @IsString()
+  @Matches(/^[A-Z1-9]$/)
+  code!: string;
+
+  @ApiProperty({ example: 'عالی' })
+  @IsString()
+  @Length(1, 40)
+  label!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000)
+  sortOrder?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
 export class CategoryDto {
   @ApiProperty()
   @IsString()
@@ -36,6 +60,14 @@ export class CategoryDto {
   @IsString()
   @Length(1, 3000)
   description?: string;
+
+  @ApiPropertyOptional({ type: [CategoryQualityLevelDto], maxItems: 9 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(9)
+  @ValidateNested({ each: true })
+  @Type(() => CategoryQualityLevelDto)
+  qualityLevels?: CategoryQualityLevelDto[];
 }
 
 export class BrandDto {
