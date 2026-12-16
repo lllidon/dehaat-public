@@ -28,6 +28,7 @@ import {
   OrderStatus,
 } from './domain/order.enums';
 import { formatDehaatOrderCode, getJalaliOrderPeriod } from './domain/order-number';
+import { PRODUCT_QUALITY_OPTIONS } from '../catalog/domain/catalog.enums';
 import { multiplyMinorByQuantityMilli, sumMinorAmounts } from './domain/order-money';
 import {
   OrderCounterRecord,
@@ -505,7 +506,8 @@ export class OrderService implements OnModuleInit {
               productSku: item.productSku ?? null,
               lineSku: item.productSku ? item.productSku + (item.qualityCode ?? '0') : null,
               qualityCode: String(item.qualityCode ?? '0').toUpperCase(),
-              qualityLabel: item.qualityLabel?.trim() || (String(item.qualityCode ?? '0') === '0' ? UNCLASSIFIED_QUALITY_LABEL : String(item.qualityCode)),
+              qualityLabel: PRODUCT_QUALITY_OPTIONS.find((quality) => quality.code === String(item.qualityCode ?? '0').toUpperCase())?.label ||
+                (String(item.qualityCode ?? '0') === '0' ? UNCLASSIFIED_QUALITY_LABEL : 'کیفیت قدیمی ' + String(item.qualityCode)),
               productName: item.productName,
               brandId: objectId(item.brandId),
               brandName: item.brandName ?? null,
