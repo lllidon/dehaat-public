@@ -214,22 +214,26 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   const categoryName=(id:string)=>categories.find(c=>idOf(c)===id)?.name||'—';
   const brandName=(id?:string|null)=>brands.find(b=>idOf(b)===String(id||''))?.name||'—';
   const unitName=(code:string)=>{const u=units.find(x=>x.code===code);return u?u.nameFa+' ('+u.symbol+')':code||'—'};
+  const rootCategories=useMemo(()=>categories
+    .filter(c=>c.isActive!==false&&Number(c.level)===1&&!c.parentId)
+    .sort((a,b)=>a.sortOrder-b.sortOrder||a.name.localeCompare(b.name)),[categories]);
   const categoryOptions=useMemo(()=>{
-    const active=categories.filter(c=>c.isActive!==false);
-    const children=new Map<string,Category[]>();
-    for(const category of active){
-      const parent=category.parentId?String(category.parentId):'';
-      const siblings=children.get(parent)||[];
-      siblings.push(category);children.set(parent,siblings);
+    const childrenByRoot=new Map<string,Category[]>();
+    for(const category of categories){
+      if(category.isActive===false||Number(category.level)!==2||!category.parentId)continue;
+      const rootId=String(category.parentId);
+      const children=childrenByRoot.get(rootId)||[];
+      children.push(category);
+      childrenByRoot.set(rootId,children);
     }
     const ordered:Category[]=[];
-    const visit=(parentId:string)=>{
-      const siblings=(children.get(parentId)||[]).sort((a,b)=>a.sortOrder-b.sortOrder||a.name.localeCompare(b.name));
-      for(const category of siblings){ordered.push(category);visit(idOf(category));}
-    };
-    visit('');
+    for(const root of rootCategories){
+      ordered.push(root);
+      ordered.push(...(childrenByRoot.get(idOf(root))||[])
+        .sort((a,b)=>a.sortOrder-b.sortOrder||a.name.localeCompare(b.name)));
+    }
     return ordered;
-  },[categories]);
+  },[categories,rootCategories]);
   const baseUnits=useMemo(()=>units.filter(u=>u.isBase&&u.isActive),[units]);
   const availableAltUnits=useMemo(()=>units.filter(u=>u.isActive&&!u.isBase&&u.baseUnitCode===productDraft.baseUnitCode),[units,productDraft.baseUnitCode]);
   const filterDefinitions=useMemo(()=>definitions.filter(d=>d.isActive&&d.isFilterable),[definitions]);
@@ -291,10 +295,15 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   };
 
   const openAttributes=async(category:Category)=>{
-    const root=Number(category.level)===1?category:categories.find(item=>idOf(item)===String(category.parentId||category.ancestorIds?.[0]||''));
-    if(!root){ErrorText(tx('دسته‌بندی ریشه این مورد پیدا نشد.','Root category was not found.'));return;}
-    SelectedCategory(root);
-    try{await fetchDefinitions(idOf(root));ErrorText('');}
+    if(Number(category.level)!==1){
+      const root=categories.find(item=>idOf(item)===String(category.parentId||category.ancestorIds?.[0]||''));
+      ErrorText(root
+        ?tx('این دسته‌بندی مشخصات و فیلتر مستقل ندارد و از «'+root.name+'» ارث‌بری می‌کند. برای تغییر، دسته‌بندی ریشه را باز کنید.','This child category inherits its attributes and filters from "'+root.name+'". Open the root category to make changes.')
+        :tx('مشخصات و فیلترها فقط در دسته‌بندی ریشه تعریف می‌شوند.','Attributes and filters can only be managed on root categories.'));
+      return;
+    }
+    SelectedCategory(category);
+    try{await fetchDefinitions(idOf(category));ErrorText('');}
     catch(e){ErrorText(e instanceof Error?e.message:tx('دریافت مشخصات دسته‌بندی ناموفق بود.','Could not load category attributes.'));}
   };
   const openAttributeEditor=(mode:'create'|'edit',item?:AttributeDef)=>{
@@ -488,9 +497,11 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     {notice&&<div className="iam-alert success catalog-alert">{notice}</div>}
 
     {tab==='categories'&&<section className="card iam-panel">
-      <div className="iam-toolbar"><div><b>{tx('درخت دسته‌بندی کالاها','Product category tree')}</b><small>{tx('حداکثر سه سطح؛ سطح و مسیر والد به‌صورت خودکار در هسته تعیین می‌شود.','Up to three levels; depth and ancestry are managed by Core.')}</small></div><div className="iam-toolbar-actions"><button className="primary" onClick={()=>openCategory('create')}><Plus size={16}/>{tx('افزودن دسته‌بندی','Add category')}</button><button className="iam-icon-button" onClick={()=>Reload(x=>x+1)}><RefreshCw size={16}/></button></div></div>
+      <div className="iam-toolbar"><div><b>{tx('درخت دسته‌بندی کالاها','Product category tree')}</b><small>{tx('حداکثر دو سطح؛ فقط دسته‌بندی ریشه والد دسته‌بندی فرزند است. مشخصات و فیلترها نیز فقط در ریشه تعریف می‌شوند.','At most two levels. Only root categories can be parents; attributes and filters are defined only on roots.')}</small></div><div className="iam-toolbar-actions"><button className="primary" onClick={()=>openCategory('create')}><Plus size={16}/>{tx('افزودن دسته‌بندی','Add category')}</button><button className="iam-icon-button" onClick={()=>Reload(x=>x+1)}><RefreshCw size={16}/></button></div></div>
       <div className="iam-table-wrap"><table className="iam-table catalog-table"><thead><tr><th>{tx('عنوان دسته‌بندی','Category')}</th><th>{tx('کد','Code')}</th><th>{tx('سطح','Level')}</th><th>{tx('والد','Parent')}</th><th>{tx('مشخصات / فیلترها','Attributes / filters')}</th><th>{tx('وضعیت','Status')}</th><th>{tx('عملیات','Actions')}</th></tr></thead><tbody>
-        {categoryOptions.map(item=><tr key={idOf(item)}><td><div className="catalog-tree-name" style={{paddingInlineStart:(item.level-1)*23}}><span className={'catalog-level level-'+item.level}>{item.level}</span><div><b>{item.name}</b><small>{item.slug}</small></div></div></td><td><code>{item.code}</code></td><td>{item.level}</td><td>{item.parentId?categoryName(String(item.parentId)):'—'}</td><td><button className="catalog-link-button" onClick={()=>void openAttributes(item)}><Settings2 size={14}/>{item.level===1?tx('مدیریت مشخصات','Manage attributes'):tx('مشخصات والد','Inherited attributes')}</button></td><td><span className={'iam-state '+(item.isActive?'good':'warn')}>{item.isActive?tx('فعال','Active'):tx('غیرفعال','Inactive')}</span></td><td><div className="iam-row-actions"><button title={tx('ویرایش','Edit')} onClick={()=>openCategory('edit',item)}><Pencil size={15}/></button><button title={tx('مشخصات و فیلترها','Attributes and filters')} onClick={()=>void openAttributes(item)}><Filter size={15}/></button><button className="reject" title={tx('بایگانی','Archive')} onClick={()=>void archiveRecord('category',item)}><Archive size={15}/></button></div></td></tr>)}
+        {categoryOptions.map(item=><tr key={idOf(item)}><td><div className="catalog-tree-name" style={{paddingInlineStart:(item.level-1)*23}}><span className={'catalog-level level-'+item.level}>{item.level}</span><div><b>{item.name}</b><small>{item.slug}</small></div></div></td><td><code>{item.code}</code></td><td>{item.level}</td><td>{item.parentId?categoryName(String(item.parentId)):'—'}</td><td>{item.level===1
+          ?<button className="catalog-link-button" onClick={()=>void openAttributes(item)}><Settings2 size={14}/>{tx('مدیریت مشخصات و فیلترها','Manage attributes and filters')}</button>
+          :<span className="catalog-inherited-note"><Layers3 size={14}/>{tx('ارث‌بری از','Inherited from')} {categoryName(String(item.parentId||''))}</span>}</td><td><span className={'iam-state '+(item.isActive?'good':'warn')}>{item.isActive?tx('فعال','Active'):tx('غیرفعال','Inactive')}</span></td><td><div className="iam-row-actions"><button title={tx('ویرایش','Edit')} onClick={()=>openCategory('edit',item)}><Pencil size={15}/></button>{item.level===1&&<button title={tx('مدیریت مشخصات و فیلترها','Manage attributes and filters')} onClick={()=>void openAttributes(item)}><Filter size={15}/></button>}<button className="reject" title={tx('بایگانی','Archive')} onClick={()=>void archiveRecord('category',item)}><Archive size={15}/></button></div></td></tr>)}
         {!categoryOptions.length&&<tr><td colSpan={7}><div className="iam-empty">{tx('هنوز دسته‌بندی ثبت نشده است.','No categories have been created.')}</div></td></tr>}
       </tbody></table></div>
     </section>}
@@ -544,7 +555,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
         <label className="required">{tx('نام دسته‌بندی','Category name')}<input required maxLength={160} value={categoryDraft.name} onChange={e=>CategoryDraft((d:any)=>({...d,name:e.target.value,slug:d.slug||safeSlug(e.target.value)}))}/></label>
         <label className="required">{tx('کد یکتا','Unique code')}<input required maxLength={40} pattern="[A-Za-z0-9][A-Za-z0-9_-]*" disabled={editor.mode==='edit'} value={categoryDraft.code} onChange={e=>CategoryDraft((d:any)=>({...d,code:e.target.value.toUpperCase()}))}/></label>
         <label className="required">{tx('شناسه نشانی (Slug)','URL slug')}<input required maxLength={180} value={categoryDraft.slug} onChange={e=>CategoryDraft((d:any)=>({...d,slug:e.target.value}))}/></label>
-        <label>{tx('دسته‌بندی والد','Parent category')}<select disabled={editor.mode==='edit'} value={categoryDraft.parentId} onChange={e=>CategoryDraft((d:any)=>({...d,parentId:e.target.value}))}><option value="">{tx('دسته اصلی','Root category')}</option>{categoryOptions.filter(c=>c.level===1&&idOf(c)!==idOf(editor.item)).map(c=><option key={idOf(c)} value={idOf(c)}>{c.name}</option>)}</select><small>{tx('فقط دسته‌بندی‌های ریشه می‌توانند والد باشند؛ ساختار حداکثر دو سطح دارد.','Only root categories can be parents; the tree has at most two levels.')}</small></label>
+        <label>{tx('دسته‌بندی والد','Parent category')}<select disabled={editor.mode==='edit'} value={categoryDraft.parentId} onChange={e=>CategoryDraft((d:any)=>({...d,parentId:e.target.value}))}><option value="">{tx('دسته اصلی','Root category')}</option>{rootCategories.filter(c=>idOf(c)!==idOf(editor.item)).map(c=><option key={idOf(c)} value={idOf(c)}>{c.name}</option>)}</select><small>{tx('فقط دسته‌بندی‌های ریشه می‌توانند والد باشند؛ ساختار حداکثر دو سطح دارد.','Only root categories can be parents; the tree has at most two levels.')}</small></label>
         {!categoryDraft.parentId&&<label className="span-two">{tx('سطوح کیفیت (کد|عنوان، هر مورد در یک خط)','Quality levels (code|label, one per line)')}<textarea rows={4} maxLength={1000} placeholder={'1|عالی|1\n2|متوسط|1\n3|معمولی|1'} value={categoryDraft.qualityLevelsText} onChange={e=>CategoryDraft((d:any)=>({...d,qualityLevelsText:e.target.value}))}/><small>{tx('فقط در دسته‌بندی ریشه تعریف می‌شود و تمام زیر‌دسته‌ها آن را به ارث می‌برند. کد هر کیفیت یک کاراکتر است؛ کد ۰ برای موجودی طبقه‌بندی‌نشده رزرو شده است.','Defined only at the root and inherited by all children. Each quality code is one character; code 0 is reserved for unclassified stock.')}</small></label>}
         <label>{tx('عنوان سئو','SEO title')}<input maxLength={180} value={categoryDraft.title} onChange={e=>CategoryDraft((d:any)=>({...d,title:e.target.value}))}/></label>
         <label>{tx('ترتیب نمایش','Sort order')}<input type="number" min="0" value={categoryDraft.sortOrder} onChange={e=>CategoryDraft((d:any)=>({...d,sortOrder:e.target.value}))}/></label>
