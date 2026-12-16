@@ -6,13 +6,8 @@ import { CustomerCartDto, CustomerCartItemDto, MergeCustomerCartDto } from '../p
 import { CustomerCartRecord } from '../infrastructure/persistence/customer-cart.schema';
 
 type CartDocument = HydratedDocument<CustomerCartRecord>;
-type NormalizedItem = { productId: Types.ObjectId; unitCode: string; quantity: number; qualityCode: '1' | '2' | '3' };
-
-const CUSTOMER_CART_QUALITY_LABELS: Record<'1' | '2' | '3', string> = {
-  '1': 'عالی',
-  '2': 'متوسط',
-  '3': 'معمولی',
-};
+type NormalizedItem = { productId: Types.ObjectId; unitCode: string; quantity: number; qualityCode: string };
+const UNCLASSIFIED_QUALITY = { code: '0', label: 'طبقه‌بندی‌نشده' };
 
 @Injectable()
 export class CustomerCartService {
@@ -49,32 +44,62 @@ export class CustomerCartService {
 
   private async normalizeItems(items: CustomerCartItemDto[]): Promise<NormalizedItem[]> {
     if (!Array.isArray(items) || items.length > 100) throw new BadRequestException('سبد خرید حداکثر می‌تواند ۱۰۰ قلم کالا داشته باشد.');
-    const combined = new Map<string, NormalizedItem>();
+    if (!items.length) return [];
     for (const item of items) {
       if (!Types.ObjectId.isValid(item.productId)) throw new BadRequestException('شناسه یکی از محصولات معتبر نیست.');
       if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(item.unitCode)) throw new BadRequestException('واحد یکی از محصولات معتبر نیست.');
       if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 9999) throw new BadRequestException('تعداد هر کالا باید بین ۱ تا ۹۹۹۹ باشد.');
-      const qualityCode = item.qualityCode ?? '1';
-      const key = item.productId + '::' + item.unitCode + '::' + qualityCode;
-      const previous = combined.get(key);
-      combined.set(key, {
-        productId: new Types.ObjectId(item.productId), unitCode: item.unitCode,
-        quantity: Math.min(9999, (previous?.quantity ?? 0) + item.quantity), qualityCode,
-      });
+      if (item.qualityCode !== undefined && !/^[A-Z0-9]$/i.test(item.qualityCode)) throw new BadRequestException('کد کیفیت یکی از محصولات معتبر نیست.');
     }
-    if (!combined.size) return [];
-    const ids = [...new Set([...combined.values()].map(item => String(item.productId)))];
+    const ids = [...new Set(items.map(item => item.productId))];
     const products = await this.products.find({
       _id: { $in: ids.map(id => new Types.ObjectId(id)) },
       isActive: true, isPublished: true, archivedAt: null,
     }).lean().exec();
     const byId = new Map(products.map(product => [String(product._id), product]));
     if (byId.size !== ids.length) throw new BadRequestException('یکی از محصولات سبد دیگر فعال یا قابل عرضه نیست؛ سبد را به‌روزرسانی کنید.');
-    for (const item of combined.values()) {
-      const product = byId.get(String(item.productId));
+
+    const categoryIds = [...new Set(products.map(product => String(product.categoryId)).filter(id => Types.ObjectId.isValid(id)))];
+    const categoryRows = categoryIds.length
+      ? await this.categories.find({ _id: { $in: categoryIds.map(id => new Types.ObjectId(id)) } })
+          .select('_id name level parentId ancestorIds qualityLevels').lean().exec()
+      : [];
+    const categoryById = new Map(categoryRows.map(category => [String(category._id), category]));
+    const rootIds = [...new Set(categoryRows.map(category =>
+      Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''),
+    ).filter(id => Types.ObjectId.isValid(id)))];
+    const rootRows = rootIds.length
+      ? await this.categories.find({ _id: { $in: rootIds.map(id => new Types.ObjectId(id)) } })
+          .select('_id qualityLevels').lean().exec()
+      : [];
+    const rootById = new Map(rootRows.map(category => [String(category._id), category]));
+
+    const combined = new Map<string, NormalizedItem>();
+    for (const item of items) {
+      const product = byId.get(item.productId);
       if (!product) throw new NotFoundException('محصول سبد خرید پیدا نشد.');
       const validUnits = [product.baseUnitCode, ...(product.alternativeUnitCodes ?? [])];
       if (!validUnits.includes(item.unitCode)) throw new BadRequestException('واحد انتخاب‌شده برای یکی از محصولات معتبر نیست.');
+      const category = categoryById.get(String(product.categoryId));
+      const rootId = category
+        ? (Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''))
+        : '';
+      const qualityOptions = (rootById.get(rootId)?.qualityLevels ?? [])
+        .filter((quality: any) => quality.isActive !== false)
+        .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
+      let qualityCode = '0';
+      if (qualityOptions.length) {
+        qualityCode = String(item.qualityCode ?? qualityOptions[0].code).toUpperCase();
+        if (!qualityOptions.some((quality: any) => String(quality.code).toUpperCase() === qualityCode)) {
+          throw new BadRequestException('کیفیت انتخاب‌شده برای این دسته‌بندی معتبر یا فعال نیست.');
+        }
+      }
+      const key = item.productId + '::' + item.unitCode + '::' + qualityCode;
+      const previous = combined.get(key);
+      combined.set(key, {
+        productId: new Types.ObjectId(item.productId), unitCode: item.unitCode,
+        quantity: Math.min(9999, (previous?.quantity ?? 0) + item.quantity), qualityCode,
+      });
     }
     return [...combined.values()];
   }
@@ -84,10 +109,19 @@ export class CustomerCartService {
     const products = productIds.length ? await this.products.find({ _id: { $in: productIds } }).lean().exec() : [];
     const productById = new Map(products.map(product => [String(product._id), product]));
     const categoryIds = [...new Set(products.map(product => String(product.categoryId)).filter(id => Types.ObjectId.isValid(id)))];
-    const categories = categoryIds.length
-      ? await this.categories.find({ _id: { $in: categoryIds.map(id => new Types.ObjectId(id)) } }).select('_id name').lean().exec()
+    const categoryRows = categoryIds.length
+      ? await this.categories.find({ _id: { $in: categoryIds.map(id => new Types.ObjectId(id)) } })
+          .select('_id name level parentId ancestorIds qualityLevels').lean().exec()
       : [];
-    const categoryById = new Map(categories.map(category => [String(category._id), category]));
+    const categoryById = new Map(categoryRows.map(category => [String(category._id), category]));
+    const rootIds = [...new Set(categoryRows.map(category =>
+      Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''),
+    ).filter(id => Types.ObjectId.isValid(id)))];
+    const rootRows = rootIds.length
+      ? await this.categories.find({ _id: { $in: rootIds.map(id => new Types.ObjectId(id)) } })
+          .select('_id qualityLevels').lean().exec()
+      : [];
+    const rootById = new Map(rootRows.map(category => [String(category._id), category]));
     return {
       id: String(cart._id), customerId: String(cart.customerId),
       items: cart.items.map(line => {
@@ -95,16 +129,28 @@ export class CustomerCartService {
         const available = Boolean(product && product.isActive && product.isPublished && product.archivedAt == null);
         const unitCodes = product ? [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes ?? []), line.unitCode])] : [line.unitCode];
         const category = product ? categoryById.get(String(product.categoryId)) : undefined;
+        const rootId = category
+          ? (Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''))
+          : '';
+        const qualityOptions = (rootById.get(rootId)?.qualityLevels ?? [])
+          .filter((quality: any) => quality.isActive !== false)
+          .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0))
+          .map((quality: any) => ({ code: String(quality.code).toUpperCase(), label: String(quality.label) }));
+        const storedCode = String(line.qualityCode ?? '0').toUpperCase();
+        const selectedQuality = qualityOptions.find(option => option.code === storedCode) ?? qualityOptions[0];
+        const qualityCode = selectedQuality?.code ?? UNCLASSIFIED_QUALITY.code;
+        const qualityLabel = selectedQuality?.label ?? UNCLASSIFIED_QUALITY.label;
         return {
-          id: String(line.productId) + '::' + line.unitCode + '::' + (line.qualityCode ?? '1'),
+          id: String(line.productId) + '::' + line.unitCode + '::' + qualityCode,
           productId: String(line.productId),
           slug: product?.slug ?? '',
           name: product?.name ?? 'محصول ناموجود',
           title: product?.title || product?.name || 'محصول ناموجود',
-          sku: product ? product.sku + (line.qualityCode ?? '1') : '',
+          sku: product ? product.sku + qualityCode : '',
           productSku: product?.sku ?? '',
-          qualityCode: line.qualityCode ?? '1',
-          qualityLabel: CUSTOMER_CART_QUALITY_LABELS[line.qualityCode ?? '1'],
+          qualityCode,
+          qualityLabel,
+          qualityOptions,
           imageUrl: product?.thumbnailUrl || product?.imageUrl || product?.gallery?.[0] || '',
           imageAlt: product?.imageAlt || product?.name || '',
           categoryName: category?.name ?? '',
@@ -143,12 +189,12 @@ export class CustomerCartService {
       const hadExistingItems = document.items.length > 0;
       const merged = new Map<string, CustomerCartItemDto>();
       for (const line of document.items) {
-        const qualityCode = line.qualityCode ?? '1';
+        const qualityCode = line.qualityCode ?? '0';
         const key = String(line.productId) + '::' + line.unitCode + '::' + qualityCode;
         merged.set(key, { productId: String(line.productId), unitCode: line.unitCode, quantity: line.quantity, qualityCode });
       }
       for (const line of input.items) {
-        const qualityCode = line.qualityCode ?? '1';
+        const qualityCode = line.qualityCode ?? '0';
         const key = line.productId + '::' + line.unitCode + '::' + qualityCode;
         const previous = merged.get(key);
         merged.set(key, {
