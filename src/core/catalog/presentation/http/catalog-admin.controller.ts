@@ -116,8 +116,16 @@ export class CatalogAdminController implements OnModuleInit {
       const definitions = await this.definitions.find({ categoryId: child._id }).lean().exec();
       for (const definition of definitions) {
         const duplicate = await this.definitions.exists({ categoryId: rootId, key: definition.key });
-        if (duplicate) await this.definitions.updateOne({ _id: definition._id }, { $set: { isActive: false } }).exec();
-        else await this.definitions.updateOne({ _id: definition._id }, { $set: { categoryId: rootId } }).exec();
+        if (duplicate) {
+          await this.definitions.updateOne({ _id: definition._id, categoryId: child._id }, { $set: { isActive: false } }).exec();
+        } else {
+          try {
+            await this.definitions.updateOne({ _id: definition._id, categoryId: child._id }, { $set: { categoryId: rootId } }).exec();
+          } catch (error: any) {
+            if (error?.code !== 11000) throw error;
+            await this.definitions.updateOne({ _id: definition._id, categoryId: child._id }, { $set: { isActive: false } }).exec();
+          }
+        }
       }
     }
   }
