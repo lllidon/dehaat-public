@@ -671,7 +671,7 @@
 .producer-quality-details-card>button{grid-column:1/-1;justify-self:start}
 .producer-offer-details-empty{margin:0;color:#89958b;font-size:11px}
 .producer-offer-mobile-card{padding:0!important;gap:0!important;overflow:hidden}
-.producer-offer-mobile-summary{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto 18px;align-items:center;gap:9px;padding:12px;border:0;border-radius:0;background:#fff;color:inherit;text-align:right}
+.producer-offers-mobile .producer-offer-mobile-summary{justify-self:stretch;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto auto 18px;align-items:center;gap:9px;padding:12px;border:0;border-radius:0;background:#fff;color:inherit;text-align:right}
 .producer-offer-mobile-product{display:grid;gap:4px;min-width:0}
 .producer-offer-mobile-product strong{color:#2d4031;font-size:12px}
 .producer-offer-mobile-product small{color:#89958b;font-size:9px;white-space:normal}
