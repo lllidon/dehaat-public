@@ -64,6 +64,7 @@ export class InventoryService {
     if (!rootId) throw new BadRequestException('دسته‌بندی ریشه محصول برای تعیین کیفیت مشخص نیست.');
     const root = await categories.findById(rootId).select('qualityLevels').lean().exec();
     const options = (root?.qualityLevels ?? [])
+      .filter((option: any) => allowInactive || option.isActive !== false)
       .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
     if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
     const code = String(requestedCode ?? (options.length === 1 ? options[0].code : '')).trim().toUpperCase();
