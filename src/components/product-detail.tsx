@@ -156,6 +156,16 @@ function offerAvailableForQuality(offer: MarketplaceOffer, qualityCode: string):
 }
 
 function offerUnitRatio(offer: MarketplaceOffer, unitCode: string, productBaseUnitCode: string): number | null {
+  const selectedCode = String(unitCode ?? '').trim().toLocaleLowerCase();
+  const secondaryCode = String(offer.secondaryUnitCode ?? '').trim().toLocaleLowerCase();
+  if (selectedCode && secondaryCode && selectedCode === secondaryCode) {
+    const numerator = Number(offer.secondaryToBaseNumerator);
+    const denominator = Number(offer.secondaryToBaseDenominator);
+    if (!Number.isSafeInteger(numerator) || numerator <= 0 ||
+        !Number.isSafeInteger(denominator) || denominator <= 0) return null;
+    const ratio = numerator / denominator;
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+  }
   const selectedUnitToBase = unitConversionFactor(unitCode, productBaseUnitCode);
   const offerUnitToBase = unitConversionFactor(offer.unitCode, productBaseUnitCode);
   if (selectedUnitToBase === null || offerUnitToBase === null || offerUnitToBase <= 0) return null;
@@ -566,8 +576,14 @@ export default function ProductDetailView({
   }, [eligibleOffers, selectedOfferId]);
   const selectedOffer = eligibleOffers.find(offer => offer.id === selectedOfferId) || null;
   const supportedUnitOptions = useMemo(
-    () => selectedOffer ? unitOptions.filter(code => offerUnitRatio(selectedOffer, code, selected.baseUnitCode) !== null) : unitOptions,
-    [selectedOffer, unitOptions],
+    () => {
+      if (!selectedOffer) return unitOptions;
+      const offerUnits = selectedOffer.secondaryUnitCode
+        ? [...unitOptions, selectedOffer.secondaryUnitCode]
+        : unitOptions;
+      return [...new Set(offerUnits)].filter(code => offerUnitRatio(selectedOffer, code, selected.baseUnitCode) !== null);
+    },
+    [selectedOffer, unitOptions, selected.baseUnitCode],
   );
   useEffect(() => {
     if (selectedOffer && supportedUnitOptions.length > 0 && !supportedUnitOptions.includes(unitCode)) {
