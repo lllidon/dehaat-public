@@ -66,12 +66,9 @@ export class CatalogAdminController implements OnModuleInit {
       }
 
       let root: any = null;
-      const legacyRoot = item.ancestorIds?.[0] ? byId.get(String(item.ancestorIds[0])) : null;
-      if (legacyRoot && !legacyRoot.parentId) root = legacyRoot;
-
       const visited = new Set<string>([String(item._id)]);
       let parent = byId.get(String(item.parentId));
-      while (!root && parent) {
+      while (parent) {
         const parentId = String(parent._id);
         if (visited.has(parentId)) break;
         visited.add(parentId);
@@ -80,6 +77,11 @@ export class CatalogAdminController implements OnModuleInit {
           break;
         }
         parent = byId.get(String(parent.parentId));
+      }
+      // Use the stored ancestor path only as a fallback for incomplete parent links.
+      if (!root && item.ancestorIds?.[0]) {
+        const legacyRoot = byId.get(String(item.ancestorIds[0]));
+        if (legacyRoot && !legacyRoot.parentId) root = legacyRoot;
       }
       // Leave irrecoverable orphan/cyclic records untouched for explicit data repair.
       if (!root) continue;
