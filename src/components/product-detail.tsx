@@ -7,7 +7,7 @@ import {
   ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList, MapPin, Minus, Plus,
   Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2, Sprout, RefreshCw, Search,
 } from 'lucide-react';
-import { useStoreCart, type StoreCartSellerSelection } from '@/components/store-cart-provider';
+import { useStoreCart, unitConversionFactor, type StoreCartSellerSelection } from '@/components/store-cart-provider';
 import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
 import {
   CatalogCategory, CatalogProduct, catalogId, catalogName,
@@ -156,10 +156,10 @@ function offerAvailableForQuality(offer: MarketplaceOffer, qualityCode: string):
 }
 
 function offerUnitRatio(offer: MarketplaceOffer, unitCode: string, productBaseUnitCode: string): number | null {
-  // Marketplace orders currently reserve the business/producer base quantity
-  // directly. Only an exact base-unit match is safe until cross-system unit
-  // conversion is carried end-to-end in the order contract.
-  return unitCode === productBaseUnitCode && offer.unitCode === productBaseUnitCode ? 1 : null;
+  const selectedUnitToBase = unitConversionFactor(unitCode, productBaseUnitCode);
+  const offerUnitToBase = unitConversionFactor(offer.unitCode, productBaseUnitCode);
+  if (selectedUnitToBase === null || offerUnitToBase === null || offerUnitToBase <= 0) return null;
+  return selectedUnitToBase / offerUnitToBase;
 }
 
 function SellerOffersPanel({
@@ -562,11 +562,13 @@ export default function ProductDetailView({
     ? items.filter(item =>
         item.productId === selected._id &&
         item.qualityCode === qualityCode &&
-        item.unitCode === selected.baseUnitCode &&
         item.sellerType === selectedOffer.sellerType &&
         item.sellerId === selectedOffer.sellerId &&
         item.offerId === selectedOffer.offerId,
-      ).reduce((sum, item) => sum + Number(item.quantity || 0), 0)
+      ).reduce((sum, item) => {
+        const ratio = offerUnitRatio(selectedOffer, item.unitCode, selected.baseUnitCode);
+        return sum + (ratio === null ? 0 : Number(item.quantity || 0) * ratio);
+      }, 0)
     : 0;
   const brand = catalogName(product.brandId);
   const categoryId = catalogId(product.categoryId);
