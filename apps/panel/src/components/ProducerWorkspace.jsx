@@ -7,6 +7,13 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 
+const PRODUCER_QUALITY_OPTIONS = Object.freeze([
+  { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
+  { code: '2', label: 'کیفیت خوب', sortOrder: 2, isActive: true },
+  { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
+  { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
+]);
+
 const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 3 });
 const normalizeIntegerInput = value => String(value ?? '')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
@@ -109,7 +116,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [withdrawals, setWithdrawals] = useState([]);
   const [movements, setMovements] = useState([]);
   const [priceBatches, setPriceBatches] = useState([]);
-  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '0' });
+  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1' });
   const [productSearch, setProductSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -122,7 +129,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [priceFactor, setPriceFactor] = useState('1.05');
   const [priceApplying, setPriceApplying] = useState(false);
-  const [movementForm, setMovementForm] = useState({ coreProductId: '', movementType: 'receipt', quantity: '', qualityCode: '0', reason: '' });
+  const [movementForm, setMovementForm] = useState({ coreProductId: '', movementType: 'receipt', quantity: '', qualityCode: '1', reason: '' });
   const [movementSaving, setMovementSaving] = useState(false);
   const [withdrawalForm, setWithdrawalForm] = useState({ amountMinor: '', destination: '', customerNote: '' });
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
@@ -168,7 +175,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           coreProductId: product?.id ?? '',
           priceAmount: existing ? String(existing.priceAmount) : (product?.id === current.coreProductId ? current.priceAmount : ''),
           physicalQuantity: existing ? String(existing.physicalQuantity) : (product?.id === current.coreProductId ? current.physicalQuantity : ''),
-          qualityCode: product?.qualityOptions?.find(option => option.isActive !== false)?.code || '0',
+          qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
         };
       });
 
@@ -258,12 +265,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     );
   }, [visibleProducts, productSearch]);
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
-  const selectedQualityOptions = (selectedProduct?.qualityOptions ?? []).filter(option => option.isActive !== false);
+  const selectedQualityOptions = PRODUCER_QUALITY_OPTIONS;
   const movementProduct = catalog.products.find(item => item.id === movementForm.coreProductId) ?? null;
-  const movementQualityOptions = movementProduct?.qualityOptions ?? [];
-  const activeMovementQualityOptions = movementQualityOptions.filter(option => option.isActive !== false);
+  const movementQualityOptions = PRODUCER_QUALITY_OPTIONS;
+  const activeMovementQualityOptions = movementQualityOptions;
   const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
-  const showUnclassifiedMovementOption = movementForm.movementType !== 'receipt' || activeMovementQualityOptions.length === 0;
+  const selectedMovementOffer = offers.find(item => item.coreProductId === movementForm.coreProductId);
+  const hasLegacyUnclassifiedStock = (selectedMovementOffer?.qualityStocks ?? []).some(stock => String(stock.qualityCode) === '0' && Number(stock.physicalQuantity) > 0);
+  const showUnclassifiedMovementOption = movementForm.movementType !== 'receipt' && hasLegacyUnclassifiedStock;
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
   const inventoryQualityRows = offers.flatMap(offer => {
     const buckets = Array.isArray(offer.qualityStocks) && offer.qualityStocks.length
@@ -331,7 +340,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       coreProductId,
       priceAmount: existing ? String(existing.priceAmount) : '',
       physicalQuantity: existing ? String(existing.physicalQuantity) : '',
-      qualityCode: catalog.products.find(item => item.id === coreProductId)?.qualityOptions?.find(option => option.isActive !== false)?.code || '0',
+      qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
     }));
   }
 
@@ -346,7 +355,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       coreProductId: product?.id ?? '',
       priceAmount: existing ? String(existing.priceAmount) : '',
       physicalQuantity: existing ? String(existing.physicalQuantity) : '',
-      qualityCode: product?.qualityOptions?.find(option => option.isActive !== false)?.code || '0',
+      qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
     }));
   }
 
@@ -753,8 +762,8 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <label>محصول
                 <select required value={movementForm.coreProductId} onChange={event => {
                   const product = catalog.products.find(item => item.id === event.target.value);
-                  const defaultQuality = (product?.qualityOptions || []).find(option => option.isActive !== false);
-                  setMovementForm(current => ({ ...current, coreProductId: event.target.value, qualityCode: defaultQuality?.code || product?.qualityOptions?.[0]?.code || '0' }));
+                  const defaultQuality = PRODUCER_QUALITY_OPTIONS[0];
+                  setMovementForm(current => ({ ...current, coreProductId: event.target.value, qualityCode: PRODUCER_QUALITY_OPTIONS[0].code }));
                 }}>
                   <option value="">انتخاب محصول</option>{offers.map(offer => <option key={offer._id} value={offer.coreProductId}>{offer.productName} · {offer.unitCode}</option>)}
                 </select>
@@ -768,7 +777,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <label>نوع گردش
                 <select value={movementForm.movementType} onChange={event => setMovementForm(current => {
                   const movementType = event.target.value;
-                  const activeQuality = activeMovementQualityOptions[0];
+                  const activeQuality = PRODUCER_QUALITY_OPTIONS[0];
                   return { ...current, movementType, qualityCode: movementType==='receipt' ? (activeQuality?.code || '0') : current.qualityCode };
                 })}>
                   {movementOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
