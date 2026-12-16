@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote, BarChart3,
-  Boxes, Check, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
+  Boxes, Check, ChevronDown, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
   Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal, HelpCircle,
   Truck, Wallet, Warehouse, X,
 } from 'lucide-react';
@@ -81,6 +81,24 @@ const getOfferSecondaryRatio = offer => {
   const numerator = Number(offer?.secondaryToBaseNumerator);
   const denominator = Number(offer?.secondaryToBaseDenominator);
   return numerator > 0 && denominator > 0 ? numerator / denominator : 0;
+};
+const getQualityAvailableQuantity = stock => {
+  const physical = Number(stock?.physicalQuantity ?? 0);
+  const reserved = Number(stock?.reservedQuantity ?? 0);
+  return Math.max(0, Number(stock?.availableQuantity ?? (physical - reserved)));
+};
+const getQualityReservedQuantity = stock => {
+  const physical = Number(stock?.physicalQuantity ?? 0);
+  return Math.max(0, Number(stock?.reservedQuantity ?? (physical - getQualityAvailableQuantity(stock))));
+};
+const getOfferAvailableQuantity = offer => {
+  const qualityStocks = Array.isArray(offer?.qualityStocks) ? offer.qualityStocks : [];
+  if (qualityStocks.length) {
+    return qualityStocks.reduce((total, stock) => total + getQualityAvailableQuantity(stock), 0);
+  }
+  return Math.max(0, Number(offer?.availableQuantity ?? (
+    Number(offer?.physicalQuantity ?? 0) - Number(offer?.reservedQuantity ?? 0)
+  )));
 };
 const getOfferUnitFormValues = offer => ({
   secondaryUnitCode: String(offer?.secondaryUnitCode ?? ''),
@@ -173,6 +191,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const organizationId = organization?.id;
   const [catalog, setCatalog] = useState({ categories: [], products: [], productCategoryCodes: [] });
   const [offers, setOffers] = useState([]);
+  const [expandedOfferId, setExpandedOfferId] = useState(null);
   const [orders, setOrders] = useState([]);
   const [wallet, setWallet] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -436,19 +455,71 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     }));
   }
 
-  function editOffer(offer) {
+  function editOffer(offer, qualityCode = null) {
     setProductSearch('');
-    const qualityCode = defaultOfferQualityCode(offer);
+    const selectedCode = qualityCode == null ? defaultOfferQualityCode(offer) : String(qualityCode);
     setForm({
       categoryCode: offer.categoryCode,
       coreProductId: offer.coreProductId,
-      ...getOfferQualityFormValues(offer, qualityCode),
+      ...getOfferQualityFormValues(offer, selectedCode),
       ...getOfferUnitFormValues(offer),
     });
+    setExpandedOfferId(null);
     setActiveTab('products');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function renderOfferDetails(offer, detailsId) {
+    const qualityStocks = Array.isArray(offer?.qualityStocks) ? offer.qualityStocks : [];
+    const secondaryRatio = getOfferSecondaryRatio(offer);
+    return (
+      <section id={detailsId} className="producer-offer-details">
+        <div className="producer-offer-details-heading">
+          <div>
+            <strong>جزئیات قیمت و موجودی</strong>
+            {offer.secondaryUnitCode && secondaryRatio > 0 && (
+              <small>هر ۱ {offer.secondaryUnitCode} = {formatRatio(secondaryRatio)} {offer.unitCode}</small>
+            )}
+          </div>
+        </div>
+        {qualityStocks.length ? (
+          <div className="producer-quality-details-grid">
+            {qualityStocks.map(stock => {
+              const available = getQualityAvailableQuantity(stock);
+              const reserved = getQualityReservedQuantity(stock);
+              const bulkSummary = getBulkPriceSummary(stock, offer.unitCode);
+              return (
+                <article className="producer-quality-details-card" key={stock.qualityCode}>
+                  <div className="producer-quality-details-title">
+                    <strong>{stock.qualityLabel || ('کیفیت ' + stock.qualityCode)}</strong>
+                    <small>کد {stock.qualityCode}</small>
+                  </div>
+                  <div className="producer-quality-details-metric">
+                    <small>قیمت هر {offer.unitCode} اصلی</small>
+                    <strong>{formatNumber(stock.priceAmount)} ریال</strong>
+                  </div>
+                  <div className="producer-quality-details-metric">
+                    <small>موجودی فیزیکی</small>
+                    <strong>{formatNumber(stock.physicalQuantity)} {offer.unitCode}</strong>
+                  </div>
+                  <div className="producer-quality-details-metric">
+                    <small>رزروشده</small>
+                    <strong>{formatNumber(reserved)} {offer.unitCode}</strong>
+                  </div>
+                  <div className="producer-quality-details-metric">
+                    <small>موجودی آزاد</small>
+                    <strong>{formatNumber(available)} {offer.unitCode}</strong>
+                  </div>
+                  {bulkSummary && <p className="producer-quality-details-bulk"><b>قیمت عمده:</b> {bulkSummary}</p>}
+                  <button type="button" className="secondary small" onClick={() => editOffer(offer, stock.qualityCode)}>ویرایش این کیفیت</button>
+                </article>
+              );
+            })}
+          </div>
+        ) : <p className="producer-offer-details-empty">برای این محصول هنوز کیفیتی ثبت نشده است.</p>}
+      </section>
+    );
+  }
   function chooseQuality(qualityCode) {
     setForm(current => ({
       ...current,
@@ -1234,25 +1305,82 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {offers.length ? (
               <div className="producer-offers-table-wrap">
                 <table className="producer-offers-table">
-                  <thead><tr><th>محصول و واحد فروش</th><th>قیمت و موجودی هر کیفیت</th><th>قیمت هر واحد اصلی (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
-                  <tbody>{offers.map(offer => <tr key={offer._id}>
-                    <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>{offer.secondaryUnitCode && getOfferSecondaryRatio(offer) > 0 && <small>هر ۱ {offer.secondaryUnitCode} = {formatRatio(getOfferSecondaryRatio(offer))} {offer.unitCode}</small>}</td>
-                    <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال · {formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد{getBulkPriceSummary(stock, offer.unitCode) ? <span className="producer-bulk-summary">{getBulkPriceSummary(stock, offer.unitCode)}</span> : null}</small>)}</div></td>
-                    <td>{formatNumber(offer.priceAmount)}</td>
-                    <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
-                    <td>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</td>
-                    <td><button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button></td>
-                  </tr>)}</tbody>
+                  <thead><tr><th>محصول</th><th>کیفیت‌های ثبت‌شده</th><th>موجودی آزاد</th><th>جزئیات</th></tr></thead>
+                  <tbody>{offers.map(offer => {
+                    const offerId = String(offer._id ?? offer.coreProductId);
+                    const qualityStocks = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
+                    const expanded = expandedOfferId === offerId;
+                    return (
+                      <Fragment key={offerId}>
+                        <tr
+                          className={'producer-offer-summary-row' + (expanded ? ' is-expanded' : '')}
+                          tabIndex={0}
+                          aria-expanded={expanded}
+                          aria-controls={'producer-offer-details-desktop-' + offerId}
+                          onClick={() => setExpandedOfferId(current => current === offerId ? null : offerId)}
+                          onKeyDown={event => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              setExpandedOfferId(current => current === offerId ? null : offerId);
+                            }
+                          }}
+                        >
+                          <td className="producer-offer-product">
+                            <strong>{offer.productName}</strong>
+                            <small>{offer.categoryName} · {offer.productSku} · {offer.unitCode}</small>
+                          </td>
+                          <td>
+                            <span className="producer-offer-quality-count">{formatNumber(qualityStocks.length)} کیفیت</span>
+                            <small className="producer-offer-quality-labels">{qualityStocks.map(stock => stock.qualityLabel).filter(Boolean).join('، ') || 'کیفیتی ثبت نشده'}</small>
+                          </td>
+                          <td className="producer-offer-stock-summary">
+                            <strong>{formatNumber(getOfferAvailableQuantity(offer))} {offer.unitCode}</strong>
+                            <small>موجودی آزاد</small>
+                          </td>
+                          <td>
+                            <div className="producer-offer-row-actions">
+                              <button type="button" className="secondary small" onClick={event => { event.stopPropagation(); editOffer(offer); }}>ویرایش</button>
+                              <ChevronDown className="producer-offer-expand-icon" size={17}/>
+                            </div>
+                          </td>
+                        </tr>
+                        {expanded && (
+                          <tr className="producer-offer-details-row">
+                            <td colSpan={4}>{renderOfferDetails(offer, 'producer-offer-details-desktop-' + offerId)}</td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}</tbody>
                 </table>
-                <div className="producer-offers-mobile">{offers.map(offer => <article key={offer._id}>
-                  <strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>
-                  <div><span>قیمت واحد اصلی</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
-                  {offer.secondaryUnitCode && getOfferSecondaryRatio(offer) > 0 && <div><span>واحد دوم</span><b>هر ۱ {offer.secondaryUnitCode} = {formatRatio(getOfferSecondaryRatio(offer))} {offer.unitCode}</b></div>}
-                  <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
-                  <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
-                  {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</b>{getBulkPriceSummary(stock, offer.unitCode) && <small className="producer-bulk-summary">{getBulkPriceSummary(stock, offer.unitCode)}</small>}</div>)}
-                  <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button>
-                </article>)}</div>
+                <div className="producer-offers-mobile">{offers.map(offer => {
+                  const offerId = String(offer._id ?? offer.coreProductId);
+                  const qualityStocks = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
+                  const expanded = expandedOfferId === offerId;
+                  return (
+                    <article className="producer-offer-mobile-card" key={offerId}>
+                      <button
+                        type="button"
+                        className="producer-offer-mobile-summary"
+                        aria-expanded={expanded}
+                        aria-controls={'producer-offer-details-mobile-' + offerId}
+                        onClick={() => setExpandedOfferId(current => current === offerId ? null : offerId)}
+                      >
+                        <span className="producer-offer-mobile-product">
+                          <strong>{offer.productName}</strong>
+                          <small>{offer.categoryName} · {offer.productSku} · {offer.unitCode}</small>
+                        </span>
+                        <span className="producer-offer-mobile-stock">
+                          <strong>{formatNumber(getOfferAvailableQuantity(offer))}</strong>
+                          <small>{offer.unitCode} آزاد</small>
+                        </span>
+                        <span className="producer-offer-mobile-quality">{formatNumber(qualityStocks.length)} کیفیت</span>
+                        <ChevronDown className="producer-offer-expand-icon" size={17}/>
+                      </button>
+                      {expanded && renderOfferDetails(offer, 'producer-offer-details-mobile-' + offerId)}
+                    </article>
+                  );
+                })}</div>
               </div>
             ) : <div className="producer-empty-offers"><Boxes size={28}/><strong>هنوز عرضه‌ای ثبت نشده است</strong><p>پس از انتخاب محصول و ثبت قیمت و موجودی افتتاحیه، اطلاعات آن در این بخش نمایش داده می‌شود.</p></div>}
           </section>
