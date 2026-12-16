@@ -2,10 +2,10 @@ import { Body, Controller, Get, Query, Post, Param, Req, UseGuards } from '@nest
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { PanelAccessGuard, PanelRequest } from '../../identity/presentation/http/guards/panel-access.guard';
-import { RequireAccess } from '../../identity/presentation/http/guards/require-access.decorator';
-import { CustomerRecord } from '../../customer/infrastructure/persistence/customer.schema';
-import { WalletTopUpService } from '../wallet-topup.service';
+import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
+import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
+import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
+import { WalletTopUpService } from '../../wallet-topup.service';
 import { ReviewWalletCardTransferDto } from './dto/wallet.dto';
 
 @ApiTags('Panel / Wallet Funding')
