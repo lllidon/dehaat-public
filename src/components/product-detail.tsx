@@ -7,7 +7,7 @@ import {
   ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList, MapPin, Minus, Plus,
   Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2, Sprout, RefreshCw, Search,
 } from 'lucide-react';
-import { useStoreCart } from '@/components/store-cart-provider';
+import { useStoreCart, type StoreCartSellerSelection } from '@/components/store-cart-provider';
 import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
 import {
   CatalogCategory, CatalogProduct, catalogId, catalogName,
@@ -71,6 +71,7 @@ function ProductGallery({ product }: { product: CatalogProduct }) {
 
 type MarketplaceOffer = {
   id: string;
+  offerId: string;
   sellerType: 'producer' | 'business';
   sellerId: string;
   sellerName: string;
@@ -80,9 +81,20 @@ type MarketplaceOffer = {
   priceAmount: number;
   currencyCode: string;
   unitCode: string;
+  secondaryUnitCode?: string;
+  secondaryToBaseNumerator?: number;
+  secondaryToBaseDenominator?: number;
   physicalQuantity: number;
   reservedQuantity: number;
   availableQuantity: number;
+  qualityStocks?: Array<{
+    qualityCode: string;
+    qualityLabel: string;
+    physicalQuantity: number;
+    reservedQuantity: number;
+    availableQuantity: number;
+  }>;
+  availableByQuality?: Record<string, number>;
   location?: {
     warehouseName?: string;
     address?: string;
@@ -91,8 +103,28 @@ type MarketplaceOffer = {
   };
 };
 
+function offerAvailableForQuality(offer: MarketplaceOffer, qualityCode: string): number {
+  const mapped = offer.availableByQuality?.[qualityCode];
+  if (mapped !== undefined) return Math.max(0, Number(mapped) || 0);
+  const stock = offer.qualityStocks?.find(item => item.qualityCode === qualityCode);
+  if (stock) return Math.max(0, Number(stock.availableQuantity) || 0);
+  return offer.qualityStocks?.length ? 0 : Math.max(0, Number(offer.availableQuantity) || 0);
+}
+
+function offerUnitRatio(offer: MarketplaceOffer, unitCode: string): number | null {
+  if (unitCode === offer.unitCode) return 1;
+  if (unitCode === offer.secondaryUnitCode) {
+    const numerator = Number(offer.secondaryToBaseNumerator);
+    const denominator = Number(offer.secondaryToBaseDenominator);
+    if (Number.isFinite(numerator) && numerator > 0 && Number.isFinite(denominator) && denominator > 0) {
+      return numerator / denominator;
+    }
+  }
+  return null;
+}
+
 function SellerOffersPanel({
-  offers, loading, error, warnings, selectedOfferId, onSelectOffer,
+  offers, loading, error, warnings, selectedOfferId, onSelectOffer, qualityCode, qualityLabel,
 }: {
   offers: MarketplaceOffer[];
   loading: boolean;
@@ -100,10 +132,12 @@ function SellerOffersPanel({
   warnings: string[];
   selectedOfferId: string;
   onSelectOffer: (offerId: string) => void;
+  qualityCode: string;
+  qualityLabel: string;
 }) {
   const [filter, setFilter] = useState<'all' | 'producer' | 'business'>('all');
   const visibleOffers = offers.filter(offer => filter === 'all' || offer.sellerType === filter);
-  const selectedOffer = offers.find(offer => offer.id === selectedOfferId);
+  const selectedOffer = offers.find(offer => offer.id === selectedOfferId && offerAvailableForQuality(offer, qualityCode) > 0);
   const producerCount = offers.filter(offer => offer.sellerType === 'producer').length;
   const businessCount = offers.filter(offer => offer.sellerType === 'business').length;
 
@@ -144,6 +178,8 @@ function SellerOffersPanel({
           {visibleOffers.map(offer => {
             const isProducer = offer.sellerType === 'producer';
             const selected = selectedOfferId === offer.id;
+            const qualityAvailable = offerAvailableForQuality(offer, qualityCode);
+            const hasQualityStock = qualityAvailable > 0;
             const location = [offer.location?.city, offer.location?.province].filter(Boolean).join('، ');
             return (
               <article className={selected ? 'store-seller-card selected' : 'store-seller-card'} key={offer.id}>
@@ -156,12 +192,14 @@ function SellerOffersPanel({
                     <strong>{offer.sellerName}</strong>
                     <span>کد شناسایی: <bdi>{offer.sellerCode || '—'}</bdi></span>
                   </div>
-                  <span className="store-seller-available"><CheckCircle2 size={13}/> موجود</span>
+                  <span className={hasQualityStock ? 'store-seller-available' : 'store-seller-available unavailable'}>
+                    {hasQualityStock ? <><CheckCircle2 size={13}/> موجودی {qualityLabel}</> : <>ناموجود · {qualityLabel}</>}
+                  </span>
                 </div>
 
                 <div className="store-seller-commercial">
-                  <div><span>قیمت هر واحد</span><strong>{number.format(offer.priceAmount)} <small>ریال</small></strong></div>
-                  <div><span>موجودی آزاد</span><strong>{quantityNumber.format(offer.availableQuantity)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
+                  <div><span>قیمت هر {catalogUnitName(offer.unitCode)}</span><strong>{number.format(offer.priceAmount)} <small>{offer.currencyCode === 'IRR' ? 'ریال' : offer.currencyCode}</small></strong></div>
+                  <div><span>موجودی کیفیت {qualityLabel}</span><strong>{quantityNumber.format(qualityAvailable)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
                 </div>
 
                 {(location || offer.location?.warehouseName) && (
@@ -171,8 +209,8 @@ function SellerOffersPanel({
                   </div>
                 )}
 
-                <button type="button" className="store-seller-select" aria-pressed={selected} onClick={() => onSelectOffer(offer.id)}>
-                  {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : 'انتخاب این عرضه'}
+                <button type="button" className="store-seller-select" aria-pressed={selected} disabled={!hasQualityStock} onClick={() => onSelectOffer(offer.id)}>
+                  {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : hasQualityStock ? 'انتخاب این عرضه' : 'موجودی این کیفیت ندارد'}
                 </button>
               </article>
             );
@@ -185,7 +223,7 @@ function SellerOffersPanel({
           <CheckCircle2 size={18}/>
           <div>
             <strong>عرضه «{selectedOffer.sellerName}» انتخاب شد.</strong>
-            <p>این انتخاب فعلاً در همین صفحه نگه داشته می‌شود. برای ثبت سفارش اختصاصی از این فروشنده، اتصال انتخاب عرضه به سبد خرید و گردش سفارش باید در گام بعد تکمیل شود.</p>
+            <p>این عرضه همراه با شناسه فروشنده و کد کیفیت به سبد خرید منتقل می‌شود. ثبت نهایی سفارش پس از فعال‌سازی فرایند پرداخت و checkout انجام خواهد شد.</p>
           </div>
         </div>
       )}
@@ -222,7 +260,7 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
 
 function PurchaseCard({
   selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, qualityOptions,
-  offer, offersLoading, offersError, ready, added, onAdd,
+  qualityLabel, qualityAvailableQuantity, offer, offersLoading, offersError, ready, added, onAdd,
 }: {
   selected: CatalogProduct;
   unitCode: string;
@@ -233,6 +271,8 @@ function PurchaseCard({
   qualityCode: string;
   setQualityCode: (value: string) => void;
   qualityOptions: Array<{ value: string; label: string }>;
+  qualityLabel: string;
+  qualityAvailableQuantity: number;
   offer: MarketplaceOffer | null;
   offersLoading: boolean;
   offersError: string;
@@ -241,8 +281,16 @@ function PurchaseCard({
   onAdd: () => void;
 }) {
   const unitName = catalogUnitName(unitCode);
-  const mockPrice = 185000;
-  const mockStock = 250;
+  const unitRatio = offer ? offerUnitRatio(offer, unitCode) : null;
+  const supportedUnits = offer
+    ? unitOptions.filter(code => offerUnitRatio(offer, code) !== null)
+    : unitOptions;
+  const unitSupported = unitRatio !== null;
+  const requiredBaseQuantity = unitSupported ? quantity * Number(unitRatio) : 0;
+  const pricePerSelectedUnit = offer && unitSupported ? Math.ceil(Number(offer.priceAmount) * Number(unitRatio)) : null;
+  const currencyLabel = offer?.currencyCode === 'IRR' ? 'ریال' : offer?.currencyCode || '—';
+  const canAdd = Boolean(ready && offer && unitSupported && qualityAvailableQuantity > 0 &&
+    requiredBaseQuantity <= qualityAvailableQuantity + 0.000001);
   const sellerLocation = offer
     ? [offer.location?.warehouseName, offer.location?.city, offer.location?.province].filter(Boolean).join('، ')
     : '';
@@ -251,7 +299,7 @@ function PurchaseCard({
     <aside className="store-purchase-card" aria-label="خرید محصول">
       <div className="store-purchase-card-heading">
         <div><span>عرضه‌کننده محصول</span><h2>خرید محصول</h2></div>
-        <span className="store-mock-badge">{offer ? 'فروشنده پیش‌فرض' : offersLoading ? 'در حال دریافت' : 'بدون عرضه فعال'}</span>
+        <span className="store-mock-badge">{offer ? 'فروشنده انتخاب‌شده' : offersLoading ? 'در حال دریافت' : 'بدون عرضه این کیفیت'}</span>
       </div>
 
       <div className="store-mock-seller">
@@ -269,18 +317,18 @@ function PurchaseCard({
       </div>
       <div className="store-mock-seller-meta">
         <span><BadgeCheck size={14}/> {offer ? (offer.sellerType === 'producer' ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده') : 'بدون فروشنده انتخاب‌شده'}</span>
-        <span><ShieldCheck size={14}/> {offer ? 'اولین عرضه در فهرست' : 'فروشنده پیش‌فرضی وجود ندارد'}</span>
+        <span><ShieldCheck size={14}/> {offer ? 'عرضه واقعی و قابل رهگیری' : 'عرضه قابل سفارش وجود ندارد'}</span>
       </div>
 
       <div className="store-mock-commercial">
-        <div><span>قیمت واحد <small>نمونه</small></span><strong>{number.format(mockPrice)} <small>تومان</small></strong></div>
-        <div><span>موجودی نمونه</span><strong>{number.format(mockStock)} <small>{unitName}</small></strong></div>
+        <div><span>قیمت هر {unitName}</span><strong>{pricePerSelectedUnit === null ? '—' : number.format(pricePerSelectedUnit)} <small>{currencyLabel}</small></strong></div>
+        <div><span>موجودی کیفیت {qualityLabel}</span><strong>{quantityNumber.format(qualityAvailableQuantity)} <small>{offer ? catalogUnitName(offer.unitCode) : unitName}</small></strong></div>
       </div>
 
       <label className="store-purchase-unit">
         <span>واحد سفارش</span>
         <select value={unitCode} onChange={event => setUnitCode(event.target.value)}>
-          {unitOptions.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
+          {supportedUnits.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
         </select>
       </label>
 
@@ -303,19 +351,21 @@ function PurchaseCard({
       </div>
 
       <div className="store-purchase-total">
-        <span>جمع نمایشی</span>
-        <strong>{number.format(mockPrice * quantity)} <small>تومان</small></strong>
+        <span>جمع تقریبی</span>
+        <strong>{pricePerSelectedUnit === null ? '—' : number.format(pricePerSelectedUnit * quantity)} <small>{currencyLabel}</small></strong>
       </div>
 
-      <button type="button" className="store-purchase-add" disabled={!ready} onClick={onAdd}>
-        <ShoppingCart size={17}/> افزودن به سبد خرید
+      <button type="button" className="store-purchase-add" disabled={!canAdd} onClick={onAdd}>
+        <ShoppingCart size={17}/> افزودن عرضه انتخاب‌شده به سبد
       </button>
+      {offer && !unitSupported && <small className="store-purchase-disclaimer">این فروشنده فقط واحدهای پشتیبانی‌شده در عرضه را ارائه می‌کند.</small>}
+      {offer && unitSupported && requiredBaseQuantity > qualityAvailableQuantity + 0.000001 && <small className="store-purchase-disclaimer">موجودی این کیفیت برای تعداد درخواستی کافی نیست.</small>}
       <WeeklyBasketToggle productId={selected._id} productName={selected.name}/>
       {added && <Link className="store-purchase-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد <ArrowLeft size={15}/></Link>}
       <p className="store-purchase-disclaimer">
         {offer
-          ? 'فروشنده پیش‌فرض از میان عرضه‌های فعال انتخاب شده است. قیمت و موجودی این کارت همچنان نمونه‌اند و انتخاب فروشنده هنوز به ثبت سفارش اختصاصی متصل نیست.'
-          : 'قیمت و موجودی این کارت نمونه‌اند؛ با ثبت عرضه فعال، اولین فروشنده فهرست به‌عنوان فروشنده پیش‌فرض نمایش داده می‌شود.'}
+          ? 'قیمت و موجودی از عرضه واقعی فروشنده دریافت شده‌اند. انتخاب فروشنده و کیفیت در سبد خرید حفظ می‌شود؛ ثبت نهایی سفارش تا تکمیل checkout غیرفعال است.'
+          : offersLoading ? 'در حال دریافت عرضه‌های فعال...' : offersError || 'برای این کیفیت، فروشنده دارای موجودی قابل سفارش پیدا نشد.'}
       </p>
     </aside>
   );
