@@ -413,7 +413,12 @@ function PurchaseCard({
           {offer?.sellerType === 'producer' ? <Sprout size={19}/> : <Store size={19}/>}
         </span>
         <div>
-          <strong>{offer?.sellerName || (offersLoading ? 'در حال دریافت فهرست فروشندگان...' : 'عرضه‌کننده فعالی ثبت نشده است')}</strong>
+          {offer
+            ? <Link href={sellerProfileHref(offer)} className="store-seller-profile-link" prefetch={false}>
+                <strong>{offer.sellerName}</strong>
+                <span>مشاهده صفحه فروشگاه <ArrowLeft size={11}/></span>
+              </Link>
+            : <strong>{offersLoading ? 'در حال دریافت فهرست فروشندگان...' : 'عرضه‌کننده فعالی ثبت نشده است'}</strong>}
           <small>
             {offer
               ? <><MapPin size={13}/> {sellerLocation || 'موقعیت فروشنده ثبت نشده'}</>
