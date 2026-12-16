@@ -247,10 +247,10 @@ export class OrderItemRecord {
   @Prop({ trim: true, maxlength: 80, immutable: true })
   lineSku?: string;
 
-  @Prop({ type: String, enum: ['1', '2', '3'], default: '1', immutable: true })
-  qualityCode!: '1' | '2' | '3';
+  @Prop({ type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0', immutable: true })
+  qualityCode!: string;
 
-  @Prop({ trim: true, maxlength: 40, default: 'عالی', immutable: true })
+  @Prop({ trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده', immutable: true })
   qualityLabel!: string;
 
   @Prop({ required: true, trim: true, maxlength: 240, immutable: true })
