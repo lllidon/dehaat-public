@@ -365,7 +365,10 @@ export class CatalogAdminController implements OnModuleInit {
     if (!master) throw new NotFoundException('Active master product not found.');
     const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
     const variantAttributes = await this.validateProductAttributes(master.categoryId.toString(), body.attributes ?? [], true, true);
-    const definitions = await this.definitions.find({ categoryId: master.categoryId, isActive: true }).lean().exec();
+    const masterCategory = await this.findCategory(String(master.categoryId));
+    const rootCategoryId = Number(masterCategory.level) === 1 ? masterCategory._id : masterCategory.ancestorIds?.[0];
+    if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات گونه محصول مشخص نیست.');
+    const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
     const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
     const inheritedAttributes = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
     const attributes = [...inheritedAttributes, ...variantAttributes];
@@ -430,7 +433,10 @@ export class CatalogAdminController implements OnModuleInit {
         const master = old.masterProductId ? await this.products.findById(old.masterProductId).lean().exec() : null;
         if (!master) throw new NotFoundException('Master product not found for variant.');
         const variantAttributes = await this.validateProductAttributes(categoryId, body.attributes, true, true);
-        const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+        const selectedCategory = await this.findCategory(categoryId);
+        const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
+        if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات گونه محصول مشخص نیست.');
+        const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
         const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
         const inherited = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
         attributes = [...inherited, ...variantAttributes] as unknown as ProductAttributeInput[];
@@ -453,7 +459,10 @@ export class CatalogAdminController implements OnModuleInit {
     if (body.slug) changes.slug = body.slug.toLowerCase();
     const document = await this.products.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
     if (old.kind === ProductKind.MASTER && body.attributes) {
-      const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+      const selectedCategory = await this.findCategory(categoryId);
+      const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
+      if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات گونه محصول مشخص نیست.');
+      const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
       const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
       const childVariants = await this.products.find({ masterProductId: old._id, kind: ProductKind.VARIANT, archivedAt: null }).exec();
       for (const variant of childVariants) {
