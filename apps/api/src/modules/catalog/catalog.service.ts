@@ -463,6 +463,19 @@ export class CatalogService {
     return this.saveProduct(request, input, 'custom');
   }
 
+  private async syncImportedRootQualityOptions(request: TenantRequest, importedCategory: any, qualityOptions: any[]) {
+    if (!Array.isArray(qualityOptions) || !qualityOptions.length) return;
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const rootId = Number(importedCategory?.level) === 1
+      ? importedCategory._id
+      : importedCategory?.parentId;
+    if (!rootId) return;
+    await categories.updateOne(
+      { _id: rootId, source: 'core' },
+      { $set: { qualityLevels: this.normalizeQualityLevels(qualityOptions), updatedAt: new Date() } },
+    ).exec();
+  }
+
   async importCoreProduct(request: TenantRequest, id: string, overrides: Partial<ProductDto> = {}) {
     if (!isObjectIdOrHexString(id)) throw new BadRequestException('شناسه محصول دهات معتبر نیست.');
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
@@ -476,7 +489,8 @@ export class CatalogService {
       if (!canonicalCoreSku) throw new ConflictException('شناسه پایه محصول در کاتالوگ دهات معتبر نیست.');
       const coreCategoryId = this.referenceId(coreItem.categoryId) || this.referenceId(coreItem.category) || this.referenceId(coreItem.category_id);
       if (!isObjectIdOrHexString(coreCategoryId)) throw new ConflictException('دسته‌بندی مرجع محصول در کاتالوگ دهات معتبر نیست.');
-      await this.importCoreCategory(request, coreCategoryId);
+      const importedCategory = await this.importCoreCategory(request, coreCategoryId);
+      await this.syncImportedRootQualityOptions(request, importedCategory, coreItem.qualityOptions ?? []);
       // Re-import repairs only central references; preserve the business's local
       // category, SKU, prices, and inventory assignments.
       const updates: Record<string, unknown> = {};
@@ -498,7 +512,8 @@ export class CatalogService {
     if (!isObjectIdOrHexString(coreCategoryId)) {
       throw new BadRequestException('محصول مرکزی دسته‌بندی مرجع معتبر ندارد.');
     }
-    await this.importCoreCategory(request, coreCategoryId);
+    const importedCoreCategory = await this.importCoreCategory(request, coreCategoryId);
+    await this.syncImportedRootQualityOptions(request, importedCoreCategory, item.qualityOptions ?? []);
     let category: any;
     if (overrides.categoryId) {
       if (!isObjectIdOrHexString(overrides.categoryId)) {
