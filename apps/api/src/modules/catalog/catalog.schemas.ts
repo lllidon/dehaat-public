@@ -24,6 +24,9 @@ BusinessCategorySchema.index({ coreId: 1 }, { unique: true, sparse: true });
 BusinessCategorySchema.index({ code: 1 }, { unique: true, sparse: true });
 BusinessCategorySchema.index({ parentId: 1, isActive: 1, name: 1 });
 BusinessCategorySchema.pre('validate', function () {
+  if ((Number(this.level) === 1) !== (this.parentId == null)) {
+    this.invalidate('parentId', 'Only root categories may have no parent.');
+  }
   if (Number(this.level) === 2 && this.qualityLevels?.length) {
     this.invalidate('qualityLevels', 'Quality levels are defined only on root categories and inherited by children.');
   }
