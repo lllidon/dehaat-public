@@ -66,6 +66,29 @@ export class BusinessMarketplaceOffersService {
     if (!canonicalCoreSku || !canonicalProductName) {
       throw new ServiceUnavailableException('اطلاعات مرجع محصول در کاتالوگ مرکزی کامل نیست.');
     }
+    const coreCategoryRef = coreProduct.categoryId ?? coreProduct.category ?? coreProduct.category_id;
+    const coreCategoryId = typeof coreCategoryRef === 'string'
+      ? coreCategoryRef
+      : String(coreCategoryRef?._id ?? coreCategoryRef?.id ?? '');
+    if (!/^[a-f\\d]{24}$/i.test(coreCategoryId)) {
+      throw new ServiceUnavailableException('دسته‌بندی مرجع محصول در کاتالوگ مرکزی معتبر نیست.');
+    }
+    const coreCategory = await this.core.getCoreCatalogItem('categories', coreCategoryId) as any;
+    const rootCategoryId = Number(coreCategory.level) === 1
+      ? String(coreCategory._id ?? coreCategoryId)
+      : String(coreCategory.parentId?._id ?? coreCategory.parentId ?? '');
+    if (!/^[a-f\\d]{24}$/i.test(rootCategoryId)) {
+      throw new ServiceUnavailableException('دسته‌بندی ریشه مرجع محصول برای تعیین کیفیت معتبر نیست.');
+    }
+    const rootCategory = rootCategoryId === coreCategoryId
+      ? coreCategory
+      : await this.core.getCoreCatalogItem('categories', rootCategoryId) as any;
+    const coreQualityMap = new Map<string, { label: string; isActive: boolean }>(
+      (Array.isArray(rootCategory.qualityLevels) ? rootCategory.qualityLevels : []).map((quality: any) => [
+        String(quality.code).trim().toUpperCase(),
+        { label: String(quality.label), isActive: quality.isActive !== false },
+      ]),
+    );
 
     const tenants: TenantDatabaseDescriptor[] = [];
     let cursor: string | undefined;
@@ -85,7 +108,7 @@ export class BusinessMarketplaceOffersService {
     for (let index = 0; index < tenants.length; index += concurrency) {
       const batch = tenants.slice(index, index + concurrency);
       const results = await Promise.all(batch.map(tenant =>
-        this.readTenantOffers(tenant, coreProductId, canonicalCoreSku, canonicalProductName),
+        this.readTenantOffers(tenant, coreProductId, canonicalCoreSku, canonicalProductName, coreQualityMap),
       ));
       for (const result of results) {
         if (result.failed) failedBusinessCount += 1;
@@ -108,6 +131,7 @@ export class BusinessMarketplaceOffersService {
     coreProductId: string,
     canonicalCoreSku: string,
     canonicalProductName: string,
+    coreQualityMap: Map<string, { label: string; isActive: boolean }>,
   ): Promise<{ items: BusinessOffer[]; failed: boolean }> {
     try {
       const connection = await this.connections.getTenantConnection(tenant);
@@ -186,7 +210,9 @@ export class BusinessMarketplaceOffersService {
           const warehouseId = String(balance.warehouseId);
           if (!warehouseById.has(warehouseId)) continue;
           const qualityCode = String(balance.qualityCode ?? '0').trim().toUpperCase();
-          const qualityLabel = String(balance.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode));
+          const coreQuality = coreQualityMap.get(qualityCode);
+          if (coreQualityMap.size ? !coreQuality : qualityCode !== '0') continue;
+          const qualityLabel = coreQuality?.label ?? 'طبقه‌بندی‌نشده';
           const physical = Math.max(0, Number(balance.quantityBase ?? 0));
           const reserved = Math.max(0, Number(balance.reservedQuantityBase ?? 0));
           const available = Math.max(0, physical - reserved);
