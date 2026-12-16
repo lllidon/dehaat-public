@@ -4,7 +4,7 @@ import {
   ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEnum, IsInt, IsMongoId,
   IsNumber, IsObject, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ProductAttributeType, UnitDimension } from '../../../domain/catalog.enums';
 
 export class CatalogEntryDto {
@@ -70,7 +70,9 @@ export class ProductPhysicalDto {
   @ApiPropertyOptional({ type: ProductDimensionsDto }) @IsOptional() @ValidateNested() @Type(() => ProductDimensionsDto) shippingDimensions?: ProductDimensionsDto;
 }
 export class CreateProductDto extends CatalogEntryDto {
-  @ApiProperty({ example: 'VEG-CUC-001' }) @IsString() @Matches(/^[A-Z0-9][A-Z0-9._-]*$/) sku!: string;
+  @ApiPropertyOptional({ description: 'Automatically generated from the selected category code and a sequential counter.' })
+  @Transform(({ value }) => typeof value === 'string' && !value.trim() ? undefined : value)
+  @IsOptional() @IsString() @Matches(/^[A-Z0-9][A-Z0-9._-]*$/) sku?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[A-Z0-9-]{4,64}$/) barcode?: string;
   @ApiProperty() @IsMongoId() categoryId!: string;
   @ApiPropertyOptional() @IsOptional() @IsMongoId() brandId?: string;
