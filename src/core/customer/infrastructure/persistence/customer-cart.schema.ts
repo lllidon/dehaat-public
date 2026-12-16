@@ -17,6 +17,21 @@ export class CustomerCartItemRecord {
 
   @Prop({ type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' })
   qualityCode!: string;
+
+  @Prop({ type: String, enum: ['producer', 'business'], default: null })
+  sellerType?: 'producer' | 'business' | null;
+
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  sellerId?: Types.ObjectId | null;
+
+  @Prop({ type: String, trim: true, maxlength: 120, default: null })
+  offerId?: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 180, default: null })
+  sellerName?: string | null;
+
+  @Prop({ type: String, trim: true, maxlength: 40, default: null })
+  sellerCode?: string | null;
 }
 export const CustomerCartItemSchema = SchemaFactory.createForClass(CustomerCartItemRecord);
 
