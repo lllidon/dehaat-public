@@ -274,12 +274,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         if (deliveredMilli <= 0) continue;
         const qualityCode = String(item.qualityCode ?? '0');
         const qualityLabel = String(item.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode));
-        const key = String(item.sourceProductId ?? item.productId ?? item.productSku ?? item.lineSku ?? item.productName) + ':' + qualityCode;
+        const currencyCode = String(row.order?.currencyCode ?? row.currencyCode ?? 'KARSA');
+        const key = String(item.sourceProductId ?? item.productId ?? item.productSku ?? item.lineSku ?? item.productName) + ':' + qualityCode + ':' + currencyCode;
         const group = groups.get(key) ?? {
           productName: item.productName || item.productSku || 'محصول',
           productSku: item.productSku || item.lineSku || '—',
           qualityCode,
           qualityLabel,
+          currencyCode,
           quantity: 0,
           salesMinor: 0,
           orderCodes: new Set(),
@@ -293,6 +295,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     }
     return [...groups.values()].map(item => ({ ...item, orderCount: item.orderCodes.size })).sort((a,b) => a.productName.localeCompare(b.productName, 'fa'));
   }, [orders]);
+  const salesCurrencyCodes = [...new Set(salesByQuality.map(item => item.currencyCode))];
+  const salesAmountLabel = salesCurrencyCodes.length <= 1
+    ? formatMoney(salesByQuality.reduce((sum,item)=>sum+item.salesMinor,0), salesCurrencyCodes[0] || 'KARSA')
+    : 'چند ارز';
   const selectedOffer = offers.find(item => item.coreProductId === form.coreProductId) ?? null;
   const registeredCount = offers.length;
   const stockedOfferCount = offers.filter(item => Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)) > 0).length;
@@ -684,7 +690,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
       {activeTab === 'sales' && <>
         <section className="producer-inventory-kpis">
-          <article><BarChart3 size={19}/><span><small>فروش تحویل‌شده</small><strong>{formatMoney(salesByQuality.reduce((sum,item)=>sum+item.salesMinor,0),'IRR')}</strong></span></article>
+          <article><BarChart3 size={19}/><span><small>فروش تحویل‌شده</small><strong>{salesAmountLabel}</strong></span></article>
           <article><Boxes size={19}/><span><small>مقدار تحویل‌شده</small><strong>{formatNumber(salesByQuality.reduce((sum,item)=>sum+item.quantity,0))}</strong></span></article>
           <article><ClipboardList size={19}/><span><small>ردیف محصول/کیفیت</small><strong>{formatNumber(salesByQuality.length)}</strong></span></article>
           <article><Check size={19}/><span><small>سفارش‌های دارای تحویل</small><strong>{formatNumber(new Set(salesByQuality.flatMap(item=>Array.from(item.orderCodes||[]))).size)}</strong></span></article>
@@ -699,7 +705,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <td><span className="producer-quality-pill">{item.qualityLabel} · {item.qualityCode}</span></td>
                 <td>{formatNumber(item.quantity)}</td>
                 <td>{formatNumber(item.orderCount)}</td>
-                <td><b>{formatMoney(item.salesMinor,'IRR')}</b></td>
+                <td><b>{formatMoney(item.salesMinor,item.currencyCode)}</b></td>
               </tr>)}</tbody>
             </table>
           </div> : <div className="producer-empty-offers"><BarChart3 size={28}/><strong>فروش تحویل‌شده‌ای برای گزارش وجود ندارد</strong><p>پس از تحویل سفارش‌ها، مقدار و مبلغ فروش به تفکیک کیفیت در این قسمت نمایش داده می‌شود.</p></div>}
