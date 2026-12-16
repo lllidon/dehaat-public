@@ -506,7 +506,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     ready,
     authenticated,
     syncError,
-    count: cart.items.reduce((total, item) => total + item.quantity, 0),
+    count: cart.items.length,
     addItem, setQuantity, setUnit, setQuality, removeItem, clearCart,
     setDeliveryMethod, setPaymentMethod, setNote,
     syncWithAccount, resetSessionCart,
