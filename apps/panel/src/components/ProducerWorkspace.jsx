@@ -471,8 +471,8 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     const bulkDiscount1000Percent = Number(form.bulkDiscount1000Percent);
     if (!Number.isFinite(bulkDiscount100Percent) || bulkDiscount100Percent < 0 || bulkDiscount100Percent > 80 ||
         !Number.isFinite(bulkDiscount1000Percent) || bulkDiscount1000Percent < bulkDiscount100Percent || bulkDiscount1000Percent > 80 ||
-        !/^\\d+(?:\\.\\d{1,2})?$/.test(String(form.bulkDiscount100Percent)) ||
-        !/^\\d+(?:\\.\\d{1,2})?$/.test(String(form.bulkDiscount1000Percent))) {
+        !/^\d+(?:\.\d{1,2})?$/.test(String(form.bulkDiscount100Percent)) ||
+        !/^\d+(?:\.\d{1,2})?$/.test(String(form.bulkDiscount1000Percent))) {
       setOfferFormFeedback({ type: 'error', text: 'تخفیف عمده باید بین صفر تا ۸۰ درصد باشد و تخفیف یک‌تنی نمی‌تواند از تخفیف عمده کمتر باشد.' });
       return;
     }
