@@ -77,6 +77,12 @@ export class WalletTopUpService {
     const accountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
+    const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
+    let callbackIsValid = false;
+    try {
+      const callback = new URL(callbackUrl);
+      callbackIsValid = callback.protocol === 'https:' || (sandbox && callback.protocol === 'http:');
+    } catch { callbackIsValid = false; }
     return {
       currencyCode: 'IRR',
       minimumAmountMinor: Math.max(1000, Number(this.config.get<string>('WALLET_TOPUP_MIN_IRR', '10000')) || 10000),
@@ -90,8 +96,8 @@ export class WalletTopUpService {
       },
       gateway: {
         provider: 'zarinpal',
-        enabled: Boolean(merchantId && callbackUrl),
-        sandbox: this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false',
+        enabled: Boolean(merchantId && callbackIsValid),
+        sandbox,
       },
     };
   }
@@ -187,8 +193,12 @@ export class WalletTopUpService {
     if (!locked) throw new ConflictException('درخواست توسط مدیر دیگری در حال بررسی است. کمی بعد دوباره تلاش کنید.');
     try {
       if (decision === 'rejected') {
+        const depositKey = current.walletDepositAttemptKey || `wallet:card-transfer:${id}:deposit:v1`;
+        const operationStatus = await this.wallets.getOperationStatus(depositKey);
         const posted = await this.wallets.listTransactionsByReference('wallet_card_transfer', id, 5);
-        if (posted.length) throw new ConflictException('برای این درخواست سند مالی ثبت شده و امکان رد آن وجود ندارد.');
+        if (posted.length || (operationStatus && operationStatus !== 'failed')) {
+          throw new ConflictException('برای این درخواست عملیات مالی در حال انجام یا ثبت شده است و امکان رد آن وجود ندارد.');
+        }
         const rejected = await this.cardRequests.findOneAndUpdate(
           { _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId },
           { $set: { status: WalletDepositRequestStatus.REJECTED, reviewNote: reviewNote.trim(), reviewedBy: this.objectId(actor.actorId), reviewedAt: new Date(), reviewLockId: null, reviewLockAt: null } },
@@ -202,8 +212,13 @@ export class WalletTopUpService {
         });
         return { request: rejected, duplicate: false };
       }
+      let depositKey = locked.walletDepositAttemptKey || `wallet:card-transfer:${id}:deposit:v1`;
+      if (locked.walletDepositAttemptKey && await this.wallets.getOperationStatus(depositKey) === 'failed') {
+        depositKey = `wallet:card-transfer:${id}:deposit:${new Types.ObjectId()}`;
+      }
+      await this.cardRequests.updateOne({ _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId }, { $set: { walletDepositAttemptKey: depositKey } }).exec();
       const document: any = await this.wallets.deposit(
-        String(locked.walletId), locked.amountMinor, `wallet:card-transfer:${id}:deposit:v1`,
+        String(locked.walletId), locked.amountMinor, depositKey,
         {
           description: 'شارژ کیف پول از طریق کارت‌به‌کارت',
           referenceType: 'wallet_card_transfer',
@@ -343,8 +358,13 @@ export class WalletTopUpService {
       await this.gatewayPayments.updateOne({ _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID } }, { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode, failureMessage } }).exec();
       return { success: false, duplicate: false, payment: await this.gatewayPayments.findById(payment._id).lean().exec() };
     }
+    let depositKey = payment.walletDepositAttemptKey || `wallet:zarinpal:${payment._id}:deposit:v1`;
+    if (payment.walletDepositAttemptKey && await this.wallets.getOperationStatus(depositKey) === 'failed') {
+      depositKey = `wallet:zarinpal:${payment._id}:deposit:${new Types.ObjectId()}`;
+    }
+    await this.gatewayPayments.updateOne({ _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID } }, { $set: { walletDepositAttemptKey: depositKey } }).exec();
     const document: any = await this.wallets.deposit(
-      String(payment.walletId), payment.amountMinor, `wallet:zarinpal:${payment._id}:deposit:v1`,
+      String(payment.walletId), payment.amountMinor, depositKey,
       {
         description: 'شارژ کیف پول از طریق درگاه اینترنتی زرین‌پال',
         referenceType: 'wallet_gateway_payment',
