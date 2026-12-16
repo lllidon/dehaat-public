@@ -187,7 +187,6 @@ function SellerOffersPanel({
             <strong>عرضه «{selectedOffer.sellerName}» انتخاب شد.</strong>
             <p>این انتخاب فعلاً در همین صفحه نگه داشته می‌شود. برای ثبت سفارش اختصاصی از این فروشنده، اتصال انتخاب عرضه به سبد خرید و گردش سفارش باید در گام بعد تکمیل شود.</p>
           </div>
-          <button type="button" onClick={() => setSelectedOfferId('')}>لغو انتخاب</button>
         </div>
       )}
     </section>
