@@ -104,8 +104,9 @@ type MarketplaceOffer = {
 };
 
 function offerAvailableForQuality(offer: MarketplaceOffer, qualityCode: string): number {
-  const mapped = offer.availableByQuality?.[qualityCode];
-  if (mapped !== undefined) return Math.max(0, Number(mapped) || 0);
+  if (offer.availableByQuality) {
+    return Math.max(0, Number(offer.availableByQuality[qualityCode] ?? 0) || 0);
+  }
   const stock = offer.qualityStocks?.find(item => item.qualityCode === qualityCode);
   if (stock) return Math.max(0, Number(stock.availableQuantity) || 0);
   return offer.qualityStocks?.length ? 0 : Math.max(0, Number(offer.availableQuantity) || 0);
