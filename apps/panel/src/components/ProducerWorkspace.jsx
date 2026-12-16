@@ -185,6 +185,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showOfferHelp, setShowOfferHelp] = useState(false);
+  const [offerFormFeedback, setOfferFormFeedback] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [warnings, setWarnings] = useState([]);
@@ -457,12 +458,13 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
   async function save(event) {
     event.preventDefault();
+    setOfferFormFeedback({ type: 'loading', text: 'در حال بررسی اطلاعات و آماده‌سازی ثبت...' });
     if (!form.coreProductId) {
-      setError('ابتدا یک محصول از دسته‌بندی مجاز انتخاب کنید.');
+      setOfferFormFeedback({ type: 'error', text: 'ابتدا یک محصول از دسته‌بندی مجاز انتخاب کنید.' });
       return;
     }
     if (!Number.isSafeInteger(Number(form.priceAmount)) || Number(form.priceAmount) < 1) {
-      setError('قیمت این کیفیت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+      setOfferFormFeedback({ type: 'error', text: 'قیمت این کیفیت باید عدد صحیح و بزرگ‌تر از صفر باشد.' });
       return;
     }
     const bulkDiscount100Percent = Number(form.bulkDiscount100Percent);
@@ -471,7 +473,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         !Number.isFinite(bulkDiscount1000Percent) || bulkDiscount1000Percent < bulkDiscount100Percent || bulkDiscount1000Percent > 80 ||
         !/^\\d+(?:\\.\\d{1,2})?$/.test(String(form.bulkDiscount100Percent)) ||
         !/^\\d+(?:\\.\\d{1,2})?$/.test(String(form.bulkDiscount1000Percent))) {
-      setError('تخفیف عمده باید بین صفر تا ۸۰ درصد باشد و تخفیف یک‌تنی نمی‌تواند از تخفیف عمده کمتر باشد.');
+      setOfferFormFeedback({ type: 'error', text: 'تخفیف عمده باید بین صفر تا ۸۰ درصد باشد و تخفیف یک‌تنی نمی‌تواند از تخفیف عمده کمتر باشد.' });
       return;
     }
     if (!selectedQualityStock && (
@@ -479,23 +481,24 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       !Number.isFinite(Number(form.physicalQuantity)) ||
       Number(form.physicalQuantity) < 0
     )) {
-      setError('موجودی افتتاحیه این کیفیت را به‌درستی وارد کنید.');
+      setOfferFormFeedback({ type: 'error', text: 'موجودی افتتاحیه این کیفیت را به‌درستی وارد کنید.' });
       return;
     }
     const secondaryUnitCode = String(form.secondaryUnitCode ?? '').trim();
     const secondaryRatioText = String(form.secondaryToBaseRatio ?? '').trim();
     if (Boolean(secondaryUnitCode) !== Boolean(secondaryRatioText)) {
-      setError('برای تعریف واحد دوم، هم نام واحد و هم نسبت تبدیل را وارد کنید.');
+      setOfferFormFeedback({ type: 'error', text: 'برای تعریف واحد دوم، هم نام واحد و هم نسبت تبدیل را وارد کنید.' });
       return;
     }
     if (secondaryUnitCode) {
       const ratio = Number(secondaryRatioText);
       if (!Number.isFinite(ratio) || ratio < 0.000001 || ratio > 1000000 || !/^\d+(?:\.\d{1,6})?$/.test(secondaryRatioText)) {
-        setError('نسبت تبدیل باید عددی مثبت با حداکثر ۶ رقم اعشار باشد.');
+        setOfferFormFeedback({ type: 'error', text: 'نسبت تبدیل باید عددی مثبت با حداکثر ۶ رقم اعشار باشد.' });
         return;
       }
     }
     setSaving(true);
+    setOfferFormFeedback({ type: 'loading', text: 'در حال ثبت قیمت و کیفیت محصول...' });
     setError('');
     setMessage('');
     try {
@@ -518,12 +521,15 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           }],
         },
       });
-      setMessage(selectedQualityStock
-        ? `قیمت کیفیت «${selectedQualityLabel}» با موفقیت به‌روزرسانی شد.`
-        : `کیفیت «${selectedQualityLabel}» با قیمت و موجودی مستقل به محصول اضافه شد.`);
+      setOfferFormFeedback({
+        type: 'success',
+        text: selectedQualityStock
+          ? `قیمت کیفیت «${selectedQualityLabel}» با موفقیت به‌روزرسانی شد.`
+          : `کیفیت «${selectedQualityLabel}» با قیمت و موجودی مستقل به محصول اضافه شد.`,
+      });
       await load();
     } catch (reason) {
-      setError(reason.message || 'ذخیره قیمت و موجودی کیفیت ناموفق بود.');
+      setOfferFormFeedback({ type: 'error', text: reason.message || 'ذخیره قیمت و موجودی کیفیت ناموفق بود.' });
     } finally {
       setSaving(false);
     }
@@ -1034,7 +1040,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <Package size={21}/>
               </div>
             </div>
-            <form className="producer-offer-form producer-offer-form-enhanced" onSubmit={save}>
+            <form className="producer-offer-form producer-offer-form-enhanced" onSubmit={save} noValidate>
               <label>دسته‌بندی مجاز
                 <select value={form.categoryCode} onChange={event => chooseCategory(event.target.value)} disabled={catalogLoading || !catalog.categories.length}>
                   <option value="">انتخاب دسته‌بندی</option>
@@ -1151,8 +1157,19 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <span>عمده ویژه <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount1000Percent || 0)) / 100))} ریال</strong></span>
                 </div>}
               </section>
-              <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || (!selectedQualityStock && form.physicalQuantity === '')}>
-                <Save size={17}/>{saving ? 'در حال ذخیره...' : selectedOffer ? selectedQualityStock ? 'ذخیره قیمت این کیفیت' : 'افزودن کیفیت به محصول' : 'ثبت عرضه و کیفیت'}
+              {offerFormFeedback && <div
+                className={'producer-form-feedback ' + offerFormFeedback.type}
+                role={offerFormFeedback.type === 'error' ? 'alert' : 'status'}
+                aria-live="polite"
+              >
+                {offerFormFeedback.type === 'loading' && <RefreshCw size={15} className="producer-form-feedback-spinner"/>}
+                {offerFormFeedback.type === 'success' && <Check size={16}/>}
+                {offerFormFeedback.type === 'error' && <AlertTriangle size={16}/>}
+                <span>{offerFormFeedback.text}</span>
+                {offerFormFeedback.type !== 'loading' && <button type="button" onClick={() => setOfferFormFeedback(null)} aria-label="بستن پیام"><X size={15}/></button>}
+              </div>}
+              <button type="submit" className="primary producer-save-button" disabled={saving || catalogLoading}>
+                {saving ? <><RefreshCw size={17} className="producer-form-feedback-spinner"/> در حال ذخیره...</> : <><Save size={17}/>{selectedOffer ? selectedQualityStock ? 'ذخیره قیمت این کیفیت' : 'افزودن کیفیت به محصول' : 'ثبت عرضه و کیفیت'}</>}
               </button>
             </form>
             {!catalogLoading && !catalog.products.length && <p className="producer-catalog-hint">در دسته‌بندی‌های مجاز، محصول منتشرشده‌ای در کاتالوگ مرکزی وجود ندارد. ابتدا محصول مرجع باید در کاتالوگ دهات تعریف و منتشر شود.</p>}
