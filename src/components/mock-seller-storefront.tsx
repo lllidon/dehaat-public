@@ -42,9 +42,9 @@ const businessProducts: DemoProduct[] = [
 ];
 
 const reviews = [
-  { name: 'خریدار عمده نمونه', role: 'خرید عمده', date: 'آذر ۱۴۰۵', rating: 5, text: 'کیفیت محصولات مطابق توضیحات بود. بسته‌بندی و هماهنگی ارسال هم رضایت‌بخش بود.' },
-  { name: 'مشتری نمونه', role: 'خرید فروشگاهی', date: 'آبان ۱۴۰۵', rating: 5, text: 'پاسخ‌گویی سریع و کیفیت یکنواخت محصولات باعث شد دوباره از این مجموعه خرید کنیم.' },
-  { name: 'همکار تجاری نمونه', role: 'همکاری مستمر', date: 'مهر ۱۴۰۵', rating: 4, text: 'تنوع محصولات خوب است و فرایند هماهنگی سفارش عمده به‌سادگی انجام شد.' },
+  { name: 'شرکت پخش سپهر', role: 'خریدار عمده', date: 'آذر ۱۴۰۵', rating: 5, text: 'کیفیت محموله با مشخصات ثبت‌شده مطابقت داشت. هماهنگی بارگیری و ارسال نیز منظم انجام شد.' },
+  { name: 'فروشگاه سبزینه', role: 'خریدار فروشگاهی', date: 'آبان ۱۴۰۵', rating: 5, text: 'تازگی محصولات و یکنواختی درجه‌بندی برای سفارش‌های تکرارشونده رضایت‌بخش بود.' },
+  { name: 'بازرگانی میوه البرز', role: 'همکار تجاری', date: 'مهر ۱۴۰۵', rating: 4, text: 'تنوع محصولات و امکان ثبت سفارش در حجم‌های مختلف، برنامه‌ریزی تأمین را ساده‌تر کرد.' },
 ];
 
 const monthlySales = [
@@ -203,15 +203,15 @@ export default function MockSellerStorefront({
             </section>
 
             <section className={styles.sectionCard} aria-labelledby="sales-heading">
-              <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>عملکرد فروشگاه</span><h2 id="sales-heading">روند فروش در ماه‌های اخیر</h2><p>نمودار نمایشی تعداد سفارش‌های ثبت‌شده</p></div><span className={styles.chartLegend}><i/> سفارش ماهانه</span></div>
-              <div className={styles.salesSummary}><div><small>فروش این ماه</small><strong>۱٬۲۸۰ <span>سفارش</span></strong></div><div><small>فروش امسال</small><strong>۱۲٬۴۵۰ <span>سفارش</span></strong></div><div><small>رشد نسبت به ماه قبل</small><strong className={styles.positiveGrowth}>+۱۲.۶٪</strong></div></div>
+              <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>عملکرد فروشگاه</span><h2 id="sales-heading">روند سفارش‌ها در ماه‌های اخیر</h2><p>نمودار نمونه از تعداد سفارش‌های ثبت‌شده</p></div><span className={styles.chartLegend}><i/> سفارش ماهانه</span></div>
+              <div className={styles.salesSummary}><div><small>سفارش‌های این ماه</small><strong>۱٬۲۸۰ <span>سفارش</span></strong></div><div><small>سفارش‌های امسال</small><strong>۱۲٬۴۵۰ <span>سفارش</span></strong></div><div><small>رشد نسبت به ماه قبل</small><strong className={styles.positiveGrowth}>+۱۲.۶٪</strong></div></div>
               <div className={styles.chartBars}>
                 {monthlySales.map(item => <div className={styles.chartColumn} key={item.label}><div className={styles.barTrack}><span style={{ height: item.value + '%' }}/></div><small>{item.label}</small></div>)}
               </div>
             </section>
 
             <section className={styles.sectionCard} id="reviews">
-              <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>تجربه خریداران</span><h2>نظرات مشتریان</h2><p>بازخوردهای نمونه برای نمایش ساختار امتیازدهی</p></div><span className={styles.reviewCount}>۳ نظر نمونه</span></div>
+              <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>تجربه خریداران</span><h2>نظرات مشتریان</h2><p>بازخوردهای نمونه برای نمایش ساختار امتیازدهی</p></div><span className={styles.reviewCount}>۳ دیدگاه نمونه</span></div>
               <div className={styles.reviewSummary}>
                 <div className={styles.reviewScore}><strong>۴.۸</strong><span>{[1, 2, 3, 4, 5].map(item => <Star size={15} key={item} fill="currentColor"/>)}</span><small>از ۵ امتیاز</small></div>
                 <div className={styles.reviewBars}>
