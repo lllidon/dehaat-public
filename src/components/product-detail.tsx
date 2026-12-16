@@ -196,7 +196,8 @@ function SellerOffersPanel({
                   <div className="store-seller-identity">
                     <small>{isProducer ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده'}</small>
                     <strong>{offer.sellerName}</strong>
-                    <span>کد شناسایی: <bdi>{offer.sellerCode || '—'}</bdi></span>
+                    <span>کد شناسایی فروشنده: <bdi>{offer.sellerCode || '—'}</bdi></span>
+                    <span>شناسه نهایی کالا: <bdi>{offer.productSku}{qualityCode}</bdi></span>
                   </div>
                   <span className={hasQualityStock ? 'store-seller-available' : 'store-seller-available unavailable'}>
                     {!hasCompatibleUnit ? <>واحد ناسازگار</> : hasQualityStock ? <><CheckCircle2 size={13}/> موجودی {qualityLabel}</> : <>ناموجود · {qualityLabel}</>}
