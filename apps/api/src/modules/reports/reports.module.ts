@@ -1,8 +1,11 @@
 import { Module } from '@nestjs/common';
+import { TenancyModule } from '../tenancy/tenancy.module';
+import { ReportsController } from './reports.controller';
+import { ReportsService } from './reports.service';
 
-/**
- * Business reporting and read models.
- * Domain logic and tenant-scoped repositories will be added in this module.
- */
-@Module({})
+@Module({
+  imports: [TenancyModule],
+  controllers: [ReportsController],
+  providers: [ReportsService],
+})
 export class ReportsModule {}
