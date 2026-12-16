@@ -366,7 +366,7 @@ function PurchaseCard({
         <ShoppingCart size={17}/> افزودن عرضه انتخاب‌شده به سبد
       </button>
       {offer && !unitSupported && <small className="store-purchase-disclaimer">این فروشنده فقط واحدهای پشتیبانی‌شده در عرضه را ارائه می‌کند.</small>}
-      {offer && unitSupported && requiredBaseQuantity > qualityAvailableQuantity + 0.000001 && <small className="store-purchase-disclaimer">موجودی این کیفیت برای تعداد درخواستی کافی نیست.</small>}
+      {offer && unitSupported && requiredBaseQuantity + existingCartQuantity > qualityAvailableQuantity + 0.000001 && <small className="store-purchase-disclaimer">با احتساب مقدار همین عرضه در سبد خرید، موجودی این کیفیت برای تعداد درخواستی کافی نیست.</small>}
       <WeeklyBasketToggle productId={selected._id} productName={selected.name}/>
       {added && <Link className="store-purchase-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد <ArrowLeft size={15}/></Link>}
       <p className="store-purchase-disclaimer">
