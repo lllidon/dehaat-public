@@ -21,6 +21,29 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   const port = Number(environment.PORT ?? 6030);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535.');
 
+  const configuredPublicMediaBaseUrl = typeof environment.PUBLIC_MEDIA_BASE_URL === 'string'
+    ? environment.PUBLIC_MEDIA_BASE_URL.trim()
+    : '';
+  const publicMediaBaseUrl = configuredPublicMediaBaseUrl || (nodeEnv !== 'production' ? 'http://localhost:' + port : '');
+  if (!publicMediaBaseUrl) throw new Error('PUBLIC_MEDIA_BASE_URL is required in production.');
+  let parsedPublicMediaBaseUrl: URL;
+  try {
+    parsedPublicMediaBaseUrl = new URL(publicMediaBaseUrl);
+  } catch {
+    throw new Error('PUBLIC_MEDIA_BASE_URL must be a valid HTTP(S) origin without a path, query, or hash.');
+  }
+  if (
+    (parsedPublicMediaBaseUrl.protocol !== 'http:' && parsedPublicMediaBaseUrl.protocol !== 'https:') ||
+    parsedPublicMediaBaseUrl.username ||
+    parsedPublicMediaBaseUrl.password ||
+    parsedPublicMediaBaseUrl.pathname !== '/' ||
+    parsedPublicMediaBaseUrl.search ||
+    parsedPublicMediaBaseUrl.hash
+  ) {
+    throw new Error('PUBLIC_MEDIA_BASE_URL must be a valid HTTP(S) origin without a path, query, or hash.');
+  }
+  const normalizedPublicMediaBaseUrl = parsedPublicMediaBaseUrl.origin;
+
   const adminEmail = typeof environment.BOOTSTRAP_ADMIN_EMAIL === 'string' ? environment.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase() : '';
   const adminPassword = typeof environment.BOOTSTRAP_ADMIN_PASSWORD === 'string' ? environment.BOOTSTRAP_ADMIN_PASSWORD : '';
   if (Boolean(adminEmail) !== Boolean(adminPassword)) throw new Error('BOOTSTRAP_ADMIN_EMAIL and BOOTSTRAP_ADMIN_PASSWORD must be configured together.');
@@ -71,7 +94,7 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   }
 
   return { ...environment, NODE_ENV: nodeEnv, JWT_SECRET: jwtSecret, MONGODB_URI: mongoUri,
-    MONGODB_DATABASE: databaseName, PORT: port, CORE_INTEGRATION_API_KEY: integrationKey,
+    MONGODB_DATABASE: databaseName, PORT: port, PUBLIC_MEDIA_BASE_URL: normalizedPublicMediaBaseUrl, CORE_INTEGRATION_API_KEY: integrationKey,
     MEMBER_ACCESS_TOKEN_SECRET: memberSecret, CORE_OIDC_CLIENTS: oidcClients,
     CORE_TENANT_CLUSTER_ID: String(environment.CORE_TENANT_CLUSTER_ID ?? 'default'),
     BUSINESS_API_INTERNAL_URL: businessApiInternalUrl, CORE_PROVISIONING_TOKEN: coreProvisioningToken,

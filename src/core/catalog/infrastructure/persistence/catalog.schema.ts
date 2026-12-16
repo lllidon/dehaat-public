@@ -6,6 +6,10 @@ import {
   TagScope,
   UnitDimension,
 } from '../../domain/catalog.enums';
+import {
+  normalizeStoredMediaReference,
+  normalizeStoredMediaReferences,
+} from '../../../../platform/media/media-reference';
 
 const safeSlug = /^[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*$/u;
 const imageReference = {
@@ -22,8 +26,8 @@ abstract class CatalogEntryBase {
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 180, match: safeSlug }) slug!: string;
   @Prop({ trim: true, maxlength: 500 }) shortDescription?: string;
   @Prop({ trim: true, maxlength: 20000 }) description?: string;
-  @Prop({ trim: true, maxlength: 2048, validate: imageReference }) imageUrl?: string;
-  @Prop({ trim: true, maxlength: 2048, validate: imageReference }) thumbnailUrl?: string;
+  @Prop({ trim: true, maxlength: 2048, set: normalizeStoredMediaReference, validate: imageReference }) imageUrl?: string;
+  @Prop({ trim: true, maxlength: 2048, set: normalizeStoredMediaReference, validate: imageReference }) thumbnailUrl?: string;
   @Prop({ type: [MongoSchema.Types.ObjectId], default: [] }) tagIds!: Types.ObjectId[];
   @Prop({ type: Boolean, default: true }) isActive!: boolean;
   @Prop({ type: Number, min: 0, max: 10000, default: 0 }) sortOrder!: number;
@@ -140,7 +144,7 @@ export class ProductRecord extends CatalogEntryBase {
   masterProductId!: Types.ObjectId | null;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) categoryId!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) brandId?: Types.ObjectId | null;
-  @Prop({ type: [String], default: [] }) gallery!: string[];
+  @Prop({ type: [String], default: [], set: normalizeStoredMediaReferences }) gallery!: string[];
   @Prop({ type: [productAttributeSchema], default: [] }) attributes!: ProductAttributeRecord[];
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 30, match: /^[a-z0-9][a-z0-9-]{0,29}$/ })
   baseUnitCode!: string;
