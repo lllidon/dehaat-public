@@ -694,13 +694,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <div className="section-title"><div><h2>کارت موجودی محصولات</h2><p>موجودی فیزیکی، رزرو سفارش‌ها و موجودی قابل عرضه</p></div><Warehouse size={21}/></div>
             <div className="producer-inventory-table-wrap">
               <table className="producer-inventory-table">
-                <thead><tr><th>محصول</th><th>فیزیکی</th><th>رزرو</th><th>آزاد</th><th>عملیات</th></tr></thead>
-                <tbody>{offers.map(offer => <tr key={offer._id}>
+                <thead><tr><th>محصول</th><th>کیفیت</th><th>فیزیکی</th><th>رزرو</th><th>آزاد</th><th>عملیات</th></tr></thead>
+                <tbody>{inventoryQualityRows.map(({offer,stock}) => <tr key={offer._id+':'+stock.qualityCode}>
                   <td><strong>{offer.productName}</strong><small>{offer.productSku} · {offer.categoryName}</small></td>
-                  <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
-                  <td>{formatNumber(offer.reservedQuantity)} {offer.unitCode}</td>
-                  <td><b className={Number(offer.physicalQuantity) - Number(offer.reservedQuantity) <= 0 ? 'stock-zero' : 'stock-available'}>{formatNumber(Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></td>
-                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId }))}><Plus size={14}/> گردش انبار</button></td>
+                  <td><span className="producer-quality-pill">{stock.qualityLabel} · {stock.qualityCode}</span></td>
+                  <td>{formatNumber(stock.physicalQuantity)} {offer.unitCode}</td>
+                  <td>{formatNumber(stock.reservedQuantity)} {offer.unitCode}</td>
+                  <td><b className={Number(stock.availableQuantity ?? Number(stock.physicalQuantity)-Number(stock.reservedQuantity)) <= 0 ? 'stock-zero' : 'stock-available'}>{formatNumber(stock.availableQuantity ?? Math.max(0, Number(stock.physicalQuantity)-Number(stock.reservedQuantity)))} {offer.unitCode}</b></td>
+                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode }))}><Plus size={14}/> گردش انبار</button></td>
                 </tr>)}</tbody>
               </table>
               {!offers.length && <div className="producer-empty-inline"><Package size={19}/> ابتدا محصول را در بخش محصولات و عرضه ثبت کنید.</div>}
@@ -710,8 +711,18 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <div className="section-title"><div><h2>ثبت گردش موجودی</h2><p>ورود، اصلاح، ضایعات یا مرجوعی را با علت ثبت کنید.</p></div><ArrowDownToLine size={20}/></div>
             <form className="producer-movement-form" onSubmit={saveMovement}>
               <label>محصول
-                <select required value={movementForm.coreProductId} onChange={event => setMovementForm(current => ({ ...current, coreProductId: event.target.value }))}>
+                <select required value={movementForm.coreProductId} onChange={event => {
+                  const product = catalog.products.find(item => item.id === event.target.value);
+                  const defaultQuality = (product?.qualityOptions || []).find(option => option.isActive !== false);
+                  setMovementForm(current => ({ ...current, coreProductId: event.target.value, qualityCode: defaultQuality?.code || product?.qualityOptions?.[0]?.code || '0' }));
+                }}>
                   <option value="">انتخاب محصول</option>{offers.map(offer => <option key={offer._id} value={offer.coreProductId}>{offer.productName} · {offer.unitCode}</option>)}
+                </select>
+              </label>
+              <label>کیفیت
+                <select required value={movementForm.qualityCode} onChange={event => setMovementForm(current => ({ ...current, qualityCode: event.target.value }))}>
+                  <option value="0">طبقه‌بندی‌نشده · 0</option>
+                  {movementQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label}{option.isActive===false?' (غیرفعال)':''} · {option.code}</option>)}
                 </select>
               </label>
               <label>نوع گردش
@@ -734,7 +745,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           <div className="producer-movement-history">
             {movements.length ? movements.slice(0, 30).map(item => <article key={item._id}>
               <span className={'movement-type movement-' + item.movementType}>{['receipt', 'adjustment_in', 'return_in', 'opening'].includes(item.movementType) ? <ArrowDownToLine size={16}/> : <ArrowUpFromLine size={16}/>}</span>
-              <div><strong>{item.productName} · {movementLabels[item.movementType] || item.movementType}</strong><small>{item.reason || '—'} {item.orderCode ? ' · سفارش ' + item.orderCode : ''}</small><small>{orderDate(item.createdAt)} · {movementStatusLabels[item.status] || item.status}</small></div>
+              <div><strong>{item.productName} · {movementLabels[item.movementType] || item.movementType}</strong><small>{item.qualityLabel || 'طبقه‌بندی‌نشده'} · کیفیت {item.qualityCode || '0'} · {item.reason || '—'} {item.orderCode ? ' · سفارش ' + item.orderCode : ''}</small><small>{orderDate(item.createdAt)} · {movementStatusLabels[item.status] || item.status}</small></div>
               <div className="movement-quantity"><b>{formatNumber(item.quantity)} {item.unitCode}</b><small>{formatNumber(item.physicalBefore)} ← {formatNumber(item.physicalAfter)} فیزیکی</small><small>{formatNumber(item.reservedBefore)} ← {formatNumber(item.reservedAfter)} رزروشده</small></div>
             </article>) : <div className="producer-empty-inline"><History size={18}/> سابقه گردش انباری ثبت نشده است.</div>}
           </div>
@@ -901,6 +912,12 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <div><small>محصول انتخاب‌شده</small><strong>{selectedProduct.name}</strong><span>{selectedProduct.sku} · واحد پایه: {selectedProduct.baseUnitCode || 'تعریف نشده'}</span></div>
               </div>}
 
+              {!selectedOffer && <label className="producer-quality-select">کیفیت موجودی افتتاحیه
+                {selectedQualityOptions.length ? <select required value={form.qualityCode} onChange={event => setForm(current => ({ ...current, qualityCode: event.target.value }))}>
+                  {selectedQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label} · {option.code}</option>)}
+                </select> : <strong>طبقه‌بندی‌نشده</strong>}
+                <small>کیفیت به موجودی متصل می‌شود؛ محصول مادر تکرار نمی‌شود.</small>
+              </label>}
               <div className="producer-price-stock-grid">
                 <label><span><CircleDollarSign size={15}/> قیمت هر واحد (ریال)</span>
                   <div className="producer-input-with-unit"><input required type="number" min="1" step="1" value={form.priceAmount} onChange={event => setForm(current => ({ ...current, priceAmount: event.target.value }))} placeholder="مثلاً 1250000"/><small>ریال</small></div>
@@ -922,9 +939,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {offers.length ? (
               <div className="producer-offers-table-wrap">
                 <table className="producer-offers-table">
-                  <thead><tr><th>محصول</th><th>قیمت واحد (ریال)</th><th>موجودی فیزیکی</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
+                  <thead><tr><th>محصول</th><th>کیفیت و موجودی</th><th>قیمت واحد (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
                   <tbody>{offers.map(offer => <tr key={offer._id}>
                     <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small></td>
+                    <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.availableQuantity)} {offer.unitCode}</small>)}</div></td>
                     <td>{formatNumber(offer.priceAmount)}</td>
                     <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
                     <td>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</td>
@@ -936,6 +954,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <div><span>قیمت واحد</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
                   <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
                   <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
+                  {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel}</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode}</b></div>)}
                   <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button>
                 </article>)}</div>
               </div>
