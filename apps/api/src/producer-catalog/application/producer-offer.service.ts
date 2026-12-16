@@ -638,6 +638,15 @@ export class ProducerOfferService {
     if (!offer) throw new NotFoundException('ابتدا عرضه محصول را ثبت کنید؛ سپس گردش انبار را وارد کنید.');
     const positive = ['receipt', 'adjustment_in', 'return_in'].includes(input.movementType);
     const fixedQuality = PRODUCER_QUALITY_OPTIONS.find(option => option.code === String(input.qualityCode ?? '').trim());
+    if (positive && fixedQuality) {
+      const storedBuckets = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
+      const hasQualitySpecificPrices = storedBuckets.some((stock: any) => Number.isSafeInteger(Number(stock.priceAmount)) && Number(stock.priceAmount) > 0);
+      const selectedBucket = storedBuckets.find((stock: any) => String(stock.qualityCode ?? '').toUpperCase() === fixedQuality.code);
+      const effectivePrice = Number(selectedBucket?.priceAmount ?? (!hasQualitySpecificPrices ? offer.priceAmount : 0));
+      if (!selectedBucket || !Number.isSafeInteger(effectivePrice) || effectivePrice < 1) {
+        throw new BadRequestException('ابتدا قیمت مستقل این کیفیت را در بخش محصولات و عرضه ثبت کنید؛ سپس موجودی آن را افزایش دهید.');
+      }
+    }
     let quality: { code: string; label: string };
     if (fixedQuality) {
       quality = { code: fixedQuality.code, label: fixedQuality.label };
