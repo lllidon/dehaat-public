@@ -17,7 +17,7 @@ export class InventoryService {
 
   constructor(private readonly core: CoreIntegrationService) {}
 
-  private async ensureQualitySchema(request: TenantRequest) {
+  async ensureQualitySchema(request: TenantRequest) {
     const db = request.tenantConnection.db;
     if (!db) throw new ConflictException('اتصال پایگاه داده کسب‌وکار آماده نیست.');
     const key = String(request.tenant.businessId);
