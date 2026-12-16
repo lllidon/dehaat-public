@@ -278,8 +278,8 @@ export default function StoreCartPage() {
   );
 
   useEffect(() => {
-    const savedId = sessionStorage.getItem('dehaat.wallet-checkout.group') || '';
-    const savedFingerprint = sessionStorage.getItem('dehaat.wallet-checkout.fingerprint') || '';
+    const savedId = localStorage.getItem('dehaat.wallet-checkout.group') || '';
+    const savedFingerprint = localStorage.getItem('dehaat.wallet-checkout.fingerprint') || '';
     if (savedId && savedFingerprint) {
       setCheckoutGroupId(savedId);
       setSavedCheckoutFingerprint(savedFingerprint);
@@ -358,8 +358,8 @@ export default function StoreCartPage() {
       ? checkoutGroupId : crypto.randomUUID();
     setCheckoutGroupId(nextGroupId);
     setSavedCheckoutFingerprint(checkoutFingerprint);
-    sessionStorage.setItem('dehaat.wallet-checkout.group', nextGroupId);
-    sessionStorage.setItem('dehaat.wallet-checkout.fingerprint', checkoutFingerprint);
+    localStorage.setItem('dehaat.wallet-checkout.group', nextGroupId);
+    localStorage.setItem('dehaat.wallet-checkout.fingerprint', checkoutFingerprint);
     try {
       const response = await fetch('/api/checkout/wallet', {
         method:'POST',
@@ -373,8 +373,8 @@ export default function StoreCartPage() {
       setCheckoutOrders(orders);
       if (payload?.allPaid === true) {
         clearCart();
-        sessionStorage.removeItem('dehaat.wallet-checkout.group');
-        sessionStorage.removeItem('dehaat.wallet-checkout.fingerprint');
+        localStorage.removeItem('dehaat.wallet-checkout.group');
+        localStorage.removeItem('dehaat.wallet-checkout.fingerprint');
         setCheckoutGroupId('');
         setSavedCheckoutFingerprint('');
         setCheckoutNotice('پرداخت با موفقیت انجام شد و سفارش‌های شما ثبت شدند.');
