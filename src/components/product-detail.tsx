@@ -23,18 +23,11 @@ const CANONICAL_QUALITY_OPTIONS = [
   { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
 ];
 
-function qualityOptionsForProduct(product: CatalogProduct): Array<{ value: string; label: string }> {
-  const category = typeof product.categoryId === 'object' ? product.categoryId : null;
-  const root = Number(category?.level) === 1
-    ? category
-    : category?.parentId && typeof category.parentId === 'object' ? category.parentId : null;
-  const options = product.qualityOptions?.length
-    ? product.qualityOptions
-    : root?.qualityLevels?.length ? root.qualityLevels : CANONICAL_QUALITY_OPTIONS;
-  return options
-    .filter(option => option.isActive !== false)
-    .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-    .map(option => ({ value: String(option.code).toUpperCase(), label: option.label }));
+function qualityOptionsForProduct(_product: CatalogProduct): Array<{ value: string; label: string }> {
+  return CANONICAL_QUALITY_OPTIONS.map(option => ({
+    value: option.code,
+    label: option.label,
+  }));
 }
 
 function imageList(product: CatalogProduct) {
@@ -485,7 +478,7 @@ export default function ProductDetailView({
   const [unitCode, setUnitCode] = useState(product.baseUnitCode);
   const [added, setAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
-  const [qualityCode, setQualityCode] = useState('0');
+  const [qualityCode, setQualityCode] = useState('1');
   const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
   const [offersLoading, setOffersLoading] = useState(true);
   const [offersError, setOffersError] = useState('');
