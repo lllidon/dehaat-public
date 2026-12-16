@@ -70,14 +70,14 @@ export class BusinessMarketplaceOffersService {
     const coreCategoryId = typeof coreCategoryRef === 'string'
       ? coreCategoryRef
       : String(coreCategoryRef?._id ?? coreCategoryRef?.id ?? '');
-    if (!/^[a-f\\d]{24}$/i.test(coreCategoryId)) {
+    if (!/^[a-f\d]{24}$/i.test(coreCategoryId)) {
       throw new ServiceUnavailableException('دسته‌بندی مرجع محصول در کاتالوگ مرکزی معتبر نیست.');
     }
     const coreCategory = await this.core.getCoreCatalogItem('categories', coreCategoryId) as any;
     const rootCategoryId = Number(coreCategory.level) === 1
       ? String(coreCategory._id ?? coreCategoryId)
       : String(coreCategory.parentId?._id ?? coreCategory.parentId ?? '');
-    if (!/^[a-f\\d]{24}$/i.test(rootCategoryId)) {
+    if (!/^[a-f\d]{24}$/i.test(rootCategoryId)) {
       throw new ServiceUnavailableException('دسته‌بندی ریشه مرجع محصول برای تعیین کیفیت معتبر نیست.');
     }
     const rootCategory = rootCategoryId === coreCategoryId
