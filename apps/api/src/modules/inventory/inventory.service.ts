@@ -82,7 +82,16 @@ export class InventoryService {
     if (product.source === 'core' && root.source !== 'core') {
       throw new BadRequestException('سطوح کیفیت محصول واردشده باید از دسته‌بندی مرجع دهات خوانده شوند.');
     }
-    const options = (root?.qualityLevels ?? [])
+    // Imported Dehaat products must use the canonical quality contract
+    // returned by Core. Locally-created business products keep their own
+    // category-defined quality levels and are never forced into Dehaat's codes.
+    const coreProduct = product.source === 'core' && product.coreProductId
+      ? await this.core.getCoreCatalogItem('products', String(product.coreProductId)) as any
+      : null;
+    const canonicalOptions = Array.isArray(coreProduct?.qualityOptions) && coreProduct.qualityOptions.length
+      ? coreProduct.qualityOptions
+      : (root?.qualityLevels ?? []);
+    const options = canonicalOptions
       .filter((option: any) => allowInactive || option.isActive !== false)
       .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
     if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
