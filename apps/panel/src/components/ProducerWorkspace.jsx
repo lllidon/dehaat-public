@@ -751,7 +751,11 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 </select>
               </label>
               <label>نوع گردش
-                <select value={movementForm.movementType} onChange={event => setMovementForm(current => ({ ...current, movementType: event.target.value }))}>
+                <select value={movementForm.movementType} onChange={event => setMovementForm(current => {
+                  const movementType = event.target.value;
+                  const activeQuality = movementProduct?.qualityOptions?.find(option => option.isActive !== false);
+                  return { ...current, movementType, qualityCode: movementType==='receipt' && movementQualityOptions.length ? (activeQuality?.code || movementQualityOptions[0].code) : current.qualityCode };
+                })}>
                   {movementOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
