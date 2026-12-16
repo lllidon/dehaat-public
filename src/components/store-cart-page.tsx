@@ -106,6 +106,8 @@ function CartLine({
   removeItem: (id: string) => void;
 }) {
   const step = quantityStep(item.unitCode);
+  const [quantityDraft, setQuantityDraft] = useState(String(item.quantity));
+  useEffect(() => setQuantityDraft(String(item.quantity)), [item.quantity]);
   const priceMessage: Record<CartLinePricing['status'], string> = {
     ready: '',
     loading: 'در حال دریافت قیمت…',
@@ -169,10 +171,12 @@ function CartLine({
               <button type="button" onClick={() => setQuantity(item.id, item.quantity - step)}
                 disabled={item.quantity <= 0.001 + 0.000001} aria-label="کاهش تعداد"><Minus size={15}/></button>
               <input aria-label={'مقدار ' + item.name} type="number" inputMode="decimal" min="0.001" max="9999"
-                step={step} value={item.quantity}
-                onChange={event => {
-                  const value = Number(event.target.value);
+                step={step} value={quantityDraft}
+                onChange={event => setQuantityDraft(event.target.value)}
+                onBlur={() => {
+                  const value = Number(quantityDraft);
                   if (Number.isFinite(value) && value > 0) setQuantity(item.id, value);
+                  else setQuantityDraft(String(item.quantity));
                 }}/>
               <button type="button" onClick={() => setQuantity(item.id, item.quantity + step)}
                 disabled={item.quantity >= 9999} aria-label="افزایش تعداد"><Plus size={15}/></button>
@@ -214,7 +218,7 @@ const paymentOptions: Array<{ value: CartPaymentMethod; title: string; descripti
 
 export default function StoreCartPage() {
   const {
-    items, count, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
+    items, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
     setQuantity, setUnit, setQuality, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
   } = useStoreCart();
@@ -290,7 +294,7 @@ export default function StoreCartPage() {
             <h1>سبد خرید شما</h1>
             <p>اقلام موردنظر را بررسی کنید و روش تحویل و پرداخت را انتخاب کنید.</p>
           </div>
-          <div className="dehaat-cart-count"><strong>{quantityNumber.format(count)}</strong><span>مجموع تعداد</span></div>
+          <div className="dehaat-cart-count"><strong>{number.format(items.length)}</strong><span>قلم کالا</span></div>
         </header>
 
         {!ready ? (
@@ -364,7 +368,7 @@ export default function StoreCartPage() {
               <section id="dehaat-cart-summary" className="dehaat-cart-panel dehaat-cart-summary">
                 <h2>خلاصه سفارش</h2>
                 <dl>
-                  <div><dt>تعداد اقلام</dt><dd>{quantityNumber.format(count)} واحد</dd></div>
+                  <div><dt>تعداد اقلام</dt><dd>{number.format(items.length)} قلم</dd></div>
                   <div><dt>جمع اقلام قیمت‌دار</dt><dd>{pricedCount ? <>{moneyNumber.format(pricedSubtotal)} ریال</> : '—'}</dd></div>
                   {unpricedCount > 0 && <div><dt>نیازمند انتخاب فروشنده / استعلام</dt><dd>{number.format(unpricedCount)} قلم</dd></div>}
                   <div><dt>هزینه ارسال</dt><dd>پس از تعیین روش ارسال</dd></div>
