@@ -351,7 +351,7 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
 
 function PurchaseCard({
   selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, qualityOptions,
-  productBaseUnitCode, qualityLabel, qualityAvailableQuantity, offer, offersLoading, offersError, ready, added, onAdd,
+  productBaseUnitCode, qualityLabel, qualityAvailableQuantity, existingCartQuantity, offer, offersLoading, offersError, ready, added, onAdd,
 }: {
   selected: CatalogProduct;
   unitCode: string;
