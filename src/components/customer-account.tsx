@@ -12,6 +12,7 @@ import AccountUpgradeCard from './account-upgrade-card';
 import CustomerProfileManager from './customer-profile-manager';
 import CustomerOrdersPanel from './customer-orders-panel';
 import CustomerActivitiesPanel from './customer-activities-panel';
+import CustomerWalletPanel from './customer-wallet-panel';
 import { coreRequest, type AccountUpgradeSnapshot } from '@/lib/core-api';
 import { useStoreCart } from '@/components/store-cart-provider';
 import { useWeeklyBasket } from '@/components/weekly-basket-provider';
@@ -34,10 +35,11 @@ type CustomerWallet = {
   creditAvailableMinor: number;
   currency?: { name: string; symbol: string; decimals: number; isBase: boolean } | null;
 };
-type AccountTab = 'profile' | 'addresses' | 'orders' | 'activities';
+type AccountTab = 'profile' | 'addresses' | 'wallet' | 'orders' | 'activities';
 const ACCOUNT_TABS: Array<{ id: AccountTab; label: string; description: string; icon: typeof UserRound }> = [
   { id: 'profile', label: 'اطلاعات کاربری', description: 'مشخصات و دسترسی‌های حساب', icon: UserRound },
   { id: 'addresses', label: 'آدرس‌های من', description: 'مدیریت نشانی‌های تحویل', icon: MapPinned },
+  { id: 'wallet', label: 'کیف پول من', description: 'موجودی، شارژ و گردش حساب', icon: WalletCards },
   { id: 'orders', label: 'سفارشات من', description: 'پیگیری خریدها و پرداخت‌ها', icon: ShoppingBag },
   { id: 'activities', label: 'فعالیت‌های من', description: 'تاریخچه بازدید و تعاملات', icon: Activity },
 ];
@@ -84,7 +86,7 @@ export default function CustomerAccount() {
         setSession(profile);
         setUpgrade(upgradeData);
         const walletItems = walletData.items || [];
-        setWallet(walletItems.find(item => item.currency?.isBase) || walletItems[0] || null);
+        setWallet(walletItems.find(item => item.currencyCode === 'IRR') || walletItems.find(item => item.currency?.isBase) || walletItems[0] || null);
         setWalletLoading(false);
       } catch (reason) {
         if (alive) {
@@ -221,6 +223,7 @@ export default function CustomerAccount() {
               <AccountUpgradeCard snapshot={upgrade} onUpdated={loadUpgrade}/>
             </>}
             {activeTab === 'addresses' && <CustomerProfileManager section="addresses"/>}
+            {activeTab === 'wallet' && <CustomerWalletPanel/>}
             {activeTab === 'orders' && <CustomerOrdersPanel/>}
             {activeTab === 'activities' && <CustomerActivitiesPanel/>}
           </div>
