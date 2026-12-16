@@ -24,16 +24,33 @@ const sideDeals = [
   { title: 'برنج ایرانی', detail: 'محصولات زراعی', icon: '🌾', discount: 'کیفیت برتر' },
 ];
 
-function PortalCard({ title, description, href, icon: Icon, tone, action }: {
-  title: string; description: string; href: string; icon: typeof Users; tone: string; action: string;
+function PortalCard({ title, description, href, icon: Icon, tone, action, audience }: {
+  title: string; description: string; href: string; icon: typeof Users; tone: string; action: string; audience: string;
 }) {
   const ready = Boolean(href);
-  return <article className={'portal-card ' + tone}>
-    <span className="portal-icon"><Icon size={25}/></span>
-    <div className="portal-content"><h3>{title}</h3><p>{description}</p></div>
-    {ready ? <a href={href} className="portal-action" {...(/^https?:\/\//.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{action}<ArrowLeft size={16}/></a> :
-      <span className="portal-action disabled">به‌زودی متصل می‌شود</span>}
-  </article>;
+  return (
+    <article className={'portal-card ' + tone + (ready ? ' is-ready' : ' is-pending')}>
+      <div className="portal-card-heading">
+        <span className="portal-icon" aria-hidden="true"><Icon size={27} strokeWidth={1.8}/></span>
+        <div className="portal-content">
+          <span className="portal-kicker">{audience}</span>
+          <h3>{title}</h3>
+        </div>
+      </div>
+      <p className="portal-description">{description}</p>
+      {ready ? (
+        <a href={href} className="portal-action" aria-label={action + '؛ ' + title} {...(/^https?:\/\//.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})}>
+          <span>{action}</span>
+          <span className="portal-action-icon" aria-hidden="true"><ArrowLeft size={16}/></span>
+        </a>
+      ) : (
+        <span className="portal-action disabled" aria-disabled="true">
+          <span>اتصال به‌زودی</span>
+          <span className="portal-action-icon" aria-hidden="true"><Clock3 size={15}/></span>
+        </span>
+      )}
+    </article>
+  );
 }
 
 export default async function HomePage() {
@@ -107,11 +124,41 @@ export default async function HomePage() {
       </section>
 
       <section className="container section-block entry-section" id="entry-paths">
-        <div className="section-title centered"><div><small>ورود به دهات</small><h2>از مسیر متناسب با نقش خود وارد شوید</h2><p>هر گروه، پنل و فضای کاری مستقل خود را دارد.</p></div></div>
+        <div className="section-title centered">
+          <div>
+            <small>ورود به دهات</small>
+            <h2>از مسیر مناسب خود وارد شوید</h2>
+            <p>برای هر نقش، فضای کاری و امکانات اختصاصی در نظر گرفته شده است.</p>
+          </div>
+        </div>
         <div className="portal-grid">
-          <PortalCard title="ورود مشتریان" description="مشاهده بازار، ثبت و پیگیری سفارش‌ها و استفاده از خدمات دهات." href={customerUrl} icon={Users} tone="portal-green" action="ورود به بخش مشتریان"/>
-          <PortalCard title="پنل کسب‌وکارها" description="مدیریت فروشگاه، محصولات، مشتریان، انبار و سفارش‌های تجاری." href={businessUrl} icon={Building2} tone="portal-orange" action="ورود به پنل کسب‌وکار"/>
-          <PortalCard title="پنل سرویس‌دهندگان" description="مدیریت پروفایل خدمات، مشاهده درخواست‌ها و پذیرش مأموریت‌ها." href={serviceUrl} icon={Truck} tone="portal-blue" action="ورود به پنل سرویس‌دهندگان"/>
+          <PortalCard
+            title="ورود مشتریان"
+            audience="مسیر ویژه مشتریان"
+            description="بازار را مرور کنید، سفارش ثبت کنید و وضعیت خرید را تا تحویل پیگیری کنید."
+            href={customerUrl}
+            icon={Users}
+            tone="portal-green"
+            action="ورود به بخش مشتریان"
+          />
+          <PortalCard
+            title="پنل کسب‌وکارها"
+            audience="ویژه فروشگاه‌ها و مجموعه‌ها"
+            description="فروشگاه، محصولات، موجودی، مشتریان و سفارش‌های تجاری را یکجا مدیریت کنید."
+            href={businessUrl}
+            icon={Building2}
+            tone="portal-orange"
+            action="ورود به پنل کسب‌وکار"
+          />
+          <PortalCard
+            title="پنل سرویس‌دهندگان"
+            audience="ویژه همکاران خدماتی"
+            description="درخواست‌های خدماتی، مأموریت‌ها و روند ارائه خدمات را مدیریت کنید."
+            href={serviceUrl}
+            icon={Truck}
+            tone="portal-blue"
+            action="ورود به پنل سرویس‌دهندگان"
+          />
         </div>
         <p className="entry-note"><ShieldCheck size={15}/> ورود و احراز هویت در پنل مقصد انجام می‌شود؛ وب‌سایت دهات اطلاعات ورود کاربران را نگهداری نمی‌کند.</p>
       </section>
