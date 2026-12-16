@@ -135,7 +135,6 @@ export class ProducerOfferService {
         const rootCategoryId = Number(category?.level) === 1 ? categoryId : String(category?.parentId ?? category?.ancestorIds?.[0] ?? '');
         const rootCategory = categories.find(candidate => String(candidate._id) === rootCategoryId);
         const qualityOptions = (rootCategory?.qualityLevels ?? [])
-          .filter((option: any) => option.isActive !== false)
           .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
         return {
           id: String(item._id),
