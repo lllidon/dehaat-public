@@ -441,7 +441,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     }
     if (secondaryUnitCode) {
       const ratio = Number(secondaryRatioText);
-      if (!Number.isFinite(ratio) || ratio < 0.000001 || ratio > 1000000 || !/^\\d+(?:\\.\\d{1,6})?$/.test(secondaryRatioText)) {
+      if (!Number.isFinite(ratio) || ratio < 0.000001 || ratio > 1000000 || !/^\d+(?:\.\d{1,6})?$/.test(secondaryRatioText)) {
         setError('نسبت تبدیل باید عددی مثبت با حداکثر ۶ رقم اعشار باشد.');
         return;
       }
