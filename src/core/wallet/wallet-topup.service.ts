@@ -163,8 +163,13 @@ export class WalletTopUpService {
 
   async listCustomerCardTransfers(walletId: string, customerId: string, limit = 50) {
     await this.ownedWallet(walletId, customerId);
-    return this.cardRequests.find({ walletId: new Types.ObjectId(walletId), customerId: new Types.ObjectId(customerId) })
+    const rows = await this.cardRequests.find({ walletId: new Types.ObjectId(walletId), customerId: new Types.ObjectId(customerId) })
       .sort({ createdAt: -1, _id: -1 }).limit(Math.min(100, Math.max(1, Number(limit) || 50))).lean().exec();
+    return rows.map((row: any) => {
+      const { requestFingerprint: _fingerprint, requestKey: _key, submittedBy: _submittedBy,
+        walletOperationId: _operationId, walletDepositAttemptKey: _depositKey, ...safe } = row;
+      return safe;
+    });
   }
 
   async listPanelCardTransfers(status?: string, limit = 100) {
@@ -325,8 +330,13 @@ export class WalletTopUpService {
 
   async listCustomerGatewayPayments(walletId: string, customerId: string, limit = 50) {
     await this.ownedWallet(walletId, customerId);
-    return this.gatewayPayments.find({ walletId: new Types.ObjectId(walletId), customerId: new Types.ObjectId(customerId) })
+    const rows = await this.gatewayPayments.find({ walletId: new Types.ObjectId(walletId), customerId: new Types.ObjectId(customerId) })
       .sort({ createdAt: -1, _id: -1 }).limit(Math.min(100, Math.max(1, Number(limit) || 50))).lean().exec();
+    return rows.map((row: any) => {
+      const { requestFingerprint: _fingerprint, requestKey: _key, walletOperationId: _operationId,
+        walletDepositAttemptKey: _depositKey, ...safe } = row;
+      return safe;
+    });
   }
 
   async handleGatewayCallback(authority: string, status: string) {
