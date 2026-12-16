@@ -8,6 +8,11 @@ import {
 import { api } from '../lib/api';
 
 const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 3 });
+const normalizeIntegerInput = value => String(value ?? '')
+  .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+  .replace(/[^\d]/g, '');
+const formatGroupedInteger = value => normalizeIntegerInput(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const formatMoney = (value, currency = 'IRR') => Number(value ?? 0).toLocaleString('fa-IR') + ' ' + currency;
 const normalizeCode = value => String(value ?? '').trim().toUpperCase();
 const makeIdempotencyKey = prefix => prefix + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 10);
@@ -958,7 +963,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               </label>}
               <div className="producer-price-stock-grid">
                 <label><span><CircleDollarSign size={15}/> قیمت هر واحد (ریال)</span>
-                  <div className="producer-input-with-unit"><input required type="number" min="1" step="1" value={form.priceAmount} onChange={event => setForm(current => ({ ...current, priceAmount: event.target.value }))} placeholder="مثلاً 1250000"/><small>ریال</small></div>
+                  <div className="producer-input-with-unit"><input required type="text" inputMode="numeric" autoComplete="off" value={formatGroupedInteger(form.priceAmount)} onChange={event => setForm(current => ({ ...current, priceAmount: normalizeIntegerInput(event.target.value) }))} placeholder="مثلاً 1,250,000"/><small>ریال</small></div>
                 </label>
                 <label><span><Warehouse size={15}/> موجودی فیزیکی</span>
                   <div className="producer-input-with-unit"><input required type="number" min="0" step="0.000001" value={form.physicalQuantity} disabled={Boolean(selectedOffer)} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
