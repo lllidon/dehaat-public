@@ -8,6 +8,7 @@ import {
   Plus, ShoppingCart, Trash2, Truck, Wallet,
 } from 'lucide-react';
 import { useStoreCart, unitConversionFactor, type CartDeliveryMethod, type CartPaymentMethod, type StoreCartItem } from '@/components/store-cart-provider';
+import { catalogUnitName } from '@/lib/catalog';
 import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
 const number = new Intl.NumberFormat('fa-IR');
@@ -113,21 +114,34 @@ function currencyLabel(code: string) {
 }
 
 function CartLine({
-  item, pricing, setQuantity, setUnit, setQuality, removeItem, offer,
+  item, pricing, setQuantity, setUnit, removeItem, offer,
 }: {
   item: StoreCartItem;
   pricing: CartLinePricing;
   offer?: CartMarketplaceOffer;
   setQuantity: (id: string, quantity: number) => void;
   setUnit: (id: string, unitCode: string, currentFactorToBase?: number, nextFactorToBase?: number) => void;
-  setQuality: (id: string, qualityCode: string) => void;
   removeItem: (id: string) => void;
 }) {
   const step = quantityStep(item.unitCode);
   const factorForUnit = (code: string) => offer
     ? cartOfferUnitRatio(offer, code, item.baseUnitCode)
     : unitConversionFactor(code, item.baseUnitCode);
+  const unitOptions = [...new Set([
+    ...item.unitOptions.map(unit => unit.code),
+    ...(offer?.unitCode ? [offer.unitCode] : []),
+    ...(offer?.secondaryUnitCode && factorForUnit(offer.secondaryUnitCode) !== null ? [offer.secondaryUnitCode] : []),
+  ].filter(Boolean))].map(code => ({ code, name: catalogUnitName(code) }));
   const unitConversionSupported = factorForUnit(item.unitCode) !== null;
+  const displayUnitName = catalogUnitName(item.unitCode);
+  const secondaryUnitSelected = Boolean(
+    offer?.secondaryUnitCode &&
+    item.unitCode.trim().toLocaleLowerCase() === offer.secondaryUnitCode.trim().toLocaleLowerCase(),
+  );
+  const secondaryUnitRatio = secondaryUnitSelected ? factorForUnit(item.unitCode) : null;
+  const ratioDescription = secondaryUnitRatio !== null && offer?.unitCode
+    ? `هر ۱ ${displayUnitName} = ${quantityNumber.format(secondaryUnitRatio)} ${catalogUnitName(offer.unitCode)}`
+    : '';
   const [quantityDraft, setQuantityDraft] = useState(String(item.quantity));
   useEffect(() => setQuantityDraft(String(item.quantity)), [item.quantity]);
   const priceMessage: Record<CartLinePricing['status'], string> = {
@@ -151,9 +165,11 @@ function CartLine({
             <h2><Link href={'/products/' + encodeURIComponent(item.slug)}>{item.title || item.name}</Link></h2>
             <div className="dehaat-cart-meta">
               <span>شناسه نهایی کالا: <bdi>{item.sku || '—'}</bdi></span>
+              <span className="dehaat-cart-quality-pill">{item.qualityLabel || (item.qualityCode ? `کیفیت ${item.qualityCode}` : 'کیفیت نامشخص')}</span>
               {item.sellerName
                 ? <span>فروشنده: <strong>{item.sellerName}</strong> · {item.sellerType === 'business' ? 'کسب‌وکار' : 'تولیدکننده'}</span>
                 : <span>فروشنده انتخاب نشده · <Link href={'/products/' + encodeURIComponent(item.slug)}>انتخاب فروشنده</Link></span>}
+              <span className="dehaat-cart-quality-hint">برای سفارش کیفیت دیگر، این ردیف را حذف و دوباره اضافه کنید.</span>
             </div>
           </div>
           <button type="button" className="dehaat-cart-remove" onClick={() => removeItem(item.id)} aria-label={'حذف ' + item.name}>
@@ -161,7 +177,7 @@ function CartLine({
           </button>
         </div>
 
-        <div className="dehaat-cart-item-controls">
+        <div className="dehaat-cart-item-controls dehaat-cart-controls-unified">
           <label className="dehaat-cart-unit">
             <span>واحد خرید</span>
             <select value={item.unitCode} disabled={!unitConversionSupported} onChange={event => {
@@ -172,30 +188,19 @@ function CartLine({
                 setUnit(item.id, nextCode, currentFactor, nextFactor);
               }
             }}>
-              {item.unitOptions.map(unit => (
+              {unitOptions.map(unit => (
                 <option value={unit.code} key={unit.code} disabled={factorForUnit(unit.code) === null}>
                   {unit.name}
                 </option>
               ))}
             </select>
-            <small>{unitConversionSupported ? 'با تغییر واحد، مقدار معادل حفظ می‌شود.' : 'برای این واحد ضریب تبدیل تعریف نشده است.'}</small>
-          </label>
-
-          <label className="dehaat-cart-unit">
-            <span>کیفیت کالا</span>
-            <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value)}>
-              {item.qualityOptions.map(option => (
-                <option value={option.code} key={option.code} disabled={option.isActive === false}>
-                  {option.label}{option.isActive === false ? ' · غیرفعال' : ''}
-                </option>
-              ))}
-            </select>
-            {item.qualityOptions.some(option => option.code === item.qualityCode && option.isActive === false) &&
-              <small className="dehaat-cart-quality-warning">این کیفیت قدیمی است؛ کیفیت فعال دیگری انتخاب کنید.</small>}
+            <small className={ratioDescription ? 'dehaat-cart-unit-ratio' : 'dehaat-cart-unit-help'}>
+              {ratioDescription || (unitConversionSupported ? 'مقدار معادل با تغییر واحد حفظ می‌شود.' : 'ضریب تبدیل این واحد تعریف نشده است.')}
+            </small>
           </label>
 
           <div className="dehaat-cart-quantity-wrap">
-            <span>تعداد / {item.unitName}</span>
+            <span>تعداد / {displayUnitName}</span>
             <div className="dehaat-cart-quantity" aria-label={'تعداد ' + item.name}>
               <button type="button" onClick={() => setQuantity(item.id, item.quantity - step)}
                 disabled={item.quantity <= 0.001 + 0.000001} aria-label="کاهش تعداد"><Minus size={15}/></button>
@@ -214,7 +219,7 @@ function CartLine({
 
           <div className="dehaat-cart-line-price">
             <div className="dehaat-cart-price-pair">
-              <span>قیمت هر {item.unitName}</span>
+              <span>قیمت هر {displayUnitName}</span>
               <strong>{pricing.unitPrice === null ? priceMessage[pricing.status] : <>{moneyNumber.format(pricing.unitPrice)} <small>{currencyLabel(pricing.currencyCode)}</small></>}</strong>
             </div>
             <div className="dehaat-cart-price-pair dehaat-cart-line-total">
@@ -223,7 +228,7 @@ function CartLine({
             </div>
             {pricing.availableQuantity !== null && (
               <small className={pricing.availableQuantity + 0.000001 >= item.quantity ? 'dehaat-cart-stock-ok' : 'dehaat-cart-stock-low'}>
-                موجودی آزاد: {quantityNumber.format(pricing.availableQuantity)} {item.unitName}
+                موجودی آزاد: {quantityNumber.format(pricing.availableQuantity)} {displayUnitName}
               </small>
             )}
           </div>
@@ -248,7 +253,7 @@ const paymentOptions: Array<{ value: CartPaymentMethod; title: string; descripti
 export default function StoreCartPage() {
   const {
     items, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
-    setQuantity, setUnit, setQuality, removeItem, clearCart, setDeliveryMethod,
+    setQuantity, setUnit, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
   } = useStoreCart();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -361,7 +366,7 @@ export default function StoreCartPage() {
               <div className="dehaat-cart-lines">
                 {pricedItems.map(({ item, offer, pricing }) => (
                   <CartLine key={item.id} item={item} offer={offer} pricing={pricing}
-                    setQuantity={setQuantity} setUnit={setUnit} setQuality={setQuality} removeItem={removeItem}/>
+                    setQuantity={setQuantity} setUnit={setUnit} removeItem={removeItem}/>
                 ))}
               </div>
               <div className="dehaat-cart-continue"><Link href="/products"><ArrowRight size={16}/> ادامه خرید و افزودن کالا</Link></div>
