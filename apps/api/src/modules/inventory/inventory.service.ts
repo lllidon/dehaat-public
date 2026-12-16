@@ -91,7 +91,11 @@ export class InventoryService {
     const canonicalOptions = Array.isArray(coreProduct?.qualityOptions) && coreProduct.qualityOptions.length
       ? coreProduct.qualityOptions
       : (root?.qualityLevels ?? []);
-    const options = canonicalOptions
+    const canonicalCodes = new Set(canonicalOptions.map((option: any) => String(option.code).toUpperCase()));
+    const legacyOptions = product.source === 'core' && allowInactive
+      ? (root?.qualityLevels ?? []).filter((option: any) => !canonicalCodes.has(String(option.code).toUpperCase()))
+      : [];
+    const options = [...canonicalOptions, ...legacyOptions]
       .filter((option: any) => allowInactive || option.isActive !== false)
       .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
     if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
