@@ -2,6 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
+type MarketplaceQualityStock = {
+  qualityCode: string;
+  qualityLabel: string;
+  lineSku?: string;
+  priceAmount?: number;
+  physicalQuantity: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+};
+
 type MarketplaceOffer = {
   id: string;
   offerId: string;
@@ -13,6 +23,7 @@ type MarketplaceOffer = {
   productName: string;
   productSku: string;
   priceAmount: number;
+  basePriceAmount?: number;
   currencyCode: string;
   unitCode: string;
   secondaryUnitCode?: string;
@@ -21,13 +32,10 @@ type MarketplaceOffer = {
   physicalQuantity: number;
   reservedQuantity: number;
   availableQuantity: number;
-  qualityStocks?: Array<{
-    qualityCode: string;
-    qualityLabel: string;
-    physicalQuantity: number;
-    reservedQuantity: number;
-    availableQuantity: number;
-  }>;
+  qualityCode?: string;
+  qualityLabel?: string;
+  lineSku?: string;
+  qualityStocks?: MarketplaceQualityStock[];
   availableByQuality?: Record<string, number>;
   location?: {
     warehouseName?: string;
@@ -38,8 +46,6 @@ type MarketplaceOffer = {
     longitude?: number;
   };
 };
-
-type OfferResponse = { items?: MarketplaceOffer[]; total?: number; warnings?: string[] };
 
 function apiBase(value: string | undefined, fallback: string) {
   const raw = (value || fallback).trim();
@@ -59,6 +65,95 @@ async function readOffers(url: string, key: string): Promise<OfferResponse> {
     throw new Error(typeof payload?.message === 'string' ? payload.message : 'دریافت عرضه‌ها از سامانه فروشنده ناموفق بود.');
   }
   return payload as OfferResponse;
+}
+
+function groupProducerOffers(offers: MarketplaceOffer[]): MarketplaceOffer[] {
+  const producers = new Map<string, MarketplaceOffer>();
+  const businesses: MarketplaceOffer[] = [];
+
+  for (const offer of offers) {
+    if (offer.sellerType !== 'producer') {
+      businesses.push({
+        ...offer,
+        basePriceAmount: Number(offer.basePriceAmount ?? offer.priceAmount),
+      });
+      continue;
+    }
+
+    const key = `${offer.sellerId}:${offer.offerId}`;
+    const current = producers.get(key);
+    const incomingStocks: MarketplaceQualityStock[] = offer.qualityStocks?.length
+      ? offer.qualityStocks
+      : [{
+          qualityCode: String(offer.qualityCode ?? '0').trim().toUpperCase(),
+          qualityLabel: String(offer.qualityLabel ?? 'طبقه‌بندی‌نشده'),
+          lineSku: offer.lineSku,
+          priceAmount: Number(offer.priceAmount),
+          physicalQuantity: Number(offer.physicalQuantity ?? 0),
+          reservedQuantity: Number(offer.reservedQuantity ?? 0),
+          availableQuantity: Number(offer.availableQuantity ?? 0),
+        }];
+
+    const merged = new Map<string, MarketplaceQualityStock>();
+    for (const stock of current?.qualityStocks ?? []) {
+      merged.set(String(stock.qualityCode).trim().toUpperCase(), stock);
+    }
+    for (const stock of incomingStocks) {
+      const qualityCode = String(stock.qualityCode ?? '0').trim().toUpperCase();
+      merged.set(qualityCode, {
+        ...stock,
+        qualityCode,
+        qualityLabel: String(stock.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : `کیفیت ${qualityCode}`)),
+        ...(Number.isSafeInteger(Number(stock.priceAmount)) && Number(stock.priceAmount) > 0
+          ? { priceAmount: Number(stock.priceAmount) }
+          : {}),
+        lineSku: stock.lineSku || `${offer.productSku}${qualityCode}`,
+        physicalQuantity: Math.max(0, Number(stock.physicalQuantity ?? 0)),
+        reservedQuantity: Math.max(0, Number(stock.reservedQuantity ?? 0)),
+        availableQuantity: Math.max(0, Number(stock.availableQuantity ?? 0)),
+      });
+    }
+
+    const qualityStocks = [...merged.values()].sort((left, right) => {
+      const order = ['1', '2', '3', '4'];
+      const leftIndex = order.indexOf(left.qualityCode);
+      const rightIndex = order.indexOf(right.qualityCode);
+      return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex);
+    });
+
+    producers.set(key, {
+      ...(current ?? offer),
+      id: `producer:${offer.sellerId}:${offer.offerId}`,
+      qualityStocks,
+    });
+  }
+
+  const normalizedProducers = [...producers.values()].map(offer => {
+    const qualityStocks = offer.qualityStocks ?? [];
+    const baseStock = qualityStocks.find(stock => stock.qualityCode === '1' && Number(stock.priceAmount) > 0)
+      ?? qualityStocks.find(stock => Number(stock.priceAmount) > 0);
+    const sourceBasePrice = Number(offer.basePriceAmount);
+    const basePriceAmount = Number.isSafeInteger(sourceBasePrice) && sourceBasePrice > 0
+      ? sourceBasePrice
+      : Number(baseStock?.priceAmount ?? offer.priceAmount);
+    const physicalQuantity = qualityStocks.reduce((sum, stock) => sum + Number(stock.physicalQuantity ?? 0), 0);
+    const reservedQuantity = qualityStocks.reduce((sum, stock) => sum + Number(stock.reservedQuantity ?? 0), 0);
+    const availableQuantity = qualityStocks.reduce((sum, stock) => sum + Number(stock.availableQuantity ?? 0), 0);
+
+    return {
+      ...offer,
+      priceAmount: basePriceAmount,
+      basePriceAmount,
+      physicalQuantity,
+      reservedQuantity,
+      availableQuantity,
+      availableByQuality: Object.fromEntries(
+        qualityStocks.map(stock => [stock.qualityCode, Number(stock.availableQuantity ?? 0)]),
+      ),
+    };
+  });
+
+  return [...normalizedProducers, ...businesses];
 }
 
 export async function GET(request: NextRequest) {
@@ -100,21 +195,22 @@ export async function GET(request: NextRequest) {
 
   const producers = producerOk && Array.isArray(producerResult.value.items) ? producerResult.value.items : [];
   const businesses = businessOk && Array.isArray(businessResult.value.items) ? businessResult.value.items : [];
-  const items = [...producers, ...businesses].filter(item =>
+  const eligibleItems = [...producers, ...businesses].filter(item =>
     item &&
     typeof item.id === 'string' &&
     item.productId === coreProductId &&
     (item.sellerType === 'producer' || item.sellerType === 'business') &&
-    /^[a-f\d]{24}$/i.test(String(item.sellerId ?? '')) &&
-    /^[a-f\d]{24}$/i.test(String(item.offerId ?? '')) &&
+    /^[a-f\\d]{24}$/i.test(String(item.sellerId ?? '')) &&
+    /^[a-f\\d]{24}$/i.test(String(item.offerId ?? '')) &&
     typeof item.sellerName === 'string' &&
     typeof item.unitCode === 'string' &&
     String(item.currencyCode ?? '').toUpperCase() === 'IRR' &&
     item.availableByQuality && typeof item.availableByQuality === 'object' &&
     Number.isSafeInteger(Number(item.priceAmount)) && Number(item.priceAmount) > 0 &&
     Number(item.availableQuantity) > 0,
-  ).sort((left, right) =>
-    Number(left.priceAmount) - Number(right.priceAmount) ||
+  );
+  const items = groupProducerOffers(eligibleItems).sort((left, right) =>
+    Number(left.basePriceAmount ?? left.priceAmount) - Number(right.basePriceAmount ?? right.priceAmount) ||
     Number(right.availableQuantity) - Number(left.availableQuantity) ||
     left.sellerName.localeCompare(right.sellerName, 'fa'),
   );
