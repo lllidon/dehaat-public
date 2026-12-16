@@ -19,7 +19,7 @@ describe('PublicMediaUrlInterceptor', () => {
       gallery: ['/upload/product/one.jpg', 'http://127.0.0.1:6030/upload/product/two.jpg?size=large'],
       nested: { image: '/upload/category/fruit.png' },
     };
-    const next = { handle: () => of(payload) } as CallHandler;
+    const next = { handle: () => of(payload) } as unknown as CallHandler;
 
     const result = await lastValueFrom(interceptor.intercept({} as ExecutionContext, next));
 
