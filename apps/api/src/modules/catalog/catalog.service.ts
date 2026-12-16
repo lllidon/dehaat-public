@@ -80,16 +80,51 @@ export class CatalogService {
     if (existing) return existing;
     const migration = (async () => {
       const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-      const legacy = await categories.find({ level: { $gt: 2 }, archivedAt: null }).lean().exec();
-      for (const item of legacy) {
-        const parent = item.parentId ? await categories.findById(item.parentId).select('parentId').lean().exec() : null;
-        const rootId = parent?.parentId;
-        if (!rootId) continue;
-        const duplicate = await categories.exists({ _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null });
+      // Resolve the actual root by walking the complete parent chain. This repairs
+      // both legacy level > 2 records and malformed level-2 records parented to children.
+      const allCategories = await categories.find({}).select('_id parentId level slug').lean().exec();
+      const byId = new Map<string, any>(allCategories.map((item: any) => [String(item._id), item]));
+
+      for (const item of allCategories as any[]) {
+        if (!item.parentId) {
+          if (Number(item.level) !== 1) {
+            await categories.updateOne({ _id: item._id }, {
+              $set: { parentId: null, level: 1 },
+            }).exec();
+          }
+          continue;
+        }
+
+        const visited = new Set<string>([String(item._id)]);
+        let parent = byId.get(String(item.parentId));
+        let root: any = null;
+        while (parent) {
+          const parentId = String(parent._id);
+          if (visited.has(parentId)) break;
+          visited.add(parentId);
+          if (!parent.parentId) {
+            root = parent;
+            break;
+          }
+          parent = byId.get(String(parent.parentId));
+        }
+        // Keep orphaned/cyclic rows untouched so they can be repaired explicitly.
+        if (!root) continue;
+
+        const rootId = root._id;
+        const duplicate = await categories.exists({
+          _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null,
+        });
         const slug = duplicate ? String(item.slug) + '-' + String(item._id).slice(-4) : item.slug;
-        await categories.updateOne({ _id: item._id }, {
-          $set: { parentId: rootId, level: 2, qualityLevels: [], slug },
-        }).exec();
+        const needsUpdate = Number(item.level) !== 2 ||
+          String(item.parentId) !== String(rootId) ||
+          (item.qualityLevels ?? []).length > 0 ||
+          slug !== item.slug;
+        if (needsUpdate) {
+          await categories.updateOne({ _id: item._id }, {
+            $set: { parentId: rootId, level: 2, qualityLevels: [], slug },
+          }).exec();
+        }
       }
     })();
     this.categoryMigrations.set(key, migration);
