@@ -733,7 +733,10 @@ export class InventoryService {
     }
     const balance = await balances.findOneAndUpdate(
       { productId: input.productId, warehouseId: input.warehouseId, qualityCode },
-      { $setOnInsert: { productId: input.productId, warehouseId: input.warehouseId, qualityCode, qualityLabel, quantityBase: 0, reservedQuantityBase: 0, reservationKeys: [], averageCostMinor: 0, version: 0 } },
+      {
+        $set: { qualityLabel },
+        $setOnInsert: { productId: input.productId, warehouseId: input.warehouseId, qualityCode, qualityLabel, quantityBase: 0, reservedQuantityBase: 0, reservationKeys: [], averageCostMinor: 0, version: 0 },
+      },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     ).exec();
 
