@@ -8,6 +8,20 @@ import { coreRequest } from '@/lib/core-api';
 
 export type CartDeliveryMethod = 'platform_logistics' | 'seller_delivery' | 'customer_pickup';
 export type CartPaymentMethod = 'wallet' | 'online' | 'pay_on_delivery';
+export type StoreCartSellerSelection = {
+  sellerType: 'producer' | 'business';
+  sellerId: string;
+  offerId: string;
+  sellerName: string;
+  sellerCode?: string;
+};
+
+function cartItemKey(productId: string, unitCode: string, qualityCode: string, seller?: Partial<StoreCartSellerSelection>) {
+  return [
+    productId, unitCode, qualityCode, seller?.sellerType || '',
+    seller?.sellerId || '', seller?.offerId || '',
+  ].join('::');
+}
 
 export type StoreCartItem = {
   id: string;
@@ -19,7 +33,12 @@ export type StoreCartItem = {
   productSku: string;
   qualityCode: string;
   qualityLabel: string;
-  qualityOptions: Array<{ code: string; label: string }>;
+  qualityOptions: Array<{ code: string; label: string; isActive?: boolean }>;
+  sellerType?: 'producer' | 'business';
+  sellerId?: string;
+  offerId?: string;
+  sellerName?: string;
+  sellerCode?: string;
   imageUrl: string;
   imageAlt: string;
   categoryName: string;
@@ -48,7 +67,12 @@ type CartApiItem = {
   productSku?: string;
   qualityCode?: string;
   qualityLabel?: string;
-  qualityOptions?: Array<{ code: string; label: string }>;
+  qualityOptions?: Array<{ code: string; label: string; isActive?: boolean }>;
+  sellerType?: 'producer' | 'business';
+  sellerId?: string;
+  offerId?: string;
+  sellerName?: string;
+  sellerCode?: string;
   imageUrl?: string;
   imageAlt?: string;
   categoryName?: string;
@@ -71,7 +95,7 @@ type StoreCartContextValue = StoreCartState & {
   authenticated: boolean;
   syncError: string;
   count: number;
-  addItem: (product: CatalogProduct, unitCode?: string, quantity?: number, qualityCode?: string) => void;
+  addItem: (product: CatalogProduct, unitCode?: string, quantity?: number, qualityCode?: string, seller?: StoreCartSellerSelection) => void;
   setQuantity: (itemId: string, quantity: number) => void;
   setUnit: (itemId: string, unitCode: string) => void;
   setQuality: (itemId: string, qualityCode: string) => void;
@@ -124,7 +148,7 @@ function normalizeState(value: unknown): StoreCartState {
     const productSku = item.productSku || item.sku || '';
     return {
       ...item,
-      id: item.productId + '::' + item.unitCode + '::' + qualityCode,
+      id: cartItemKey(item.productId, item.unitCode, qualityCode, item),
       productSku,
       qualityCode,
       qualityLabel: selectedQuality?.label || item.qualityLabel || unclassifiedQuality.label,
@@ -158,6 +182,13 @@ function toApiPayload(cart: StoreCartState) {
       unitCode: item.unitCode,
       quantity: item.quantity,
       qualityCode: item.qualityCode,
+      ...(item.sellerType && item.sellerId && item.offerId ? {
+        sellerType: item.sellerType,
+        sellerId: item.sellerId,
+        offerId: item.offerId,
+        ...(item.sellerName ? { sellerName: item.sellerName } : {}),
+        ...(item.sellerCode ? { sellerCode: item.sellerCode } : {}),
+      } : {}),
     })),
     deliveryMethod: cart.deliveryMethod,
     paymentMethod: cart.paymentMethod,
@@ -172,7 +203,7 @@ function fromApiCart(value: CartApiResponse): StoreCartState {
     const qualityCode = selectedQuality?.code || unclassifiedQuality.code;
     const productSku = item.productSku || item.sku || '';
     return {
-    id: item.id || item.productId + '::' + item.unitCode + '::' + qualityCode,
+    id: cartItemKey(item.productId, item.unitCode, qualityCode, item),
     productId: item.productId,
     slug: item.slug || '',
     name: item.name || 'محصول',
@@ -182,6 +213,13 @@ function fromApiCart(value: CartApiResponse): StoreCartState {
     qualityCode,
     qualityLabel: selectedQuality?.label || item.qualityLabel || unclassifiedQuality.label,
     qualityOptions,
+    ...(item.sellerType && item.sellerId && item.offerId ? {
+      sellerType: item.sellerType,
+      sellerId: item.sellerId,
+      offerId: item.offerId,
+      ...(item.sellerName ? { sellerName: item.sellerName } : {}),
+      ...(item.sellerCode ? { sellerCode: item.sellerCode } : {}),
+    } : {}),
     imageUrl: catalogMediaUrl(item.imageUrl) || '',
     imageAlt: item.imageAlt || item.name || 'تصویر محصول',
     categoryName: item.categoryName || '',
@@ -314,14 +352,20 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', syncOtherTab);
   }, []);
 
-  const addItem = useCallback((product: CatalogProduct, requestedUnitCode?: string, requestedQuantity = 1, requestedQualityCode?: string) => {
+  const addItem = useCallback((
+    product: CatalogProduct,
+    requestedUnitCode?: string,
+    requestedQuantity = 1,
+    requestedQualityCode?: string,
+    seller?: StoreCartSellerSelection,
+  ) => {
     const unitCodes = [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes || [])].filter(Boolean))];
     const unitOptions = unitCodes.map(code => ({ code, name: catalogUnitName(code) }));
     const unitCode = unitCodes.includes(requestedUnitCode || '') ? requestedUnitCode as string : product.baseUnitCode;
     const qualityOptions = productQualityOptions(product);
     const selectedQuality = qualityOptions.find(option => option.code === requestedQualityCode) || qualityOptions[0] || unclassifiedQuality;
     const qualityCode = selectedQuality.code;
-    const id = product._id + '::' + unitCode + '::' + qualityCode;
+    const id = cartItemKey(product._id, unitCode, qualityCode, seller);
     const quantityToAdd = Math.max(1, Math.min(9999, Math.floor(Number.isFinite(requestedQuantity) ? requestedQuantity : 1)));
     const categoryName = typeof product.categoryId === 'object' ? product.categoryId.name : '';
     const current = cartRef.current;
@@ -334,6 +378,13 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
             id, productId: product._id, slug: product.slug || product.sku,
             name: product.name, title: product.title || product.name, sku: product.sku + qualityCode,
             productSku: product.sku, qualityCode, qualityLabel: selectedQuality.label, qualityOptions,
+            ...(seller ? {
+              sellerType: seller.sellerType,
+              sellerId: seller.sellerId,
+              offerId: seller.offerId,
+              sellerName: seller.sellerName,
+              ...(seller.sellerCode ? { sellerCode: seller.sellerCode } : {}),
+            } : {}),
             imageUrl: catalogProductImage(product), imageAlt: product.imageAlt || product.name,
             categoryName, unitCode, unitName: catalogUnitName(unitCode), unitOptions, quantity: quantityToAdd,
           }],
@@ -355,7 +406,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     const item = current.items.find(line => line.id === itemId);
     const option = item?.unitOptions.find(unit => unit.code === unitCode);
     if (!item || !option) return;
-    const nextId = item.productId + '::' + unitCode + '::' + item.qualityCode;
+    const nextId = cartItemKey(item.productId, unitCode, item.qualityCode, item);
     const duplicate = current.items.find(line => line.id === nextId && line.id !== itemId);
     const nextItems = duplicate
       ? current.items.filter(line => line.id !== itemId).map(line => line.id === nextId
@@ -372,8 +423,11 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     const item = current.items.find(line => line.id === itemId);
     if (!item) return;
     const selectedQuality = item.qualityOptions.find(option => option.code === qualityCode);
-    if (!selectedQuality) return;
-    const nextId = item.productId + '::' + item.unitCode + '::' + qualityCode;
+    if (!selectedQuality || selectedQuality.isActive === false) return;
+    // A seller was selected for the previous quality. Clear it when quality
+    // changes so a different stock bucket cannot inherit the old seller offer.
+    const seller = qualityCode === item.qualityCode ? item : undefined;
+    const nextId = cartItemKey(item.productId, item.unitCode, qualityCode, seller);
     const duplicate = current.items.find(line => line.id === nextId && line.id !== itemId);
     const nextItems = duplicate
       ? current.items.filter(line => line.id !== itemId).map(line => line.id === nextId
