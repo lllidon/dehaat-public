@@ -25,6 +25,14 @@ type BusinessOffer = {
   physicalQuantity: number;
   reservedQuantity: number;
   availableQuantity: number;
+  qualityStocks: Array<{
+    qualityCode: string;
+    qualityLabel: string;
+    physicalQuantity: number;
+    reservedQuantity: number;
+    availableQuantity: number;
+  }>;
+  availableByQuality: Record<string, number>;
   location?: {
     warehouseName?: string;
     address?: string;
@@ -92,6 +100,7 @@ export class BusinessMarketplaceOffersService {
       if (!connection.db) return { items: [], failed: true };
       const database = connection.db;
       const products = await database.collection('business_products').find({
+        source: 'core',
         coreProductId,
         isActive: { $ne: false },
         archivedAt: null,
@@ -99,6 +108,19 @@ export class BusinessMarketplaceOffersService {
       if (!products.length) return { items: [], failed: false };
 
       const now = Date.now();
+      const warehouses = await database.collection('warehouses').find({
+        isActive: { $ne: false },
+        archivedAt: null,
+      }).toArray();
+      const warehouseById = new Map<string, any>();
+      for (const warehouse of warehouses) {
+        const coordinates = warehouse.location?.coordinates;
+        if (!Array.isArray(coordinates) || coordinates.length !== 2 ||
+            !Number.isFinite(Number(coordinates[0])) || !Number.isFinite(Number(coordinates[1])) ||
+            Math.abs(Number(coordinates[0])) > 180 || Math.abs(Number(coordinates[1])) > 90) continue;
+        warehouseById.set(String(warehouse._id), warehouse);
+      }
+
       const offers: BusinessOffer[] = [];
       for (const product of products) {
         const currencyCode = String(product.currencyCode ?? 'IRR').toUpperCase();
@@ -123,44 +145,92 @@ export class BusinessMarketplaceOffersService {
         const productObjectId = product._id instanceof Types.ObjectId
           ? product._id
           : new Types.ObjectId(String(product._id));
-        const [balances, warehouses] = await Promise.all([
-          database.collection('inventory_balances').find({ productId: productObjectId })
-            .project({ warehouseId: 1, quantityBase: 1, reservedQuantityBase: 1 }).toArray(),
-          database.collection('warehouses').find({ isActive: { $ne: false }, archivedAt: null }).toArray(),
-        ]);
-        const warehouseById = new Map(warehouses.map(warehouse => [String(warehouse._id), warehouse]));
-        const stockByWarehouse = new Map<string, { physical: number; reserved: number; available: number }>();
+        const balances = await database.collection('inventory_balances').find({ productId: productObjectId })
+          .project({ warehouseId: 1, qualityCode: 1, qualityLabel: 1, quantityBase: 1, reservedQuantityBase: 1 }).toArray();
+
+        type QualityStock = {
+          qualityCode: string;
+          qualityLabel: string;
+          physicalQuantity: number;
+          reservedQuantity: number;
+          availableQuantity: number;
+        };
+        type WarehouseStock = {
+          physical: number;
+          reserved: number;
+          available: number;
+          qualities: Map<string, QualityStock>;
+        };
+        const stockByWarehouse = new Map<string, WarehouseStock>();
         for (const balance of balances) {
           const warehouseId = String(balance.warehouseId);
           if (!warehouseById.has(warehouseId)) continue;
-          const previous = stockByWarehouse.get(warehouseId) ?? { physical: 0, reserved: 0, available: 0 };
+          const qualityCode = String(balance.qualityCode ?? '0').trim().toUpperCase();
+          const qualityLabel = String(balance.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode));
           const physical = Math.max(0, Number(balance.quantityBase ?? 0));
           const reserved = Math.max(0, Number(balance.reservedQuantityBase ?? 0));
-          previous.physical += physical;
-          previous.reserved += reserved;
-          previous.available += Math.max(0, physical - reserved);
-          stockByWarehouse.set(warehouseId, previous);
+          const available = Math.max(0, physical - reserved);
+          const warehouseStock = stockByWarehouse.get(warehouseId) ?? {
+            physical: 0,
+            reserved: 0,
+            available: 0,
+            qualities: new Map<string, QualityStock>(),
+          };
+          warehouseStock.physical += physical;
+          warehouseStock.reserved += reserved;
+          warehouseStock.available += available;
+          const qualityStock = warehouseStock.qualities.get(qualityCode) ?? {
+            qualityCode,
+            qualityLabel,
+            physicalQuantity: 0,
+            reservedQuantity: 0,
+            availableQuantity: 0,
+          };
+          qualityStock.physicalQuantity += physical;
+          qualityStock.reservedQuantity += reserved;
+          qualityStock.availableQuantity += available;
+          qualityStock.qualityLabel = qualityLabel;
+          warehouseStock.qualities.set(qualityCode, qualityStock);
+          stockByWarehouse.set(warehouseId, warehouseStock);
         }
-        const selectedStockEntry = [...stockByWarehouse.entries()]
-          .sort((left, right) => right[1].available - left[1].available)[0];
-        if (!selectedStockEntry || selectedStockEntry[1].available <= 0) continue;
-        // A public offer is tied to one pickup warehouse. Keep its stock and
-        // displayed location aligned instead of summing stock from other sites.
-        const selectedWarehouseId = selectedStockEntry[0];
-        const physicalQuantity = selectedStockEntry[1].physical;
-        const reservedQuantity = selectedStockEntry[1].reserved;
-        const availableQuantity = selectedStockEntry[1].available;
-        const warehouse: any = warehouseById.get(selectedWarehouseId) ?? null;
-        const coordinates = warehouse?.location?.coordinates;
-        const location = warehouse ? {
+
+        // Match InventoryService.syncMarketplaceProduct: only active, geo-valid
+        // pickup warehouses are eligible, and the default warehouse wins when stocked.
+        const pickup = [...stockByWarehouse.entries()]
+          .filter(([, stock]) => stock.available > 0)
+          .map(([warehouseId, stock]) => ({ warehouse: warehouseById.get(warehouseId), stock }))
+          .sort((left, right) =>
+            Number(Boolean(right.warehouse?.isDefault)) - Number(Boolean(left.warehouse?.isDefault)) ||
+            right.stock.available - left.stock.available ||
+            String(left.warehouse?.name ?? '').localeCompare(String(right.warehouse?.name ?? ''), 'fa'),
+          )[0];
+        if (!pickup) continue;
+
+        const physicalQuantity = Math.max(0, pickup.stock.physical);
+        const reservedQuantity = Math.max(0, pickup.stock.reserved);
+        const availableQuantity = Math.max(0, pickup.stock.available);
+        const qualityStocks = [...pickup.stock.qualities.values()]
+          .sort((left, right) => left.qualityCode.localeCompare(right.qualityCode))
+          .map(stock => ({
+            ...stock,
+            physicalQuantity: Math.max(0, stock.physicalQuantity),
+            reservedQuantity: Math.max(0, stock.reservedQuantity),
+            availableQuantity: Math.max(0, stock.availableQuantity),
+          }));
+        const availableByQuality = Object.fromEntries(
+          qualityStocks.map(stock => [stock.qualityCode, stock.availableQuantity]),
+        );
+
+        const warehouse: any = pickup.warehouse;
+        const coordinates = warehouse.location.coordinates;
+        const location = {
           ...(warehouse.name ? { warehouseName: String(warehouse.name) } : {}),
           ...(warehouse.address ? { address: String(warehouse.address) } : {}),
           ...(warehouse.city ? { city: String(warehouse.city) } : {}),
           ...(warehouse.province ? { province: String(warehouse.province) } : {}),
-          ...(Array.isArray(coordinates) && coordinates.length === 2 &&
-            Number.isFinite(Number(coordinates[0])) && Number.isFinite(Number(coordinates[1]))
-            ? { longitude: Number(coordinates[0]), latitude: Number(coordinates[1]) } : {}),
-        } : undefined;
+          longitude: Number(coordinates[0]),
+          latitude: Number(coordinates[1]),
+        };
         const business = tenant.business;
         if (!business?.name || business.organizationType === 'logistics_provider') continue;
         const offerId = String(product._id);
@@ -185,7 +255,9 @@ export class BusinessMarketplaceOffersService {
           physicalQuantity,
           reservedQuantity,
           availableQuantity,
-          ...(location ? { location } : {}),
+          qualityStocks,
+          availableByQuality,
+          location,
         });
       }
       return { items: offers, failed: false };
