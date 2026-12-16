@@ -63,6 +63,36 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
   const integrationKey = String(env.CORE_INTEGRATION_API_KEY ?? '') || (nodeEnv !== 'production' ? testKeys.core : '');
   const coreIntegrationEnabled = String(env.CORE_INTEGRATION_ENABLED ?? (env.CORE_API_URL && (coreServiceToken || integrationKey) ? 'true' : 'false')).toLowerCase();
   if (!['true', 'false'].includes(coreIntegrationEnabled)) throw new Error('CORE_INTEGRATION_ENABLED must be true or false.');
+
+  const configuredCoreMediaBaseUrl = typeof env.CORE_MEDIA_BASE_URL === 'string'
+    ? env.CORE_MEDIA_BASE_URL.trim()
+    : '';
+  let coreMediaBaseUrl = '';
+  if (configuredCoreMediaBaseUrl) {
+    let parsedCoreMediaBaseUrl: URL;
+    try {
+      parsedCoreMediaBaseUrl = new URL(configuredCoreMediaBaseUrl);
+    } catch {
+      throw new Error('CORE_MEDIA_BASE_URL must be a valid HTTP(S) origin without a path, query, or hash.');
+    }
+    if (
+      !['http:', 'https:'].includes(parsedCoreMediaBaseUrl.protocol) ||
+      parsedCoreMediaBaseUrl.username ||
+      parsedCoreMediaBaseUrl.password ||
+      parsedCoreMediaBaseUrl.pathname !== '/' ||
+      parsedCoreMediaBaseUrl.search ||
+      parsedCoreMediaBaseUrl.hash
+    ) {
+      throw new Error('CORE_MEDIA_BASE_URL must be a valid HTTP(S) origin without a path, query, or hash.');
+    }
+    coreMediaBaseUrl = parsedCoreMediaBaseUrl.origin;
+  } else if (coreApiUrl) {
+    coreMediaBaseUrl = new URL(coreApiUrl).origin;
+  }
+  const coreMediaHost = coreMediaBaseUrl ? new URL(coreMediaBaseUrl).hostname.toLowerCase().replace(/^\[|\]$/g, '') : '';
+  if (nodeEnv === 'production' && ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(coreMediaHost)) {
+    throw new Error('CORE_MEDIA_BASE_URL must use an externally reachable Core host in production.');
+  }
   if (Buffer.byteLength(integrationKey) < 32 && coreIntegrationEnabled === 'true') throw new Error('CORE_INTEGRATION_API_KEY must contain at least 32 bytes.');
   const standaloneId = String(env.BUSINESS_STANDALONE_ID ?? '000000000000000000000001');
   if (!/^[a-f\d]{24}$/i.test(standaloneId)) throw new Error('BUSINESS_STANDALONE_ID must be a 24-character ObjectId.');
@@ -101,6 +131,7 @@ export function validateEnvironment(env: Record<string, unknown>): Record<string
     TENANT_DEFAULT_CLUSTER_ID: String(env.TENANT_DEFAULT_CLUSTER_ID ?? 'default'),
     CORE_INTEGRATION_ENABLED: coreIntegrationEnabled,
     CORE_API_URL: coreApiUrl,
+    CORE_MEDIA_BASE_URL: coreMediaBaseUrl,
     CORE_SERVICE_TOKEN: coreServiceToken,
     CORE_INTEGRATION_API_KEY: integrationKey,
     BUSINESS_JWT_SECRET: jwtSecret,

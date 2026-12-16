@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { CoreMediaUrlInterceptor } from './common/core-media-url.interceptor';
 import { validateEnvironment } from './config/environment';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -54,5 +56,6 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     MarketplaceModule,
     ReportsModule,
   ],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: CoreMediaUrlInterceptor }],
 })
 export class AppModule {}

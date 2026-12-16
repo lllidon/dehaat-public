@@ -1,4 +1,8 @@
 import { Schema } from 'mongoose';
+import {
+  normalizeStoredCoreMediaReference,
+  normalizeStoredCoreMediaReferences,
+} from '../../common/media-reference';
 
 export const BusinessCategorySchema = new Schema({
   source: { type: String, enum: ['core', 'custom'], required: true },
@@ -9,8 +13,8 @@ export const BusinessCategorySchema = new Schema({
   parentId: { type: Schema.Types.ObjectId, ref: 'BusinessCategory', default: null },
   level: { type: Number, required: true, min: 1, max: 2 },
   qualityLevels: { type: [{ _id: false, code: { type: String, required: true, uppercase: true, trim: true, maxlength: 1, match: /^[A-Z1-9]$/ }, label: { type: String, required: true, trim: true, maxlength: 40 }, sortOrder: { type: Number, default: 0 }, isActive: { type: Boolean, default: true } }], default: [] },
-  imageUrl: { type: String, trim: true, maxlength: 2048 },
-  thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
+  imageUrl: { type: String, trim: true, maxlength: 2048, set: normalizeStoredCoreMediaReference },
+  thumbnailUrl: { type: String, trim: true, maxlength: 2048, set: normalizeStoredCoreMediaReference },
   description: { type: String, trim: true, maxlength: 3000 },
   isActive: { type: Boolean, default: true },
   archivedAt: { type: Date, default: null },
@@ -50,8 +54,8 @@ export const BusinessBrandSchema = new Schema({
   coreId: { type: String },
   name: { type: String, required: true, trim: true, maxlength: 160 },
   slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
-  imageUrl: { type: String, trim: true, maxlength: 2048 },
-  thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
+  imageUrl: { type: String, trim: true, maxlength: 2048, set: normalizeStoredCoreMediaReference },
+  thumbnailUrl: { type: String, trim: true, maxlength: 2048, set: normalizeStoredCoreMediaReference },
   description: { type: String, trim: true, maxlength: 3000 },
   isActive: { type: Boolean, default: true },
   archivedAt: { type: Date, default: null },
@@ -79,9 +83,9 @@ export const BusinessProductSchema = new Schema({
   sku: { type: String, required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ },
   barcode: { type: String, trim: true, maxlength: 64 },
   description: { type: String, trim: true, maxlength: 5000 },
-  imageUrl: { type: String, trim: true, maxlength: 2048 },
-  thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
-  gallery: { type: [String], default: [] },
+  imageUrl: { type: String, trim: true, maxlength: 2048, set: normalizeStoredCoreMediaReference },
+  thumbnailUrl: { type: String, trim: true, maxlength: 2048, set: normalizeStoredCoreMediaReference },
+  gallery: { type: [String], default: [], set: normalizeStoredCoreMediaReferences },
   categoryId: { type: Schema.Types.ObjectId, ref: 'BusinessCategory', required: true },
   brandId: { type: Schema.Types.ObjectId, ref: 'BusinessBrand', default: null },
   baseUnitCode: { type: String, required: true, trim: true, lowercase: true, default: 'kg' },
