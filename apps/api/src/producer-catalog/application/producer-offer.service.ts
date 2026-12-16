@@ -512,6 +512,9 @@ export class ProducerOfferService {
     if (!offer) throw new NotFoundException('ابتدا عرضه محصول را ثبت کنید؛ سپس گردش انبار را وارد کنید.');
     const quality = this.resolveProductQuality(product, input.qualityCode, true);
     const positive = ['receipt', 'adjustment_in', 'return_in'].includes(input.movementType);
+    if (positive && quality.code === '0') {
+      throw new BadRequestException('ورود موجودی جدید باید با یکی از چهار سطح ثابت کیفیت ثبت شود.');
+    }
     const delta = positive ? input.quantity : -input.quantity;
     return this.executeStockOperation({
       subjectId,
