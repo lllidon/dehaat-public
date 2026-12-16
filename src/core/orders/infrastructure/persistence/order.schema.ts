@@ -460,6 +460,12 @@ export class OrderMetaRecord {
   @Prop({ type: Date, default: null })
   paymentReviewLockAt?: Date | null;
 
+  @Prop({ type: String, default: null, maxlength: 180 })
+  walletPaymentAttemptKey?: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 180 })
+  walletPaymentCaptureKey?: string | null;
+
   @Prop({ type: String, enum: Object.values(OrderFulfillmentStatus) })
   fulfillmentStatus?: OrderFulfillmentStatus;
 
