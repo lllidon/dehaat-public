@@ -451,7 +451,7 @@ export default function StoreCartPage() {
                     );
                   })}
                 </fieldset>
-                <p className="dehaat-cart-note"><MapPin size={15}/> انتخاب نشانی دقیق، زمان‌بندی و محاسبه کرایه پس از اتصال دفتر نشانی مشتری و زیرسیستم لجستیک تکمیل می‌شود.</p>
+                <p className="dehaat-cart-note"><MapPin size={15}/> برای ارسال سفارش، باید نشانی پیش‌فرض معتبر همراه با موقعیت نقشه داشته باشید. <Link href="/account?tab=addresses">مدیریت نشانی‌ها</Link> · دریافت حضوری به نشانی نیاز ندارد. کرایه حمل پس از تعیین نهایی به سفارش اضافه می‌شود.</p>
               </section>
 
               <section className="dehaat-cart-panel">
