@@ -75,9 +75,9 @@ export class ProducerOfferService {
     return { allowedCodes, categories };
   }
 
-  private resolveProductQuality(product: any, requestedCode?: string) {
+  private resolveProductQuality(product: any, requestedCode?: string, allowInactive = false) {
     const options = (product?.qualityOptions ?? [])
-      .filter((option: any) => option.isActive !== false)
+      .filter((option: any) => allowInactive || option.isActive !== false)
       .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
     if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
     const code = String(requestedCode ?? (options.length === 1 ? options[0].code : '')).trim().toUpperCase();
@@ -496,7 +496,7 @@ export class ProducerOfferService {
       isActive: true,
     }).lean().exec();
     if (!offer) throw new NotFoundException('ابتدا عرضه محصول را ثبت کنید؛ سپس گردش انبار را وارد کنید.');
-    const quality = this.resolveProductQuality(product, input.qualityCode);
+    const quality = this.resolveProductQuality(product, input.qualityCode, true);
     const positive = ['receipt', 'adjustment_in', 'return_in'].includes(input.movementType);
     const delta = positive ? input.quantity : -input.quantity;
     return this.executeStockOperation({
