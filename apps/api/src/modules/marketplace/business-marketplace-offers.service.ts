@@ -83,11 +83,19 @@ export class BusinessMarketplaceOffersService {
     const rootCategory = rootCategoryId === coreCategoryId
       ? coreCategory
       : await this.core.getCoreCatalogItem('categories', rootCategoryId) as any;
+    // The Core product endpoint is the canonical source for fixed Dehaat
+    // quality codes. Category qualityLevels are legacy metadata and are only
+    // retained as a fallback for older Core deployments.
+    const canonicalQualityOptions = Array.isArray(coreProduct.qualityOptions) && coreProduct.qualityOptions.length
+      ? coreProduct.qualityOptions
+      : (Array.isArray(rootCategory.qualityLevels) ? rootCategory.qualityLevels : []);
     const coreQualityMap = new Map<string, { label: string; isActive: boolean }>(
-      (Array.isArray(rootCategory.qualityLevels) ? rootCategory.qualityLevels : []).map((quality: any) => [
-        String(quality.code).trim().toUpperCase(),
-        { label: String(quality.label), isActive: quality.isActive !== false },
-      ]),
+      canonicalQualityOptions
+        .filter((quality: any) => quality?.isActive !== false)
+        .map((quality: any) => [
+          String(quality.code).trim().toUpperCase(),
+          { label: String(quality.label), isActive: true },
+        ]),
     );
 
     const tenants: TenantDatabaseDescriptor[] = [];
