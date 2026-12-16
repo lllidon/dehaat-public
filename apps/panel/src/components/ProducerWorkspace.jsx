@@ -271,7 +271,12 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const activeMovementQualityOptions = movementQualityOptions;
   const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
   const selectedMovementOffer = offers.find(item => item.coreProductId === movementForm.coreProductId);
-  const legacyMovementQualityOptions = (selectedMovementOffer?.qualityStocks ?? []).filter(stock =>
+  const selectedMovementStocks = Array.isArray(selectedMovementOffer?.qualityStocks) && selectedMovementOffer.qualityStocks.length
+    ? selectedMovementOffer.qualityStocks
+    : Number(selectedMovementOffer?.physicalQuantity ?? 0) > 0
+      ? [{ qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده', physicalQuantity: selectedMovementOffer.physicalQuantity }]
+      : [];
+  const legacyMovementQualityOptions = selectedMovementStocks.filter(stock =>
     !PRODUCER_QUALITY_OPTIONS.some(option => option.code === String(stock.qualityCode)) && Number(stock.physicalQuantity) > 0,
   );
   const showLegacyMovementQualityOptions = ['adjustment_out', 'damage'].includes(movementForm.movementType);
