@@ -45,12 +45,27 @@ export class BusinessCatalogIntegrationController {
     }
     if (collection === 'products' && categoryId) {
       if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('شناسه دسته‌بندی معتبر نیست.');
-      filter.categoryId = categoryId;
+      const selectedCategory = await this.categories.findOne({ _id: categoryId, isActive: true, archivedAt: null }).lean().exec();
+      if (!selectedCategory) throw new NotFoundException('دسته‌بندی پیدا نشد.');
+      if (Number(selectedCategory.level) === 1) {
+        const children = await this.categories.find({ parentId: selectedCategory._id, isActive: true, archivedAt: null }).select('_id').lean().exec();
+        filter.categoryId = { $in: children.map(child => child._id) };
+      } else {
+        filter.categoryId = selectedCategory._id;
+      }
     }
     if (collection === 'products' && categoryIdsValue?.trim()) {
       const ids = [...new Set(categoryIdsValue.split(',').map((value) => value.trim()).filter(Boolean))];
       if (ids.some((id) => !isObjectIdOrHexString(id))) throw new BadRequestException('شناسه یکی از دسته‌بندی‌ها معتبر نیست.');
-      if (ids.length) filter.categoryId = { $in: ids };
+      if (ids.length) {
+        const selectedCategories = await this.categories.find({ _id: { $in: ids }, isActive: true, archivedAt: null }).select('_id level').lean().exec();
+        const roots = selectedCategories.filter(category => Number(category.level) === 1).map(category => category._id);
+        const children = roots.length
+          ? await this.categories.find({ parentId: { $in: roots }, isActive: true, archivedAt: null }).select('_id').lean().exec()
+          : [];
+        const childIds = selectedCategories.filter(category => Number(category.level) === 2).map(category => category._id);
+        filter.categoryId = { $in: [...childIds, ...children.map(child => child._id)] };
+      }
     }
     if (collection === 'products' && brandId) {
       if (!isObjectIdOrHexString(brandId)) throw new BadRequestException('شناسه برند معتبر نیست.');
