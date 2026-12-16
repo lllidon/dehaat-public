@@ -266,7 +266,6 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   }, [visibleProducts, productSearch]);
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
   const selectedQualityOptions = PRODUCER_QUALITY_OPTIONS;
-  const movementProduct = catalog.products.find(item => item.id === movementForm.coreProductId) ?? null;
   const movementQualityOptions = PRODUCER_QUALITY_OPTIONS;
   const activeMovementQualityOptions = movementQualityOptions;
   const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
@@ -762,7 +761,6 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <label>محصول
                 <select required value={movementForm.coreProductId} onChange={event => {
                   const product = catalog.products.find(item => item.id === event.target.value);
-                  const defaultQuality = PRODUCER_QUALITY_OPTIONS[0];
                   setMovementForm(current => ({ ...current, coreProductId: event.target.value, qualityCode: PRODUCER_QUALITY_OPTIONS[0].code }));
                 }}>
                   <option value="">انتخاب محصول</option>{offers.map(offer => <option key={offer._id} value={offer.coreProductId}>{offer.productName} · {offer.unitCode}</option>)}
