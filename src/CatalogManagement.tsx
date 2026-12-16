@@ -11,7 +11,7 @@ import type { Language } from './i18n';
 type Category = {
   _id: string; id?: string; name: string; code: string; slug: string; parentId?: string | null;
   level: number; ancestorIds: string[]; title?: string; shortDescription?: string;
-  description?: string; imageUrl?: string; isActive: boolean; isFeatured: boolean;
+  description?: string; imageUrl?: string; thumbnailUrl?: string; isActive: boolean; isFeatured: boolean;
   sortOrder: number; archivedAt?: string | null;
   qualityLevels?: Array<{code:string;label:string;sortOrder?:number;isActive?:boolean}>;
 };
@@ -69,7 +69,7 @@ const attrTypes: Array<{value:AttributeDef['type'];label:string}> = [
   {value:'select',label:'انتخاب تکی'}, {value:'multiselect',label:'انتخاب چندگانه'}, {value:'range',label:'مقدار عددی / بازه'},
 ];
 const emptyPhysical: Physical = { requiresRefrigeration:false, fragile:false };
-const initialCategory = { name:'', code:'', slug:'', parentId:'', title:'', shortDescription:'', description:'', imageUrl:'', isFeatured:false, sortOrder:'0', qualityLevelsText:'' };
+const initialCategory = { name:'', code:'', slug:'', parentId:'', title:'', shortDescription:'', description:'', imageUrl:'', thumbnailUrl:'', isFeatured:false, sortOrder:'0', qualityLevelsText:'' };
 const initialBrand = { name:'', code:'', slug:'', manufacturerName:'', countryCode:'', website:'', shortDescription:'', description:'', imageUrl:'' };
 const initialUnit = { code:'', symbol:'', nameFa:'', nameEn:'', dimension:'mass', baseUnitCode:'', factorToBase:'1', isBase:false, decimalPlaces:'3' };
 const initialProduct = { name:'', title:'', slug:'', sku:'', barcode:'', categoryId:'', brandId:'', baseUnitCode:'', alternativeUnitCodes:[] as string[], shortDescription:'', description:'', imageUrl:'', thumbnailUrl:'', gallery:'', imageAlt:'', originCountryCode:'IR' };
@@ -251,7 +251,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     Editor({type:'category',mode,item});
     CategoryDraft(item?{
       name:item.name,code:item.code,slug:item.slug,parentId:item.parentId||'',title:item.title||'',
-      shortDescription:item.shortDescription||'',description:item.description||'',imageUrl:item.imageUrl||'',
+      shortDescription:item.shortDescription||'',description:item.description||'',imageUrl:item.imageUrl||'',thumbnailUrl:item.thumbnailUrl||'',
       isFeatured:!!item.isFeatured,sortOrder:String(item.sortOrder??0),
       qualityLevelsText:(item.qualityLevels||[]).map(q=>q.code+'|'+q.label+'|'+(q.isActive===false?'0':'1')).join('\n')
     }:{...initialCategory});
@@ -344,7 +344,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   const saveCategory=async(event:FormEvent)=>{
     event.preventDefault();if(!editor)return;Saving(true);ErrorText('');
     const qualityLevels=String(categoryDraft.qualityLevelsText||'').split('\n').map(line=>line.trim()).filter(Boolean).map((line,index)=>{const [code,label,status='1']=line.split('|');return {code:String(code||'').trim().toUpperCase(),label:String(label||'').trim(),sortOrder:index,isActive:!['0','inactive','off','غیرفعال'].includes(String(status).trim().toLowerCase())};});
-    const body={name:categoryDraft.name.trim(),...(editor.mode==='create'?{code:categoryDraft.code.trim().toUpperCase()}:{}),slug:(categoryDraft.slug||safeSlug(categoryDraft.name)).trim(),parentId:categoryDraft.parentId||undefined,title:categoryDraft.title||undefined,shortDescription:categoryDraft.shortDescription||undefined,description:categoryDraft.description||undefined,imageUrl:categoryDraft.imageUrl||undefined,isFeatured:!!categoryDraft.isFeatured,sortOrder:Number(categoryDraft.sortOrder||0),...(!categoryDraft.parentId&&qualityLevels.length?{qualityLevels}:{})};
+    const body={name:categoryDraft.name.trim(),...(editor.mode==='create'?{code:categoryDraft.code.trim().toUpperCase()}:{}),slug:(categoryDraft.slug||safeSlug(categoryDraft.name)).trim(),parentId:categoryDraft.parentId||undefined,title:categoryDraft.title||undefined,shortDescription:categoryDraft.shortDescription||undefined,description:categoryDraft.description||undefined,imageUrl:categoryDraft.imageUrl||undefined,thumbnailUrl:categoryDraft.thumbnailUrl||(editor.mode==='edit'?null:undefined),isFeatured:!!categoryDraft.isFeatured,sortOrder:Number(categoryDraft.sortOrder||0),...(!categoryDraft.parentId&&qualityLevels.length?{qualityLevels}:{})};
     try{
       await api('/panel/catalog/categories'+(editor.mode==='edit'?'/'+idOf(editor.item):''),session.accessToken,{method:editor.mode==='edit'?'PATCH':'POST',body:JSON.stringify(editor.mode==='edit'?{...body,parentId:undefined}:body)});
       Editor(null);Notice(tx('دسته‌بندی ذخیره شد.','Category saved.'));Reload(x=>x+1);
@@ -499,7 +499,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     {tab==='categories'&&<section className="card iam-panel">
       <div className="iam-toolbar"><div><b>{tx('درخت دسته‌بندی کالاها','Product category tree')}</b><small>{tx('حداکثر دو سطح؛ فقط دسته‌بندی ریشه والد دسته‌بندی فرزند است. مشخصات و فیلترها نیز فقط در ریشه تعریف می‌شوند.','At most two levels. Only root categories can be parents; attributes and filters are defined only on roots.')}</small></div><div className="iam-toolbar-actions"><button className="primary" onClick={()=>openCategory('create')}><Plus size={16}/>{tx('افزودن دسته‌بندی','Add category')}</button><button className="iam-icon-button" onClick={()=>Reload(x=>x+1)}><RefreshCw size={16}/></button></div></div>
       <div className="iam-table-wrap"><table className="iam-table catalog-table"><thead><tr><th>{tx('عنوان دسته‌بندی','Category')}</th><th>{tx('کد','Code')}</th><th>{tx('سطح','Level')}</th><th>{tx('والد','Parent')}</th><th>{tx('مشخصات / فیلترها','Attributes / filters')}</th><th>{tx('وضعیت','Status')}</th><th>{tx('عملیات','Actions')}</th></tr></thead><tbody>
-        {categoryOptions.map(item=><tr key={idOf(item)}><td><div className="catalog-tree-name" style={{paddingInlineStart:(item.level-1)*23}}><span className={'catalog-level level-'+item.level}>{item.level}</span><div><b>{item.name}</b><small>{item.slug}</small></div></div></td><td><code>{item.code}</code></td><td>{item.level}</td><td>{item.parentId?categoryName(String(item.parentId)):'—'}</td><td>{item.level===1
+        {categoryOptions.map(item=><tr key={idOf(item)}><td><div className="catalog-tree-name" style={{paddingInlineStart:(item.level-1)*23}}>{(item.thumbnailUrl||item.imageUrl)?<img className="catalog-category-thumb" src={mediaUrl(item.thumbnailUrl||item.imageUrl)} alt={item.name} loading="lazy"/>:<i className="catalog-category-thumb-placeholder"><Layers3 size={16}/></i>}<div><b>{item.name}</b><small>{item.slug}</small></div></div></td><td><code>{item.code}</code></td><td>{item.level}</td><td>{item.parentId?categoryName(String(item.parentId)):'—'}</td><td>{item.level===1
           ?<button className="catalog-link-button" onClick={()=>void openAttributes(item)}><Settings2 size={14}/>{tx('مدیریت مشخصات و فیلترها','Manage attributes and filters')}</button>
           :<span className="catalog-inherited-note"><Layers3 size={14}/>{tx('ارث‌بری از','Inherited from')} {categoryName(String(item.parentId||''))}</span>}</td><td><span className={'iam-state '+(item.isActive?'good':'warn')}>{item.isActive?tx('فعال','Active'):tx('غیرفعال','Inactive')}</span></td><td><div className="iam-row-actions"><button title={tx('ویرایش','Edit')} onClick={()=>openCategory('edit',item)}><Pencil size={15}/></button>{item.level===1&&<button title={tx('مدیریت مشخصات و فیلترها','Manage attributes and filters')} onClick={()=>void openAttributes(item)}><Filter size={15}/></button>}<button className="reject" title={tx('بایگانی','Archive')} onClick={()=>void archiveRecord('category',item)}><Archive size={15}/></button></div></td></tr>)}
         {!categoryOptions.length&&<tr><td colSpan={7}><div className="iam-empty">{tx('هنوز دسته‌بندی ثبت نشده است.','No categories have been created.')}</div></td></tr>}
@@ -564,10 +564,18 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
         <div className="catalog-media-field span-two">
           <b>{tx('تصویر دسته‌بندی','Category image')}</b>
           <div className="catalog-media-actions">
-            <label className="catalog-media-picker"><ImagePlus size={15}/>{uploadingMedia?tx('در حال بارگذاری...','Uploading...'):tx('انتخاب و بارگذاری تصویر','Choose and upload image')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingMedia} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadSingleImage(file,'category',url=>CategoryDraft((d:any)=>({...d,imageUrl:url})));e.currentTarget.value='';}}/></label>
-            {categoryDraft.imageUrl&&<button type="button" className="catalog-media-clear" onClick={()=>CategoryDraft((d:any)=>({...d,imageUrl:''}))}><X size={14}/>{tx('حذف تصویر','Remove image')}</button>}
+            <label className="catalog-media-picker"><ImagePlus size={15}/>{uploadingMedia?tx('در حال بارگذاری...','Uploading...'):tx('انتخاب و بارگذاری تصویر','Choose and upload image')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingMedia} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadSingleImage(file,'category',url=>CategoryDraft((d:any)=>({...d,imageUrl:url,thumbnailUrl:d.thumbnailUrl||url})));e.currentTarget.value='';}}/></label>
+            {categoryDraft.imageUrl&&<button type="button" className="catalog-media-clear" onClick={()=>CategoryDraft((d:any)=>({...d,imageUrl:'',thumbnailUrl:d.thumbnailUrl===d.imageUrl?'':d.thumbnailUrl}))}><X size={14}/>{tx('حذف تصویر','Remove image')}</button>}
           </div>
           {categoryDraft.imageUrl&&<div className="catalog-media-preview"><img src={mediaUrl(categoryDraft.imageUrl)} alt={categoryDraft.name}/><code>{categoryDraft.imageUrl}</code></div>}
+        </div>
+        <div className="catalog-media-field span-two">
+          <b>{tx('تصویر بندانگشتی دسته‌بندی','Category thumbnail')}</b>
+          <div className="catalog-media-actions">
+            <label className="catalog-media-picker"><ImagePlus size={15}/>{uploadingMedia?tx('در حال بارگذاری...','Uploading...'):tx('انتخاب تصویر بندانگشتی','Choose thumbnail')}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploadingMedia} onChange={e=>{const file=e.target.files?.[0];if(file)void uploadSingleImage(file,'category',url=>CategoryDraft((d:any)=>({...d,thumbnailUrl:url})));e.currentTarget.value='';}}/></label>
+            {categoryDraft.thumbnailUrl&&<button type="button" className="catalog-media-clear" onClick={()=>CategoryDraft((d:any)=>({...d,thumbnailUrl:''}))}><X size={14}/>{tx('حذف بندانگشتی','Remove thumbnail')}</button>}
+          </div>
+          {categoryDraft.thumbnailUrl&&<div className="catalog-media-preview"><img src={mediaUrl(categoryDraft.thumbnailUrl)} alt={categoryDraft.name}/><code>{categoryDraft.thumbnailUrl}</code></div>}
         </div>
         <label className="iam-switch-field span-two"><span><b>{tx('دسته‌بندی ویژه','Featured category')}</b><small>{tx('برای جایگاه‌های ویژه در کاتالوگ.','Mark as a featured catalog category.')}</small></span><input type="checkbox" checked={categoryDraft.isFeatured} onChange={e=>CategoryDraft((d:any)=>({...d,isFeatured:e.target.checked}))}/></label>
       </div>}
