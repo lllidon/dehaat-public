@@ -130,7 +130,13 @@ export class CatalogAdminController implements OnModuleInit {
       throw new BadRequestException('تنظیم کیفیت فقط در دسته‌بندی ریشه امکان‌پذیر است.');
     }
     const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
-    if (body.qualityLevels !== undefined) changes.qualityLevels = this.normalizeQualityLevels(body.qualityLevels);
+    if (body.qualityLevels !== undefined) {
+      const nextQualityLevels = this.normalizeQualityLevels(body.qualityLevels);
+      const nextCodes = new Set(nextQualityLevels.map(item => item.code));
+      const removedCodes = (current.qualityLevels ?? []).map(item => item.code).filter(code => !nextCodes.has(code));
+      if (removedCodes.length) throw new BadRequestException('کدهای کیفیت ثبت‌شده قابل حذف نیستند؛ برای توقف استفاده، آن‌ها را غیرفعال کنید.');
+      changes.qualityLevels = nextQualityLevels;
+    }
     if (body.slug) changes.slug = body.slug.toLowerCase();
     const document = await this.categories.findOneAndUpdate(
       { _id: id, archivedAt: null },
