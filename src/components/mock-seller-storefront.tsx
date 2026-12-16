@@ -24,21 +24,21 @@ type DemoProduct = {
 };
 
 const producerProducts: DemoProduct[] = [
-  { id: 'orange', name: 'پرتقال تامسون شمال', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'برداشت تازه، سورت‌شده و آماده ارسال', price: 485000, wholesalePrice: 442000, stock: '۲٬۴۰۰ کیلوگرم', quality: 'عالی', badge: 'برداشت روز' },
-  { id: 'sweet-lemon', name: 'لیموشیرین ممتاز', category: 'مرکبات', image: '/images/bananas.jpg', description: 'درجه‌بندی‌شده با اندازه یکنواخت', price: 565000, wholesalePrice: 518000, stock: '۱٬۱۵۰ کیلوگرم', quality: 'عالی', badge: 'پیشنهاد ویژه' },
-  { id: 'mandarin', name: 'نارنگی انشو', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'طعم شیرین، پوست نازک و تازه', price: 520000, wholesalePrice: 476000, stock: '۱٬۸۰۰ کیلوگرم', quality: 'خوب', badge: 'تازه' },
-  { id: 'kiwi', name: 'کیوی سبز درجه یک', category: 'میوه', image: '/images/bananas.jpg', description: 'سایزبندی مناسب عرضه عمده و خرده', price: 690000, wholesalePrice: 638000, stock: '۷۵۰ کیلوگرم', quality: 'عالی', badge: 'سورت‌شده' },
-  { id: 'herbs', name: 'سبزی خوردن تازه', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'پاک‌شده و بسته‌بندی روزانه', price: 295000, wholesalePrice: 258000, stock: '۳۲۰ بسته', quality: 'عالی', badge: 'تولید روز' },
-  { id: 'dry-herbs', name: 'سبزی خشک معطر', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'خشک‌شده در شرایط کنترل‌شده', price: 1480000, wholesalePrice: 1360000, stock: '۱۸۰ کیلوگرم', quality: 'خوب', badge: 'بسته‌بندی‌شده' },
+  { id: 'orange', name: 'پرتقال تامسون ممتاز مازندران', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'برداشت تازه، سورت‌شده و آماده ارسال', price: 485000, wholesalePrice: 442000, stock: '۲٬۴۰۰ کیلوگرم', quality: 'عالی', badge: 'برداشت روز' },
+  { id: 'sweet-lemon', name: 'لیموشیرین جهرم درجه یک', category: 'مرکبات', image: '/images/bananas.jpg', description: 'درجه‌بندی‌شده با اندازه یکنواخت', price: 565000, wholesalePrice: 518000, stock: '۱٬۱۵۰ کیلوگرم', quality: 'عالی', badge: 'پیشنهاد ویژه' },
+  { id: 'mandarin', name: 'نارنگی انشو ساری', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'طعم شیرین، پوست نازک و تازه', price: 520000, wholesalePrice: 476000, stock: '۱٬۸۰۰ کیلوگرم', quality: 'خوب', badge: 'تازه' },
+  { id: 'kiwi', name: 'کیوی سبز هایوارد درجه یک', category: 'میوه', image: '/images/bananas.jpg', description: 'سایزبندی مناسب عرضه عمده و خرده', price: 690000, wholesalePrice: 638000, stock: '۷۵۰ کیلوگرم', quality: 'عالی', badge: 'سورت‌شده' },
+  { id: 'herbs', name: 'سبزی خوردن پاک‌شده ۵۰۰ گرمی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'پاک‌شده و بسته‌بندی روزانه', price: 295000, wholesalePrice: 258000, stock: '۳۲۰ بسته', quality: 'عالی', badge: 'تولید روز' },
+  { id: 'dry-herbs', name: 'سبزی خشک معطر بسته ۲۵۰ گرمی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'خشک‌شده در شرایط کنترل‌شده', price: 1480000, wholesalePrice: 1360000, stock: '۱۸۰ کیلوگرم', quality: 'خوب', badge: 'بسته‌بندی‌شده' },
 ];
 
 const businessProducts: DemoProduct[] = [
-  { id: 'banana', name: 'موز وارداتی ممتاز', category: 'میوه', image: '/images/bananas.jpg', description: 'تأمین مستمر با درجه‌بندی یکسان', price: 895000, wholesalePrice: 842000, stock: '۳٬۶۰۰ کیلوگرم', quality: 'عالی', badge: 'موجودی بالا' },
-  { id: 'orange-business', name: 'پرتقال تامسون', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'مناسب فروشگاه‌ها و خریداران عمده', price: 515000, wholesalePrice: 472000, stock: '۲٬۲۰۰ کیلوگرم', quality: 'خوب', badge: 'پرفروش' },
-  { id: 'greens', name: 'سبزیجات تازه بسته‌بندی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'بسته‌بندی بهداشتی و آماده توزیع', price: 345000, wholesalePrice: 309000, stock: '۸۵۰ بسته', quality: 'عالی', badge: 'توزیع روزانه' },
-  { id: 'milk', name: 'لبنیات روزانه', category: 'سایر', image: '/images/milk.jpg', description: 'تأمین روزانه برای فروشگاه‌ها', price: 420000, wholesalePrice: 385000, stock: '۱٬۲۰۰ عدد', quality: 'عالی', badge: 'تازه' },
-  { id: 'herb-pack', name: 'سبزی خشک مخلوط', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'بسته‌بندی اقتصادی برای خریداران عمده', price: 1520000, wholesalePrice: 1390000, stock: '۲۴۰ کیلوگرم', quality: 'خوب', badge: 'عمده' },
-  { id: 'grocery', name: 'سبد محصولات منتخب', category: 'سایر', image: '/images/hero-grocery.jpg', description: 'ترکیب محصولات پرمصرف فروشگاهی', price: 2750000, wholesalePrice: 2490000, stock: '۴۸۰ سبد', quality: 'عالی', badge: 'سبد ترکیبی' },
+  { id: 'banana', name: 'موز اکوادور درجه یک', category: 'میوه', image: '/images/bananas.jpg', description: 'تأمین مستمر با درجه‌بندی یکسان', price: 895000, wholesalePrice: 842000, stock: '۳٬۶۰۰ کیلوگرم', quality: 'عالی', badge: 'موجودی بالا' },
+  { id: 'orange-business', name: 'پرتقال تامسون سورت‌شده', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'مناسب فروشگاه‌ها و خریداران عمده', price: 515000, wholesalePrice: 472000, stock: '۲٬۲۰۰ کیلوگرم', quality: 'خوب', badge: 'پرفروش' },
+  { id: 'greens', name: 'سبزی خوردن پاک‌شده بسته ۵۰۰ گرمی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'بسته‌بندی بهداشتی و آماده توزیع', price: 345000, wholesalePrice: 309000, stock: '۸۵۰ بسته', quality: 'عالی', badge: 'توزیع روزانه' },
+  { id: 'milk', name: 'شیر پرچرب پاستوریزه ۱ لیتری', category: 'سایر', image: '/images/milk.jpg', description: 'تأمین روزانه برای فروشگاه‌ها', price: 420000, wholesalePrice: 385000, stock: '۱٬۲۰۰ عدد', quality: 'عالی', badge: 'تازه' },
+  { id: 'herb-pack', name: 'سبزی خشک آش بسته ۲۵۰ گرمی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'بسته‌بندی اقتصادی برای خریداران عمده', price: 1520000, wholesalePrice: 1390000, stock: '۲۴۰ کیلوگرم', quality: 'خوب', badge: 'عمده' },
+  { id: 'grocery', name: 'سبد میوه فصل ویژه پذیرایی', category: 'سایر', image: '/images/hero-grocery.jpg', description: 'ترکیب محصولات پرمصرف فروشگاهی', price: 2750000, wholesalePrice: 2490000, stock: '۴۸۰ سبد', quality: 'عالی', badge: 'سبد ترکیبی' },
 ];
 
 const reviews = [
