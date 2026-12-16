@@ -25,9 +25,9 @@ type DemoProduct = {
 
 const producerProducts: DemoProduct[] = [
   { id: 'orange', name: 'پرتقال تامسون ممتاز مازندران', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'برداشت تازه، سورت‌شده و آماده ارسال', price: 485000, wholesalePrice: 442000, stock: '۲٬۴۰۰ کیلوگرم', quality: 'عالی', badge: 'برداشت روز' },
-  { id: 'sweet-lemon', name: 'لیموشیرین جهرم درجه یک', category: 'مرکبات', image: '/images/bananas.jpg', description: 'درجه‌بندی‌شده با اندازه یکنواخت', price: 565000, wholesalePrice: 518000, stock: '۱٬۱۵۰ کیلوگرم', quality: 'عالی', badge: 'پیشنهاد ویژه' },
+  { id: 'sweet-lemon', name: 'لیموشیرین جهرم درجه یک', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'درجه‌بندی‌شده با اندازه یکنواخت', price: 565000, wholesalePrice: 518000, stock: '۱٬۱۵۰ کیلوگرم', quality: 'عالی', badge: 'پیشنهاد ویژه' },
   { id: 'mandarin', name: 'نارنگی انشو ساری', category: 'مرکبات', image: '/images/hero-grocery.jpg', description: 'طعم شیرین، پوست نازک و تازه', price: 520000, wholesalePrice: 476000, stock: '۱٬۸۰۰ کیلوگرم', quality: 'خوب', badge: 'تازه' },
-  { id: 'kiwi', name: 'کیوی سبز هایوارد درجه یک', category: 'میوه', image: '/images/bananas.jpg', description: 'سایزبندی مناسب عرضه عمده و خرده', price: 690000, wholesalePrice: 638000, stock: '۷۵۰ کیلوگرم', quality: 'عالی', badge: 'سورت‌شده' },
+  { id: 'kiwi', name: 'کیوی سبز هایوارد درجه یک', category: 'میوه', image: '/images/hero-grocery.jpg', description: 'سایزبندی مناسب عرضه عمده و خرده', price: 690000, wholesalePrice: 638000, stock: '۷۵۰ کیلوگرم', quality: 'عالی', badge: 'سورت‌شده' },
   { id: 'herbs', name: 'سبزی خوردن پاک‌شده ۵۰۰ گرمی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'پاک‌شده و بسته‌بندی روزانه', price: 295000, wholesalePrice: 258000, stock: '۳۲۰ بسته', quality: 'عالی', badge: 'تولید روز' },
   { id: 'dry-herbs', name: 'سبزی خشک معطر بسته ۲۵۰ گرمی', category: 'سبزیجات', image: '/images/herbs.jpg', description: 'خشک‌شده در شرایط کنترل‌شده', price: 1480000, wholesalePrice: 1360000, stock: '۱۸۰ کیلوگرم', quality: 'خوب', badge: 'بسته‌بندی‌شده' },
 ];
