@@ -23,6 +23,22 @@ const formatGroupedInteger = value => normalizeIntegerInput(value).replace(/\B(?
 const formatMoney = (value, currency = 'IRR') => Number(value ?? 0).toLocaleString('fa-IR') + ' ' + currency;
 const normalizeCode = value => String(value ?? '').trim().toUpperCase();
 const makeIdempotencyKey = prefix => prefix + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 10);
+const findOfferQualityStock = (offer, qualityCode) => (
+  Array.isArray(offer?.qualityStocks)
+    ? offer.qualityStocks.find(stock => String(stock.qualityCode) === String(qualityCode))
+    : null
+) ?? null;
+const defaultOfferQualityCode = offer => (
+  PRODUCER_QUALITY_OPTIONS.find(option => findOfferQualityStock(offer, option.code))?.code ?? '1'
+);
+const getOfferQualityFormValues = (offer, qualityCode) => {
+  const stock = findOfferQualityStock(offer, qualityCode);
+  return {
+    qualityCode,
+    priceAmount: stock ? String(stock.priceAmount ?? '') : '',
+    physicalQuantity: stock ? String(stock.physicalQuantity ?? 0) : '',
+  };
+};
 
 const orderStatusLabels = {
   pending_acceptance: 'در انتظار تأیید فروشنده',
@@ -169,13 +185,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         const matchingProducts = productsForCategory(nextCatalog.categories, nextCatalog.products, categoryCode);
         const product = matchingProducts.find(item => item.id === current.coreProductId) ?? matchingProducts[0];
         const existing = nextOffers.find(item => item.coreProductId === product?.id);
+        const qualityCode = product?.id === current.coreProductId
+          ? current.qualityCode
+          : defaultOfferQualityCode(existing);
         return {
           ...current,
           categoryCode,
           coreProductId: product?.id ?? '',
-          priceAmount: existing ? String(existing.priceAmount) : (product?.id === current.coreProductId ? current.priceAmount : ''),
-          physicalQuantity: existing ? String(existing.physicalQuantity) : (product?.id === current.coreProductId ? current.physicalQuantity : ''),
-          qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
+          ...getOfferQualityFormValues(existing, qualityCode),
         };
       });
 
@@ -325,6 +342,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     ? formatMoney(salesByQuality.reduce((sum,item)=>sum+item.salesMinor,0), salesCurrencyCodes[0] || 'KARSA')
     : 'چند ارز';
   const selectedOffer = offers.find(item => item.coreProductId === form.coreProductId) ?? null;
+  const selectedQualityStock = findOfferQualityStock(selectedOffer, form.qualityCode);
   const registeredCount = offers.length;
   const stockedOfferCount = offers.filter(item => Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)) > 0).length;
   const pendingOrders = orders.filter(row => row.meta?.orderStatus === 'pending_acceptance');
@@ -342,12 +360,11 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
   function chooseProduct(coreProductId) {
     const existing = offers.find(item => item.coreProductId === coreProductId);
+    const qualityCode = defaultOfferQualityCode(existing);
     setForm(current => ({
       ...current,
       coreProductId,
-      priceAmount: existing ? String(existing.priceAmount) : '',
-      physicalQuantity: existing ? String(existing.physicalQuantity) : '',
-      qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
+      ...getOfferQualityFormValues(existing, qualityCode),
     }));
   }
 
@@ -355,28 +372,33 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     const nextProducts = productsForCategory(catalog.categories, catalog.products, categoryCode);
     const product = nextProducts[0];
     const existing = offers.find(item => item.coreProductId === product?.id);
+    const qualityCode = defaultOfferQualityCode(existing);
     setProductSearch('');
     setForm(current => ({
       ...current,
       categoryCode,
       coreProductId: product?.id ?? '',
-      priceAmount: existing ? String(existing.priceAmount) : '',
-      physicalQuantity: existing ? String(existing.physicalQuantity) : '',
-      qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
+      ...getOfferQualityFormValues(existing, qualityCode),
     }));
   }
 
   function editOffer(offer) {
     setProductSearch('');
+    const qualityCode = defaultOfferQualityCode(offer);
     setForm({
       categoryCode: offer.categoryCode,
       coreProductId: offer.coreProductId,
-      priceAmount: String(offer.priceAmount),
-      physicalQuantity: String(offer.physicalQuantity),
-      qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
+      ...getOfferQualityFormValues(offer, qualityCode),
     });
     setActiveTab('products');
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function chooseQuality(qualityCode) {
+    setForm(current => ({
+      ...current,
+      ...getOfferQualityFormValues(selectedOffer, qualityCode),
+    }));
   }
 
   async function save(event) {
@@ -386,36 +408,41 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       return;
     }
     if (!Number.isSafeInteger(Number(form.priceAmount)) || Number(form.priceAmount) < 1) {
-      setError('قیمت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+      setError('قیمت این کیفیت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
       return;
     }
-    if (!Number.isFinite(Number(form.physicalQuantity)) || Number(form.physicalQuantity) < 0) {
-      setError('موجودی فیزیکی را به‌درستی وارد کنید.');
-      return;
-    }
-    if (selectedOffer && Math.abs(Number(selectedOffer.physicalQuantity) - Number(form.physicalQuantity)) > 0.000001) {
-      setError('برای تغییر موجودی از تب «انبار» و ثبت گردش موجودی استفاده کنید.');
+    if (!selectedQualityStock && (
+      form.physicalQuantity === '' ||
+      !Number.isFinite(Number(form.physicalQuantity)) ||
+      Number(form.physicalQuantity) < 0
+    )) {
+      setError('موجودی افتتاحیه این کیفیت را به‌درستی وارد کنید.');
       return;
     }
     setSaving(true);
     setError('');
     setMessage('');
     try {
+      const selectedQualityLabel = selectedQualityOptions.find(option => option.code === form.qualityCode)?.label ?? form.qualityCode;
       await api('/producer-offers/me', {
         token,
         method: 'POST',
         body: {
           organizationId,
           coreProductId: form.coreProductId,
-          priceAmount: Number(form.priceAmount),
-          physicalQuantity: Number(form.physicalQuantity),
-          qualityCode: form.qualityCode || '1',
+          qualityOffers: [{
+            qualityCode: form.qualityCode || '1',
+            priceAmount: Number(form.priceAmount),
+            ...(!selectedQualityStock ? { physicalQuantity: Number(form.physicalQuantity) } : {}),
+          }],
         },
       });
-      setMessage('قیمت عرضه محصول با موفقیت ذخیره شد.');
+      setMessage(selectedQualityStock
+        ? `قیمت کیفیت «${selectedQualityLabel}» با موفقیت به‌روزرسانی شد.`
+        : `کیفیت «${selectedQualityLabel}» با قیمت و موجودی مستقل به محصول اضافه شد.`);
       await load();
     } catch (reason) {
-      setError(reason.message || 'ذخیره قیمت محصول ناموفق بود.');
+      setError(reason.message || 'ذخیره قیمت و موجودی کیفیت ناموفق بود.');
     } finally {
       setSaving(false);
     }
@@ -970,23 +997,35 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <div><small>محصول انتخاب‌شده</small><strong>{selectedProduct.name}</strong><span>{selectedProduct.sku} · واحد پایه: {selectedProduct.baseUnitCode || 'تعریف نشده'}</span></div>
               </div>}
 
-              {!selectedOffer && <label className="producer-quality-select">کیفیت موجودی افتتاحیه
-                {selectedQualityOptions.length ? <select required value={form.qualityCode} onChange={event => setForm(current => ({ ...current, qualityCode: event.target.value }))}>
-                  {selectedQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label} · {option.code}</option>)}
-                </select> : <strong>طبقه‌بندی‌نشده</strong>}
-                <small>کیفیت به موجودی متصل می‌شود؛ محصول مادر تکرار نمی‌شود.</small>
-              </label>}
+              <label className="producer-quality-select">
+                کیفیت محصول
+                <select required value={form.qualityCode} onChange={event => chooseQuality(event.target.value)}>
+                  {selectedQualityOptions.map(option => {
+                    const registeredQuality = findOfferQualityStock(selectedOffer, option.code);
+                    return <option key={option.code} value={option.code}>
+                      {option.label} · {registeredQuality ? 'ثبت‌شده' : 'افزودن'}
+                    </option>;
+                  })}
+                </select>
+                <small>{selectedQualityStock
+                  ? 'این کیفیت قبلاً ثبت شده است؛ قیمت آن قابل ویرایش است و تغییر موجودی فقط از بخش انبار انجام می‌شود.'
+                  : selectedOffer
+                    ? 'این کیفیت هنوز برای محصول ثبت نشده است؛ با ذخیره، قیمت و موجودی افتتاحیه مستقل به همین محصول اضافه می‌شود.'
+                    : 'هر کیفیت قیمت و موجودی مستقل دارد؛ شناسه محصول برای همه کیفیت‌ها یکسان می‌ماند.'}</small>
+              </label>
               <div className="producer-price-stock-grid">
                 <label><span><CircleDollarSign size={15}/> قیمت هر واحد (ریال)</span>
                   <div className="producer-input-with-unit"><input required type="text" inputMode="numeric" autoComplete="off" value={formatGroupedInteger(form.priceAmount)} onChange={event => setForm(current => ({ ...current, priceAmount: normalizeIntegerInput(event.target.value) }))} placeholder="مثلاً 1,250,000"/><small>ریال</small></div>
                 </label>
-                <label><span><Warehouse size={15}/> موجودی فیزیکی</span>
-                  <div className="producer-input-with-unit"><input required type="number" min="0" step="0.000001" value={form.physicalQuantity} disabled={Boolean(selectedOffer)} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
-                  {selectedOffer && <small>برای تغییر موجودی محصول ثبت‌شده، از بخش انبار گردش موجودی ثبت کنید.</small>}
+                <label><span><Warehouse size={15}/> موجودی فیزیکی این کیفیت</span>
+                  <div className="producer-input-with-unit"><input required={!selectedQualityStock} type="number" min="0" step="0.000001" value={form.physicalQuantity} disabled={Boolean(selectedQualityStock)} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
+                  {selectedQualityStock
+                    ? <small>موجودی ثبت‌شده این کیفیت: {formatNumber(selectedQualityStock.physicalQuantity)} {selectedProduct?.baseUnitCode || ''}؛ برای تغییر، از بخش انبار گردش موجودی ثبت کنید.</small>
+                    : <small>{selectedOffer ? 'این کیفیت جدید است؛ موجودی افتتاحیه آن جدا از سایر کیفیت‌ها ثبت می‌شود.' : 'موجودی افتتاحیه فقط برای کیفیت انتخاب‌شده ثبت خواهد شد.'}</small>}
                 </label>
               </div>
-              <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || form.physicalQuantity === ''}>
-                <Save size={17}/>{saving ? 'در حال ذخیره...' : selectedOffer ? 'ذخیره قیمت عرضه' : 'ثبت عرضه و موجودی افتتاحیه'}
+              <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || (!selectedQualityStock && form.physicalQuantity === '')}>
+                <Save size={17}/>{saving ? 'در حال ذخیره...' : selectedOffer ? selectedQualityStock ? 'ذخیره قیمت این کیفیت' : 'افزودن کیفیت به محصول' : 'ثبت عرضه و کیفیت'}
               </button>
             </form>
             {!catalogLoading && !catalog.products.length && <p className="producer-catalog-hint">در دسته‌بندی‌های مجاز، محصول منتشرشده‌ای در کاتالوگ مرکزی وجود ندارد. ابتدا محصول مرجع باید در کاتالوگ دهات تعریف و منتشر شود.</p>}
@@ -997,10 +1036,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {offers.length ? (
               <div className="producer-offers-table-wrap">
                 <table className="producer-offers-table">
-                  <thead><tr><th>محصول</th><th>کیفیت و موجودی</th><th>قیمت واحد (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
+                  <thead><tr><th>محصول</th><th>قیمت و موجودی هر کیفیت</th><th>قیمت مبنا (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
                   <tbody>{offers.map(offer => <tr key={offer._id}>
                     <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small></td>
-                    <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.availableQuantity)} {offer.unitCode}</small>)}</div></td>
+                    <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال · {formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</small>)}</div></td>
                     <td>{formatNumber(offer.priceAmount)}</td>
                     <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
                     <td>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</td>
@@ -1012,7 +1051,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <div><span>قیمت واحد</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
                   <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
                   <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
-                  {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel}</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode}</b></div>)}
+                  {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</b></div>)}
                   <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button>
                 </article>)}</div>
               </div>
