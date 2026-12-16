@@ -124,7 +124,7 @@ function offerUnitRatio(offer: MarketplaceOffer, unitCode: string): number | nul
 }
 
 function SellerOffersPanel({
-  offers, loading, error, warnings, selectedOfferId, onSelectOffer, qualityCode, qualityLabel,
+  offers, loading, error, warnings, selectedOfferId, onSelectOffer, qualityCode, qualityLabel, productUnitOptions,
 }: {
   offers: MarketplaceOffer[];
   loading: boolean;
@@ -134,10 +134,15 @@ function SellerOffersPanel({
   onSelectOffer: (offerId: string) => void;
   qualityCode: string;
   qualityLabel: string;
+  productUnitOptions: string[];
 }) {
   const [filter, setFilter] = useState<'all' | 'producer' | 'business'>('all');
   const visibleOffers = offers.filter(offer => filter === 'all' || offer.sellerType === filter);
-  const selectedOffer = offers.find(offer => offer.id === selectedOfferId && offerAvailableForQuality(offer, qualityCode) > 0);
+  const selectedOffer = offers.find(offer =>
+    offer.id === selectedOfferId &&
+    offerAvailableForQuality(offer, qualityCode) > 0 &&
+    productUnitOptions.some(code => offerUnitRatio(offer, code) !== null),
+  );
   const producerCount = offers.filter(offer => offer.sellerType === 'producer').length;
   const businessCount = offers.filter(offer => offer.sellerType === 'business').length;
 
@@ -180,6 +185,7 @@ function SellerOffersPanel({
             const selected = selectedOfferId === offer.id;
             const qualityAvailable = offerAvailableForQuality(offer, qualityCode);
             const hasQualityStock = qualityAvailable > 0;
+            const hasCompatibleUnit = productUnitOptions.some(code => offerUnitRatio(offer, code) !== null);
             const location = [offer.location?.city, offer.location?.province].filter(Boolean).join('، ');
             return (
               <article className={selected ? 'store-seller-card selected' : 'store-seller-card'} key={offer.id}>
@@ -193,7 +199,7 @@ function SellerOffersPanel({
                     <span>کد شناسایی: <bdi>{offer.sellerCode || '—'}</bdi></span>
                   </div>
                   <span className={hasQualityStock ? 'store-seller-available' : 'store-seller-available unavailable'}>
-                    {hasQualityStock ? <><CheckCircle2 size={13}/> موجودی {qualityLabel}</> : <>ناموجود · {qualityLabel}</>}
+                    {!hasCompatibleUnit ? <>واحد ناسازگار</> : hasQualityStock ? <><CheckCircle2 size={13}/> موجودی {qualityLabel}</> : <>ناموجود · {qualityLabel}</>}
                   </span>
                 </div>
 
@@ -209,8 +215,8 @@ function SellerOffersPanel({
                   </div>
                 )}
 
-                <button type="button" className="store-seller-select" aria-pressed={selected} disabled={!hasQualityStock} onClick={() => onSelectOffer(offer.id)}>
-                  {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : hasQualityStock ? 'انتخاب این عرضه' : 'موجودی این کیفیت ندارد'}
+                <button type="button" className="store-seller-select" aria-pressed={selected} disabled={!hasQualityStock || !hasCompatibleUnit} onClick={() => onSelectOffer(offer.id)}>
+                  {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : !hasCompatibleUnit ? 'واحد عرضه ناسازگار است' : hasQualityStock ? 'انتخاب این عرضه' : 'موجودی این کیفیت ندارد'}
                 </button>
               </article>
             );
@@ -438,19 +444,22 @@ export default function ProductDetailView({
       controller.abort();
     };
   }, [selected._id]);
+  const unitOptions = useMemo(
+    () => [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))],
+    [selected],
+  );
   const eligibleOffers = useMemo(
-    () => offers.filter(offer => offerAvailableForQuality(offer, qualityCode) > 0),
-    [offers, qualityCode],
+    () => offers.filter(offer =>
+      offerAvailableForQuality(offer, qualityCode) > 0 &&
+      unitOptions.some(code => offerUnitRatio(offer, code) !== null),
+    ),
+    [offers, qualityCode, unitOptions],
   );
   useEffect(() => {
     if (eligibleOffers.some(offer => offer.id === selectedOfferId)) return;
     setSelectedOfferId(eligibleOffers[0]?.id || '');
   }, [eligibleOffers, selectedOfferId]);
   const selectedOffer = eligibleOffers.find(offer => offer.id === selectedOfferId) || null;
-  const unitOptions = useMemo(
-    () => [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))],
-    [selected],
-  );
   const supportedUnitOptions = useMemo(
     () => selectedOffer ? unitOptions.filter(code => offerUnitRatio(selectedOffer, code) !== null) : unitOptions,
     [selectedOffer, unitOptions],
@@ -549,6 +558,7 @@ export default function ProductDetailView({
           onSelectOffer={setSelectedOfferId}
           qualityCode={qualityCode}
           qualityLabel={selectedQualityLabel}
+          productUnitOptions={unitOptions}
         />}
 
         {tab === 'specifications' && (
