@@ -256,6 +256,15 @@ export class CatalogAdminController {
     return { items, total, page: currentPage, limit: pageSize, pages: Math.ceil(total / pageSize) };
   }
 
+  @Get('products/sku-preview')
+  @RequireAccess('catalog.product.read')
+  @ApiOperation({ summary: 'Preview the next server-generated SKU for a selected category.' })
+  @ApiQuery({ name: 'categoryId', required: true })
+  async productSkuPreview(@Query('categoryId') categoryId?: string) {
+    const category = await this.findCategory(categoryId ?? '');
+    return { sku: await this.previewMasterProductSku(category) };
+  }
+
   @Post('products')
   @RequireAccess('catalog.product.create')
   @ApiOperation({ summary: 'Create a master product. Prices and inventory belong to producer/business offers.' })
@@ -551,6 +560,23 @@ export class CatalogAdminController {
     }
     const document = await this.units.findOneAndUpdate({ code: unit.code }, { $set: body }, { new: true, runValidators: true }).exec();
     return document;
+  }
+
+  private async previewMasterProductSku(category: CategoryRecord): Promise<string> {
+    const prefix = String(category.code ?? '').trim().toUpperCase();
+    if (!/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9]{3}$/.test(prefix)) {
+      throw new BadRequestException('کد دسته‌بندی باید سه‌کاراکتری و ترکیبی از حرف و عدد باشد تا شناسه محصول تولید شود.');
+    }
+    const pattern = new RegExp('^' + prefix + '\\\\d{3}$');
+    const [lastProduct, sequence] = await Promise.all([
+      this.products.findOne({ sku: pattern }).select('sku').sort({ sku: -1 }).lean().exec(),
+      this.products.db.collection<{ _id: string; value: number }>('catalog_sequences')
+        .findOne({ _id: 'master-product-sku:' + String(category._id) }),
+    ]);
+    const lastCounter = Number(String(lastProduct?.sku ?? '').slice(3)) || 0;
+    const next = Math.max(lastCounter, Number(sequence?.value ?? 0)) + 1;
+    if (next > 999) throw new BadRequestException('ظرفیت شناسه محصولات این دسته‌بندی تکمیل شده است.');
+    return prefix + String(next).padStart(3, '0');
   }
 
   private async generateMasterProductSku(category: CategoryRecord): Promise<string> {
