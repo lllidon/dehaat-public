@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CalendarDays, CheckCircle2, LoaderCircle, Package, RefreshCw, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CheckCircle2, LoaderCircle, Package, RefreshCw, ShoppingBag, Wallet } from 'lucide-react';
 import { coreRequest } from '@/lib/core-api';
 
 type CustomerOrder = {
@@ -45,6 +45,8 @@ export default function CustomerOrdersPanel() {
   const [items, setItems] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [paymentNotice, setPaymentNotice] = useState('');
+  const [busyOrder, setBusyOrder] = useState('');
   const load = async () => {
     setLoading(true); setError('');
     try {
@@ -56,12 +58,24 @@ export default function CustomerOrdersPanel() {
   };
   useEffect(() => { void load(); }, []);
 
+  const payFromWallet = async (orderCode: string) => {
+    setBusyOrder(orderCode); setError(''); setPaymentNotice('');
+    try {
+      await coreRequest('/customer/orders/' + encodeURIComponent(orderCode) + '/pay-wallet', { method:'POST', body:'{}' });
+      setPaymentNotice('پرداخت سفارش با موفقیت از کیف پول انجام شد.');
+      await load();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'پرداخت سفارش از کیف پول ناموفق بود.');
+    } finally { setBusyOrder(''); }
+  };
+
   return <section className="account-content-section">
     <header className="account-content-heading">
       <div><small>خریدهای شما</small><h2>سفارشات من</h2><p>وضعیت سفارش‌ها و پرداخت‌های خود را مشاهده کنید.</p></div>
       <button type="button" className="account-refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/> به‌روزرسانی</button>
     </header>
     {error && <div className="account-panel-alert error">{error}</div>}
+    {paymentNotice && <div className="account-panel-alert success">{paymentNotice}</div>}
     {loading ? <div className="account-panel-loading"><LoaderCircle className="spin" size={22}/> در حال دریافت سفارش‌ها...</div> : items.length === 0 ? (
       <div className="account-panel-empty"><ShoppingBag size={30}/><b>هنوز سفارشی ثبت نکرده‌اید</b><span>پس از ثبت خرید، جزئیات و مراحل آن در این قسمت نمایش داده می‌شود.</span><a href="/products">مشاهده محصولات <ArrowLeft size={14}/></a></div>
     ) : <div className="account-order-list">
@@ -77,6 +91,16 @@ export default function CustomerOrdersPanel() {
             <div><small>مبلغ سفارش</small><b>{formatMinor(order.grandTotalMinor, order.currency?.decimals)} {order.currency?.symbol || order.currencyCode}</b></div>
             <div><small>وضعیت پرداخت</small><b>{PAYMENT_STATUS[order.meta?.paymentStatus || 'pending'] || 'نامشخص'}</b></div>
           </div>
+          {order.paymentMethod === 'wallet' && order.meta?.paymentStatus === 'pending' &&
+            !['cancelled','rejected','closed'].includes(status) && (
+              <div className="account-order-wallet-action">
+                <button type="button" onClick={()=>void payFromWallet(order.orderCode)} disabled={busyOrder===order.orderCode}>
+                  {busyOrder===order.orderCode?<LoaderCircle className="spin" size={14}/>:<Wallet size={14}/>}
+                  پرداخت از کیف پول
+                </button>
+                <a href="/account?tab=wallet">افزایش موجودی کیف پول</a>
+              </div>
+            )}
         </article>;
       })}
     </div>}
