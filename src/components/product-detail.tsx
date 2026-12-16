@@ -21,7 +21,8 @@ function qualityOptionsForProduct(product: CatalogProduct): Array<{ value: strin
   const root = Number(category?.level) === 1
     ? category
     : category?.parentId && typeof category.parentId === 'object' ? category.parentId : null;
-  return (root?.qualityLevels || [])
+  const options = product.qualityOptions?.length ? product.qualityOptions : (root?.qualityLevels || []);
+  return options
     .filter(option => option.isActive !== false)
     .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
     .map(option => ({ value: String(option.code).toUpperCase(), label: option.label }));
