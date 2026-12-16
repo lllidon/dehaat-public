@@ -1,26 +1,120 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, ArrowRight, CheckCircle2, CreditCard, MapPin, Minus, Package,
   Plus, ShoppingCart, Trash2, Truck, Wallet,
 } from 'lucide-react';
-import { useStoreCart, type CartDeliveryMethod, type CartPaymentMethod, type StoreCartItem } from '@/components/store-cart-provider';
+import { useStoreCart, unitConversionFactor, type CartDeliveryMethod, type CartPaymentMethod, type StoreCartItem } from '@/components/store-cart-provider';
 import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
 const number = new Intl.NumberFormat('fa-IR');
+const quantityNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
+const moneyNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
+
+type CartMarketplaceOffer = {
+  offerId: string;
+  sellerType: 'producer' | 'business';
+  sellerId: string;
+  priceAmount: number;
+  basePriceAmount?: number;
+  currencyCode: string;
+  unitCode: string;
+  availableQuantity: number;
+  qualityStocks?: Array<{ qualityCode: string; priceAmount?: number; availableQuantity: number }>;
+  availableByQuality?: Record<string, number>;
+};
+
+type CartLinePricing = {
+  status: 'ready' | 'loading' | 'no-seller' | 'missing' | 'unsupported' | 'quality-unavailable' | 'price-missing';
+  unitPrice: number | null;
+  lineTotal: number | null;
+  currencyCode: string;
+  availableQuantity: number | null;
+};
+
+function resolveCartLinePricing(
+  item: StoreCartItem,
+  offers: CartMarketplaceOffer[],
+  loading: boolean,
+): CartLinePricing {
+  const empty = (status: CartLinePricing['status']): CartLinePricing => ({
+    status, unitPrice: null, lineTotal: null, currencyCode: 'IRR', availableQuantity: null,
+  });
+  if (!item.sellerType || !item.sellerId || !item.offerId) return empty('no-seller');
+  if (loading) return empty('loading');
+  const offer = offers.find(candidate =>
+    candidate.sellerType === item.sellerType &&
+    candidate.sellerId === item.sellerId &&
+    candidate.offerId === item.offerId,
+  );
+  if (!offer) return empty('missing');
+
+  const unitFactor = unitConversionFactor(item.unitCode, offer.unitCode);
+  if (unitFactor === null || unitFactor <= 0) return empty('unsupported');
+
+  const qualityRows = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
+  const qualityStock = qualityRows.find(stock => stock.qualityCode === item.qualityCode);
+  const hasQualityRows = qualityRows.length > 0;
+  const availabilityMap = offer.availableByQuality;
+  const hasMappedQuality = Boolean(
+    availabilityMap && Object.prototype.hasOwnProperty.call(availabilityMap, item.qualityCode),
+  );
+  const qualityExists = hasQualityRows ? Boolean(qualityStock) : availabilityMap ? hasMappedQuality : true;
+  if (!qualityExists) return empty('quality-unavailable');
+
+  const availableInOfferUnit = hasMappedQuality
+    ? Math.max(0, Number(availabilityMap?.[item.qualityCode]) || 0)
+    : qualityStock
+      ? Math.max(0, Number(qualityStock.availableQuantity) || 0)
+      : Math.max(0, Number(offer.availableQuantity) || 0);
+  const sourcePrice = qualityStock?.priceAmount ?? (!hasQualityRows ? offer.basePriceAmount ?? offer.priceAmount : undefined);
+  const basePrice = Number(sourcePrice);
+  const unitPrice = Number.isFinite(basePrice) && basePrice > 0 ? Math.ceil(basePrice * unitFactor) : null;
+  const availableQuantity = availableInOfferUnit / unitFactor;
+  if (unitPrice === null) {
+    return { ...empty('price-missing'), availableQuantity, currencyCode: offer.currencyCode };
+  }
+  return {
+    status: 'ready',
+    unitPrice,
+    lineTotal: Math.ceil(unitPrice * item.quantity),
+    currencyCode: offer.currencyCode,
+    availableQuantity,
+  };
+}
+
+function quantityStep(unitCode: string) {
+  const steps: Record<string, number> = { ton: 0.001, kg: 0.1, g: 1, l: 0.1, ml: 1 };
+  return steps[unitCode] || 1;
+}
+
+function currencyLabel(code: string) {
+  return code === 'IRR' ? 'ریال' : code;
+}
 
 function CartLine({
-  item, setQuantity, setUnit, setQuality, removeItem,
+  item, pricing, setQuantity, setUnit, setQuality, removeItem,
 }: {
   item: StoreCartItem;
+  pricing: CartLinePricing;
   setQuantity: (id: string, quantity: number) => void;
   setUnit: (id: string, unitCode: string) => void;
   setQuality: (id: string, qualityCode: string) => void;
   removeItem: (id: string) => void;
 }) {
+  const step = quantityStep(item.unitCode);
+  const priceMessage: Record<CartLinePricing['status'], string> = {
+    ready: '',
+    loading: 'در حال دریافت قیمت…',
+    'no-seller': 'ابتدا فروشنده را انتخاب کنید',
+    missing: 'عرضه فروشنده در دسترس نیست',
+    unsupported: 'تبدیل این واحد تعریف نشده است',
+    'quality-unavailable': 'این کیفیت توسط فروشنده عرضه نشده',
+    'price-missing': 'قیمت این کیفیت ثبت نشده است',
+  };
   return (
     <article className="dehaat-cart-item">
       <Link href={'/products/' + encodeURIComponent(item.slug)} className="dehaat-cart-item-image">
@@ -28,42 +122,77 @@ function CartLine({
       </Link>
       <div className="dehaat-cart-item-main">
         <div className="dehaat-cart-item-heading">
-          <div>
-            {item.categoryName && <span>{item.categoryName}</span>}
+          <div className="dehaat-cart-item-identity">
+            {item.categoryName && <span className="dehaat-cart-category">{item.categoryName}</span>}
             <h2><Link href={'/products/' + encodeURIComponent(item.slug)}>{item.title || item.name}</Link></h2>
-            <small>شناسه نهایی کالا: <bdi>{item.sku || '—'}</bdi></small>
-            {item.sellerName
-              ? <small>فروشنده: <strong>{item.sellerName}</strong> · {item.sellerType === 'business' ? 'کسب‌وکار' : 'تولیدکننده'}</small>
-              : <small>فروشنده انتخاب نشده · <Link href={'/products/' + encodeURIComponent(item.slug)}>انتخاب فروشنده</Link></small>}
+            <div className="dehaat-cart-meta">
+              <span>شناسه نهایی کالا: <bdi>{item.sku || '—'}</bdi></span>
+              {item.sellerName
+                ? <span>فروشنده: <strong>{item.sellerName}</strong> · {item.sellerType === 'business' ? 'کسب‌وکار' : 'تولیدکننده'}</span>
+                : <span>فروشنده انتخاب نشده · <Link href={'/products/' + encodeURIComponent(item.slug)}>انتخاب فروشنده</Link></span>}
+            </div>
           </div>
           <button type="button" className="dehaat-cart-remove" onClick={() => removeItem(item.id)} aria-label={'حذف ' + item.name}>
             <Trash2 size={17}/>
           </button>
         </div>
+
         <div className="dehaat-cart-item-controls">
-          {item.sellerType
-            ? <div className="dehaat-cart-unit"><span>واحد عرضه</span><strong>{item.unitName}</strong><small>واحد عرضه‌کننده برای حفظ تطابق موجودی ثابت است.</small></div>
-            : <label className="dehaat-cart-unit">
-                <span>واحد خرید</span>
-                <select value={item.unitCode} onChange={event => setUnit(item.id, event.target.value)}>
-                  {item.unitOptions.map(unit => <option value={unit.code} key={unit.code}>{unit.name}</option>)}
-                </select>
-              </label>}
-          {item.qualityOptions.length > 0 ? <label className="dehaat-cart-unit">
-            <span>کیفیت</span>
-            <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value)}>
-              {item.qualityOptions.map(option => <option value={option.code} key={option.code} disabled={option.isActive === false}>{option.label}{option.isActive === false ? ' · غیرفعال' : ''}</option>)}
+          <label className="dehaat-cart-unit">
+            <span>واحد خرید</span>
+            <select value={item.unitCode} onChange={event => setUnit(item.id, event.target.value)}>
+              {item.unitOptions.map(unit => (
+                <option value={unit.code} key={unit.code} disabled={unitConversionFactor(unit.code, item.baseUnitCode) === null}>
+                  {unit.name}
+                </option>
+              ))}
             </select>
-          </label> : <div className="dehaat-cart-unit"><span>کیفیت</span><strong>{item.qualityLabel || 'طبقه‌بندی‌نشده'}</strong></div>}
-          {item.qualityOptions.some(option => option.code === item.qualityCode && option.isActive === false) && <small className="dehaat-cart-quality-warning">این کیفیت غیرفعال شده است؛ برای سفارش، کیفیت فعال دیگری انتخاب کنید.</small>}
-          <div className="dehaat-cart-quantity" aria-label={'تعداد ' + item.name}>
-            <button type="button" onClick={() => setQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label="کاهش تعداد"><Minus size={15}/></button>
-            <output aria-live="polite">{number.format(item.quantity)}</output>
-            <button type="button" onClick={() => setQuantity(item.id, item.quantity + 1)} disabled={item.quantity >= 9999} aria-label="افزایش تعداد"><Plus size={15}/></button>
+            <small>با تغییر واحد، مقدار معادل حفظ می‌شود.</small>
+          </label>
+
+          <label className="dehaat-cart-unit">
+            <span>کیفیت کالا</span>
+            <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value)}>
+              {item.qualityOptions.map(option => (
+                <option value={option.code} key={option.code} disabled={option.isActive === false}>
+                  {option.label}{option.isActive === false ? ' · غیرفعال' : ''}
+                </option>
+              ))}
+            </select>
+            {item.qualityOptions.some(option => option.code === item.qualityCode && option.isActive === false) &&
+              <small className="dehaat-cart-quality-warning">این کیفیت قدیمی است؛ کیفیت فعال دیگری انتخاب کنید.</small>}
+          </label>
+
+          <div className="dehaat-cart-quantity-wrap">
+            <span>تعداد / {item.unitName}</span>
+            <div className="dehaat-cart-quantity" aria-label={'تعداد ' + item.name}>
+              <button type="button" onClick={() => setQuantity(item.id, item.quantity - step)}
+                disabled={item.quantity <= 0.001 + 0.000001} aria-label="کاهش تعداد"><Minus size={15}/></button>
+              <input aria-label={'مقدار ' + item.name} type="number" inputMode="decimal" min="0.001" max="9999"
+                step={step} value={item.quantity}
+                onChange={event => {
+                  const value = Number(event.target.value);
+                  if (Number.isFinite(value) && value > 0) setQuantity(item.id, value);
+                }}/>
+              <button type="button" onClick={() => setQuantity(item.id, item.quantity + step)}
+                disabled={item.quantity >= 9999} aria-label="افزایش تعداد"><Plus size={15}/></button>
+            </div>
           </div>
+
           <div className="dehaat-cart-line-price">
-            <span>قیمت فعلی</span>
-            <strong>استعلام قیمت</strong>
+            <div className="dehaat-cart-price-pair">
+              <span>قیمت هر {item.unitName}</span>
+              <strong>{pricing.unitPrice === null ? priceMessage[pricing.status] : <>{moneyNumber.format(pricing.unitPrice)} <small>{currencyLabel(pricing.currencyCode)}</small></>}</strong>
+            </div>
+            <div className="dehaat-cart-price-pair dehaat-cart-line-total">
+              <span>مبلغ این ردیف</span>
+              <strong>{pricing.lineTotal === null ? '—' : <>{moneyNumber.format(pricing.lineTotal)} <small>{currencyLabel(pricing.currencyCode)}</small></>}</strong>
+            </div>
+            {pricing.availableQuantity !== null && (
+              <small className={pricing.availableQuantity + 0.000001 >= item.quantity ? 'dehaat-cart-stock-ok' : 'dehaat-cart-stock-low'}>
+                موجودی آزاد: {quantityNumber.format(pricing.availableQuantity)} {item.unitName}
+              </small>
+            )}
           </div>
         </div>
       </div>
@@ -90,6 +219,60 @@ export default function StoreCartPage() {
     setPaymentMethod, setNote,
   } = useStoreCart();
   const [confirmClear, setConfirmClear] = useState(false);
+  const [offersByProduct, setOffersByProduct] = useState<Record<string, CartMarketplaceOffer[]>>({});
+  const [offersLoading, setOffersLoading] = useState(false);
+  const [offersError, setOffersError] = useState('');
+
+  const productIdsKey = useMemo(
+    () => [...new Set(items.map(item => item.productId))].sort().join(','),
+    [items],
+  );
+
+  useEffect(() => {
+    const productIds = productIdsKey ? productIdsKey.split(',') : [];
+    if (!productIds.length) {
+      setOffersByProduct({});
+      setOffersLoading(false);
+      setOffersError('');
+      return;
+    }
+    const controller = new AbortController();
+    setOffersLoading(true);
+    setOffersError('');
+    void Promise.all(productIds.map(async productId => {
+      try {
+        const response = await fetch('/api/marketplace/product-offers?coreProductId=' + encodeURIComponent(productId), {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload?.message || 'دریافت قیمت عرضه‌ها ناموفق بود.');
+        return [productId, Array.isArray(payload.items) ? payload.items as CartMarketplaceOffer[] : [], ''] as const;
+      } catch (error) {
+        if (controller.signal.aborted) return [productId, [], ''] as const;
+        return [productId, [], error instanceof Error ? error.message : 'خطا در دریافت قیمت.'] as const;
+      }
+    })).then(results => {
+      if (controller.signal.aborted) return;
+      const nextOffers: Record<string, CartMarketplaceOffer[]> = {};
+      const errors = results.filter(result => result[2]).map(result => result[2]);
+      for (const [productId, offers] of results) nextOffers[productId] = offers;
+      setOffersByProduct(nextOffers);
+      setOffersError(errors[0] || '');
+    }).finally(() => {
+      if (!controller.signal.aborted) setOffersLoading(false);
+    });
+    return () => controller.abort();
+  }, [productIdsKey]);
+
+  const pricedItems = items.map(item => ({
+    item,
+    pricing: resolveCartLinePricing(item, offersByProduct[item.productId] || [], offersLoading),
+  }));
+  const pricedSubtotal = pricedItems.reduce((sum, row) => sum + (row.pricing.lineTotal ?? 0), 0);
+  const pricedCount = pricedItems.filter(row => row.pricing.lineTotal !== null).length;
+  const unpricedCount = items.length - pricedCount;
+  const allItemsPriced = items.length > 0 && unpricedCount === 0;
 
   const deliveryLabel = deliveryOptions.find(option => option.value === deliveryMethod)?.title || deliveryOptions[0].title;
   const paymentLabel = paymentOptions.find(option => option.value === paymentMethod)?.title || paymentOptions[0].title;
@@ -107,7 +290,7 @@ export default function StoreCartPage() {
             <h1>سبد خرید شما</h1>
             <p>اقلام موردنظر را بررسی کنید و روش تحویل و پرداخت را انتخاب کنید.</p>
           </div>
-          <div className="dehaat-cart-count"><strong>{number.format(count)}</strong><span>واحد در سبد</span></div>
+          <div className="dehaat-cart-count"><strong>{quantityNumber.format(count)}</strong><span>مجموع تعداد</span></div>
         </header>
 
         {!ready ? (
@@ -123,7 +306,7 @@ export default function StoreCartPage() {
           <div className="dehaat-cart-layout">
             <section className="dehaat-cart-panel" aria-labelledby="dehaat-cart-items-title">
               <div className="dehaat-cart-panel-heading">
-                <div><h2 id="dehaat-cart-items-title">اقلام سبد</h2><span>{number.format(items.length)} قلم کالا</span></div>
+                <div><h2 id="dehaat-cart-items-title">اقلام سبد</h2><span>{number.format(items.length)} ردیف کالا</span></div>
                 <button type="button" className="dehaat-cart-clear" onClick={() => setConfirmClear(value => !value)}><Trash2 size={15}/> حذف کل سبد</button>
               </div>
               {confirmClear && (
@@ -134,7 +317,10 @@ export default function StoreCartPage() {
                 </div>
               )}
               <div className="dehaat-cart-lines">
-                {items.map(item => <CartLine key={item.id} item={item} setQuantity={setQuantity} setUnit={setUnit} setQuality={setQuality} removeItem={removeItem}/>)}
+                {pricedItems.map(({ item, pricing }) => (
+                  <CartLine key={item.id} item={item} pricing={pricing}
+                    setQuantity={setQuantity} setUnit={setUnit} setQuality={setQuality} removeItem={removeItem}/>
+                ))}
               </div>
               <div className="dehaat-cart-continue"><Link href="/products"><ArrowRight size={16}/> ادامه خرید و افزودن کالا</Link></div>
             </section>
@@ -178,10 +364,11 @@ export default function StoreCartPage() {
               <section id="dehaat-cart-summary" className="dehaat-cart-panel dehaat-cart-summary">
                 <h2>خلاصه سفارش</h2>
                 <dl>
-                  <div><dt>تعداد اقلام</dt><dd>{number.format(count)} واحد</dd></div>
-                  <div><dt>جمع کالاها</dt><dd>پس از استعلام قیمت</dd></div>
+                  <div><dt>تعداد اقلام</dt><dd>{quantityNumber.format(count)} واحد</dd></div>
+                  <div><dt>جمع اقلام قیمت‌دار</dt><dd>{pricedCount ? <>{moneyNumber.format(pricedSubtotal)} ریال</> : '—'}</dd></div>
+                  {unpricedCount > 0 && <div><dt>نیازمند انتخاب فروشنده / استعلام</dt><dd>{number.format(unpricedCount)} قلم</dd></div>}
                   <div><dt>هزینه ارسال</dt><dd>پس از تعیین روش ارسال</dd></div>
-                  <div className="dehaat-cart-total"><dt>مبلغ نهایی</dt><dd>پس از تأیید عرضه‌کننده</dd></div>
+                  <div className="dehaat-cart-total"><dt>جمع کالاها</dt><dd>{allItemsPriced ? <>{moneyNumber.format(pricedSubtotal)} ریال</> : 'پس از تکمیل استعلام'}</dd></div>
                 </dl>
                 <label className="dehaat-cart-order-note">
                   <span>توضیحات سفارش <small>(اختیاری)</small></span>
@@ -189,8 +376,9 @@ export default function StoreCartPage() {
                 </label>
                 <div className="dehaat-cart-zero-notice">
                   <CheckCircle2 size={17}/>
-                  <span>قیمت نهایی پس از استعلام از عرضه‌کننده و محاسبه هزینه ارسال مشخص می‌شود.</span>
+                  <span>{unpricedCount > 0 ? 'قیمت برخی اقلام به دلیل انتخاب‌نشدن فروشنده یا نبود قیمت برای کیفیت انتخابی، نیازمند بررسی است.' : 'قیمت کالاها بر اساس عرضه فعلی محاسبه شده است؛ مبلغ نهایی پس از تعیین کرایه ارسال مشخص می‌شود.'}</span>
                 </div>
+                {offersError && <p className="dehaat-cart-submit-hint" role="alert">{offersError}</p>}
                 {syncError && <p className="dehaat-cart-submit-hint" role="alert">خطا در همگام‌سازی سبد: {syncError}</p>}
                 {!authenticated ? (
                   <Link href="/login?returnTo=%2Fcart" className="dehaat-cart-login-link">ورود یا ثبت‌نام برای ادامه خرید <ArrowLeft size={16}/></Link>
