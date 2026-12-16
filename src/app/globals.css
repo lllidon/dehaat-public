@@ -1592,3 +1592,183 @@
   .portal-action{min-height:43px;font-size:10px}
   .entry-note{justify-content:flex-start;align-items:flex-start;padding:10px 11px;font-size:9px;line-height:1.9}
 }
+
+
+/* Cart item editor: clear hierarchy, compact controls and visible line pricing. */
+.dehaat-cart-lines{display:grid;gap:12px}
+.dehaat-cart-item{
+  display:grid;
+  grid-template-columns:104px minmax(0,1fr);
+  align-items:start;
+  gap:16px;
+  min-width:0;
+  padding:16px;
+  border:1px solid #e4ebe2;
+  border-radius:15px;
+  background:linear-gradient(180deg,#fff 0%,#fcfdfb 100%);
+  box-shadow:0 3px 14px #253d2510;
+}
+.dehaat-cart-item-image{
+  display:block;
+  width:104px;
+  height:104px;
+  overflow:hidden;
+  border:1px solid #edf1eb;
+  border-radius:12px;
+  background:#f7faf5;
+}
+.dehaat-cart-item-image img{display:block;width:100%;height:100%;object-fit:cover}
+.dehaat-cart-item-main{display:grid;gap:14px;min-width:0}
+.dehaat-cart-item-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0}
+.dehaat-cart-item-identity{display:grid;gap:4px;min-width:0}
+.dehaat-cart-category{color:#718675;font-size:9px;font-weight:750}
+.dehaat-cart-item-heading h2{margin:0;color:#26382c;font-size:14px;font-weight:900;line-height:1.65}
+.dehaat-cart-item-heading h2 a{color:inherit;text-decoration:none}
+.dehaat-cart-item-heading h2 a:hover{color:#477c4d}
+.dehaat-cart-meta{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;color:#7e897f;font-size:9px;line-height:1.8}
+.dehaat-cart-meta strong{color:#4b6250;font-weight:800}
+.dehaat-cart-meta a{color:#477c4d;text-decoration:underline;text-underline-offset:2px}
+.dehaat-cart-remove{
+  display:grid;
+  place-items:center;
+  flex:none;
+  width:34px;
+  height:34px;
+  border:1px solid #f1dfdc;
+  border-radius:9px;
+  background:#fff7f5;
+  color:#a65349;
+  cursor:pointer;
+  transition:background .16s ease,border-color .16s ease;
+}
+.dehaat-cart-remove:hover{border-color:#e8c5bf;background:#fcece9}
+.dehaat-cart-item-controls{
+  display:grid;
+  grid-template-columns:minmax(130px,1fr) minmax(130px,1fr) minmax(145px,.9fr) minmax(190px,1.25fr);
+  align-items:stretch;
+  gap:10px;
+  min-width:0;
+}
+.dehaat-cart-unit,.dehaat-cart-quantity-wrap{
+  display:grid;
+  align-content:start;
+  gap:6px;
+  min-width:0;
+  padding:10px;
+  border:1px solid #edf1eb;
+  border-radius:10px;
+  background:#fafcf9;
+}
+.dehaat-cart-unit>span,.dehaat-cart-quantity-wrap>span{
+  color:#748176;
+  font-size:9px;
+  font-weight:800;
+}
+.dehaat-cart-unit select{
+  width:100%;
+  min-width:0;
+  height:36px;
+  padding:0 9px;
+  border:1px solid #dfe8dc;
+  border-radius:8px;
+  outline:none;
+  background:#fff;
+  color:#34483a;
+  font:inherit;
+  font-size:10px;
+  font-weight:750;
+}
+.dehaat-cart-unit select:focus{border-color:#8eb58c;box-shadow:0 0 0 3px #8eb58c20}
+.dehaat-cart-unit>small{color:#899489;font-size:8px;line-height:1.7}
+.dehaat-cart-quantity{
+  display:grid;
+  grid-template-columns:32px minmax(0,1fr) 32px;
+  align-items:center;
+  gap:5px;
+  min-height:36px;
+  padding:3px;
+  border:1px solid #dfe8dc;
+  border-radius:9px;
+  background:#fff;
+}
+.dehaat-cart-quantity button{
+  display:grid;
+  place-items:center;
+  width:30px;
+  height:29px;
+  border:0;
+  border-radius:7px;
+  background:#edf5eb;
+  color:#416d47;
+  cursor:pointer;
+}
+.dehaat-cart-quantity button:disabled{opacity:.35;cursor:not-allowed}
+.dehaat-cart-quantity input{
+  width:100%;
+  min-width:0;
+  height:29px;
+  padding:0 2px;
+  border:0;
+  outline:0;
+  background:transparent;
+  color:#26382c;
+  text-align:center;
+  font:inherit;
+  font-size:11px;
+  font-weight:900;
+  font-variant-numeric:tabular-nums;
+}
+.dehaat-cart-quantity input::-webkit-inner-spin-button,.dehaat-cart-quantity input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.dehaat-cart-quantity input[type=number]{-moz-appearance:textfield}
+.dehaat-cart-line-price{
+  display:grid;
+  align-content:center;
+  gap:8px;
+  min-width:0;
+  padding:10px 12px;
+  border:1px solid #dfeade;
+  border-radius:10px;
+  background:#f5faf3;
+}
+.dehaat-cart-price-pair{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.dehaat-cart-price-pair>span{color:#748176;font-size:9px}
+.dehaat-cart-price-pair>strong{color:#456d4a;font-size:11px;font-weight:900;text-align:left;overflow-wrap:anywhere}
+.dehaat-cart-price-pair>strong small{font-size:8px;font-weight:650}
+.dehaat-cart-line-total{padding-top:7px;border-top:1px solid #e1ebdf}
+.dehaat-cart-line-total>strong{color:#285d35;font-size:13px}
+.dehaat-cart-line-price>small{color:#778779;font-size:8px;line-height:1.7}
+.dehaat-cart-stock-ok{color:#4d8053!important}
+.dehaat-cart-stock-low{color:#a45b42!important}
+.dehaat-cart-quality-warning{color:#a45b42!important}
+.dehaat-cart-count strong{font-variant-numeric:tabular-nums}
+.dehaat-cart-summary dl>div dd{font-variant-numeric:tabular-nums}
+@media(max-width:980px){
+  .dehaat-cart-item-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dehaat-cart-line-price{grid-column:1/-1}
+}
+@media(max-width:620px){
+  .dehaat-cart-item{
+    grid-template-columns:72px minmax(0,1fr);
+    gap:10px;
+    padding:11px;
+    border-radius:12px;
+  }
+  .dehaat-cart-item-image{width:72px;height:72px;border-radius:9px}
+  .dehaat-cart-item-main{gap:11px}
+  .dehaat-cart-item-heading{gap:7px}
+  .dehaat-cart-item-heading h2{font-size:12px}
+  .dehaat-cart-meta{display:grid;gap:2px;font-size:8px}
+  .dehaat-cart-remove{width:30px;height:30px}
+  .dehaat-cart-item-controls{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .dehaat-cart-unit,.dehaat-cart-quantity-wrap{padding:8px}
+  .dehaat-cart-unit select{height:34px;font-size:9px}
+  .dehaat-cart-line-price{grid-column:1/-1;padding:9px 10px}
+  .dehaat-cart-price-pair>span{font-size:8px}
+  .dehaat-cart-price-pair>strong{font-size:10px}
+  .dehaat-cart-line-total>strong{font-size:12px}
+}
+@media(max-width:380px){
+  .dehaat-cart-item{grid-template-columns:60px minmax(0,1fr);gap:8px;padding:9px}
+  .dehaat-cart-item-image{width:60px;height:60px}
+  .dehaat-cart-item-controls{gap:6px}
+}
