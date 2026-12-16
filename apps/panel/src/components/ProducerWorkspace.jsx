@@ -256,6 +256,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const selectedQualityOptions = (selectedProduct?.qualityOptions ?? []).filter(option => option.isActive !== false);
   const movementProduct = catalog.products.find(item => item.id === movementForm.coreProductId) ?? null;
   const movementQualityOptions = movementProduct?.qualityOptions ?? [];
+  const activeMovementQualityOptions = movementQualityOptions.filter(option => option.isActive !== false);
+  const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
+  const showUnclassifiedMovementOption = movementForm.movementType !== 'receipt' || activeMovementQualityOptions.length === 0;
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
   const inventoryQualityRows = offers.flatMap(offer => {
     const buckets = Array.isArray(offer.qualityStocks) && offer.qualityStocks.length
@@ -752,15 +755,15 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               </label>
               <label>کیفیت
                 <select required value={movementForm.qualityCode} onChange={event => setMovementForm(current => ({ ...current, qualityCode: event.target.value }))}>
-                  {(movementForm.movementType!=='receipt'||movementQualityOptions.length===0)&&<option value="0">طبقه‌بندی‌نشده · 0</option>}
-                  {movementQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label}{option.isActive===false?' (غیرفعال)':''} · {option.code}</option>)}
+                  {showUnclassifiedMovementOption&&<option value="0">طبقه‌بندی‌نشده · 0</option>}
+                  {movementSelectableQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label}{option.isActive===false?' (غیرفعال)':''} · {option.code}</option>)}
                 </select>
               </label>
               <label>نوع گردش
                 <select value={movementForm.movementType} onChange={event => setMovementForm(current => {
                   const movementType = event.target.value;
-                  const activeQuality = movementProduct?.qualityOptions?.find(option => option.isActive !== false);
-                  return { ...current, movementType, qualityCode: movementType==='receipt' && movementQualityOptions.length ? (activeQuality?.code || movementQualityOptions[0].code) : current.qualityCode };
+                  const activeQuality = activeMovementQualityOptions[0];
+                  return { ...current, movementType, qualityCode: movementType==='receipt' && activeMovementQualityOptions.length ? activeQuality.code : current.qualityCode };
                 })}>
                   {movementOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
