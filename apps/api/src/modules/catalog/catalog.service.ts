@@ -468,15 +468,26 @@ export class CatalogService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const existing = await products.findOne({ coreProductId: id }).lean().exec();
     if (existing) {
+      if (existing.source !== 'core') {
+        throw new ConflictException('این شناسه مرکزی قبلاً به محصولی با منبع محلی متصل شده است؛ نگاشت را دستی اصلاح کنید.');
+      }
+      const coreItem = await this.core.getCoreCatalogItem('products', id) as any;
+      const canonicalCoreSku = String(coreItem.sku ?? '').trim().toUpperCase();
+      if (!canonicalCoreSku) throw new ConflictException('شناسه پایه محصول در کاتالوگ دهات معتبر نیست.');
       const existingCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
       const existingCategory = await existingCategories.findById(existing.categoryId).lean().exec();
       if (existingCategory) await this.assertProducerCategoryAllowed(request, existingCategory);
+      const updates: Record<string, unknown> = {};
+      if (String(existing.coreSku ?? '').trim().toUpperCase() !== canonicalCoreSku) updates.coreSku = canonicalCoreSku;
       if (!String(existing.baseUnitCode ?? '').trim()) {
         await this.ensureKilogramUnit(request);
-        await products.updateOne({ _id: existing._id }, { $set: { baseUnitCode: 'kg', updatedAt: new Date() } }).exec();
-        return { ...existing, baseUnitCode: 'kg' };
+        updates.baseUnitCode = 'kg';
       }
-      return existing;
+      if (Object.keys(updates).length) {
+        updates.updatedAt = new Date();
+        await products.updateOne({ _id: existing._id, coreProductId: id, source: 'core' }, { $set: updates }).exec();
+      }
+      return { ...existing, ...updates };
     }
     const item = await this.core.getCoreCatalogItem('products', id) as any;
     let category: any;
