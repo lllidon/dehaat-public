@@ -22,6 +22,7 @@ import {
 } from './infrastructure/persistence/order.schema';
 import { OrderService } from './order.service';
 import { OrderIntegrationController, PanelOrderController } from './presentation/http/order.controller';
+import { CustomerWalletCheckoutController, CustomerOrderWalletPaymentController } from './presentation/http/customer-wallet-checkout.controller';
 import { BranchNetworkModule } from '../branch-network/branch-network.module';
 import { CustomerRecord, CustomerSchema } from '../customer/infrastructure/persistence/customer.schema';
 
@@ -41,7 +42,7 @@ import { CustomerRecord, CustomerSchema } from '../customer/infrastructure/persi
       { name: CustomerRecord.name, schema: CustomerSchema },
     ]),
   ],
-  controllers: [OrderIntegrationController, PanelOrderController],
+  controllers: [OrderIntegrationController, PanelOrderController, CustomerWalletCheckoutController, CustomerOrderWalletPaymentController],
   providers: [OrderService, PanelAccessGuard, CoreIntegrationGuard],
   exports: [OrderService, MongooseModule],
 })
