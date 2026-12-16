@@ -43,7 +43,7 @@ export class ProducerStockMovementRecord {
   updatedAt: Date;
 }
 export const ProducerStockMovementSchema = SchemaFactory.createForClass(ProducerStockMovementRecord);
-ProducerStockMovementSchema.index({ organizationId: 1, coreProductId: 1, createdAt: -1 }, { name: 'producer_stock_product_history' });
+ProducerStockMovementSchema.index({ organizationId: 1, coreProductId: 1, qualityCode: 1, createdAt: -1 }, { name: 'producer_stock_product_quality_history' });
 ProducerStockMovementSchema.index({ organizationId: 1, createdAt: -1 }, { name: 'producer_stock_org_history' });
 
 @Schema({ collection: 'producer_price_batches', timestamps: true, versionKey: false, strict: 'throw' })
