@@ -511,14 +511,40 @@ export class ProducerOfferService {
     }
     if (!product.baseUnitCode) throw new BadRequestException('واحد پایه محصول در کاتالوگ مرکزی تعریف نشده است.');
 
+    const qualityOffers = Array.isArray(input.qualityOffers) && input.qualityOffers.length
+      ? input.qualityOffers.map(item => ({
+          qualityCode: String(item.qualityCode ?? '').trim(),
+          priceAmount: Number(item.priceAmount),
+          ...(item.physicalQuantity !== undefined ? { physicalQuantity: Number(item.physicalQuantity) } : {}),
+        }))
+      : input.priceAmount !== undefined
+        ? [{
+            qualityCode: String(input.qualityCode ?? '1').trim(),
+            priceAmount: Number(input.priceAmount),
+            physicalQuantity: Number(input.physicalQuantity ?? 0),
+          }]
+        : [];
+    if (!qualityOffers.length) {
+      throw new BadRequestException('حداقل قیمت یک کیفیت را وارد کنید.');
+    }
+    if (new Set(qualityOffers.map(item => item.qualityCode)).size !== qualityOffers.length) {
+      throw new BadRequestException('هر کیفیت فقط یک بار در درخواست ثبت قیمت مجاز است.');
+    }
+    for (const item of qualityOffers) {
+      this.resolveProductQuality(product, item.qualityCode);
+      if (!Number.isSafeInteger(item.priceAmount) || item.priceAmount < 1) {
+        throw new BadRequestException('قیمت هر کیفیت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
+      }
+      if (item.physicalQuantity !== undefined &&
+          (!Number.isFinite(item.physicalQuantity) || item.physicalQuantity < 0 || item.physicalQuantity > 1000000000000)) {
+        throw new BadRequestException('موجودی افتتاحیه هر کیفیت معتبر نیست.');
+      }
+    }
+
     const filter = { subjectId, organizationId: input.organizationId, coreProductId: input.coreProductId };
     const existing = await this.offers.findOne(filter).lean().exec();
-    const initialQuality = !existing && input.physicalQuantity > 0
-      ? this.resolveProductQuality(product, input.qualityCode)
-      : { code: '0', label: 'طبقه‌بندی‌نشده' };
-    if (existing && Math.abs(Number(existing.physicalQuantity) - input.physicalQuantity) > 0.000001) {
-      throw new BadRequestException('برای تغییر موجودی محصول از بخش مدیریت انبار و ثبت گردش موجودی استفاده کنید.');
-    }
+    const initialBasePrice = qualityOffers.find(item => item.qualityCode === '1')?.priceAmount
+      ?? qualityOffers[0].priceAmount;
     const record = await this.offers.findOneAndUpdate(
       filter,
       {
@@ -528,37 +554,73 @@ export class ProducerOfferService {
           categoryCode: product.categoryCode,
           categoryName: product.categoryName,
           unitCode: product.baseUnitCode,
-          priceAmount: input.priceAmount,
           currencyCode: 'IRR',
           isActive: true,
         },
-        $setOnInsert: { physicalQuantity: 0, reservedQuantity: 0, qualityStocks: [], reservations: [], stockOperations: [] },
+        $setOnInsert: {
+          priceAmount: initialBasePrice,
+          physicalQuantity: 0,
+          reservedQuantity: 0,
+          qualityStocks: [],
+          reservations: [],
+          stockOperations: [],
+        },
       },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean().exec();
     if (!record) throw new BadRequestException('ذخیره عرضه محصول ناموفق بود.');
 
-    if (!existing && input.physicalQuantity > 0) {
-      await this.executeStockOperation({
+    for (const item of qualityOffers) {
+      const current = await this.offers.findOne({
+        _id: record._id,
         subjectId,
         organizationId: input.organizationId,
-        offerId: String(record._id),
-        movementType: 'opening',
-        quantity: input.physicalQuantity,
-        deltaPhysical: input.physicalQuantity,
-        deltaReserved: 0,
-        qualityCode: initialQuality.code,
-        qualityLabel: initialQuality.label,
-        idempotencyKey: 'producer:opening:' + String(record._id),
-        reason: 'موجودی افتتاحیه عرضه محصول',
-      });
+      }).lean().exec();
+      if (!current) throw new NotFoundException('عرضه محصول برای ثبت قیمت کیفیت پیدا نشد.');
+      const currentQualityStock = this.normalizeQualityStocks(current)
+        .find(stock => stock.qualityCode === item.qualityCode);
+      const openingQuantity = Number(item.physicalQuantity ?? 0);
+      if (currentQualityStock && item.physicalQuantity !== undefined &&
+          Math.abs(Number(currentQualityStock.physicalQuantity) - openingQuantity) > 0.000001) {
+        throw new BadRequestException('موجودی کیفیت ثبت‌شده قابل بازنویسی نیست؛ برای تغییر آن از بخش انبار گردش موجودی ثبت کنید.');
+      }
+
+      const quality = this.resolveProductQuality(product, item.qualityCode);
+      await this.setQualityPrice(
+        subjectId,
+        input.organizationId,
+        String(record._id),
+        quality.code,
+        quality.label,
+        item.priceAmount,
+      );
+
+      // Opening stock is accepted only when this quality bucket is created for
+      // the first time. Later stock changes must go through the audited ledger.
+      if (!currentQualityStock && openingQuantity > 0) {
+        await this.executeStockOperation({
+          subjectId,
+          organizationId: input.organizationId,
+          offerId: String(record._id),
+          movementType: 'opening',
+          quantity: openingQuantity,
+          deltaPhysical: openingQuantity,
+          deltaReserved: 0,
+          qualityCode: quality.code,
+          qualityLabel: quality.label,
+          idempotencyKey: 'producer:opening:' + String(record._id) + ':' + quality.code,
+          reason: 'موجودی افتتاحیه کیفیت ' + quality.label,
+        });
+      }
     }
+
     const updated = await this.offers.findById(record._id).lean().exec();
+    const qualityStocks = this.serializeQualityStocks(updated);
     return {
       ...updated,
-      qualityStocks: this.serializeQualityStocks(updated),
+      qualityStocks,
       availableQuantity: Math.max(0, Number(updated?.physicalQuantity ?? 0) - Number(updated?.reservedQuantity ?? 0)),
-      availableByQuality: Object.fromEntries(this.serializeQualityStocks(updated).map(stock => [stock.qualityCode, stock.availableQuantity])),
+      availableByQuality: Object.fromEntries(qualityStocks.map(stock => [stock.qualityCode, stock.availableQuantity])),
     };
   }
 
