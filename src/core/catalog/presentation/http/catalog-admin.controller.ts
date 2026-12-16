@@ -51,7 +51,7 @@ export class CatalogAdminController implements OnModuleInit {
     // Normalize the complete parent chain, not only records whose stored level is > 2.
     // This also repairs legacy rows whose level says "2" while their parent is itself a child.
     const allCategories = await this.categories.find({})
-      .select('_id parentId level ancestorIds slug')
+      .select('_id parentId level ancestorIds slug qualityLevels')
       .lean().exec();
     const byId = new Map(allCategories.map((item: any) => [String(item._id), item]));
 
