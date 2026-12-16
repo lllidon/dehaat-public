@@ -66,10 +66,19 @@ export async function POST(request:NextRequest) {
   if(!['platform_logistics','seller_delivery','customer_pickup'].includes(deliveryMethod))return fail('روش تحویل معتبر نیست.');
 
   try{
-    const profileResponse=await fetch(coreBase+'/customer/auth/me',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
-    const profile:any=await readJson(profileResponse);
-    if(!profileResponse.ok||!profile?.customer?.id)return fail('نشست مشتری معتبر نیست؛ دوباره وارد حساب شوید.',401);
-    const customer=profile.customer;
+    const profileResponse=await fetch(coreBase+'/customer/profile',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
+    const customer:any=await readJson(profileResponse);
+    if(!profileResponse.ok||!customer?.id)return fail('نشست مشتری معتبر نیست؛ دوباره وارد حساب شوید.',401);
+    let deliveryAddress:any=null;
+    if(deliveryMethod!=='customer_pickup'){
+      const addressResponse=await fetch(coreBase+'/customer/addresses',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
+      const addressPayload:any=await readJson(addressResponse);
+      if(!addressResponse.ok)return fail('دریافت نشانی مشتری ناموفق بود؛ دوباره تلاش کنید.',503);
+      const addresses=Array.isArray(addressPayload)?addressPayload:[];
+      deliveryAddress=addresses.find((address:any)=>address.isDefault===true)||addresses[0]||null;
+      if(!deliveryAddress)return fail('برای ارسال سفارش، ابتدا یک نشانی معتبر در حساب کاربری ثبت و پیش‌فرض کنید.',409);
+      if(!deliveryAddress.location?.coordinates||!deliveryAddress.provinceCode)return fail('نشانی پیش‌فرض باید دارای موقعیت نقشه و استان معتبر باشد؛ ابتدا آن را اصلاح کنید.',409);
+    }
 
     const uniqueProductIds=[...new Set(items.map(item=>String(item?.productId||'')))];
     if(uniqueProductIds.some(id=>!/^[a-f\d]{24}$/i.test(id)))return fail('شناسه یکی از محصولات سبد معتبر نیست.');
@@ -142,13 +151,22 @@ export async function POST(request:NextRequest) {
         idempotencyKey:'dehaat-b2c:checkout:'+checkoutGroupId+':'+sellerKey,
         sourceOrderId:checkoutGroupId+':'+sellerKey,checkoutGroupId,
         buyerType:'customer',buyerId:String(customer.id),
-        buyerSnapshot:{id:String(customer.id),name:[customer.firstName,customer.lastName].filter(Boolean).join(' '),firstName:customer.firstName,lastName:customer.lastName,mobile:customer.mobile,email:customer.email??null},
+        buyerSnapshot:{id:String(customer.id),name:[customer.firstName,customer.lastName].filter(Boolean).join(' '),firstName:customer.firstName,lastName:customer.lastName,mobile:customer.mobile,email:customer.email??null,provinceCode:deliveryAddress?.provinceCode,cityCode:deliveryAddress?.cityCode},
         sellerOrganizationId,sellerTenantId,
         sellerSnapshot:{id:String(seller.sellerId),name:String(seller.sellerName||''),code:String(seller.sellerCode||''),type:seller.sellerType},
         paymentMethod:'wallet',paymentTerms:'prepaid',
         fulfillmentMode:deliveryMethod==='customer_pickup'?'pickup':'delivery',
         shippingMethod:deliveryMethod,
-        deliverySnapshot:{method:deliveryMethod,confirmed:false},
+        deliverySnapshot:deliveryAddress?{
+          method:deliveryMethod,confirmed:true,addressId:deliveryAddress.id||deliveryAddress._id,
+          title:deliveryAddress.title,recipientName:deliveryAddress.recipientName,recipientMobile:deliveryAddress.recipientMobile,
+          provinceCode:deliveryAddress.provinceCode,province:deliveryAddress.province,county:deliveryAddress.county,
+          cityCode:deliveryAddress.cityCode,city:deliveryAddress.city,village:deliveryAddress.village,
+          district:deliveryAddress.district,street:deliveryAddress.street,alley:deliveryAddress.alley,
+          plaque:deliveryAddress.plaque,unit:deliveryAddress.unit,postalCode:deliveryAddress.postalCode,
+          fullAddress:deliveryAddress.fullAddress,location:deliveryAddress.location,
+          deliveryInstructions:deliveryAddress.deliveryInstructions,shippingCostPending:true,
+        }:{method:'customer_pickup',confirmed:true,shippingCostPending:false},
         currencyCode:'IRR',shippingMinor:0,items:group.items,note,
       };
     });
