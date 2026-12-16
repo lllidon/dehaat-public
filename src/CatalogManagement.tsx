@@ -102,6 +102,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
   const [brandDraft,BrandDraft]=useState<any>(initialBrand);
   const [unitDraft,UnitDraft]=useState<any>(initialUnit);
   const [productDraft,ProductDraft]=useState<any>(initialProduct);
+  const [skuPreview,SkuPreview]=useState('');
   const [physical,PhysicalState]=useState<Physical>(emptyPhysical);
   const [definitions,Definitions]=useState<AttributeDef[]>([]);
   const [attributeValues,AttributeValues]=useState<Record<string,string>>({});
@@ -263,6 +264,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
 
   const openProduct=async(mode:'create'|'edit',item?:Product)=>{
     Editor({type:'product',mode,item});
+    SkuPreview(item?.sku||'');
     ProductDraft(item?{
       ...initialProduct,name:item.name,title:item.title||'',slug:item.slug,sku:item.sku,barcode:item.barcode||'',
       categoryId:item.categoryId,brandId:item.brandId||'',baseUnitCode:item.baseUnitCode,
@@ -383,7 +385,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
     };
     const body:any={
       name:productDraft.name.trim(),title:productDraft.title||undefined,slug:(productDraft.slug||safeSlug(productDraft.name)).trim(),
-      sku:productDraft.sku.trim().toUpperCase(),barcode:productDraft.barcode||undefined,categoryId:productDraft.categoryId,
+      ...(editor.mode==='edit'?{sku:productDraft.sku.trim().toUpperCase()}:{}),barcode:productDraft.barcode||undefined,categoryId:productDraft.categoryId,
       brandId:productDraft.brandId||undefined,baseUnitCode:productDraft.baseUnitCode,
       alternativeUnitCodes:productDraft.alternativeUnitCodes||[],shortDescription:productDraft.shortDescription||undefined,
       description:productDraft.description||undefined,imageUrl:productDraft.imageUrl||undefined,imageAlt:productDraft.imageAlt||undefined,
@@ -391,8 +393,8 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       originCountryCode:productDraft.originCountryCode||undefined,attributes,physical:physicalBody
     };
     try{
-      await api('/panel/catalog/products'+(editor.mode==='edit'?'/'+idOf(editor.item):''),session.accessToken,{method:editor.mode==='edit'?'PATCH':'POST',body:JSON.stringify(body)});
-      Editor(null);Notice(tx('اطلاعات محصول ذخیره شد.','Product saved.'));Reload(x=>x+1);
+      const saved=await api('/panel/catalog/products'+(editor.mode==='edit'?'/'+idOf(editor.item):''),session.accessToken,{method:editor.mode==='edit'?'PATCH':'POST',body:JSON.stringify(body)});
+      Editor(null);Notice(editor.mode==='create'&&saved?.sku?tx('محصول با شناسه '+saved.sku+' ثبت شد.','Product saved with SKU '+saved.sku+'.'):tx('اطلاعات محصول ذخیره شد.','Product saved.'));Reload(x=>x+1);
     }catch(e){ErrorText(e instanceof Error?e.message:tx('ذخیره محصول انجام نشد.','Could not save product.'));}
     finally{Saving(false);}
   };
@@ -580,9 +582,9 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       {editor.type==='product'&&<div className="catalog-product-form">
         <div className="iam-form-grid">
           <label className="required">{tx('نام محصول','Product name')}<input required maxLength={160} value={productDraft.name} onChange={e=>ProductDraft((d:any)=>({...d,name:e.target.value,slug:d.slug||safeSlug(e.target.value)}))}/></label>
-          <label className="required">{tx('SKU / کد کالا','SKU')}<input required maxLength={64} pattern="[A-Za-z0-9][A-Za-z0-9._-]*" disabled={editor.mode==='edit'} value={productDraft.sku} onChange={e=>ProductDraft((d:any)=>({...d,sku:e.target.value.toUpperCase()}))}/></label>
+          <label>{tx('شناسه محصول (خودکار)','SKU / Product code')}<input maxLength={64} value={editor.mode==='edit'?productDraft.sku:(skuPreview||tx('پس از انتخاب دسته‌بندی تولید می‌شود','Generated after selecting a category'))} readOnly disabled/><small>{tx('شناسه بر اساس کد دسته‌بندی و شمارنده بعدی ساخته می‌شود؛ هنگام ثبت نهایی سرور آن را تخصیص می‌دهد.','Generated from the category code and next counter; the server assigns the final value on save.')}</small></label>
           <label className="required">{tx('Slug','URL slug')}<input required maxLength={180} value={productDraft.slug} onChange={e=>ProductDraft((d:any)=>({...d,slug:e.target.value}))}/></label>
-          <label className="required">{tx('دسته‌بندی','Category')}<select required disabled={editor.mode==='edit'} value={productDraft.categoryId} onChange={async e=>{const categoryId=e.target.value;ProductDraft((d:any)=>({...d,categoryId,brandId:'',baseUnitCode:'',alternativeUnitCodes:[]}));AttributeValues({});await fetchDefinitions(categoryId);}}><option value="">{tx('انتخاب دسته‌بندی','Select category')}</option>{categoryOptions.map(c=><option key={idOf(c)} value={idOf(c)}>{'　'.repeat(c.level-1)+c.name}</option>)}</select></label>
+          <label className="required">{tx('دسته‌بندی','Category')}<select required disabled={editor.mode==='edit'} value={productDraft.categoryId} onChange={async e=>{const categoryId=e.target.value;ProductDraft((d:any)=>({...d,categoryId,brandId:'',baseUnitCode:'',alternativeUnitCodes:[]}));AttributeValues({});SkuPreview('');if(categoryId){try{const preview=await api('/panel/catalog/products/sku-preview?categoryId='+encodeURIComponent(categoryId),session.accessToken);SkuPreview(String(preview?.sku||''));}catch(err){SkuPreview('');ErrorText(err instanceof Error?err.message:tx('پیش‌نمایش شناسه محصول دریافت نشد.','Could not preview product SKU.'));}}await fetchDefinitions(categoryId);}}><option value="">{tx('انتخاب دسته‌بندی','Select category')}</option>{categoryOptions.map(c=><option key={idOf(c)} value={idOf(c)}>{'　'.repeat(c.level-1)+c.name}</option>)}</select></label>
           <label>{tx('برند','Brand')}<select value={productDraft.brandId} onChange={e=>ProductDraft((d:any)=>({...d,brandId:e.target.value}))}><option value="">{tx('بدون برند','No brand')}</option>{brands.map(b=><option key={idOf(b)} value={idOf(b)}>{b.name}</option>)}</select></label>
           <label className="required">{tx('واحد پایه فروش','Base measurement unit')}<select required value={productDraft.baseUnitCode} onChange={e=>ProductDraft((d:any)=>({...d,baseUnitCode:e.target.value,alternativeUnitCodes:[]}))}><option value="">{tx('انتخاب واحد پایه','Select base unit')}</option>{baseUnits.map(u=><option key={u.code} value={u.code}>{u.nameFa} ({u.symbol}) · {unitDimensions[u.dimension]}</option>)}</select></label>
           <label>{tx('بارکد','Barcode')}<input maxLength={64} value={productDraft.barcode} onChange={e=>ProductDraft((d:any)=>({...d,barcode:e.target.value.toUpperCase()}))}/></label>
