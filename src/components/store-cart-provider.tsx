@@ -14,6 +14,9 @@ export type StoreCartSellerSelection = {
   offerId: string;
   sellerName: string;
   sellerCode?: string;
+  secondaryUnitCode?: string;
+  secondaryToBaseNumerator?: number;
+  secondaryToBaseDenominator?: number;
 };
 
 function cartItemKey(productId: string, unitCode: string, qualityCode: string, seller?: Partial<StoreCartSellerSelection>) {
@@ -45,7 +48,7 @@ export type StoreCartItem = {
   unitCode: string;
   unitName: string;
   baseUnitCode: string;
-  unitOptions: Array<{ code: string; name: string }>;
+  unitOptions: Array<{ code: string; name: string; factorToBase?: number }>;
   quantity: number;
   isAvailable?: boolean;
 };
@@ -79,7 +82,7 @@ type CartApiItem = {
   categoryName?: string;
   unitCode: string;
   unitName?: string;
-  unitOptions?: Array<{ code: string; name?: string }>;
+  unitOptions?: Array<{ code: string; name?: string; factorToBase?: number }>;
   quantity: number;
   isAvailable?: boolean;
 };
@@ -98,7 +101,7 @@ type StoreCartContextValue = StoreCartState & {
   count: number;
   addItem: (product: CatalogProduct, unitCode?: string, quantity?: number, qualityCode?: string, seller?: StoreCartSellerSelection) => void;
   setQuantity: (itemId: string, quantity: number) => void;
-  setUnit: (itemId: string, unitCode: string) => void;
+  setUnit: (itemId: string, unitCode: string, currentFactorToBase?: number, nextFactorToBase?: number) => void;
   setQuality: (itemId: string, qualityCode: string) => void;
   removeItem: (itemId: string) => void;
   clearCart: () => void;
@@ -128,6 +131,16 @@ export function unitConversionFactor(unitCode: string, baseUnitCode: string): nu
   const volumeToMl: Record<string, number> = { ml: 1, l: 1000 };
   if (volumeToMl[unit] && volumeToMl[base]) return volumeToMl[unit] / volumeToMl[base];
   return null;
+}
+
+function itemUnitConversionFactor(item: StoreCartItem, unitCode: string): number | null {
+  const storedFactor = Number(item.unitOptions.find(option => option.code === unitCode)?.factorToBase);
+  if (Number.isFinite(storedFactor) && storedFactor > 0) return storedFactor;
+  return unitConversionFactor(unitCode, item.baseUnitCode);
+}
+
+function validUnitFactor(value: number | undefined): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1000000;
 }
 
 function productQualityOptions(_product: CatalogProduct) {
@@ -390,8 +403,23 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     requestedQualityCode?: string,
     seller?: StoreCartSellerSelection,
   ) => {
-    const unitCodes = [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes || [])].filter(Boolean))];
-    const unitOptions = unitCodes.map(code => ({ code, name: catalogUnitName(code) }));
+    const secondaryUnitCode = String(seller?.secondaryUnitCode ?? '').trim();
+    const secondaryNumerator = Number(seller?.secondaryToBaseNumerator);
+    const secondaryDenominator = Number(seller?.secondaryToBaseDenominator);
+    const secondaryFactor = validUnitFactor(secondaryNumerator / secondaryDenominator)
+      && Number.isSafeInteger(secondaryNumerator) && Number.isSafeInteger(secondaryDenominator)
+      ? secondaryNumerator / secondaryDenominator
+      : null;
+    const unitCodes = [...new Set([
+      product.baseUnitCode,
+      ...(product.alternativeUnitCodes || []),
+      ...(secondaryUnitCode && secondaryFactor !== null ? [secondaryUnitCode] : []),
+    ].filter(Boolean))];
+    const unitOptions = unitCodes.map(code => ({
+      code,
+      name: code === secondaryUnitCode ? secondaryUnitCode : catalogUnitName(code),
+      ...(code === secondaryUnitCode && secondaryFactor !== null ? { factorToBase: secondaryFactor } : {}),
+    }));
     const unitCode = unitCodes.includes(requestedUnitCode || '') ? requestedUnitCode as string : product.baseUnitCode;
     const qualityOptions = productQualityOptions(product);
     const selectedQuality = qualityOptions.find(option => option.code === requestedQualityCode) || qualityOptions[0] || unclassifiedQuality;
@@ -433,14 +461,23 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     });
   }, [commit]);
 
-  const setUnit = useCallback((itemId: string, unitCode: string) => {
+  const setUnit = useCallback((
+    itemId: string,
+    unitCode: string,
+    currentFactorOverride?: number,
+    nextFactorOverride?: number,
+  ) => {
     const current = cartRef.current;
     const item = current.items.find(line => line.id === itemId);
     const option = item?.unitOptions.find(unit => unit.code === unitCode);
     if (!item || !option) return;
     const baseUnitCode = item.baseUnitCode || item.unitOptions[0]?.code || item.unitCode;
-    const currentFactor = unitConversionFactor(item.unitCode, baseUnitCode);
-    const nextFactor = unitConversionFactor(unitCode, baseUnitCode);
+    const currentFactor = validUnitFactor(currentFactorOverride)
+      ? currentFactorOverride
+      : itemUnitConversionFactor(item, item.unitCode);
+    const nextFactor = validUnitFactor(nextFactorOverride)
+      ? nextFactorOverride
+      : itemUnitConversionFactor(item, unitCode);
     if (currentFactor === null || nextFactor === null) return;
     const baseQuantity = item.quantity * currentFactor;
     const rawNextQuantity = baseQuantity / nextFactor;
@@ -449,12 +486,15 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
       Math.abs(nextQuantity * nextFactor - baseQuantity) > Math.max(0.000001, Math.abs(baseQuantity) * 0.000000001)) return;
     const nextId = cartItemKey(item.productId, unitCode, item.qualityCode, item);
     const duplicate = current.items.find(line => line.id === nextId && line.id !== itemId);
+    const unitOptions = item.unitOptions.map(unit => unit.code === unitCode
+      ? { ...unit, factorToBase: nextFactor }
+      : unit);
     const nextItems = duplicate
       ? current.items.filter(line => line.id !== itemId).map(line => line.id === nextId
           ? { ...line, quantity: Math.min(9999, Math.round((line.quantity + nextQuantity) * 1000) / 1000) }
           : line)
       : current.items.map(line => line.id === itemId
-          ? { ...line, id: nextId, unitCode, unitName: option.name, baseUnitCode, quantity: nextQuantity }
+          ? { ...line, id: nextId, unitCode, unitName: option.name, baseUnitCode, unitOptions, quantity: nextQuantity }
           : line);
     commit({ ...current, items: nextItems });
   }, [commit]);
