@@ -178,7 +178,7 @@ export class WalletCardTransferRequestRecord {
  @Prop({required:true,uppercase:true}) currencyCode!:string;
  @Prop({required:true,min:1,max:Number.MAX_SAFE_INTEGER}) amountMinor!:number;
  @Prop({required:true,trim:true,unique:true,maxlength:160}) requestKey!:string;
- @Prop({required:true,trim:true,unique:true,maxlength:160}) requestFingerprint!:string;
+ @Prop({required:true,trim:true,maxlength:160}) requestFingerprint!:string;
  @Prop({required:true,trim:true,uppercase:true,maxlength:100}) bankName!:string;
  @Prop({required:true,trim:true,match:/^\\d{4}$/,maxlength:4}) senderCardLast4!:string;
  @Prop({required:true,trim:true,maxlength:120}) referenceNumber!:string;
@@ -205,7 +205,7 @@ export class WalletGatewayPaymentRecord {
  @Prop({required:true,uppercase:true}) currencyCode!:string;
  @Prop({required:true,min:1,max:Number.MAX_SAFE_INTEGER}) amountMinor!:number;
  @Prop({required:true,trim:true,unique:true,maxlength:160}) requestKey!:string;
- @Prop({required:true,trim:true,unique:true,maxlength:160}) requestFingerprint!:string;
+ @Prop({required:true,trim:true,maxlength:160}) requestFingerprint!:string;
  @Prop({required:true,trim:true,lowercase:true,default:'zarinpal'}) provider!:string;
  @Prop({trim:true,unique:true,sparse:true,maxlength:80}) authority?:string;
  @Prop({trim:true,maxlength:500}) redirectUrl?:string;
