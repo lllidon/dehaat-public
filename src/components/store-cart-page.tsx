@@ -106,6 +106,7 @@ function CartLine({
   removeItem: (id: string) => void;
 }) {
   const step = quantityStep(item.unitCode);
+  const unitConversionSupported = unitConversionFactor(item.unitCode, item.baseUnitCode) !== null;
   const [quantityDraft, setQuantityDraft] = useState(String(item.quantity));
   useEffect(() => setQuantityDraft(String(item.quantity)), [item.quantity]);
   const priceMessage: Record<CartLinePricing['status'], string> = {
@@ -142,14 +143,14 @@ function CartLine({
         <div className="dehaat-cart-item-controls">
           <label className="dehaat-cart-unit">
             <span>واحد خرید</span>
-            <select value={item.unitCode} onChange={event => setUnit(item.id, event.target.value)}>
+            <select value={item.unitCode} disabled={!unitConversionSupported} onChange={event => setUnit(item.id, event.target.value)}>
               {item.unitOptions.map(unit => (
                 <option value={unit.code} key={unit.code} disabled={unitConversionFactor(unit.code, item.baseUnitCode) === null}>
                   {unit.name}
                 </option>
               ))}
             </select>
-            <small>با تغییر واحد، مقدار معادل حفظ می‌شود.</small>
+            <small>{unitConversionSupported ? 'با تغییر واحد، مقدار معادل حفظ می‌شود.' : 'برای این واحد ضریب تبدیل تعریف نشده است.'}</small>
           </label>
 
           <label className="dehaat-cart-unit">
