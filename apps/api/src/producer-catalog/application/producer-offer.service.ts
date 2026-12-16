@@ -75,6 +75,40 @@ export class ProducerOfferService {
     return { allowedCodes, categories };
   }
 
+  private resolveProductQuality(product: any, requestedCode?: string) {
+    const options = (product?.qualityOptions ?? [])
+      .filter((option: any) => option.isActive !== false)
+      .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
+    if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
+    const code = String(requestedCode ?? (options.length === 1 ? options[0].code : '')).trim().toUpperCase();
+    if (!code) throw new BadRequestException('برای این محصول باید کیفیت را انتخاب کنید.');
+    const option = options.find((item: any) => String(item.code).toUpperCase() === code);
+    if (!option) throw new BadRequestException('کیفیت انتخاب‌شده برای این محصول معتبر یا فعال نیست.');
+    return { code, label: String(option.label) };
+  }
+
+  private normalizeQualityStocks(offer: any) {
+    const rows = Array.isArray(offer?.qualityStocks) ? offer.qualityStocks : [];
+    if (rows.length) return rows.map((item: any) => ({
+      qualityCode: String(item.qualityCode ?? '0').toUpperCase(),
+      qualityLabel: String(item.qualityLabel ?? (String(item.qualityCode ?? '0') === '0' ? 'طبقه‌بندی‌نشده' : item.qualityCode)),
+      physicalQuantity: Math.max(0, Number(item.physicalQuantity ?? 0)),
+      reservedQuantity: Math.max(0, Number(item.reservedQuantity ?? 0)),
+    }));
+    const physicalQuantity = Math.max(0, Number(offer?.physicalQuantity ?? 0));
+    const reservedQuantity = Math.max(0, Number(offer?.reservedQuantity ?? 0));
+    return physicalQuantity > 0 || reservedQuantity > 0
+      ? [{ qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده', physicalQuantity, reservedQuantity }]
+      : [];
+  }
+
+  private serializeQualityStocks(offer: any) {
+    return this.normalizeQualityStocks(offer).map(item => ({
+      ...item,
+      availableQuantity: Math.max(0, item.physicalQuantity - item.reservedQuantity),
+    }));
+  }
+
   async getCatalog(subjectId: string, organizationId: string) {
     const authorization = await this.assertProducer(subjectId, organizationId);
     const { allowedCodes, categories } = await this.getScopedCategories(authorization.productCategoryCodes);
@@ -93,10 +127,16 @@ export class ProducerOfferService {
         parentId: item.parentId ? String(item.parentId) : null,
         ancestorIds: Array.isArray(item.ancestorIds) ? item.ancestorIds.map((id: unknown) => String(id)) : [],
         approved: allowedCodes.has(String(item.code ?? '').toUpperCase()),
+        qualityLevels: Number(item.level) === 1 ? (item.qualityLevels ?? []) : [],
       })),
       products: products.map(item => {
         const categoryId = String(item.categoryId?._id ?? item.categoryId ?? '');
         const category = categories.find(candidate => String(candidate._id) === categoryId);
+        const rootCategoryId = Number(category?.level) === 1 ? categoryId : String(category?.parentId ?? category?.ancestorIds?.[0] ?? '');
+        const rootCategory = categories.find(candidate => String(candidate._id) === rootCategoryId);
+        const qualityOptions = (rootCategory?.qualityLevels ?? [])
+          .filter((option: any) => option.isActive !== false)
+          .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
         return {
           id: String(item._id),
           sku: String(item.sku ?? ''),
@@ -107,6 +147,7 @@ export class ProducerOfferService {
           categoryId,
           categoryCode: String(item.categoryId?.code ?? category?.code ?? ''),
           categoryName: String(item.categoryId?.name ?? category?.name ?? ''),
+          qualityOptions,
         };
       }),
     };
@@ -124,7 +165,9 @@ export class ProducerOfferService {
     }).select('-reservations -stockOperations').sort({ updatedAt: -1, productName: 1 }).lean().exec();
     return records.map(item => ({
       ...item,
+      qualityStocks: this.serializeQualityStocks(item),
       availableQuantity: Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)),
+      availableByQuality: Object.fromEntries(this.serializeQualityStocks(item).map(stock => [stock.qualityCode, stock.availableQuantity])),
     }));
   }
 
@@ -136,12 +179,19 @@ export class ProducerOfferService {
     quantity: number;
     deltaPhysical: number;
     deltaReserved: number;
+    qualityCode?: string;
+    qualityLabel?: string;
     idempotencyKey: string;
     reason: string;
     orderCode?: string;
     lineNo?: number;
     reservation?: StockReservationAction;
   }) {
+    const qualityCode = String(input.qualityCode ?? '0').trim().toUpperCase();
+    const qualityLabel = String(input.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode)).trim();
+    if (!/^[A-Z0-9]$/.test(qualityCode) || !qualityLabel || qualityLabel.length > 40) {
+      throw new BadRequestException('کد یا عنوان کیفیت برای گردش موجودی معتبر نیست.');
+    }
     const requestFingerprint = fingerprint({
       subjectId: input.subjectId,
       organizationId: input.organizationId,
@@ -150,6 +200,8 @@ export class ProducerOfferService {
       quantity: input.quantity,
       deltaPhysical: input.deltaPhysical,
       deltaReserved: input.deltaReserved,
+      qualityCode,
+      qualityLabel,
       reason: input.reason,
       orderCode: input.orderCode ?? null,
       lineNo: input.lineNo ?? null,
@@ -174,6 +226,9 @@ export class ProducerOfferService {
     if (input.reservation?.kind === 'complete' && !pendingStockOperation) {
       const currentReservation = (offer.reservations ?? []).find(item => item.idempotencyKey === input.reservation!.idempotencyKey);
       if (!currentReservation || currentReservation.status !== 'reserved') return null;
+      if (String(currentReservation.qualityCode ?? '0') !== qualityCode) {
+        throw new ConflictException('کیفیت رزرو با کیفیت عملیات تکمیل سفارش یکسان نیست.');
+      }
     }
 
     if (!movement) {
@@ -185,12 +240,18 @@ export class ProducerOfferService {
           coreProductId: offer.coreProductId,
           productName: offer.productName,
           unitCode: offer.unitCode,
+          qualityCode,
+          qualityLabel,
           movementType: input.movementType,
           quantity: input.quantity,
           physicalBefore: 0,
           physicalAfter: 0,
           reservedBefore: 0,
           reservedAfter: 0,
+          qualityPhysicalBefore: 0,
+          qualityPhysicalAfter: 0,
+          qualityReservedBefore: 0,
+          qualityReservedAfter: 0,
           status: 'pending',
           idempotencyKey: input.idempotencyKey,
           requestFingerprint,
@@ -211,64 +272,96 @@ export class ProducerOfferService {
 
     let operation = (offer.stockOperations ?? []).find(item => item.idempotencyKey === input.idempotencyKey);
     if (!operation) {
-      const beforePhysical = Number(offer.physicalQuantity ?? 0);
-      const beforeReserved = Number(offer.reservedQuantity ?? 0);
+      const qualityStocks = this.normalizeQualityStocks(offer);
+      let qualityStock = qualityStocks.find(item => item.qualityCode === qualityCode);
+      if (!qualityStock) {
+        qualityStock = { qualityCode, qualityLabel, physicalQuantity: 0, reservedQuantity: 0 };
+        qualityStocks.push(qualityStock);
+      }
+      const qualityPhysicalBefore = Number(qualityStock.physicalQuantity ?? 0);
+      const qualityReservedBefore = Number(qualityStock.reservedQuantity ?? 0);
+      const beforePhysical = roundQuantity(qualityStocks.reduce((sum, item) => sum + Number(item.physicalQuantity ?? 0), 0));
+      const beforeReserved = roundQuantity(qualityStocks.reduce((sum, item) => sum + Number(item.reservedQuantity ?? 0), 0));
+      if (Math.abs(beforePhysical - Number(offer.physicalQuantity ?? 0)) > 0.000001 ||
+          Math.abs(beforeReserved - Number(offer.reservedQuantity ?? 0)) > 0.000001) {
+        throw new ConflictException('موجودی تجمیعی و موجودی تفکیک‌شده بر اساس کیفیت مغایرت دارد؛ ابتدا گزارش مغایرت را بررسی کنید.');
+      }
+
       if (input.reservation?.kind === 'add') {
         const duplicateReservation = (offer.reservations ?? []).find(item => item.idempotencyKey === input.reservation!.idempotencyKey);
         if (duplicateReservation) {
-          if (duplicateReservation.status !== 'reserved') {
-            throw new ConflictException('رزرو این ردیف سفارش قبلاً آزاد یا تحویل شده است.');
+          if (duplicateReservation.status !== 'reserved' || String(duplicateReservation.qualityCode ?? '0') !== qualityCode) {
+            throw new ConflictException('رزرو این ردیف سفارش قبلاً با وضعیت یا کیفیت دیگری ثبت شده است.');
           }
           const duplicateOperation = {
             physicalBefore: beforePhysical,
             physicalAfter: beforePhysical,
-            reservedBefore: roundQuantity(beforeReserved - input.quantity),
+            reservedBefore: beforeReserved,
             reservedAfter: beforeReserved,
+            qualityPhysicalBefore,
+            qualityPhysicalAfter: qualityPhysicalBefore,
+            qualityReservedBefore: roundQuantity(qualityReservedBefore - input.quantity),
+            qualityReservedAfter: qualityReservedBefore,
           };
           await this.movements.updateOne({ _id: movement?._id }, { $set: {
             ...duplicateOperation,
             coreProductId: offer.coreProductId,
             productName: offer.productName,
             unitCode: offer.unitCode,
+            qualityCode,
+            qualityLabel,
             status: 'completed',
           } }).exec();
           return this.movements.findOne({ idempotencyKey: input.idempotencyKey }).lean().exec();
         }
-        if (beforePhysical - beforeReserved + 0.0000001 < input.quantity) {
-          throw new ConflictException('موجودی آزاد محصول برای تأیید این سفارش کافی نیست.');
+        if (qualityPhysicalBefore - qualityReservedBefore + 0.0000001 < input.quantity) {
+          throw new ConflictException('موجودی آزاد این محصول در کیفیت انتخاب‌شده برای تأیید سفارش کافی نیست.');
         }
       }
-      const afterPhysical = roundQuantity(beforePhysical + input.deltaPhysical);
-      const afterReserved = roundQuantity(beforeReserved + input.deltaReserved);
-      if (afterPhysical < 0 || afterReserved < 0 || afterPhysical + 0.0000001 < afterReserved) {
-        throw new ConflictException('موجودی آزاد برای انجام این گردش کافی نیست یا موجودی فیزیکی از رزرو کمتر می‌شود.');
+      const qualityPhysicalAfter = roundQuantity(qualityPhysicalBefore + input.deltaPhysical);
+      const qualityReservedAfter = roundQuantity(qualityReservedBefore + input.deltaReserved);
+      if (qualityPhysicalAfter < 0 || qualityReservedAfter < 0 || qualityPhysicalAfter + 0.0000001 < qualityReservedAfter) {
+        throw new ConflictException('موجودی آزاد در کیفیت انتخاب‌شده کافی نیست یا موجودی فیزیکی از رزرو کمتر می‌شود.');
       }
       if (input.reservation?.kind === 'complete') {
-        const reservation = (offer.reservations ?? []).find(item => item.idempotencyKey === input.reservation!.idempotencyKey);
-        if (!reservation || reservation.status !== 'reserved') {
-          return null;
-        }
+        const reservation = (offer.reservations ?? []).find(item =>
+          item.idempotencyKey === input.reservation!.idempotencyKey &&
+          item.status === 'reserved' &&
+          String(item.qualityCode ?? '0') === qualityCode,
+        );
+        if (!reservation) return null;
       }
 
+      qualityStock.physicalQuantity = qualityPhysicalAfter;
+      qualityStock.reservedQuantity = qualityReservedAfter;
+      qualityStock.qualityLabel = qualityLabel;
+      const afterPhysical = roundQuantity(qualityStocks.reduce((sum, item) => sum + Number(item.physicalQuantity ?? 0), 0));
+      const afterReserved = roundQuantity(qualityStocks.reduce((sum, item) => sum + Number(item.reservedQuantity ?? 0), 0));
       const operationSnapshot = {
         idempotencyKey: input.idempotencyKey,
         movementType: input.movementType,
+        qualityCode,
+        qualityLabel,
         quantity: input.quantity,
         physicalBefore: beforePhysical,
         physicalAfter: afterPhysical,
         reservedBefore: beforeReserved,
         reservedAfter: afterReserved,
+        qualityPhysicalBefore,
+        qualityPhysicalAfter,
+        qualityReservedBefore,
+        qualityReservedAfter,
       };
       const filter: Record<string, any> = {
         _id: input.offerId,
         subjectId: input.subjectId,
         organizationId: input.organizationId,
-        physicalQuantity: beforePhysical,
-        reservedQuantity: beforeReserved,
+        physicalQuantity: Number(offer.physicalQuantity ?? 0),
+        reservedQuantity: Number(offer.reservedQuantity ?? 0),
         'stockOperations.idempotencyKey': { $ne: input.idempotencyKey },
       };
       const update: Record<string, any> = {
-        $inc: { physicalQuantity: input.deltaPhysical, reservedQuantity: input.deltaReserved },
+        $set: { physicalQuantity: afterPhysical, reservedQuantity: afterReserved, qualityStocks },
         $push: { stockOperations: operationSnapshot },
       };
       const arrayFilters: Record<string, any>[] = [];
@@ -278,6 +371,8 @@ export class ProducerOfferService {
           idempotencyKey: input.reservation.idempotencyKey,
           orderCode: input.reservation.orderCode,
           lineNo: input.reservation.lineNo,
+          qualityCode,
+          qualityLabel,
           quantity: input.quantity,
           status: 'reserved',
           reservedAt: new Date(),
@@ -285,10 +380,11 @@ export class ProducerOfferService {
         };
       } else if (input.reservation?.kind === 'complete') {
         filter.reservations = {
-          $elemMatch: { idempotencyKey: input.reservation.idempotencyKey, status: 'reserved' },
+          $elemMatch: { idempotencyKey: input.reservation.idempotencyKey, status: 'reserved', qualityCode },
         };
-        update.$set = { 'reservations.$[reservation].status': input.reservation.status, 'reservations.$[reservation].completedAt': new Date() };
-        arrayFilters.push({ 'reservation.idempotencyKey': input.reservation.idempotencyKey, 'reservation.status': 'reserved' });
+        update.$set['reservations.$[reservation].status'] = input.reservation.status;
+        update.$set['reservations.$[reservation].completedAt'] = new Date();
+        arrayFilters.push({ 'reservation.idempotencyKey': input.reservation.idempotencyKey, 'reservation.status': 'reserved', 'reservation.qualityCode': qualityCode });
       }
 
       const updated = await this.offers.findOneAndUpdate(filter, update, {
@@ -308,10 +404,16 @@ export class ProducerOfferService {
         coreProductId: offer.coreProductId,
         productName: offer.productName,
         unitCode: offer.unitCode,
+        qualityCode,
+        qualityLabel,
         physicalBefore: operation.physicalBefore,
         physicalAfter: operation.physicalAfter,
         reservedBefore: operation.reservedBefore,
         reservedAfter: operation.reservedAfter,
+        qualityPhysicalBefore: operation.qualityPhysicalBefore,
+        qualityPhysicalAfter: operation.qualityPhysicalAfter,
+        qualityReservedBefore: operation.qualityReservedBefore,
+        qualityReservedAfter: operation.qualityReservedAfter,
         status: 'completed',
         errorMessage: undefined,
       } },
