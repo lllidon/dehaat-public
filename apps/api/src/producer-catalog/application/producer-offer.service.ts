@@ -729,14 +729,33 @@ export class ProducerOfferService {
         organizationId: input.organizationId,
         categoryCode: { $in: categoryCodes },
         isActive: true,
-      }).select('_id priceAmount productName').sort({ productName: 1 }).lean().exec();
-      const changes = offers.map(offer => {
+      }).sort({ productName: 1 }).lean().exec();
+      const changes = offers.flatMap(offer => {
+        const qualityStocks = this.normalizeQualityStocks(offer);
+        const qualityPrices = qualityStocks
+          .filter(stock => Number.isSafeInteger(Number(stock.priceAmount)) && Number(stock.priceAmount) > 0)
+          .map(stock => {
+            const beforePrice = Number(stock.priceAmount);
+            const afterPrice = Math.ceil((beforePrice * input.factorBps) / 10000);
+            if (!Number.isSafeInteger(afterPrice) || afterPrice < 1) {
+              throw new BadRequestException('ضریب انتخاب‌شده باعث ایجاد قیمت خارج از محدوده مجاز می‌شود.');
+            }
+            return { qualityCode: stock.qualityCode, beforePrice, afterPrice };
+          });
+        if (qualityPrices.length) {
+          return [{
+            offerId: String(offer._id),
+            productName: offer.productName,
+            qualityPrices,
+          }];
+        }
         const beforePrice = Number(offer.priceAmount);
+        if (!Number.isSafeInteger(beforePrice) || beforePrice < 1) return [];
         const afterPrice = Math.ceil((beforePrice * input.factorBps) / 10000);
         if (!Number.isSafeInteger(afterPrice) || afterPrice < 1) {
           throw new BadRequestException('ضریب انتخاب‌شده باعث ایجاد قیمت خارج از محدوده مجاز می‌شود.');
         }
-        return { offerId: String(offer._id), productName: offer.productName, beforePrice, afterPrice };
+        return [{ offerId: String(offer._id), productName: offer.productName, beforePrice, afterPrice }];
       });
       try {
         batch = await this.priceBatches.create({
@@ -761,17 +780,61 @@ export class ProducerOfferService {
     }
 
     for (const change of batch.changes as any[]) {
-      const result = await this.offers.updateOne(
-        {
+      const current = await this.offers.findOne({
+        _id: change.offerId,
+        subjectId,
+        organizationId: input.organizationId,
+      }).lean().exec();
+      if (!current) throw new ConflictException('یکی از عرضه‌های قیمت‌گذاری‌شده دیگر در دسترس نیست.');
+
+      if (Array.isArray(change.qualityPrices) && change.qualityPrices.length) {
+        const qualityStocks = this.normalizeQualityStocks(current);
+        for (const priceChange of change.qualityPrices) {
+          const stock = qualityStocks.find(item => item.qualityCode === String(priceChange.qualityCode));
+          if (!stock) throw new ConflictException('یکی از سطوح کیفیت پس از ایجاد پیش‌نمایش تغییر کرده است.');
+          const currentPrice = Number(stock.priceAmount);
+          if (currentPrice === Number(priceChange.afterPrice)) continue;
+          if (currentPrice !== Number(priceChange.beforePrice)) {
+            throw new ConflictException('قیمت یکی از کیفیت‌ها پس از ایجاد پیش‌نمایش تغییر کرده است؛ فهرست را تازه‌سازی و عملیات جدیدی ثبت کنید.');
+          }
+          stock.priceAmount = Number(priceChange.afterPrice);
+        }
+        const basePrice = qualityStocks.find(item => item.qualityCode === '1' && Number(item.priceAmount) > 0)?.priceAmount
+          ?? qualityStocks.find(item => Number(item.priceAmount) > 0)?.priceAmount
+          ?? Number(current.priceAmount);
+        const filter: Record<string, any> = {
           _id: change.offerId,
           subjectId,
           organizationId: input.organizationId,
-          priceAmount: { $in: [change.beforePrice, change.afterPrice] },
-        },
-        { $set: { priceAmount: change.afterPrice } },
-      ).exec();
-      if (!result.matchedCount) {
-        throw new ConflictException('قیمت یکی از محصولات پس از ایجاد پیش‌نمایش تغییر کرده است؛ فهرست را تازه‌سازی و عملیات جدیدی ثبت کنید.');
+        };
+        filter.revision = current.revision === undefined ? { $exists: false } : current.revision;
+        const updated = await this.offers.updateOne(
+          filter,
+          { $set: { qualityStocks, priceAmount: basePrice }, $inc: { revision: 1 } },
+        ).exec();
+        if (!updated.matchedCount) {
+          throw new ConflictException('قیمت یا موجودی یکی از محصولات هم‌زمان تغییر کرده است؛ عملیات قیمت‌گذاری را دوباره بررسی کنید.');
+        }
+      } else {
+        const currentPrice = Number(current.priceAmount);
+        if (currentPrice === Number(change.afterPrice)) continue;
+        if (currentPrice !== Number(change.beforePrice)) {
+          throw new ConflictException('قیمت یکی از محصولات پس از ایجاد پیش‌نمایش تغییر کرده است؛ فهرست را تازه‌سازی و عملیات جدیدی ثبت کنید.');
+        }
+        const filter: Record<string, any> = {
+          _id: change.offerId,
+          subjectId,
+          organizationId: input.organizationId,
+          priceAmount: currentPrice,
+        };
+        filter.revision = current.revision === undefined ? { $exists: false } : current.revision;
+        const updated = await this.offers.updateOne(
+          filter,
+          { $set: { priceAmount: Number(change.afterPrice) }, $inc: { revision: 1 } },
+        ).exec();
+        if (!updated.matchedCount) {
+          throw new ConflictException('قیمت یکی از محصولات هم‌زمان تغییر کرده است؛ فهرست را تازه‌سازی و عملیات جدیدی ثبت کنید.');
+        }
       }
     }
     await this.priceBatches.updateOne(
