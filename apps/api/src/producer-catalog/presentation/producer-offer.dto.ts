@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsIn, IsMongoId, IsNumber, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsMongoId, IsNumber, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 const idempotencyPattern = /^[A-Za-z0-9:_-]{12,160}$/;
 
@@ -10,29 +10,64 @@ export class ProducerOfferScopeDto {
   organizationId!: string;
 }
 
-export class SaveProducerOfferDto extends ProducerOfferScopeDto {
-  @ApiProperty({ description: 'Published Core product ObjectId from an approved producer category.', example: '665f1a2b3c4d5e6f708192a5' })
-  @IsMongoId()
-  coreProductId!: string;
+export class ProducerQualityOfferDto {
+  @ApiProperty({ enum: ['1', '2', '3', '4'], description: 'Fixed Dehaat quality level.' })
+  @IsString()
+  @IsIn(['1', '2', '3', '4'])
+  qualityCode!: string;
 
-  @ApiProperty({ description: 'Unit price in IRR.', minimum: 1, maximum: Number.MAX_SAFE_INTEGER, example: 1250000 })
+  @ApiProperty({ description: 'Price for this quality and base unit in IRR.', minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(Number.MAX_SAFE_INTEGER)
   priceAmount!: number;
 
-  @ApiProperty({ description: 'Initial physical stock quantity. Existing stock changes must use inventory movement endpoints.', minimum: 0, maximum: 1000000000000, example: 250 })
+  @ApiPropertyOptional({ description: 'Opening physical stock for a quality bucket that has not been created before.', minimum: 0, maximum: 1000000000000 })
+  @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 6 })
   @Min(0)
   @Max(1000000000000)
-  physicalQuantity!: number;
+  physicalQuantity?: number;
+}
 
-  @ApiProperty({ enum: ['1', '2', '3', '4'], description: 'Fixed Dehaat quality level: 1 excellent, 2 good, 3 medium, 4 juicing.' })
+export class SaveProducerOfferDto extends ProducerOfferScopeDto {
+  @ApiProperty({ description: 'Published Core product ObjectId from an approved producer category.', example: '665f1a2b3c4d5e6f708192a5' })
+  @IsMongoId()
+  coreProductId!: string;
+
+  @ApiPropertyOptional({ type: [ProducerQualityOfferDto], description: 'Independent price and optional opening stock for each fixed quality level.' })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(4)
+  @ValidateNested({ each: true })
+  @Type(() => ProducerQualityOfferDto)
+  qualityOffers?: ProducerQualityOfferDto[];
+
+  // Backward-compatible single-quality payload for older deployed panels.
+  @ApiPropertyOptional({ description: 'Legacy single-quality unit price in IRR.', minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  priceAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Legacy opening physical stock quantity.', minimum: 0, maximum: 1000000000000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(0)
+  @Max(1000000000000)
+  physicalQuantity?: number;
+
+  @ApiPropertyOptional({ example: '1', description: 'Legacy quality code; new payloads must use qualityOffers with one of the four fixed levels.' })
+  @IsOptional()
   @IsString()
-  @IsIn(['1', '2', '3', '4'])
-  qualityCode!: string;
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
 }
 
 export class ApplyProducerPriceMultiplierDto extends ProducerOfferScopeDto {
