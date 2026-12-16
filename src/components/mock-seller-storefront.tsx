@@ -105,17 +105,18 @@ export default function MockSellerStorefront({
             <span><strong>دهات</strong><small>بازار آنلاین</small></span>
           </Link>
           <div className={styles.headerStore}>
-            <span>فروشگاه اختصاصی</span>
+            <span>صفحه اختصاصی فروشنده</span>
             <strong>{name}</strong>
           </div>
           <nav className={styles.headerNav} aria-label="بخش‌های فروشگاه">
-            <a href="#products">محصولات</a>
-            <a href="#about">درباره مجموعه</a>
-            <a href="#reviews">نظرات مشتریان</a>
-            <a href="#location">موقعیت</a>
+            <a href="#products">فهرست محصولات</a>
+            <a href="#about">معرفی مجموعه</a>
+            <a href="#sales-heading">عملکرد و آمار</a>
+            <a href="#reviews">دیدگاه خریداران</a>
+            <a href="#location">تماس و نشانی</a>
           </nav>
           <div className={styles.headerActions}>
-            <span className={styles.demoBadge}>نسخه نمایشی</span>
+            <span className={styles.demoBadge}>اطلاعات نمونه</span>
             <Link href="/products" className={styles.marketLink}>بازار دهات <ArrowLeft size={15}/></Link>
           </div>
         </div>
@@ -151,13 +152,13 @@ export default function MockSellerStorefront({
           </div>
         </section>
 
-        <div className={styles.demoNotice}><Info size={17}/><span>این صفحه یک ماکاپ فرانت‌اند است؛ محصولات، قیمت‌ها، آمار فروش، امتیازها و نظرات کاملاً نمونه هستند و از هیچ API یا پایگاه داده‌ای دریافت نمی‌شوند.</span></div>
+        <div className={styles.demoNotice}><Info size={17}/><span>این صفحه یک ماکاپ فرانت‌اند است؛ محصولات، قیمت‌ها، آمار، امتیازها و نظرات این صفحه صرفاً داده‌های آزمایشی هستند و از هیچ API یا پایگاه داده‌ای دریافت نمی‌شوند.</span></div>
 
         <div className={styles.storeLayout}>
           <div className={styles.mainColumn}>
             <section className={styles.sectionCard} id="products">
               <div className={styles.sectionHeading}>
-                <div><span className={styles.eyebrow}>ویترین فروشگاه</span><h2>محصولات قابل عرضه</h2><p>محصولات نمونه را بر اساس گروه کالایی جستجو و فیلتر کنید.</p></div>
+                <div><span className={styles.eyebrow}>ویترین فروشگاه</span><h2>محصولات و قیمت‌های عرضه</h2><p>محصولات را بر اساس گروه کالایی جستجو و بررسی کنید.</p></div>
                 <span className={styles.productCount}>{formatNumber(products.length)} محصول نمونه</span>
               </div>
               <div className={styles.productToolbar}>
