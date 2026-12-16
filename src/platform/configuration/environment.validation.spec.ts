@@ -34,6 +34,14 @@ describe('validateEnvironment', () => {
     })).toMatchObject({ PUBLIC_MEDIA_BASE_URL: 'https://api.dehaat.example' });
   });
 
+  it('rejects a loopback media origin in production', () => {
+    expect(() => validateEnvironment({
+      ...validEnvironment,
+      NODE_ENV: 'production',
+      PUBLIC_MEDIA_BASE_URL: 'http://localhost:6030',
+    })).toThrow('externally reachable host');
+  });
+
   it('rejects a media base URL containing an API path', () => {
     expect(() => validateEnvironment({
       ...validEnvironment,
