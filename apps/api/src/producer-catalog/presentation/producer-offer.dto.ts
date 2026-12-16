@@ -70,9 +70,9 @@ export class CreateProducerStockMovementDto extends ProducerOfferScopeDto {
   @MaxLength(1000)
   reason!: string;
 
-  @ApiProperty({ enum: ['0', '1', '2', '3', '4'], description: 'Fixed Dehaat quality code. 0 is accepted only for legacy unclassified stock adjustments.' })
+  @ApiProperty({ example: '1', description: 'One of the four fixed quality codes for new stock; legacy codes are accepted only to adjust existing stock out.' })
   @IsString()
-  @IsIn(['0', '1', '2', '3', '4'])
+  @Matches(/^[A-Z0-9]$/i)
   qualityCode!: string;
 
   @ApiProperty({ example: 'producer:stock:receipt:20261215-001' })
