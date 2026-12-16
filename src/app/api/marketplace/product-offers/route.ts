@@ -150,7 +150,7 @@ function groupProducerOffers(offers: MarketplaceOffer[]): MarketplaceOffer[] {
       reservedQuantity,
       availableQuantity,
       availableByQuality: Object.fromEntries(
-        qualityStocks.map(stock => [stock.qualityCode, Number(stock.availableQuantity ?? 0)]),
+        qualityStocks.map(stock => [stock.qualityCode, Number(stock.availableQuantity ?? 0)] as const),
       ),
     };
   });
