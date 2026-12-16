@@ -28,6 +28,12 @@ export class SaveProducerOfferDto extends ProducerOfferScopeDto {
   @Min(0)
   @Max(1000000000000)
   physicalQuantity!: number;
+
+  @ApiPropertyOptional({ example: '1', description: 'Quality code defined by the product root category. 0 is unclassified.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
 }
 
 export class ApplyProducerPriceMultiplierDto extends ProducerOfferScopeDto {
@@ -65,6 +71,12 @@ export class CreateProducerStockMovementDto extends ProducerOfferScopeDto {
   @MaxLength(1000)
   reason!: string;
 
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
+
   @ApiProperty({ example: 'producer:stock:receipt:20261215-001' })
   @IsString()
   @Matches(idempotencyPattern)
@@ -76,6 +88,12 @@ export class ProducerInventoryHistoryQueryDto extends ProducerOfferScopeDto {
   @IsOptional()
   @IsMongoId()
   coreProductId?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
 
   @ApiPropertyOptional({ default: 100, minimum: 1, maximum: 500 })
   @IsOptional()
