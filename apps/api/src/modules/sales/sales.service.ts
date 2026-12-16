@@ -220,7 +220,7 @@ export class SalesService {
     for (const item of cart.items as any[]) {
       const product = await products.findOne({ _id: item.productId, isActive: true, archivedAt: null }).select('sku categoryId').lean().exec();
       if (!product) throw new NotFoundException('یکی از محصولات سبد دیگر فعال نیست؛ سبد را به‌روزرسانی کنید.');
-      const quality = await this.inventory.resolveProductQuality(request, product, item.qualityCode);
+      const quality = await this.inventory.resolveProductQuality(request, product, item.qualityCode, true);
       item.productSku = product.sku;
       item.sku = product.sku + quality.code;
       item.qualityCode = quality.code;
@@ -663,7 +663,7 @@ export class SalesService {
       }).lean().exec();
       if (!warehouse) throw new NotFoundException('انبار بارگیری سفارش در پنل کسب‌وکار پیدا نشد: ' + warehouseId);
 
-      const quality = await this.inventory.resolveProductQuality(request, product, line.qualityCode);
+      const quality = await this.inventory.resolveProductQuality(request, product, line.qualityCode, true);
       const qualityCode = quality.code;
       const qualityLabel = quality.label;
       const grossMinor = Math.round(quantity * unitPriceMinor);
