@@ -218,13 +218,13 @@ export class SalesService {
     // also receive the current immutable base SKU plus their selected quality code.
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     for (const item of cart.items as any[]) {
-      const product = await products.findOne({ _id: item.productId, isActive: true, archivedAt: null }).select('sku').lean().exec();
+      const product = await products.findOne({ _id: item.productId, isActive: true, archivedAt: null }).select('sku categoryId').lean().exec();
       if (!product) throw new NotFoundException('یکی از محصولات سبد دیگر فعال نیست؛ سبد را به‌روزرسانی کنید.');
-      const qualityCode = (item.qualityCode === '2' || item.qualityCode === '3' ? item.qualityCode : '1') as '1' | '2' | '3';
+      const quality = await this.inventory.resolveProductQuality(request, product, item.qualityCode);
       item.productSku = product.sku;
-      item.sku = product.sku + qualityCode;
-      item.qualityCode = qualityCode;
-      item.qualityLabel = PRODUCT_QUALITY_LABELS[qualityCode];
+      item.sku = product.sku + quality.code;
+      item.qualityCode = quality.code;
+      item.qualityLabel = quality.label;
     }
     cart.markModified('items');
     await cart.save();
