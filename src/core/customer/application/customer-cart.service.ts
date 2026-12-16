@@ -57,7 +57,7 @@ export class CustomerCartService {
     if (!items.length) return [];
     for (const item of items) {
       if (!Types.ObjectId.isValid(item.productId)) throw new BadRequestException('شناسه یکی از محصولات معتبر نیست.');
-      if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(item.unitCode)) throw new BadRequestException('واحد یکی از محصولات معتبر نیست.');
+      if (!/^[a-z0-9\u0600-\u06FF][a-z0-9\u0600-\u06FF-]{0,29}$/i.test(item.unitCode)) throw new BadRequestException('واحد یکی از محصولات معتبر نیست.');
       if (!Number.isFinite(item.quantity) || item.quantity < 0.001 || item.quantity > 9999 || Math.abs(item.quantity * 1000 - Math.round(item.quantity * 1000)) > 0.000001) throw new BadRequestException('تعداد هر کالا باید بین ۰٫۰۰۱ تا ۹۹۹۹ و حداکثر با سه رقم اعشار باشد.');
       if (item.qualityCode !== undefined && !/^[A-Z0-9]$/i.test(item.qualityCode)) throw new BadRequestException('کد کیفیت یکی از محصولات معتبر نیست.');
       const hasSellerReference = Boolean(item.sellerType || item.sellerId || item.offerId);
@@ -85,7 +85,11 @@ export class CustomerCartService {
       const product = byId.get(item.productId);
       if (!product) throw new NotFoundException('محصول سبد خرید پیدا نشد.');
       const validUnits = [product.baseUnitCode, ...(product.alternativeUnitCodes ?? [])];
-      if (!validUnits.includes(item.unitCode)) throw new BadRequestException('واحد انتخاب‌شده برای یکی از محصولات معتبر نیست.');
+      const isProducerDefinedUnit = item.sellerType === 'producer' &&
+        Boolean(item.sellerId && String(item.offerId ?? '').trim());
+      if (!validUnits.includes(item.unitCode) && !isProducerDefinedUnit) {
+        throw new BadRequestException('واحد انتخاب‌شده برای یکی از محصولات معتبر نیست.');
+      }
       const qualityCode = String(item.qualityCode ?? PRODUCT_QUALITY_OPTIONS[0].code).trim().toUpperCase();
       if (!/^[A-Z0-9]$/i.test(qualityCode)) throw new BadRequestException('کد کیفیت یکی از محصولات معتبر نیست.');
       // Inactive qualities remain valid snapshots for existing cart lines. New
