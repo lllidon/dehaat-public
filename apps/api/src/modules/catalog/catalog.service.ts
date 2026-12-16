@@ -82,7 +82,7 @@ export class CatalogService {
       const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
       // Resolve the actual root by walking the complete parent chain. This repairs
       // both legacy level > 2 records and malformed level-2 records parented to children.
-      const allCategories = await categories.find({}).select('_id parentId level slug').lean().exec();
+      const allCategories = await categories.find({}).select('_id parentId level slug qualityLevels').lean().exec();
       const byId = new Map<string, any>(allCategories.map((item: any) => [String(item._id), item]));
 
       for (const item of allCategories as any[]) {
