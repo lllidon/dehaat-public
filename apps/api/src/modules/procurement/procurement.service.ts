@@ -45,6 +45,7 @@ export class ProcurementService {
       }).lean().exec();
       if (!product) throw new BadRequestException('یکی از کالاهای فاکتور خرید فعال نیست یا پیدا نشد.');
 
+      const quality = await this.inventory.resolveProductQuality(request, product, line.qualityCode);
       const baseQuantity = this.inventory.toBaseQuantity(product, Number(line.quantity), line.unitCode);
       let conversionNumerator = 1;
       let conversionDenominator = 1;
@@ -66,7 +67,9 @@ export class ProcurementService {
       items.push({
         productId: product._id,
         name: product.name,
-        sku: product.sku,
+        sku: product.sku + quality.code,
+        qualityCode: quality.code,
+        qualityLabel: quality.label,
         imageUrl: product.imageUrl,
         quantity: Number(line.quantity),
         unitCode: line.unitCode,
@@ -145,6 +148,8 @@ export class ProcurementService {
         warehouseId: String(invoice.warehouseId),
         quantity: Number(item.quantity),
         unitCode: String(item.unitCode),
+        qualityCode: String(item.qualityCode ?? '0'),
+        qualityLabel: String(item.qualityLabel ?? 'طبقه‌بندی‌نشده'),
         unitCostMinor: Number(item.unitCostMinor ?? 0),
         idempotencyKey: 'purchase-invoice:' + String(invoice._id) + ':' + String(item._id),
         reason: 'ورود کالا از فاکتور خرید ' + invoice.number,
