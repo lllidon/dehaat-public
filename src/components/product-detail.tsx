@@ -120,7 +120,7 @@ function offerUnitRatio(offer: MarketplaceOffer, unitCode: string, productBaseUn
 }
 
 function SellerOffersPanel({
-  offers, loading, error, warnings, selectedOfferId, onSelectOffer, qualityCode, qualityLabel, productUnitOptions,
+  offers, loading, error, warnings, selectedOfferId, onSelectOffer, qualityCode, qualityLabel, productBaseUnitCode,
 }: {
   offers: MarketplaceOffer[];
   loading: boolean;
@@ -130,7 +130,7 @@ function SellerOffersPanel({
   onSelectOffer: (offerId: string) => void;
   qualityCode: string;
   qualityLabel: string;
-  productUnitOptions: string[];
+  productBaseUnitCode: string;
 }) {
   const [filter, setFilter] = useState<'all' | 'producer' | 'business'>('all');
   const visibleOffers = offers.filter(offer => filter === 'all' || offer.sellerType === filter);
@@ -263,7 +263,7 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
 
 function PurchaseCard({
   selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, qualityOptions,
-  qualityLabel, qualityAvailableQuantity, offer, offersLoading, offersError, ready, added, onAdd,
+  productBaseUnitCode, qualityLabel, qualityAvailableQuantity, offer, offersLoading, offersError, ready, added, onAdd,
 }: {
   selected: CatalogProduct;
   unitCode: string;
@@ -274,6 +274,7 @@ function PurchaseCard({
   qualityCode: string;
   setQualityCode: (value: string) => void;
   qualityOptions: Array<{ value: string; label: string }>;
+  productBaseUnitCode: string;
   qualityLabel: string;
   qualityAvailableQuantity: number;
   offer: MarketplaceOffer | null;
@@ -448,9 +449,9 @@ export default function ProductDetailView({
   const eligibleOffers = useMemo(
     () => offers.filter(offer =>
       offerAvailableForQuality(offer, qualityCode) > 0 &&
-      unitOptions.some(code => offerUnitRatio(offer, code, productBaseUnitCode) !== null),
+      offerUnitRatio(offer, selected.baseUnitCode, selected.baseUnitCode) !== null,
     ),
-    [offers, qualityCode, unitOptions],
+    [offers, qualityCode, selected.baseUnitCode],
   );
   useEffect(() => {
     if (eligibleOffers.some(offer => offer.id === selectedOfferId)) return;
@@ -514,7 +515,7 @@ export default function ProductDetailView({
           <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
             unitOptions={supportedUnitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
             qualityCode={qualityCode} setQualityCode={value => { setQualityCode(value); setAdded(false); }}
-            qualityOptions={productQualityOptions} qualityLabel={selectedQualityLabel} qualityAvailableQuantity={selectedQualityAvailable}
+            qualityOptions={productQualityOptions} productBaseUnitCode={selected.baseUnitCode} qualityLabel={selectedQualityLabel} qualityAvailableQuantity={selectedQualityAvailable}
             offer={selectedOffer} offersLoading={offersLoading} offersError={offersError}
             ready={ready} added={added} onAdd={() => {
               if (!selectedOffer) return;
@@ -555,7 +556,7 @@ export default function ProductDetailView({
           onSelectOffer={setSelectedOfferId}
           qualityCode={qualityCode}
           qualityLabel={selectedQualityLabel}
-          productUnitOptions={unitOptions}
+          productBaseUnitCode={selected.baseUnitCode}
         />}
 
         {tab === 'specifications' && (
