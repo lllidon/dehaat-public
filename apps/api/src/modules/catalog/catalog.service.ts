@@ -474,14 +474,19 @@ export class CatalogService {
       const coreItem = await this.core.getCoreCatalogItem('products', id) as any;
       const canonicalCoreSku = String(coreItem.sku ?? '').trim().toUpperCase();
       if (!canonicalCoreSku) throw new ConflictException('شناسه پایه محصول در کاتالوگ دهات معتبر نیست.');
+      const coreCategoryId = this.referenceId(coreItem.categoryId) || this.referenceId(coreItem.category) || this.referenceId(coreItem.category_id);
+      if (!isObjectIdOrHexString(coreCategoryId)) throw new ConflictException('دسته‌بندی مرجع محصول در کاتالوگ دهات معتبر نیست.');
+      await this.importCoreCategory(request, coreCategoryId);
       const existingCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
       const existingCategory = await existingCategories.findById(existing.categoryId).lean().exec();
       if (existingCategory) await this.assertProducerCategoryAllowed(request, existingCategory);
       const updates: Record<string, unknown> = {};
       if (String(existing.coreSku ?? '').trim().toUpperCase() !== canonicalCoreSku) updates.coreSku = canonicalCoreSku;
+      if (String(existing.coreCategoryId ?? '').trim() !== coreCategoryId) updates.coreCategoryId = coreCategoryId;
       if (!String(existing.baseUnitCode ?? '').trim()) {
-        await this.ensureKilogramUnit(request);
-        updates.baseUnitCode = 'kg';
+        const coreBaseUnitCode = this.normalizeBaseUnitCode(coreItem.baseUnitCode ?? 'kg');
+        if (coreBaseUnitCode === 'kg') await this.ensureKilogramUnit(request);
+        updates.baseUnitCode = coreBaseUnitCode;
       }
       if (Object.keys(updates).length) {
         updates.updatedAt = new Date();
@@ -490,6 +495,11 @@ export class CatalogService {
       return { ...existing, ...updates };
     }
     const item = await this.core.getCoreCatalogItem('products', id) as any;
+    const coreCategoryId = this.referenceId(item.categoryId) || this.referenceId(item.category) || this.referenceId(item.category_id);
+    if (!isObjectIdOrHexString(coreCategoryId)) {
+      throw new BadRequestException('محصول مرکزی دسته‌بندی مرجع معتبر ندارد.');
+    }
+    await this.importCoreCategory(request, coreCategoryId);
     let category: any;
     if (overrides.categoryId) {
       if (!isObjectIdOrHexString(overrides.categoryId)) {
@@ -544,7 +554,7 @@ export class CatalogService {
       purchasePriceMinor: overrides.purchasePriceMinor ?? 0,
       prices: overrides.prices ?? [],
     };
-    const result = await this.saveProduct(request, data, 'core', id, String(item.sku ?? ''));
+    const result = await this.saveProduct(request, data, 'core', id, String(item.sku ?? ''), coreCategoryId);
 
     return { ...result.toObject(), importedFrom: 'دهات', currencyCode: settings?.currencyCode ?? 'IRR' };
   }
@@ -660,7 +670,14 @@ export class CatalogService {
     return { success: true, archived: true };
   }
 
-  private async saveProduct(request: TenantRequest, input: ProductDto, source: 'core' | 'custom', coreProductId?: string, coreSku?: string) {
+  private async saveProduct(
+    request: TenantRequest,
+    input: ProductDto,
+    source: 'core' | 'custom',
+    coreProductId?: string,
+    coreSku?: string,
+    coreCategoryId?: string,
+  ) {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const settings = await request.tenantConnection.collection<TenantBusinessSettings>('business_settings').findOne({ _id: 'default' });
     const normalizedInput: ProductDto = {
@@ -697,7 +714,11 @@ export class CatalogService {
       purchasePriceMinor: normalizedInput.purchasePriceMinor ?? 0,
     };
     if (coreProductId) {
+      if (!coreCategoryId || !isObjectIdOrHexString(coreCategoryId)) {
+        throw new BadRequestException('نگاشت دسته‌بندی مرجع برای محصول واردشده از دهات معتبر نیست.');
+      }
       payload.coreProductId = coreProductId;
+      payload.coreCategoryId = coreCategoryId;
       payload.coreSku = coreSku;
     }
     try {
