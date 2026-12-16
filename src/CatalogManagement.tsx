@@ -252,7 +252,6 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       name:item.name,code:item.code,slug:item.slug,parentId:item.parentId?String(item.parentId):'',title:item.title||'',
       shortDescription:item.shortDescription||'',description:item.description||'',imageUrl:item.imageUrl||'',thumbnailUrl:item.thumbnailUrl||'',
       isFeatured:!!item.isFeatured,sortOrder:String(item.sortOrder??0),
-      qualityLevelsText:(item.qualityLevels||[]).map(q=>q.code+'|'+q.label+'|'+(q.isActive===false?'0':'1')).join('\n')
     }:{...initialCategory});
     ErrorText('');
   };
@@ -342,7 +341,6 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
 
   const saveCategory=async(event:FormEvent)=>{
     event.preventDefault();if(!editor)return;Saving(true);ErrorText('');
-    const qualityLevels=String(categoryDraft.qualityLevelsText||'').split('\n').map(line=>line.trim()).filter(Boolean).map((line,index)=>{const [code,label,status='1']=line.split('|');return {code:String(code||'').trim().toUpperCase(),label:String(label||'').trim(),sortOrder:index,isActive:!['0','inactive','off','غیرفعال'].includes(String(status).trim().toLowerCase())};});
     const body={name:categoryDraft.name.trim(),...(editor.mode==='create'?{code:categoryDraft.code.trim().toUpperCase()}:{}),slug:(categoryDraft.slug||safeSlug(categoryDraft.name)).trim(),parentId:editor.mode==='edit'?(categoryDraft.parentId||null):(categoryDraft.parentId||undefined),title:categoryDraft.title||undefined,shortDescription:categoryDraft.shortDescription||undefined,description:categoryDraft.description||undefined,imageUrl:categoryDraft.imageUrl||undefined,thumbnailUrl:categoryDraft.thumbnailUrl||(editor.mode==='edit'?null:undefined),isFeatured:!!categoryDraft.isFeatured,sortOrder:Number(categoryDraft.sortOrder||0)};
     try{
       await api('/panel/catalog/categories'+(editor.mode==='edit'?'/'+idOf(editor.item):''),session.accessToken,{method:editor.mode==='edit'?'PATCH':'POST',body:JSON.stringify(body)});
