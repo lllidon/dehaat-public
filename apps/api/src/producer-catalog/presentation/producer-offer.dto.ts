@@ -23,6 +23,22 @@ export class ProducerQualityOfferDto {
   @Max(Number.MAX_SAFE_INTEGER)
   priceAmount!: number;
 
+  @ApiPropertyOptional({ description: 'Discount percentage for orders from the first wholesale threshold (default 10%).', minimum: 0, maximum: 80 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(80)
+  bulkDiscount100Percent?: number;
+
+  @ApiPropertyOptional({ description: 'Discount percentage for orders from the second wholesale threshold (default 20%).', minimum: 0, maximum: 80 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(80)
+  bulkDiscount1000Percent?: number;
+
   @ApiPropertyOptional({ description: 'Opening physical stock for a quality bucket that has not been created before.', minimum: 0, maximum: 1000000000000 })
   @IsOptional()
   @Type(() => Number)
