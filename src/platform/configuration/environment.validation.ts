@@ -42,6 +42,10 @@ export function validateEnvironment(environment: Record<string, unknown>): Recor
   ) {
     throw new Error('PUBLIC_MEDIA_BASE_URL must be a valid HTTP(S) origin without a path, query, or hash.');
   }
+  const publicMediaHost = parsedPublicMediaBaseUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (nodeEnv === 'production' && ['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(publicMediaHost)) {
+    throw new Error('PUBLIC_MEDIA_BASE_URL must use an externally reachable host in production.');
+  }
   const normalizedPublicMediaBaseUrl = parsedPublicMediaBaseUrl.origin;
 
   const adminEmail = typeof environment.BOOTSTRAP_ADMIN_EMAIL === 'string' ? environment.BOOTSTRAP_ADMIN_EMAIL.trim().toLowerCase() : '';
