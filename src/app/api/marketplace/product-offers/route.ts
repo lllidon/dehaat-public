@@ -105,8 +105,8 @@ export async function GET(request: NextRequest) {
     typeof item.id === 'string' &&
     item.productId === coreProductId &&
     (item.sellerType === 'producer' || item.sellerType === 'business') &&
-    /^[a-f\\d]{24}$/i.test(String(item.sellerId ?? '')) &&
-    /^[a-f\\d]{24}$/i.test(String(item.offerId ?? '')) &&
+    /^[a-f\d]{24}$/i.test(String(item.sellerId ?? '')) &&
+    /^[a-f\d]{24}$/i.test(String(item.offerId ?? '')) &&
     typeof item.sellerName === 'string' &&
     typeof item.unitCode === 'string' &&
     String(item.currencyCode ?? '').toUpperCase() === 'IRR' &&
