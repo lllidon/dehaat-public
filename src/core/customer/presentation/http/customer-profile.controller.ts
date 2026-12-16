@@ -127,6 +127,7 @@ export class CustomerProfileController {
   @ApiOperation({ summary: 'Get wallet balances for the authenticated customer only.' })
   async getWallet(@Req() request: Request) {
     const { customer } = await this.resolveCustomer(request);
+    await this.wallets.getOrCreateWallet('customer', String(customer._id), 'IRR', { actorType: 'system' });
     const [wallets, currencies] = await Promise.all([
       this.wallets.listWallets({ ownerType: 'customer', ownerId: String(customer._id), limit: 50 }),
       this.wallets.listCurrencies(),
