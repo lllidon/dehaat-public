@@ -209,10 +209,15 @@ export class ProducerOfferService {
     });
     let movement = await this.movements.findOne({ idempotencyKey: input.idempotencyKey }).exec();
     if (movement) {
-      if (movement.requestFingerprint !== requestFingerprint) {
+      if (movement.status === 'completed') return movement.toObject();
+      if (!movement.qualityCode && movement.status === 'pending') {
+        movement.qualityCode = '0';
+        movement.qualityLabel = 'طبقه‌بندی‌نشده';
+        movement.requestFingerprint = requestFingerprint;
+        await movement.save();
+      } else if (movement.requestFingerprint !== requestFingerprint) {
         throw new ConflictException('کلید تکرار عملیات انبار قبلاً با اطلاعات دیگری استفاده شده است.');
       }
-      if (movement.status === 'completed') return movement.toObject();
     }
 
     let offer = await this.offers.findOne({
@@ -271,6 +276,17 @@ export class ProducerOfferService {
     }
 
     let operation = (offer.stockOperations ?? []).find(item => item.idempotencyKey === input.idempotencyKey);
+    if (operation && !operation.qualityCode) {
+      operation = {
+        ...operation,
+        qualityCode: '0',
+        qualityLabel: 'طبقه‌بندی‌نشده',
+        qualityPhysicalBefore: Number(operation.physicalBefore ?? 0),
+        qualityPhysicalAfter: Number(operation.physicalAfter ?? 0),
+        qualityReservedBefore: Number(operation.reservedBefore ?? 0),
+        qualityReservedAfter: Number(operation.reservedAfter ?? 0),
+      };
+    }
     if (!operation) {
       const qualityStocks = this.normalizeQualityStocks(offer);
       let qualityStock = qualityStocks.find(item => item.qualityCode === qualityCode);
