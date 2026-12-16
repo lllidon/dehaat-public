@@ -435,6 +435,9 @@ export class ProducerOfferService {
 
     const filter = { subjectId, organizationId: input.organizationId, coreProductId: input.coreProductId };
     const existing = await this.offers.findOne(filter).lean().exec();
+    const initialQuality = !existing && input.physicalQuantity > 0
+      ? this.resolveProductQuality(product, input.qualityCode)
+      : { code: '0', label: 'طبقه‌بندی‌نشده' };
     if (existing && Math.abs(Number(existing.physicalQuantity) - input.physicalQuantity) > 0.000001) {
       throw new BadRequestException('برای تغییر موجودی محصول از بخش مدیریت انبار و ثبت گردش موجودی استفاده کنید.');
     }
@@ -451,7 +454,7 @@ export class ProducerOfferService {
           currencyCode: 'IRR',
           isActive: true,
         },
-        $setOnInsert: { physicalQuantity: 0, reservedQuantity: 0, reservations: [], stockOperations: [] },
+        $setOnInsert: { physicalQuantity: 0, reservedQuantity: 0, qualityStocks: [], reservations: [], stockOperations: [] },
       },
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean().exec();
@@ -466,6 +469,8 @@ export class ProducerOfferService {
         quantity: input.physicalQuantity,
         deltaPhysical: input.physicalQuantity,
         deltaReserved: 0,
+        qualityCode: initialQuality.code,
+        qualityLabel: initialQuality.label,
         idempotencyKey: 'producer:opening:' + String(record._id),
         reason: 'موجودی افتتاحیه عرضه محصول',
       });
@@ -473,7 +478,9 @@ export class ProducerOfferService {
     const updated = await this.offers.findById(record._id).lean().exec();
     return {
       ...updated,
+      qualityStocks: this.serializeQualityStocks(updated),
       availableQuantity: Math.max(0, Number(updated?.physicalQuantity ?? 0) - Number(updated?.reservedQuantity ?? 0)),
+      availableByQuality: Object.fromEntries(this.serializeQualityStocks(updated).map(stock => [stock.qualityCode, stock.availableQuantity])),
     };
   }
 
@@ -489,6 +496,7 @@ export class ProducerOfferService {
       isActive: true,
     }).lean().exec();
     if (!offer) throw new NotFoundException('ابتدا عرضه محصول را ثبت کنید؛ سپس گردش انبار را وارد کنید.');
+    const quality = this.resolveProductQuality(product, input.qualityCode);
     const positive = ['receipt', 'adjustment_in', 'return_in'].includes(input.movementType);
     const delta = positive ? input.quantity : -input.quantity;
     return this.executeStockOperation({
@@ -499,6 +507,8 @@ export class ProducerOfferService {
       quantity: input.quantity,
       deltaPhysical: delta,
       deltaReserved: 0,
+      qualityCode: quality.code,
+      qualityLabel: quality.label,
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
     });
@@ -525,6 +535,7 @@ export class ProducerOfferService {
       subjectId,
       organizationId: query.organizationId,
       offerId: { $in: offerIds.map(String) },
+      ...(query.qualityCode ? { qualityCode: query.qualityCode.toUpperCase() } : {}),
     }).sort({ createdAt: -1 }).limit(Math.min(500, Math.max(1, Number(query.limit) || 100))).lean().exec();
   }
 
@@ -649,6 +660,8 @@ export class ProducerOfferService {
       const lineNo = Number(item.lineNo) || index + 1;
       const quantity = this.lineBaseQuantity(item);
       const reserveKey = 'producer-order:' + orderCode + ':line:' + lineNo + ':reserve';
+      const qualityCode = String(item.qualityCode ?? '0').trim().toUpperCase();
+      const qualityLabel = String(item.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode));
       await this.executeStockOperation({
         subjectId,
         organizationId,
@@ -657,6 +670,8 @@ export class ProducerOfferService {
         quantity,
         deltaPhysical: 0,
         deltaReserved: quantity,
+        qualityCode,
+        qualityLabel,
         idempotencyKey: reserveKey,
         reason: 'رزرو موجودی برای سفارش ' + orderCode,
         orderCode,
@@ -693,6 +708,8 @@ export class ProducerOfferService {
       quantity: Number(reservation.quantity),
       deltaPhysical: dispatch ? -Number(reservation.quantity) : 0,
       deltaReserved: -Number(reservation.quantity),
+      qualityCode: String(reservation.qualityCode ?? '0'),
+      qualityLabel: String(reservation.qualityLabel ?? 'طبقه‌بندی‌نشده'),
       idempotencyKey: operationKey,
       reason: dispatch ? 'کسر موجودی هنگام تحویل سفارش به راننده ' + orderCode : 'آزادسازی رزرو سفارش ' + orderCode,
       orderCode,
@@ -869,6 +886,8 @@ export class ProducerOfferService {
       const physicalQuantity = Math.max(0, Number(item.physicalQuantity ?? 0));
       const reservedQuantity = Math.max(0, Number(item.reservedQuantity ?? 0));
       const availableQuantity = Math.max(0, physicalQuantity - reservedQuantity);
+      const qualityStocks = this.serializeQualityStocks(item);
+      const availableByQuality = Object.fromEntries(qualityStocks.map(stock => [stock.qualityCode, stock.availableQuantity]));
       return [{
         id: 'producer:' + organizationId + ':' + String(item._id),
         offerId: String(item._id),
@@ -886,6 +905,8 @@ export class ProducerOfferService {
         physicalQuantity,
         reservedQuantity,
         availableQuantity,
+        qualityStocks,
+        availableByQuality,
         ...(seller.location ? { location: seller.location } : {}),
       }];
     });
