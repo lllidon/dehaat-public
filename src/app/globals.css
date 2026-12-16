@@ -1426,3 +1426,126 @@
 .store-seller-select:disabled{opacity:.55;background:#f5f5f3;color:#8a928a;border-color:#e5e8e3;cursor:not-allowed}
 .dehaat-cart-quality-warning{display:block;color:#9a5136;font-size:10px;line-height:1.8}
 .dehaat-cart-item-main>div:first-child>small a{color:var(--store-green);text-decoration:underline;text-underline-offset:2px}
+
+
+/* Seller marketplace: compact quality-aware table inspired by the producer inventory view. */
+.store-sellers-table-wrap{
+  width:100%;
+  overflow-x:auto;
+  border:1px solid #e5ece3;
+  border-radius:13px;
+  background:#fff;
+  scrollbar-width:thin;
+  scrollbar-color:#c8d4c5 transparent;
+}
+.store-sellers-table{
+  width:100%;
+  min-width:940px;
+  border-collapse:separate;
+  border-spacing:0;
+  table-layout:auto;
+  direction:rtl;
+  text-align:right;
+}
+.store-sellers-table thead{background:#f5f8f4}
+.store-sellers-table th{
+  padding:13px 12px;
+  color:#68776b;
+  font-size:10px;
+  font-weight:850;
+  white-space:nowrap;
+}
+.store-sellers-table th:nth-child(1){width:21%}
+.store-sellers-table th:nth-child(2){width:39%}
+.store-sellers-table th:nth-child(3){width:12%}
+.store-sellers-table th:nth-child(4),
+.store-sellers-table th:nth-child(5){width:9%}
+.store-sellers-table th:nth-child(6){width:10%}
+.store-sellers-table td{
+  padding:12px;
+  border-top:1px solid #edf1eb;
+  color:#34443a;
+  font-size:10px;
+  vertical-align:middle;
+}
+.store-sellers-table tbody tr{transition:background .16s ease}
+.store-sellers-table tbody tr:hover{background:#fbfdfb}
+.store-sellers-table tbody tr.is-selected{background:#f5faf2}
+.store-seller-table-identity{display:flex;align-items:flex-start;gap:9px;min-width:0}
+.store-seller-table-identity .store-seller-icon{width:38px;height:38px;border-radius:10px}
+.store-seller-table-identity>div{display:grid;gap:4px;min-width:0}
+.store-seller-table-identity>div>small{color:var(--store-green);font-size:9px;font-weight:850}
+.store-seller-table-identity>div>strong{color:var(--store-ink);font-size:12px;line-height:1.6}
+.store-seller-table-identity>div>span{color:var(--store-muted);font-size:9px;line-height:1.6}
+.store-seller-table-location{display:flex;align-items:center;gap:4px}
+.store-seller-table-location svg{flex:none;color:var(--store-green)}
+.store-seller-table-status{justify-self:start;margin-top:2px;padding:3px 7px;border-radius:20px;background:#edf6eb;color:#397744!important;font-size:8px!important;font-weight:800}
+.store-seller-table-status.unavailable{background:#f8eee9;color:#9a5136!important}
+.store-seller-quality-list{display:grid;gap:6px;min-width:0}
+.store-seller-quality-row{
+  display:grid;
+  grid-template-columns:minmax(105px,1fr) minmax(105px,auto) minmax(100px,auto);
+  align-items:center;
+  gap:9px;
+  min-width:0;
+  padding:8px 9px;
+  border:1px solid #edf1eb;
+  border-radius:8px;
+  background:#fafcf9;
+}
+.store-seller-quality-name{display:grid;gap:2px;min-width:0}
+.store-seller-quality-name strong{color:#45594a;font-size:9px;font-weight:850}
+.store-seller-quality-name small{color:#8a958b;font-size:8px}
+.store-seller-quality-price{color:var(--store-green);font-size:10px;font-weight:850;white-space:nowrap}
+.store-seller-quality-price small{font-size:8px;font-weight:600}
+.store-seller-quality-stock{color:#526b57;font-size:9px;font-weight:800;white-space:nowrap}
+.store-seller-quality-stock small{color:#879187;font-size:8px;font-weight:500}
+.store-seller-table-number{display:block;color:var(--store-green);font-size:12px;font-weight:850;font-variant-numeric:tabular-nums;white-space:nowrap}
+.store-sellers-table td>small{display:block;margin-top:4px;color:var(--store-muted);font-size:8px;line-height:1.7}
+.store-sellers-table .store-seller-select{width:100%;min-width:94px;min-height:34px;padding:6px 8px;font-size:9px;white-space:nowrap}
+@media(max-width:760px){
+  .store-sellers-table-wrap{overflow:visible;border:0;border-radius:0;background:transparent}
+  .store-sellers-table{display:block;width:100%;min-width:0}
+  .store-sellers-table thead{display:none}
+  .store-sellers-table tbody{display:grid;gap:11px}
+  .store-sellers-table tbody tr{
+    display:grid;
+    gap:0;
+    padding:9px 11px;
+    border:1px solid #e4ebe2;
+    border-radius:12px;
+    background:#fff;
+    box-shadow:0 3px 12px #243d2510;
+  }
+  .store-sellers-table tbody tr.is-selected{border-color:#9cbd96;background:#f8fbf6}
+  .store-sellers-table td{
+    display:grid;
+    grid-template-columns:92px minmax(0,1fr);
+    align-items:start;
+    gap:8px;
+    min-width:0;
+    padding:9px 0;
+    border-top:1px solid #eef2ec;
+    font-size:9px;
+  }
+  .store-sellers-table td:first-child{border-top:0}
+  .store-sellers-table td::before{
+    content:attr(data-label);
+    padding-top:3px;
+    color:#7c897e;
+    font-size:9px;
+    font-weight:850;
+  }
+  .store-sellers-table td[data-label="قیمت و موجودی هر کیفیت"]{grid-template-columns:minmax(0,1fr)}
+  .store-sellers-table td[data-label="قیمت و موجودی هر کیفیت"]::before{padding:0 0 3px}
+  .store-seller-table-identity .store-seller-icon{width:35px;height:35px}
+  .store-seller-table-identity>div>strong{font-size:11px}
+  .store-seller-quality-row{grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;padding:8px}
+  .store-seller-quality-name{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .store-seller-quality-name small{white-space:nowrap}
+  .store-seller-quality-price{font-size:10px}
+  .store-seller-quality-stock{text-align:left}
+  .store-sellers-table td[data-label="عملیات"]{display:block}
+  .store-sellers-table td[data-label="عملیات"]::before{display:block;margin-bottom:8px}
+  .store-sellers-table .store-seller-select{min-height:39px;font-size:10px}
+}
