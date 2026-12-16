@@ -271,8 +271,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const activeMovementQualityOptions = movementQualityOptions;
   const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
   const selectedMovementOffer = offers.find(item => item.coreProductId === movementForm.coreProductId);
-  const hasLegacyUnclassifiedStock = (selectedMovementOffer?.qualityStocks ?? []).some(stock => String(stock.qualityCode) === '0' && Number(stock.physicalQuantity) > 0);
-  const showUnclassifiedMovementOption = ['adjustment_out', 'damage'].includes(movementForm.movementType) && hasLegacyUnclassifiedStock;
+  const legacyMovementQualityOptions = (selectedMovementOffer?.qualityStocks ?? []).filter(stock =>
+    !PRODUCER_QUALITY_OPTIONS.some(option => option.code === String(stock.qualityCode)) && Number(stock.physicalQuantity) > 0,
+  );
+  const showLegacyMovementQualityOptions = ['adjustment_out', 'damage'].includes(movementForm.movementType);
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
   const inventoryQualityRows = offers.flatMap(offer => {
     const buckets = Array.isArray(offer.qualityStocks) && offer.qualityStocks.length
@@ -750,7 +752,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <td>{formatNumber(stock.physicalQuantity)} {offer.unitCode}</td>
                   <td>{formatNumber(stock.reservedQuantity)} {offer.unitCode}</td>
                   <td><b className={Number(stock.availableQuantity ?? Number(stock.physicalQuantity)-Number(stock.reservedQuantity)) <= 0 ? 'stock-zero' : 'stock-available'}>{formatNumber(stock.availableQuantity ?? Math.max(0, Number(stock.physicalQuantity)-Number(stock.reservedQuantity)))} {offer.unitCode}</b></td>
-                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode, movementType: stock.qualityCode === '0' ? 'adjustment_out' : current.movementType }))}><Plus size={14}/> گردش انبار</button></td>
+                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode, movementType: PRODUCER_QUALITY_OPTIONS.some(option => option.code === String(stock.qualityCode)) ? current.movementType : 'adjustment_out' }))}><Plus size={14}/> گردش انبار</button></td>
                 </tr>)}</tbody>
               </table>
               {!offers.length && <div className="producer-empty-inline"><Package size={19}/> ابتدا محصول را در بخش محصولات و عرضه ثبت کنید.</div>}
@@ -768,7 +770,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               </label>
               <label>کیفیت
                 <select required value={movementForm.qualityCode} onChange={event => setMovementForm(current => ({ ...current, qualityCode: event.target.value }))}>
-                  {showUnclassifiedMovementOption&&<option value="0">طبقه‌بندی‌نشده · 0</option>}
+                  {showLegacyMovementQualityOptions&&legacyMovementQualityOptions.map(stock=><option key={stock.qualityCode} value={stock.qualityCode}>{stock.qualityLabel} · {stock.qualityCode} (قدیمی)</option>)}
                   {movementSelectableQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label}{option.isActive===false?' (غیرفعال)':''} · {option.code}</option>)}
                 </select>
               </label>
