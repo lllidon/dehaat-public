@@ -21,6 +21,25 @@ const PRODUCER_QUALITY_OPTIONS = Object.freeze([
   { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
   { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
 ]);
+const DEFAULT_BULK_DISCOUNTS = Object.freeze({ from100Kg: 10, from1000Kg: 20 });
+const normalizeDiscountPercent = (value: unknown, fallback: number) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 80
+    ? Math.round(parsed * 100) / 100
+    : fallback;
+};
+const wholesaleThresholdsForUnit = (unitCode: string) => {
+  const unit = String(unitCode ?? '').trim().toLowerCase();
+  const kilogramsPerBaseUnit: Record<string, number> = {
+    kg: 1, kilogram: 1, kilograms: 1,
+    g: 0.001, gram: 0.001, grams: 0.001,
+    ton: 1000, tonne: 1000, tonnes: 1000, t: 1000,
+  };
+  const kgPerUnit = kilogramsPerBaseUnit[unit];
+  return kgPerUnit
+    ? [100 / kgPerUnit, 1000 / kgPerUnit]
+    : [100, 1000];
+};
 
 type CatalogItem = Record<string, any>;
 type StockReservationAction =
@@ -128,6 +147,11 @@ export class ProducerOfferService {
           qualityLabel: PRODUCER_QUALITY_OPTIONS.find(option => option.code === qualityCode)?.label
             ?? String(item.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode)),
           ...(priceAmount ? { priceAmount } : {}),
+          bulkDiscount100Percent: normalizeDiscountPercent(item.bulkDiscount100Percent, DEFAULT_BULK_DISCOUNTS.from100Kg),
+          bulkDiscount1000Percent: Math.max(
+            normalizeDiscountPercent(item.bulkDiscount100Percent, DEFAULT_BULK_DISCOUNTS.from100Kg),
+            normalizeDiscountPercent(item.bulkDiscount1000Percent, DEFAULT_BULK_DISCOUNTS.from1000Kg),
+          ),
           physicalQuantity: Math.max(0, Number(item.physicalQuantity ?? 0)),
           reservedQuantity: Math.max(0, Number(item.reservedQuantity ?? 0)),
         };
@@ -141,6 +165,8 @@ export class ProducerOfferService {
           qualityCode: '0',
           qualityLabel: 'طبقه‌بندی‌نشده',
           ...(Number.isSafeInteger(legacyPrice) && legacyPrice > 0 ? { priceAmount: legacyPrice } : {}),
+          bulkDiscount100Percent: DEFAULT_BULK_DISCOUNTS.from100Kg,
+          bulkDiscount1000Percent: DEFAULT_BULK_DISCOUNTS.from1000Kg,
           physicalQuantity,
           reservedQuantity,
         }]
@@ -154,6 +180,8 @@ export class ProducerOfferService {
     qualityCode: string,
     qualityLabel: string,
     priceAmount: number,
+    bulkDiscount100Percent: number,
+    bulkDiscount1000Percent: number,
   ) {
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const current = await this.offers.findOne({ _id: offerId, subjectId, organizationId }).lean().exec();
@@ -161,11 +189,17 @@ export class ProducerOfferService {
       const qualityStocks = this.normalizeQualityStocks(current);
       let qualityStock = qualityStocks.find(item => item.qualityCode === qualityCode);
       if (!qualityStock) {
-        qualityStock = { qualityCode, qualityLabel, physicalQuantity: 0, reservedQuantity: 0 };
+        qualityStock = {
+          qualityCode, qualityLabel, physicalQuantity: 0, reservedQuantity: 0,
+          bulkDiscount100Percent: DEFAULT_BULK_DISCOUNTS.from100Kg,
+          bulkDiscount1000Percent: DEFAULT_BULK_DISCOUNTS.from1000Kg,
+        };
         qualityStocks.push(qualityStock);
       }
       qualityStock.qualityLabel = qualityLabel;
       qualityStock.priceAmount = priceAmount;
+      qualityStock.bulkDiscount100Percent = bulkDiscount100Percent;
+      qualityStock.bulkDiscount1000Percent = bulkDiscount1000Percent;
       const basePrice = qualityStocks.find(item => item.qualityCode === '1' && Number(item.priceAmount) > 0)?.priceAmount
         ?? qualityStocks.find(item => Number(item.priceAmount) > 0)?.priceAmount
         ?? Number(current.priceAmount);
@@ -189,6 +223,19 @@ export class ProducerOfferService {
     return this.normalizeQualityStocks(offer).map(item => ({
       ...item,
       availableQuantity: Math.max(0, item.physicalQuantity - item.reservedQuantity),
+    }));
+  }
+
+  private serializeBulkPricing(stock: any, unitCode: string) {
+    const [minimumQuantity100, minimumQuantity1000] = wholesaleThresholdsForUnit(unitCode);
+    const basePrice = Number(stock.priceAmount);
+    if (!Number.isSafeInteger(basePrice) || basePrice < 1) return [];
+    return [
+      { minQuantityBase: minimumQuantity100, discountPercent: Number(stock.bulkDiscount100Percent ?? DEFAULT_BULK_DISCOUNTS.from100Kg) },
+      { minQuantityBase: minimumQuantity1000, discountPercent: Number(stock.bulkDiscount1000Percent ?? DEFAULT_BULK_DISCOUNTS.from1000Kg) },
+    ].filter(tier => tier.discountPercent > 0).map(tier => ({
+      ...tier,
+      priceAmount: Math.max(1, Math.ceil(basePrice * (100 - tier.discountPercent) / 100)),
     }));
   }
 
@@ -532,12 +579,16 @@ export class ProducerOfferService {
       ? input.qualityOffers.map(item => ({
           qualityCode: String(item.qualityCode ?? '').trim(),
           priceAmount: Number(item.priceAmount),
+          bulkDiscount100Percent: Number(item.bulkDiscount100Percent ?? DEFAULT_BULK_DISCOUNTS.from100Kg),
+          bulkDiscount1000Percent: Number(item.bulkDiscount1000Percent ?? DEFAULT_BULK_DISCOUNTS.from1000Kg),
           ...(item.physicalQuantity !== undefined ? { physicalQuantity: Number(item.physicalQuantity) } : {}),
         }))
       : input.priceAmount !== undefined
         ? [{
             qualityCode: String(input.qualityCode ?? '1').trim(),
             priceAmount: Number(input.priceAmount),
+            bulkDiscount100Percent: DEFAULT_BULK_DISCOUNTS.from100Kg,
+            bulkDiscount1000Percent: DEFAULT_BULK_DISCOUNTS.from1000Kg,
             physicalQuantity: Number(input.physicalQuantity ?? 0),
           }]
         : [];
@@ -555,6 +606,12 @@ export class ProducerOfferService {
       if (item.physicalQuantity !== undefined &&
           (!Number.isFinite(item.physicalQuantity) || item.physicalQuantity < 0 || item.physicalQuantity > 1000000000000)) {
         throw new BadRequestException('موجودی افتتاحیه هر کیفیت معتبر نیست.');
+      }
+      if (!Number.isFinite(item.bulkDiscount100Percent) || item.bulkDiscount100Percent < 0 || item.bulkDiscount100Percent > 80 ||
+          !Number.isFinite(item.bulkDiscount1000Percent) || item.bulkDiscount1000Percent < item.bulkDiscount100Percent || item.bulkDiscount1000Percent > 80 ||
+          Number(item.bulkDiscount100Percent.toFixed(2)) !== item.bulkDiscount100Percent ||
+          Number(item.bulkDiscount1000Percent.toFixed(2)) !== item.bulkDiscount1000Percent) {
+        throw new BadRequestException('تخفیف عمده هر کیفیت باید بین صفر تا ۸۰ درصد باشد و تخفیف سفارش یک‌تنی نمی‌تواند از تخفیف عمده کمتر باشد.');
       }
     }
 
@@ -643,6 +700,8 @@ export class ProducerOfferService {
         quality.code,
         quality.label,
         item.priceAmount,
+        item.bulkDiscount100Percent,
+        item.bulkDiscount1000Percent,
       );
 
       // Opening stock is accepted only when this quality bucket is created for
@@ -1165,7 +1224,13 @@ export class ProducerOfferService {
         if (!PRODUCER_QUALITY_OPTIONS.some(option => option.code === qualityCode) ||
             !Number.isSafeInteger(priceAmount) || priceAmount < 1 || availableQuantity <= 0) return [];
         const quality = PRODUCER_QUALITY_OPTIONS.find(option => option.code === qualityCode)!;
-        const qualityStock = { ...stock, qualityLabel: quality.label, priceAmount, availableQuantity };
+        const qualityStock = {
+          ...stock,
+          qualityLabel: quality.label,
+          priceAmount,
+          availableQuantity,
+          bulkPricing: this.serializeBulkPricing(stock, String(item.unitCode ?? '')),
+        };
         const secondaryUnitNumerator = Number(item.secondaryToBaseNumerator);
         const secondaryUnitDenominator = Number(item.secondaryToBaseDenominator);
         const hasSecondaryUnit = Boolean(String(item.secondaryUnitCode ?? '').trim()) &&
