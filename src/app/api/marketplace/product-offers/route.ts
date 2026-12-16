@@ -15,6 +15,9 @@ type MarketplaceOffer = {
   priceAmount: number;
   currencyCode: string;
   unitCode: string;
+  secondaryUnitCode?: string;
+  secondaryToBaseNumerator?: number;
+  secondaryToBaseDenominator?: number;
   physicalQuantity: number;
   reservedQuantity: number;
   availableQuantity: number;
@@ -98,9 +101,17 @@ export async function GET(request: NextRequest) {
   const producers = producerOk && Array.isArray(producerResult.value.items) ? producerResult.value.items : [];
   const businesses = businessOk && Array.isArray(businessResult.value.items) ? businessResult.value.items : [];
   const items = [...producers, ...businesses].filter(item =>
-    item && typeof item.id === 'string' &&
+    item &&
+    typeof item.id === 'string' &&
+    item.productId === coreProductId &&
+    (item.sellerType === 'producer' || item.sellerType === 'business') &&
+    /^[a-f\\d]{24}$/i.test(String(item.sellerId ?? '')) &&
+    /^[a-f\\d]{24}$/i.test(String(item.offerId ?? '')) &&
     typeof item.sellerName === 'string' &&
-    Number.isFinite(Number(item.priceAmount)) && Number(item.priceAmount) > 0 &&
+    typeof item.unitCode === 'string' &&
+    String(item.currencyCode ?? '').toUpperCase() === 'IRR' &&
+    item.availableByQuality && typeof item.availableByQuality === 'object' &&
+    Number.isSafeInteger(Number(item.priceAmount)) && Number(item.priceAmount) > 0 &&
     Number(item.availableQuantity) > 0,
   ).sort((left, right) =>
     Number(left.priceAmount) - Number(right.priceAmount) ||
