@@ -1,0 +1,165 @@
+import { NextRequest, NextResponse } from 'next/server';
+
+export const dynamic = 'force-dynamic';
+
+type CartItem = {
+  id: string; productId: string; slug?: string; title?: string; name?: string; sku?: string;
+  productSku?: string; qualityCode: string; qualityLabel?: string; sellerType: 'producer'|'business';
+  sellerId: string; sellerName?: string; sellerCode?: string; offerId: string;
+  imageUrl?: string; categoryName?: string; unitCode: string; unitName: string; baseUnitCode: string;
+  quantity: number; unitOptions?: Array<{code:string;factorToBase?:number}>;
+};
+type Offer = {
+  offerId: string; sellerType: 'producer'|'business'; sellerId: string; sellerName: string;
+  sellerCode?: string; sellerTenantId?: string; sellerOrganizationId?: string;
+  productId: string; productName: string; productSku: string; priceAmount: number; basePriceAmount?: number;
+  currencyCode: string; unitCode: string; secondaryUnitCode?: string;
+  secondaryToBaseNumerator?: number; secondaryToBaseDenominator?: number;
+  availableQuantity: number; qualityStocks?: Array<{qualityCode:string;priceAmount?:number;availableQuantity:number}>;
+  availableByQuality?: Record<string,number>;
+};
+type Ratio = { numerator:number; denominator:number; factor:number };
+
+function apiBase(value: string | undefined, fallback: string) {
+  const raw = (value || fallback).trim().replace(/\/+$/, '');
+  if (!raw) return '';
+  return /\/api$/i.test(raw) ? raw : raw + '/api';
+}
+function gcd(a:number,b:number):number { return b ? gcd(b,a%b) : Math.abs(a); }
+function unitRatio(item:CartItem,offer:Offer):Ratio|null {
+  const selected=String(item.unitCode||'').trim().toLowerCase();
+  const offerUnit=String(offer.unitCode||item.baseUnitCode||'').trim().toLowerCase();
+  const secondary=String(offer.secondaryUnitCode||'').trim().toLowerCase();
+  let numerator=1,denominator=1;
+  if(selected && secondary && selected===secondary){
+    numerator=Number(offer.secondaryToBaseNumerator);
+    denominator=Number(offer.secondaryToBaseDenominator);
+    if(!Number.isSafeInteger(numerator)||numerator<=0||!Number.isSafeInteger(denominator)||denominator<=0)return null;
+  } else if(selected!==offerUnit) {
+    const mass:Record<string,number>={g:1,kg:1000,ton:1000000};
+    const volume:Record<string,number>={ml:1,l:1000};
+    if(mass[selected]&&mass[offerUnit]){numerator=mass[selected];denominator=mass[offerUnit];}
+    else if(volume[selected]&&volume[offerUnit]){numerator=volume[selected];denominator=volume[offerUnit];}
+    else return null;
+  }
+  const divisor=gcd(numerator,denominator)||1;
+  numerator/=divisor;denominator/=divisor;
+  return {numerator,denominator,factor:numerator/denominator};
+}
+function fail(message:string,status=400){return NextResponse.json({message},{status,headers:{'Cache-Control':'no-store'}});}
+async function readJson(response:Response){return response.json().catch(()=>({}));}
+
+export async function POST(request:NextRequest) {
+  const cookie=request.headers.get('cookie')||'';
+  if(!cookie.includes('dehaat_customer_session='))return fail('برای ثبت سفارش ابتدا وارد حساب مشتری شوید.',401);
+  const integrationKey=process.env.CORE_INTEGRATION_API_KEY?.trim()||'';
+  const coreBase=apiBase(process.env.CORE_API_URL||process.env.NEXT_PUBLIC_CORE_API_URL,'http://localhost:6030/api');
+  if(!integrationKey||Buffer.byteLength(integrationKey,'utf8')<32)return fail('کلید اتصال امن وب‌سایت به هسته مرکزی در تنظیمات تعریف نشده است.',503);
+  let body:any;
+  try{body=await request.json();}catch{return fail('اطلاعات سبد خرید معتبر نیست.');}
+  const checkoutGroupId=String(body?.checkoutGroupId||'');
+  const items=Array.isArray(body?.items)?body.items as CartItem[]:[];
+  const deliveryMethod=String(body?.deliveryMethod||'platform_logistics');
+  const note=String(body?.note||'').slice(0,1000);
+  if(!/^[a-f0-9-]{36}$/i.test(checkoutGroupId))return fail('شناسه یکتای خرید معتبر نیست.');
+  if(!items.length||items.length>100)return fail('تعداد اقلام سبد خرید معتبر نیست.');
+  if(!['platform_logistics','seller_delivery','customer_pickup'].includes(deliveryMethod))return fail('روش تحویل معتبر نیست.');
+
+  try{
+    const profileResponse=await fetch(coreBase+'/customer/auth/me',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
+    const profile:any=await readJson(profileResponse);
+    if(!profileResponse.ok||!profile?.customer?.id)return fail('نشست مشتری معتبر نیست؛ دوباره وارد حساب شوید.',401);
+    const customer=profile.customer;
+
+    const uniqueProductIds=[...new Set(items.map(item=>String(item?.productId||'')))];
+    if(uniqueProductIds.some(id=>!/^[a-f\d]{24}$/i.test(id)))return fail('شناسه یکی از محصولات سبد معتبر نیست.');
+    const offerResponses=await Promise.all(uniqueProductIds.map(async productId=>{
+      const response=await fetch(new URL('/api/marketplace/product-offers?coreProductId='+encodeURIComponent(productId),request.nextUrl.origin),{cache:'no-store',signal:AbortSignal.timeout(35000)});
+      const payload:any=await readJson(response);
+      if(!response.ok)throw new Error(String(payload?.message||'دریافت عرضه فروشندگان ناموفق بود.'));
+      return [productId,Array.isArray(payload?.items)?payload.items as Offer[]:[]] as const;
+    }));
+    const offersByProduct=new Map(offerResponses);
+
+    const groups=new Map<string,{seller:Offer;items:any[]}>();
+    for(const raw of items){
+      const item=raw;
+      if(!item||typeof item!=='object'||!['producer','business'].includes(item.sellerType)||
+         !/^[a-f\d]{24}$/i.test(String(item.sellerId||''))||!/^[a-f\d]{24}$/i.test(String(item.offerId||''))||
+         !Number.isFinite(item.quantity)||item.quantity<=0||item.quantity>9999||
+         Math.abs(item.quantity*1000-Math.round(item.quantity*1000))>0.000001||
+         !/^[A-Za-z][A-Za-z0-9_-]{0,29}$/.test(String(item.unitCode||''))||
+         !/^[A-Za-z][A-Za-z0-9_-]{0,29}$/.test(String(item.baseUnitCode||''))||
+         !/^[A-Z0-9]$/i.test(String(item.qualityCode||'')))return fail('یکی از اقلام سبد اطلاعات ناقص یا نامعتبر دارد.');
+      const candidates=offersByProduct.get(item.productId)||[];
+      const offer=candidates.find(candidate=>candidate.sellerType===item.sellerType&&candidate.sellerId===item.sellerId&&candidate.offerId===item.offerId);
+      if(!offer)return fail('عرضه انتخاب‌شده برای '+String(item.title||item.name||'یکی از کالاها')+' دیگر فعال نیست؛ سبد را تازه‌سازی کنید.',409);
+      if(String(offer.currencyCode||'').toUpperCase()!=='IRR')return fail('پرداخت کیف پول در حال حاضر فقط برای سفارش‌های ریالی فعال است.',409);
+      const ratio=unitRatio(item,offer);
+      if(!ratio||!Number.isFinite(ratio.factor)||ratio.factor<=0)return fail('تبدیل واحد یکی از کالاها دیگر معتبر نیست؛ واحد خرید را بررسی کنید.',409);
+      const qualityRows=Array.isArray(offer.qualityStocks)?offer.qualityStocks:[];
+      const qualityStock=qualityRows.find(stock=>String(stock.qualityCode)===String(item.qualityCode));
+      const availabilityMap=offer.availableByQuality;
+      const hasMapped=Boolean(availabilityMap&&Object.prototype.hasOwnProperty.call(availabilityMap,item.qualityCode));
+      const qualityExists=qualityRows.length?Boolean(qualityStock):availabilityMap?hasMapped:true;
+      if(!qualityExists)return fail('کیفیت انتخاب‌شده دیگر توسط فروشنده عرضه نمی‌شود.',409);
+      const availableInOfferUnit=hasMapped?Math.max(0,Number(availabilityMap?.[item.qualityCode])||0):
+        qualityStock?Math.max(0,Number(qualityStock.availableQuantity)||0):Math.max(0,Number(offer.availableQuantity)||0);
+      const sourcePrice=qualityStock?.priceAmount??(!qualityRows.length?(offer.basePriceAmount??offer.priceAmount):undefined);
+      const basePrice=Number(sourcePrice);
+      if(!Number.isSafeInteger(basePrice)||basePrice<=0)return fail('قیمت کیفیت انتخابی معتبر نیست؛ از فروشنده استعلام بگیرید.',409);
+      const unitPrice=Math.ceil(basePrice*ratio.factor);
+      const availableQuantity=availableInOfferUnit/ratio.factor;
+      if(!Number.isSafeInteger(unitPrice)||unitPrice<=0||item.quantity>availableQuantity+0.000001)return fail('موجودی آزاد برای مقدار درخواستی کافی نیست.',409);
+      const sellerOrganizationId=/^[a-f\d]{24}$/i.test(String((offer as any).sellerOrganizationId||offer.sellerId))?String((offer as any).sellerOrganizationId||offer.sellerId):undefined;
+      const sellerTenantId=/^[a-f\d]{24}$/i.test(String((offer as any).sellerTenantId||''))?String((offer as any).sellerTenantId):undefined;
+      const sellerKey=String(item.sellerType)+':'+String(item.sellerId);
+      const group=groups.get(sellerKey)||{seller:offer,items:[]};
+      group.items.push({
+        productId:item.productId,sourceItemId:String(item.id||''),sourceProductId:item.productId,
+        productSku:String(item.productSku||item.sku||offer.productSku||''),
+        qualityCode:String(item.qualityCode),qualityLabel:String(item.qualityLabel||''),
+        productName:String(item.title||item.name||offer.productName||''),
+        sellerTenantId,sellerOrganizationId,
+        quantityMilli:Math.round(item.quantity*1000),
+        unitCode:String(item.unitCode).toUpperCase(),unitName:String(item.unitName||item.unitCode),
+        baseUnitCode:String(item.baseUnitCode).toUpperCase(),
+        unitConversionNumerator:ratio.numerator,unitConversionDenominator:ratio.denominator,
+        sellerUnitPriceMinor:unitPrice,customerUnitPriceMinor:unitPrice,
+        offerId:String(offer.offerId),imageUrl:String(item.imageUrl||''),
+        productSnapshot:{slug:String(item.slug||''),sku:String(item.sku||''),productSku:String(item.productSku||''),qualityCode:String(item.qualityCode),qualityLabel:String(item.qualityLabel||''),categoryName:String(item.categoryName||''),imageUrl:String(item.imageUrl||'')},
+        variantSnapshot:{qualityCode:String(item.qualityCode),unitCode:String(item.unitCode),unitName:String(item.unitName||item.unitCode)},
+      });
+      groups.set(sellerKey,group);
+    }
+
+    const orders=[...groups.entries()].map(([sellerKey,group])=>{
+      const seller=group.seller;
+      const sellerOrganizationId=/^[a-f\d]{24}$/i.test(String((seller as any).sellerOrganizationId||seller.sellerId))?String((seller as any).sellerOrganizationId||seller.sellerId):undefined;
+      const sellerTenantId=/^[a-f\d]{24}$/i.test(String((seller as any).sellerTenantId||''))?String((seller as any).sellerTenantId):undefined;
+      return {
+        channel:'b2c',sourceSystem:'dehaat-b2c',
+        idempotencyKey:'dehaat-b2c:checkout:'+checkoutGroupId+':'+sellerKey,
+        sourceOrderId:checkoutGroupId+':'+sellerKey,checkoutGroupId,
+        buyerType:'customer',buyerId:String(customer.id),
+        buyerSnapshot:{id:String(customer.id),name:[customer.firstName,customer.lastName].filter(Boolean).join(' '),firstName:customer.firstName,lastName:customer.lastName,mobile:customer.mobile,email:customer.email??null},
+        sellerOrganizationId,sellerTenantId,
+        sellerSnapshot:{id:String(seller.sellerId),name:String(seller.sellerName||''),code:String(seller.sellerCode||''),type:seller.sellerType},
+        paymentMethod:'wallet',paymentTerms:'prepaid',
+        fulfillmentMode:deliveryMethod==='customer_pickup'?'pickup':'delivery',
+        shippingMethod:deliveryMethod,
+        deliverySnapshot:{method:deliveryMethod,confirmed:false},
+        currencyCode:'IRR',shippingMinor:0,items:group.items,note,
+      };
+    });
+    const checkoutResponse=await fetch(coreBase+'/integration/customer-wallet-checkouts',{
+      method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','x-core-integration-key':integrationKey,Cookie:cookie},
+      body:JSON.stringify({checkoutGroupId,orders}),cache:'no-store',signal:AbortSignal.timeout(60000),
+    });
+    const result:any=await readJson(checkoutResponse);
+    if(!checkoutResponse.ok)return NextResponse.json({message:result?.message||'ثبت سفارش و پرداخت از کیف پول ناموفق بود.',details:result},{status:checkoutResponse.status,headers:{'Cache-Control':'no-store'}});
+    return NextResponse.json(result,{headers:{'Cache-Control':'no-store'}});
+  }catch(error:any){
+    return fail(error instanceof Error?error.message:'ثبت سفارش از کیف پول ناموفق بود.',503);
+  }
+}
