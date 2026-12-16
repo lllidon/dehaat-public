@@ -265,8 +265,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     );
   }, [visibleProducts, productSearch]);
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
-  const selectedQualityOptions = PRODUCER_QUALITY_OPTIONS;
-  const movementQualityOptions = PRODUCER_QUALITY_OPTIONS;
+  const selectedQualityOptions = selectedProduct?.qualityOptions?.length ? selectedProduct.qualityOptions : PRODUCER_QUALITY_OPTIONS;
+  const movementProduct = catalog.products.find(item => item.id === movementForm.coreProductId) ?? null;
+  const movementQualityOptions = movementProduct?.qualityOptions?.length ? movementProduct.qualityOptions : PRODUCER_QUALITY_OPTIONS;
   const activeMovementQualityOptions = movementQualityOptions;
   const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
   const selectedMovementOffer = offers.find(item => item.coreProductId === movementForm.coreProductId);
