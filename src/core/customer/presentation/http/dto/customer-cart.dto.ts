@@ -25,6 +25,34 @@ export class CustomerCartItemDto {
   @IsString()
   @Matches(/^[A-Z0-9]$/i)
   qualityCode?: string;
+
+  @ApiPropertyOptional({ enum: ['producer', 'business'] })
+  @IsOptional()
+  @IsIn(['producer', 'business'])
+  sellerType?: 'producer' | 'business';
+
+  @ApiPropertyOptional({ description: 'Seller organization ObjectId.' })
+  @IsOptional()
+  @IsMongoId()
+  sellerId?: string;
+
+  @ApiPropertyOptional({ maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  offerId?: string;
+
+  @ApiPropertyOptional({ maxLength: 180, description: 'Display snapshot only; not an authorization source.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(180)
+  sellerName?: string;
+
+  @ApiPropertyOptional({ maxLength: 40, description: 'Display snapshot only; not an authorization source.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sellerCode?: string;
 }
 
 export class CustomerCartDto {
