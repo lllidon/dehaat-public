@@ -1864,6 +1864,7 @@
   background:#fff;
 }
 .dehaat-cart-controls-unified .dehaat-cart-line-price{
+  grid-column:auto;
   gap:6px;
   padding:10px 13px;
 }
