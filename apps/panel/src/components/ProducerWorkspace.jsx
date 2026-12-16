@@ -366,7 +366,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       coreProductId: offer.coreProductId,
       priceAmount: String(offer.priceAmount),
       physicalQuantity: String(offer.physicalQuantity),
-      qualityCode: offer.qualityStocks?.[0]?.qualityCode || '0',
+      qualityCode: PRODUCER_QUALITY_OPTIONS[0].code,
     });
     setActiveTab('products');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -750,7 +750,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <td>{formatNumber(stock.physicalQuantity)} {offer.unitCode}</td>
                   <td>{formatNumber(stock.reservedQuantity)} {offer.unitCode}</td>
                   <td><b className={Number(stock.availableQuantity ?? Number(stock.physicalQuantity)-Number(stock.reservedQuantity)) <= 0 ? 'stock-zero' : 'stock-available'}>{formatNumber(stock.availableQuantity ?? Math.max(0, Number(stock.physicalQuantity)-Number(stock.reservedQuantity)))} {offer.unitCode}</b></td>
-                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode }))}><Plus size={14}/> گردش انبار</button></td>
+                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode, movementType: stock.qualityCode === '0' ? 'adjustment_out' : current.movementType }))}><Plus size={14}/> گردش انبار</button></td>
                 </tr>)}</tbody>
               </table>
               {!offers.length && <div className="producer-empty-inline"><Package size={19}/> ابتدا محصول را در بخش محصولات و عرضه ثبت کنید.</div>}
