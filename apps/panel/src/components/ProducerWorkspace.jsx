@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote,
+  AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote, BarChart3,
   Boxes, Check, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
   Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal,
   Truck, Wallet, Warehouse, X,
@@ -104,7 +104,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [withdrawals, setWithdrawals] = useState([]);
   const [movements, setMovements] = useState([]);
   const [priceBatches, setPriceBatches] = useState([]);
-  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '' });
+  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '0' });
   const [productSearch, setProductSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -117,7 +117,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [priceFactor, setPriceFactor] = useState('1.05');
   const [priceApplying, setPriceApplying] = useState(false);
-  const [movementForm, setMovementForm] = useState({ coreProductId: '', movementType: 'receipt', quantity: '', reason: '' });
+  const [movementForm, setMovementForm] = useState({ coreProductId: '', movementType: 'receipt', quantity: '', qualityCode: '0', reason: '' });
   const [movementSaving, setMovementSaving] = useState(false);
   const [withdrawalForm, setWithdrawalForm] = useState({ amountMinor: '', destination: '', customerNote: '' });
   const [withdrawalSaving, setWithdrawalSaving] = useState(false);
@@ -163,6 +163,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           coreProductId: product?.id ?? '',
           priceAmount: existing ? String(existing.priceAmount) : (product?.id === current.coreProductId ? current.priceAmount : ''),
           physicalQuantity: existing ? String(existing.physicalQuantity) : (product?.id === current.coreProductId ? current.physicalQuantity : ''),
+          qualityCode: product?.qualityOptions?.find(option => option.isActive !== false)?.code || '0',
         };
       });
 
@@ -252,7 +253,46 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     );
   }, [visibleProducts, productSearch]);
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
+  const selectedQualityOptions = (selectedProduct?.qualityOptions ?? []).filter(option => option.isActive !== false);
+  const movementProduct = catalog.products.find(item => item.id === movementForm.coreProductId) ?? null;
+  const movementQualityOptions = movementProduct?.qualityOptions ?? [];
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
+  const inventoryQualityRows = offers.flatMap(offer => {
+    const buckets = Array.isArray(offer.qualityStocks) && offer.qualityStocks.length
+      ? offer.qualityStocks
+      : [{ qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده', physicalQuantity: offer.physicalQuantity, reservedQuantity: offer.reservedQuantity, availableQuantity: offer.availableQuantity }];
+    return buckets.map(stock => ({ offer, stock }));
+  });
+  const salesByQuality = useMemo(() => {
+    const groups = new Map();
+    for (const row of orders) {
+      const status = row.meta?.orderStatus;
+      if (!['delivered', 'partially_delivered'].includes(status)) continue;
+      for (const item of row.items ?? []) {
+        const quantityMilli = Number(item.quantityMilli ?? 0);
+        const deliveredMilli = Number(item.deliveredQuantityMilli ?? (status === 'delivered' ? quantityMilli : 0));
+        if (deliveredMilli <= 0) continue;
+        const qualityCode = String(item.qualityCode ?? '0');
+        const qualityLabel = String(item.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode));
+        const key = String(item.sourceProductId ?? item.productId ?? item.productSku ?? item.lineSku ?? item.productName) + ':' + qualityCode;
+        const group = groups.get(key) ?? {
+          productName: item.productName || item.productSku || 'محصول',
+          productSku: item.productSku || item.lineSku || '—',
+          qualityCode,
+          qualityLabel,
+          quantity: 0,
+          salesMinor: 0,
+          orderCodes: new Set(),
+        };
+        group.quantity += deliveredMilli / 1000;
+        const ratio = quantityMilli > 0 ? Math.min(1, deliveredMilli / quantityMilli) : 1;
+        group.salesMinor += Math.round(Number(item.lineSellerSubtotalMinor ?? 0) * ratio);
+        group.orderCodes.add(row.order?.orderCode || row.orderCode);
+        groups.set(key, group);
+      }
+    }
+    return [...groups.values()].map(item => ({ ...item, orderCount: item.orderCodes.size })).sort((a,b) => a.productName.localeCompare(b.productName, 'fa'));
+  }, [orders]);
   const selectedOffer = offers.find(item => item.coreProductId === form.coreProductId) ?? null;
   const registeredCount = offers.length;
   const stockedOfferCount = offers.filter(item => Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)) > 0).length;
@@ -276,6 +316,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       coreProductId,
       priceAmount: existing ? String(existing.priceAmount) : '',
       physicalQuantity: existing ? String(existing.physicalQuantity) : '',
+      qualityCode: catalog.products.find(item => item.id === coreProductId)?.qualityOptions?.find(option => option.isActive !== false)?.code || '0',
     }));
   }
 
@@ -290,6 +331,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       coreProductId: product?.id ?? '',
       priceAmount: existing ? String(existing.priceAmount) : '',
       physicalQuantity: existing ? String(existing.physicalQuantity) : '',
+      qualityCode: product?.qualityOptions?.find(option => option.isActive !== false)?.code || '0',
     }));
   }
 
@@ -300,6 +342,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       coreProductId: offer.coreProductId,
       priceAmount: String(offer.priceAmount),
       physicalQuantity: String(offer.physicalQuantity),
+      qualityCode: offer.qualityStocks?.[0]?.qualityCode || '0',
     });
     setActiveTab('products');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -335,6 +378,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           coreProductId: form.coreProductId,
           priceAmount: Number(form.priceAmount),
           physicalQuantity: Number(form.physicalQuantity),
+          qualityCode: form.qualityCode || '0',
         },
       });
       setMessage('قیمت عرضه محصول با موفقیت ذخیره شد.');
@@ -400,6 +444,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           coreProductId: movementForm.coreProductId,
           movementType: movementForm.movementType,
           quantity,
+          qualityCode: movementForm.qualityCode || '0',
           reason: movementForm.reason.trim(),
           idempotencyKey: getOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason, 'dehaat-service:stock'),
         },
@@ -485,6 +530,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const tabs = [
     { id: 'overview', label: 'نمای کلی', icon: BadgeCheck },
     { id: 'orders', label: 'سفارش‌ها', icon: ClipboardList, count: orders.length },
+    { id: 'sales', label: 'گزارش فروش', icon: BarChart3 },
     { id: 'inventory', label: 'انبار', icon: Warehouse, count: zeroStockCount },
     { id: 'pricing', label: 'قیمت‌گذاری', icon: SlidersHorizontal },
     { id: 'finance', label: 'اعتبار و حساب', icon: Wallet },
