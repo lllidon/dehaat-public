@@ -41,9 +41,6 @@ export class PublicMediaUrlInterceptor implements NestInterceptor {
       return result;
     }
 
-    const prototype = Object.getPrototypeOf(source);
-    if (prototype !== Object.prototype && prototype !== null) return source;
-
     const result: Record<string, unknown> = {};
     seen.set(source, result);
     for (const [key, item] of Object.entries(source as Record<string, unknown>)) {
