@@ -44,6 +44,7 @@ export type StoreCartItem = {
   categoryName: string;
   unitCode: string;
   unitName: string;
+  baseUnitCode: string;
   unitOptions: Array<{ code: string; name: string }>;
   quantity: number;
   isAvailable?: boolean;
@@ -110,15 +111,27 @@ type StoreCartContextValue = StoreCartState & {
 
 const STORAGE_KEY = 'dehaat.store-cart.v1';
 const unclassifiedQuality = { code: '0', label: 'طبقه‌بندی‌نشده' };
-function productQualityOptions(product: CatalogProduct) {
-  const category = typeof product.categoryId === 'object' ? product.categoryId : null;
-  const root = Number(category?.level) === 1
-    ? category
-    : category?.parentId && typeof category.parentId === 'object' ? category.parentId : null;
-  const options = product.qualityOptions?.length ? product.qualityOptions : (root?.qualityLevels || []);
-  return options.filter(option => option.isActive !== false)
-    .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
-    .map(option => ({ code: String(option.code).toUpperCase(), label: option.label }));
+const CART_QUALITY_OPTIONS = [
+  { code: '1', label: 'کیفیت عالی' },
+  { code: '2', label: 'کیفیت خوب' },
+  { code: '3', label: 'کیفیت متوسط' },
+  { code: '4', label: 'مخصوص آبگیری' },
+];
+
+export function unitConversionFactor(unitCode: string, baseUnitCode: string): number | null {
+  const unit = String(unitCode || '').toLowerCase();
+  const base = String(baseUnitCode || '').toLowerCase();
+  if (!unit || !base) return null;
+  if (unit === base) return 1;
+  const massToGram: Record<string, number> = { g: 1, kg: 1000, ton: 1000000 };
+  if (massToGram[unit] && massToGram[base]) return massToGram[unit] / massToGram[base];
+  const volumeToMl: Record<string, number> = { ml: 1, l: 1000 };
+  if (volumeToMl[unit] && volumeToMl[base]) return volumeToMl[unit] / volumeToMl[base];
+  return null;
+}
+
+function productQualityOptions(_product: CatalogProduct) {
+  return CART_QUALITY_OPTIONS;
 }
 const initialState: StoreCartState = {
   guestCartId: '',
@@ -141,24 +154,33 @@ function normalizeState(value: unknown): StoreCartState {
     return Boolean(item && typeof item === 'object' &&
       typeof item.id === 'string' && typeof item.productId === 'string' &&
       typeof item.name === 'string' && typeof item.unitCode === 'string' &&
-      Number.isInteger(item.quantity) && item.quantity > 0);
+      Number.isFinite(item.quantity) && item.quantity >= 0.001 && item.quantity <= 9999 &&
+      Math.abs(item.quantity * 1000 - Math.round(item.quantity * 1000)) < 0.000001);
   }).map(item => {
-    const qualityOptions = Array.isArray(item.qualityOptions) ? item.qualityOptions : [];
-    const selectedQuality = qualityOptions.find(option => option.code === item.qualityCode) || qualityOptions[0];
-    const qualityCode = selectedQuality?.code || unclassifiedQuality.code;
+    const storedQualityCode = String(item.qualityCode || '1').toUpperCase();
+    const legacyQuality = !CART_QUALITY_OPTIONS.some(option => option.code === storedQualityCode);
+    const qualityOptions = [
+      ...CART_QUALITY_OPTIONS,
+      ...(legacyQuality ? [{ code: storedQualityCode, label: item.qualityLabel || (storedQualityCode === '0' ? unclassifiedQuality.label : 'کیفیت قدیمی'), isActive: false }] : []),
+    ];
+    const selectedQuality = qualityOptions.find(option => option.code === storedQualityCode) || CART_QUALITY_OPTIONS[0];
+    const qualityCode = selectedQuality.code;
     const productSku = item.productSku || item.sku || '';
+    const unitOptions = Array.isArray(item.unitOptions) && item.unitOptions.length
+      ? item.unitOptions.filter(option => option && typeof option.code === 'string' && typeof option.name === 'string')
+      : [{ code: item.unitCode, name: item.unitName || catalogUnitName(item.unitCode) }];
+    const baseUnitCode = item.baseUnitCode || unitOptions[0]?.code || item.unitCode;
     return {
       ...item,
       id: cartItemKey(item.productId, item.unitCode, qualityCode, item),
       productSku,
+      baseUnitCode,
       qualityCode,
-      qualityLabel: selectedQuality?.label || item.qualityLabel || unclassifiedQuality.label,
+      qualityLabel: selectedQuality.label,
       qualityOptions,
       sku: productSku + qualityCode,
-      quantity: Math.min(9999, item.quantity),
-      unitOptions: Array.isArray(item.unitOptions) && item.unitOptions.length
-        ? item.unitOptions.filter(option => option && typeof option.code === 'string' && typeof option.name === 'string')
-        : [{ code: item.unitCode, name: item.unitName || catalogUnitName(item.unitCode) }],
+      quantity: Math.min(9999, Math.round(item.quantity * 1000) / 1000),
+      unitOptions,
     };
   }) : [];
   const deliveryMethod: CartDeliveryMethod =
@@ -199,10 +221,18 @@ function toApiPayload(cart: StoreCartState) {
 
 function fromApiCart(value: CartApiResponse): StoreCartState {
   const items = Array.isArray(value.items) ? value.items.map(item => {
-    const qualityOptions = Array.isArray(item.qualityOptions) ? item.qualityOptions : [];
-    const selectedQuality = qualityOptions.find(option => option.code === item.qualityCode) || qualityOptions[0];
-    const qualityCode = selectedQuality?.code || unclassifiedQuality.code;
+    const storedQualityCode = String(item.qualityCode || '1').toUpperCase();
+    const legacyQuality = !CART_QUALITY_OPTIONS.some(option => option.code === storedQualityCode);
+    const qualityOptions = [
+      ...CART_QUALITY_OPTIONS,
+      ...(legacyQuality ? [{ code: storedQualityCode, label: item.qualityLabel || (storedQualityCode === '0' ? unclassifiedQuality.label : 'کیفیت قدیمی'), isActive: false }] : []),
+    ];
+    const selectedQuality = qualityOptions.find(option => option.code === storedQualityCode) || CART_QUALITY_OPTIONS[0];
+    const qualityCode = selectedQuality.code;
     const productSku = item.productSku || item.sku || '';
+    const unitOptions = (item.unitOptions?.length ? item.unitOptions : [{ code: item.unitCode }])
+      .map(option => ({ code: option.code, name: catalogUnitName(option.code) }));
+    const baseUnitCode = unitOptions[0]?.code || item.unitCode;
     return {
     id: cartItemKey(item.productId, item.unitCode, qualityCode, item),
     productId: item.productId,
@@ -226,9 +256,9 @@ function fromApiCart(value: CartApiResponse): StoreCartState {
     categoryName: item.categoryName || '',
     unitCode: item.unitCode,
     unitName: catalogUnitName(item.unitCode),
-    unitOptions: (item.unitOptions?.length ? item.unitOptions : [{ code: item.unitCode }])
-      .map(option => ({ code: option.code, name: catalogUnitName(option.code) })),
-    quantity: Math.max(1, Math.min(9999, Number(item.quantity) || 1)),
+    baseUnitCode,
+    unitOptions,
+    quantity: Math.max(0.001, Math.min(9999, Math.round((Number(item.quantity) || 1) * 1000) / 1000)),
     isAvailable: item.isAvailable !== false,
   };
   }) : [];
@@ -387,14 +417,15 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
               ...(seller.sellerCode ? { sellerCode: seller.sellerCode } : {}),
             } : {}),
             imageUrl: catalogProductImage(product), imageAlt: product.imageAlt || product.name,
-            categoryName, unitCode, unitName: catalogUnitName(unitCode), unitOptions, quantity: quantityToAdd,
+            categoryName, unitCode, unitName: catalogUnitName(unitCode), baseUnitCode: product.baseUnitCode, unitOptions, quantity: quantityToAdd,
           }],
         };
     commit(next);
   }, [commit]);
 
   const setQuantity = useCallback((itemId: string, quantity: number) => {
-    const nextQuantity = Math.max(1, Math.min(9999, Math.floor(quantity)));
+    if (!Number.isFinite(quantity)) return;
+    const nextQuantity = Math.max(0.001, Math.min(9999, Math.round(quantity * 1000) / 1000));
     const current = cartRef.current;
     commit({
       ...current,
@@ -407,14 +438,23 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     const item = current.items.find(line => line.id === itemId);
     const option = item?.unitOptions.find(unit => unit.code === unitCode);
     if (!item || !option) return;
+    const baseUnitCode = item.baseUnitCode || item.unitOptions[0]?.code || item.unitCode;
+    const currentFactor = unitConversionFactor(item.unitCode, baseUnitCode);
+    const nextFactor = unitConversionFactor(unitCode, baseUnitCode);
+    if (currentFactor === null || nextFactor === null) return;
+    const baseQuantity = item.quantity * currentFactor;
+    const rawNextQuantity = baseQuantity / nextFactor;
+    const nextQuantity = Math.round(rawNextQuantity * 1000) / 1000;
+    if (nextQuantity < 0.001 || nextQuantity > 9999 ||
+      Math.abs(nextQuantity * nextFactor - baseQuantity) > Math.max(0.000001, Math.abs(baseQuantity) * 0.000000001)) return;
     const nextId = cartItemKey(item.productId, unitCode, item.qualityCode, item);
     const duplicate = current.items.find(line => line.id === nextId && line.id !== itemId);
     const nextItems = duplicate
       ? current.items.filter(line => line.id !== itemId).map(line => line.id === nextId
-          ? { ...line, quantity: Math.min(9999, line.quantity + item.quantity) }
+          ? { ...line, quantity: Math.min(9999, Math.round((line.quantity + nextQuantity) * 1000) / 1000) }
           : line)
       : current.items.map(line => line.id === itemId
-          ? { ...line, id: nextId, unitCode, unitName: option.name }
+          ? { ...line, id: nextId, unitCode, unitName: option.name, baseUnitCode, quantity: nextQuantity }
           : line);
     commit({ ...current, items: nextItems });
   }, [commit]);
@@ -425,14 +465,14 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     if (!item) return;
     const selectedQuality = item.qualityOptions.find(option => option.code === qualityCode);
     if (!selectedQuality || selectedQuality.isActive === false) return;
-    // A seller was selected for the previous quality. Clear it when quality
-    // changes so a different stock bucket cannot inherit the old seller offer.
-    const seller = qualityCode === item.qualityCode ? item : undefined;
+    // The offer belongs to the seller/product, while each quality has its own
+    // price and stock bucket. Keep the seller reference and revalidate the new quality at display/checkout time.
+    const seller = item;
     const nextId = cartItemKey(item.productId, item.unitCode, qualityCode, seller);
     const duplicate = current.items.find(line => line.id === nextId && line.id !== itemId);
     const nextItems = duplicate
       ? current.items.filter(line => line.id !== itemId).map(line => line.id === nextId
-          ? { ...line, quantity: Math.min(9999, line.quantity + item.quantity) }
+          ? { ...line, quantity: Math.min(9999, Math.round((line.quantity + item.quantity) * 1000) / 1000) }
           : line)
       : current.items.map(line => line.id === itemId
           ? { ...line, id: nextId, qualityCode, qualityLabel: selectedQuality.label, sku: line.productSku + qualityCode }
