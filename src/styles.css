@@ -266,6 +266,7 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .catalog-tree-name small,.catalog-subline{font-size:9px;color:var(--muted);margin-top:4px;direction:ltr;text-align:start}
 .catalog-link-button{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#4b7fda;font:inherit;font-size:10px;padding:6px}
 .catalog-link-button:hover{background:rgba(70,128,255,.08);border-radius:7px}
+.catalog-inherited-note{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:10px;line-height:1.7}
 .catalog-product-cell{display:flex;align-items:center;gap:9px;min-width:190px}
 .catalog-product-cell>img,.catalog-product-cell>span{width:37px;height:37px;border-radius:9px;object-fit:cover;background:#edf3fb;color:#7390bb;display:grid;place-items:center}
 .catalog-product-cell>div{min-width:0}
