@@ -29,11 +29,10 @@ export class SaveProducerOfferDto extends ProducerOfferScopeDto {
   @Max(1000000000000)
   physicalQuantity!: number;
 
-  @ApiPropertyOptional({ example: '1', description: 'Quality code defined by the product root category. 0 is unclassified.' })
-  @IsOptional()
+  @ApiProperty({ enum: ['1', '2', '3', '4'], description: 'Fixed Dehaat quality level: 1 excellent, 2 good, 3 medium, 4 juicing.' })
   @IsString()
-  @Matches(/^[A-Z0-9]$/i)
-  qualityCode?: string;
+  @IsIn(['1', '2', '3', '4'])
+  qualityCode!: string;
 }
 
 export class ApplyProducerPriceMultiplierDto extends ProducerOfferScopeDto {
@@ -71,11 +70,10 @@ export class CreateProducerStockMovementDto extends ProducerOfferScopeDto {
   @MaxLength(1000)
   reason!: string;
 
-  @ApiPropertyOptional({ example: '1' })
-  @IsOptional()
+  @ApiProperty({ enum: ['0', '1', '2', '3', '4'], description: 'Fixed Dehaat quality code. 0 is accepted only for legacy unclassified stock adjustments.' })
   @IsString()
-  @Matches(/^[A-Z0-9]$/i)
-  qualityCode?: string;
+  @IsIn(['0', '1', '2', '3', '4'])
+  qualityCode!: string;
 
   @ApiProperty({ example: 'producer:stock:receipt:20261215-001' })
   @IsString()
