@@ -221,7 +221,13 @@ export class CatalogAdminController implements OnModuleInit {
 
     if (categoryId) {
       if (!Types.ObjectId.isValid(categoryId)) throw new BadRequestException('Invalid categoryId.');
-      query.categoryId = new Types.ObjectId(categoryId);
+      const selectedCategory = await this.findCategory(categoryId);
+      if (Number(selectedCategory.level) === 1) {
+        const children = await this.categories.find({ parentId: selectedCategory._id, isActive: true, archivedAt: null }).select('_id').lean().exec();
+        query.categoryId = { $in: children.map(child => child._id) };
+      } else {
+        query.categoryId = selectedCategory._id;
+      }
     }
     if (brandId) {
       if (!Types.ObjectId.isValid(brandId)) throw new BadRequestException('Invalid brandId.');
