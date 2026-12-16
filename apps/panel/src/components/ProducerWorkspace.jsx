@@ -15,6 +15,7 @@ const PRODUCER_QUALITY_OPTIONS = Object.freeze([
 ]);
 
 const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 3 });
+const formatRatio = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 6 });
 const normalizeIntegerInput = value => String(value ?? '')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
   .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
@@ -39,6 +40,15 @@ const getOfferQualityFormValues = (offer, qualityCode) => {
     physicalQuantity: stock ? String(stock.physicalQuantity ?? 0) : '',
   };
 };
+const getOfferSecondaryRatio = offer => {
+  const numerator = Number(offer?.secondaryToBaseNumerator);
+  const denominator = Number(offer?.secondaryToBaseDenominator);
+  return numerator > 0 && denominator > 0 ? numerator / denominator : 0;
+};
+const getOfferUnitFormValues = offer => ({
+  secondaryUnitCode: String(offer?.secondaryUnitCode ?? ''),
+  secondaryToBaseRatio: getOfferSecondaryRatio(offer) > 0 ? String(getOfferSecondaryRatio(offer)) : '',
+});
 
 const orderStatusLabels = {
   pending_acceptance: 'در انتظار تأیید فروشنده',
@@ -132,7 +142,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [withdrawals, setWithdrawals] = useState([]);
   const [movements, setMovements] = useState([]);
   const [priceBatches, setPriceBatches] = useState([]);
-  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1' });
+  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1', secondaryUnitCode: '', secondaryToBaseRatio: '' });
   const [productSearch, setProductSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -193,6 +203,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           categoryCode,
           coreProductId: product?.id ?? '',
           ...getOfferQualityFormValues(existing, qualityCode),
+          ...getOfferUnitFormValues(existing),
         };
       });
 
@@ -365,6 +376,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       ...current,
       coreProductId,
       ...getOfferQualityFormValues(existing, qualityCode),
+      ...getOfferUnitFormValues(existing),
     }));
   }
 
@@ -379,6 +391,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       categoryCode,
       coreProductId: product?.id ?? '',
       ...getOfferQualityFormValues(existing, qualityCode),
+      ...getOfferUnitFormValues(existing),
     }));
   }
 
@@ -389,6 +402,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       categoryCode: offer.categoryCode,
       coreProductId: offer.coreProductId,
       ...getOfferQualityFormValues(offer, qualityCode),
+      ...getOfferUnitFormValues(offer),
     });
     setActiveTab('products');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -419,6 +433,19 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       setError('موجودی افتتاحیه این کیفیت را به‌درستی وارد کنید.');
       return;
     }
+    const secondaryUnitCode = String(form.secondaryUnitCode ?? '').trim();
+    const secondaryRatioText = String(form.secondaryToBaseRatio ?? '').trim();
+    if (Boolean(secondaryUnitCode) !== Boolean(secondaryRatioText)) {
+      setError('برای تعریف واحد دوم، هم نام واحد و هم نسبت تبدیل را وارد کنید.');
+      return;
+    }
+    if (secondaryUnitCode) {
+      const ratio = Number(secondaryRatioText);
+      if (!Number.isFinite(ratio) || ratio < 0.000001 || ratio > 1000000 || !/^\\d+(?:\\.\\d{1,6})?$/.test(secondaryRatioText)) {
+        setError('نسبت تبدیل باید عددی مثبت با حداکثر ۶ رقم اعشار باشد.');
+        return;
+      }
+    }
     setSaving(true);
     setError('');
     setMessage('');
@@ -430,6 +457,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         body: {
           organizationId,
           coreProductId: form.coreProductId,
+          ...(secondaryUnitCode
+            ? { secondaryUnitCode, secondaryToBaseRatio: Number(secondaryRatioText) }
+            : { clearSecondaryUnit: true }),
           qualityOffers: [{
             qualityCode: form.qualityCode || '1',
             priceAmount: Number(form.priceAmount),
@@ -997,6 +1027,27 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <div><small>محصول انتخاب‌شده</small><strong>{selectedProduct.name}</strong><span>{selectedProduct.sku} · واحد پایه: {selectedProduct.baseUnitCode || 'تعریف نشده'}</span></div>
               </div>}
 
+              <section className="producer-secondary-unit-section">
+                <div className="producer-secondary-unit-heading">
+                  <strong>واحد دوم فروش (اختیاری)</strong>
+                  <small>واحد اصلی فقط توسط دهات تعیین می‌شود: {selectedProduct?.baseUnitCode || '—'}</small>
+                </div>
+                <div className="producer-secondary-unit-grid">
+                  <label>نام واحد دوم
+                    <input type="text" maxLength="40" value={form.secondaryUnitCode} onChange={event => setForm(current => ({ ...current, secondaryUnitCode: event.target.value }))} placeholder="مثلاً جعبه، سبد یا کارتن"/>
+                  </label>
+                  <label>تعداد واحد اصلی در هر واحد دوم
+                    <input type="number" min="0.000001" max="1000000" step="0.000001" value={form.secondaryToBaseRatio} onChange={event => setForm(current => ({ ...current, secondaryToBaseRatio: event.target.value }))} placeholder="مثلاً 10"/>
+                  </label>
+                </div>
+                <small className="producer-secondary-unit-hint">نسبت تبدیل مشخص می‌کند هر واحد دوم چند واحد اصلی دهات دارد. قیمت و موجودی انبار همچنان بر اساس واحد اصلی ثبت می‌شوند.</small>
+                {selectedProduct && form.secondaryUnitCode.trim() && Number(form.secondaryToBaseRatio) > 0 && <div className="producer-secondary-unit-preview">
+                  <span>هر ۱ {form.secondaryUnitCode.trim()} برابر است با</span>
+                  <strong>{formatRatio(form.secondaryToBaseRatio)} {selectedProduct.baseUnitCode}</strong>
+                  {Number(form.priceAmount) > 0 && <small>قیمت محاسبه‌شده هر {form.secondaryUnitCode.trim()}: {formatNumber(Math.ceil(Number(form.priceAmount) * Number(form.secondaryToBaseRatio)))} ریال</small>}
+                </div>}
+              </section>
+
               <label className="producer-quality-select">
                 کیفیت محصول
                 <select required value={form.qualityCode} onChange={event => chooseQuality(event.target.value)}>
@@ -1014,8 +1065,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                     : 'هر کیفیت قیمت و موجودی مستقل دارد؛ شناسه محصول برای همه کیفیت‌ها یکسان می‌ماند.'}</small>
               </label>
               <div className="producer-price-stock-grid">
-                <label><span><CircleDollarSign size={15}/> قیمت هر واحد (ریال)</span>
+                <label><span><CircleDollarSign size={15}/> قیمت هر واحد اصلی ({selectedProduct?.baseUnitCode || 'واحد'}) (ریال)</span>
                   <div className="producer-input-with-unit"><input required type="text" inputMode="numeric" autoComplete="off" value={formatGroupedInteger(form.priceAmount)} onChange={event => setForm(current => ({ ...current, priceAmount: normalizeIntegerInput(event.target.value) }))} placeholder="مثلاً 1,250,000"/><small>ریال</small></div>
+                  <small>قیمت پایه برای واحد اصلی دهات ثبت می‌شود؛ قیمت واحد دوم از نسبت تبدیل محاسبه خواهد شد.</small>
                 </label>
                 <label><span><Warehouse size={15}/> موجودی فیزیکی این کیفیت</span>
                   <div className="producer-input-with-unit"><input required={!selectedQualityStock} type="number" min="0" step="0.000001" value={form.physicalQuantity} disabled={Boolean(selectedQualityStock)} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
@@ -1036,9 +1088,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {offers.length ? (
               <div className="producer-offers-table-wrap">
                 <table className="producer-offers-table">
-                  <thead><tr><th>محصول</th><th>قیمت و موجودی هر کیفیت</th><th>قیمت مبنا (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
+                  <thead><tr><th>محصول و واحد فروش</th><th>قیمت و موجودی هر کیفیت</th><th>قیمت هر واحد اصلی (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
                   <tbody>{offers.map(offer => <tr key={offer._id}>
-                    <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small></td>
+                    <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>{offer.secondaryUnitCode && getOfferSecondaryRatio(offer) > 0 && <small>هر ۱ {offer.secondaryUnitCode} = {formatRatio(getOfferSecondaryRatio(offer))} {offer.unitCode}</small>}</td>
                     <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال · {formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</small>)}</div></td>
                     <td>{formatNumber(offer.priceAmount)}</td>
                     <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
@@ -1048,7 +1100,8 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 </table>
                 <div className="producer-offers-mobile">{offers.map(offer => <article key={offer._id}>
                   <strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>
-                  <div><span>قیمت واحد</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
+                  <div><span>قیمت واحد اصلی</span><b>{formatNumber(offer.priceAmount)} ریال</b></div>
+                  {offer.secondaryUnitCode && getOfferSecondaryRatio(offer) > 0 && <div><span>واحد دوم</span><b>هر ۱ {offer.secondaryUnitCode} = {formatRatio(getOfferSecondaryRatio(offer))} {offer.unitCode}</b></div>}
                   <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
                   <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
                   {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</b></div>)}
