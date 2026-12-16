@@ -1021,7 +1021,7 @@ export class ProducerOfferService {
       isActive: true,
     }).sort({ updatedAt: -1 }).limit(2000).lean().exec();
     const eligible = records.filter(item =>
-      /^[a-f\\d]{24}$/i.test(String(item.organizationId ?? '')),
+      /^[a-f\d]{24}$/i.test(String(item.organizationId ?? '')),
     );
     const organizationIds = [...new Set(eligible.map(item => String(item.organizationId)))];
     const organizationSummaries = new Map<string, NonNullable<Awaited<ReturnType<CoreIdentityClient['getOrganizationSummary']>>>>();
