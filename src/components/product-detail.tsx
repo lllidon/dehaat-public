@@ -171,7 +171,7 @@ function SellerOffersPanel({
                   </div>
                 )}
 
-                <button type="button" className="store-seller-select" aria-pressed={selected} onClick={() => onSelectOffer(selected ? '' : offer.id)}>
+                <button type="button" className="store-seller-select" aria-pressed={selected} onClick={() => onSelectOffer(offer.id)}>
                   {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : 'انتخاب این عرضه'}
                 </button>
               </article>
