@@ -81,7 +81,9 @@ export class WalletTopUpService {
     let callbackIsValid = false;
     try {
       const callback = new URL(callbackUrl);
-      callbackIsValid = callback.protocol === 'https:' || (sandbox && callback.protocol === 'http:');
+      const host = callback.hostname.toLowerCase();
+      const publiclyReachable = !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(host);
+      callbackIsValid = publiclyReachable && (callback.protocol === 'https:' || (sandbox && callback.protocol === 'http:'));
     } catch { callbackIsValid = false; }
     return {
       currencyCode: 'IRR',
