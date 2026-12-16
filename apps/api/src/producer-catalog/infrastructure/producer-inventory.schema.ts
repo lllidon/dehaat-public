@@ -18,6 +18,12 @@ export class ProducerStockMovementRecord {
   @Prop({ required: true, trim: true, index: true }) organizationId!: string;
   @Prop({ required: true, trim: true, index: true }) offerId!: string;
   @Prop({ required: true, trim: true, index: true }) coreProductId!: string;
+  @Prop({ required: true, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' }) qualityCode!: string;
+  @Prop({ required: true, trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده' }) qualityLabel!: string;
+  @Prop({ required: true, min: 0, default: 0 }) qualityPhysicalBefore!: number;
+  @Prop({ required: true, min: 0, default: 0 }) qualityPhysicalAfter!: number;
+  @Prop({ required: true, min: 0, default: 0 }) qualityReservedBefore!: number;
+  @Prop({ required: true, min: 0, default: 0 }) qualityReservedAfter!: number;
   @Prop({ required: true, trim: true, maxlength: 180 }) productName!: string;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 30 }) unitCode!: string;
   @Prop({ required: true, enum: ['opening', 'receipt', 'adjustment_in', 'adjustment_out', 'damage', 'return_in', 'order_reservation', 'reservation_release', 'order_dispatch'] }) movementType!: ProducerStockMovementType;
