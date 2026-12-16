@@ -28,6 +28,23 @@ type StockReservationAction =
   | { kind: 'complete'; idempotencyKey: string; status: 'released' | 'dispatched' };
 
 const roundQuantity = (value: number) => Math.round(value * 1_000_000) / 1_000_000;
+const greatestCommonDivisor = (left: number, right: number) => {
+  let a = Math.abs(left);
+  let b = Math.abs(right);
+  while (b) {
+    const remainder = a % b;
+    a = b;
+    b = remainder;
+  }
+  return a || 1;
+};
+const decimalToFraction = (value: number) => {
+  const [whole, fraction = ''] = String(value).split('.');
+  const denominator = 10 ** fraction.length;
+  const numerator = Number(whole) * denominator + Number(fraction || '0');
+  const divisor = greatestCommonDivisor(numerator, denominator);
+  return { numerator: numerator / divisor, denominator: denominator / divisor };
+};
 const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 @Injectable()
@@ -541,31 +558,64 @@ export class ProducerOfferService {
       }
     }
 
+    const hasSecondaryUnitInput = input.secondaryUnitCode !== undefined || input.secondaryToBaseRatio !== undefined;
+    if (input.clearSecondaryUnit && hasSecondaryUnitInput) {
+      throw new BadRequestException('برای حذف واحد دوم، نام و نسبت تبدیل را هم‌زمان ارسال نکنید.');
+    }
+    let secondaryUnitConfig: {
+      secondaryUnitCode: string;
+      secondaryToBaseNumerator: number;
+      secondaryToBaseDenominator: number;
+    } | null = null;
+    if (hasSecondaryUnitInput) {
+      const secondaryUnitCode = String(input.secondaryUnitCode ?? '').trim();
+      const secondaryToBaseRatio = Number(input.secondaryToBaseRatio);
+      if (!secondaryUnitCode || secondaryUnitCode.length > 40 ||
+          !Number.isFinite(secondaryToBaseRatio) || secondaryToBaseRatio < 0.000001 ||
+          secondaryToBaseRatio > 1000000 || Number(secondaryToBaseRatio.toFixed(6)) !== secondaryToBaseRatio) {
+        throw new BadRequestException('برای واحد دوم، نام معتبر و نسبت تبدیل مثبت با حداکثر ۶ رقم اعشار وارد کنید.');
+      }
+      const conversion = decimalToFraction(secondaryToBaseRatio);
+      secondaryUnitConfig = {
+        secondaryUnitCode,
+        secondaryToBaseNumerator: conversion.numerator,
+        secondaryToBaseDenominator: conversion.denominator,
+      };
+    }
+
     const filter = { subjectId, organizationId: input.organizationId, coreProductId: input.coreProductId };
-    const existing = await this.offers.findOne(filter).lean().exec();
     const initialBasePrice = qualityOffers.find(item => item.qualityCode === '1')?.priceAmount
       ?? qualityOffers[0].priceAmount;
+    const update: Record<string, any> = {
+      $set: {
+        productSku: product.sku,
+        productName: product.name,
+        categoryCode: product.categoryCode,
+        categoryName: product.categoryName,
+        unitCode: product.baseUnitCode,
+        currencyCode: 'IRR',
+        isActive: true,
+      },
+      $setOnInsert: {
+        priceAmount: initialBasePrice,
+        physicalQuantity: 0,
+        reservedQuantity: 0,
+        qualityStocks: [],
+        reservations: [],
+        stockOperations: [],
+      },
+    };
+    if (secondaryUnitConfig) Object.assign(update.$set, secondaryUnitConfig);
+    if (input.clearSecondaryUnit) {
+      update.$unset = {
+        secondaryUnitCode: 1,
+        secondaryToBaseNumerator: 1,
+        secondaryToBaseDenominator: 1,
+      };
+    }
     const record = await this.offers.findOneAndUpdate(
       filter,
-      {
-        $set: {
-          productSku: product.sku,
-          productName: product.name,
-          categoryCode: product.categoryCode,
-          categoryName: product.categoryName,
-          unitCode: product.baseUnitCode,
-          currencyCode: 'IRR',
-          isActive: true,
-        },
-        $setOnInsert: {
-          priceAmount: initialBasePrice,
-          physicalQuantity: 0,
-          reservedQuantity: 0,
-          qualityStocks: [],
-          reservations: [],
-          stockOperations: [],
-        },
-      },
+      update,
       { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean().exec();
     if (!record) throw new BadRequestException('ذخیره عرضه محصول ناموفق بود.');
@@ -1116,6 +1166,11 @@ export class ProducerOfferService {
             !Number.isSafeInteger(priceAmount) || priceAmount < 1 || availableQuantity <= 0) return [];
         const quality = PRODUCER_QUALITY_OPTIONS.find(option => option.code === qualityCode)!;
         const qualityStock = { ...stock, qualityLabel: quality.label, priceAmount, availableQuantity };
+        const secondaryUnitNumerator = Number(item.secondaryToBaseNumerator);
+        const secondaryUnitDenominator = Number(item.secondaryToBaseDenominator);
+        const hasSecondaryUnit = Boolean(String(item.secondaryUnitCode ?? '').trim()) &&
+          Number.isSafeInteger(secondaryUnitNumerator) && secondaryUnitNumerator > 0 &&
+          Number.isSafeInteger(secondaryUnitDenominator) && secondaryUnitDenominator > 0;
         return [{
           id: 'producer:' + organizationId + ':' + String(item._id) + ':' + qualityCode,
           offerId: String(item._id),
@@ -1136,6 +1191,11 @@ export class ProducerOfferService {
             : priceAmount,
           currencyCode: String(item.currencyCode ?? 'IRR'),
           unitCode: String(item.unitCode ?? ''),
+          ...(hasSecondaryUnit ? {
+            secondaryUnitCode: String(item.secondaryUnitCode),
+            secondaryToBaseNumerator: secondaryUnitNumerator,
+            secondaryToBaseDenominator: secondaryUnitDenominator,
+          } : {}),
           physicalQuantity,
           reservedQuantity,
           availableQuantity,
