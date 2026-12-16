@@ -1888,3 +1888,73 @@
   .dehaat-cart-controls-unified .dehaat-cart-unit>small{font-size:7px}
   .dehaat-cart-controls-unified>.dehaat-cart-line-price{padding:9px 10px}
 }
+
+
+/* Customer wallet: funding methods, verified top-ups and immutable statement. */
+.customer-wallet-panel{gap:15px}
+.account-wallet-notice{display:flex;align-items:flex-start;gap:8px;padding:11px 13px;border:1px solid #3c6745;border-radius:9px;background:#1c3025;color:#c3e9b0;font-size:9px;line-height:1.9}
+.account-wallet-notice svg{flex:none;margin-top:2px}
+.customer-wallet-balance{padding:18px 20px;border:1px solid #506e36;border-radius:14px;background:linear-gradient(135deg,#263a21,#18251e);color:#eaf3e3}
+.customer-wallet-balance-top{display:flex;align-items:center;gap:8px;color:#c0db9d}
+.customer-wallet-balance-top>span{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#a4e82b1d;color:#c6eb8e}
+.customer-wallet-balance-top>small{font-size:9px;font-weight:800}
+.customer-wallet-balance-top>bdi{margin-inline-start:auto;color:#a8bd98;font-size:8px;direction:ltr}
+.customer-wallet-balance>strong{display:block;margin-top:11px;color:#f5faef;font-size:27px;font-weight:900;direction:rtl}
+.customer-wallet-balance>strong small{color:#b6d38e;font-size:10px}
+.customer-wallet-balance-foot{display:flex;justify-content:space-between;gap:12px;margin-top:12px;padding-top:10px;border-top:1px solid #ffffff20;color:#a7b99d;font-size:8px}
+.customer-wallet-balance-foot b{color:#e3eddc;font-size:9px}
+.customer-wallet-fund-card,.customer-wallet-history{display:grid;gap:12px;padding:15px;border:1px solid #35414b;border-radius:12px;background:#151b21}
+.customer-wallet-fund-card>header,.customer-wallet-history>header{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#a7dc72}
+.customer-wallet-fund-card>header>div,.customer-wallet-history>header>div{display:grid;gap:4px}
+.customer-wallet-fund-card>header b,.customer-wallet-history>header b{color:#e5ece5;font-size:11px}
+.customer-wallet-fund-card>header small,.customer-wallet-history>header small{color:#84929c;font-size:8px}
+.customer-wallet-methods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;padding:4px;border:1px solid #303d43;border-radius:10px;background:#11171c}
+.customer-wallet-methods button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:39px;border:1px solid transparent;border-radius:8px;background:transparent;color:#9eabb2;font-size:9px;font-weight:800}
+.customer-wallet-methods button.active{border-color:#587b3d;background:#273a22;color:#d4efad}
+.customer-wallet-methods button:disabled{opacity:.42;cursor:not-allowed}
+.customer-wallet-methods button small{color:#d39b70;font-size:7px}
+.customer-wallet-field,.customer-wallet-transfer-form label{display:grid;gap:6px;min-width:0}
+.customer-wallet-field>span,.customer-wallet-transfer-form label>span{color:#b1bdc0;font-size:8px;font-weight:800}
+.customer-wallet-field input,.customer-wallet-transfer-form input{width:100%;min-width:0;height:39px;padding:0 10px;border:1px solid #3b4850;border-radius:8px;outline:0;background:#11171c;color:#edf2ed;font:inherit;font-size:10px}
+.customer-wallet-field input:focus,.customer-wallet-transfer-form input:focus{border-color:#7ea65a;box-shadow:0 0 0 2px #7ea65a24}
+.customer-wallet-field>small{color:#81908e;font-size:7px}
+.customer-wallet-fund-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:10px;border-top:1px solid #303a41}
+.customer-wallet-fund-actions p{margin:0;color:#8e9ba0;font-size:8px;line-height:1.9}
+.customer-wallet-fund-actions button{display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;min-height:38px;padding:0 12px;border:1px solid #6d9846;border-radius:8px;background:#365329;color:#e3f2d3;font:inherit;font-size:8px;font-weight:850}
+.customer-wallet-fund-actions button:disabled{opacity:.45;cursor:not-allowed}
+.customer-wallet-bank-destination{display:grid;gap:6px;padding:12px;border:1px dashed #536b3d;border-radius:10px;background:#1b281d}
+.customer-wallet-bank-destination>small{color:#a5c77d;font-size:8px}
+.customer-wallet-bank-destination>b{color:#edf4e6;font-size:10px}
+.customer-wallet-bank-destination>span{color:#91a58a;font-size:8px}
+.customer-wallet-bank-destination>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding-top:7px;border-top:1px solid #ffffff16}
+.customer-wallet-bank-destination bdi{overflow-wrap:anywhere;color:#f0f4e9;font-size:10px;direction:ltr;text-align:left}
+.customer-wallet-bank-destination button{display:inline-flex;align-items:center;gap:4px;flex:none;border:0;background:transparent;color:#c1df9c;font-size:8px}
+.customer-wallet-transfer-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.customer-wallet-transfer-form label.wide{grid-column:1/-1}
+.customer-wallet-history{gap:9px}
+.customer-wallet-topup-row,.customer-wallet-transaction-row{display:flex;align-items:center;gap:10px;min-width:0;padding:10px 0;border-bottom:1px solid #2e3941}
+.customer-wallet-topup-row:last-child,.customer-wallet-transaction-row:last-child{border-bottom:0}
+.customer-wallet-topup-row>span,.customer-wallet-transaction-row>span{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:9px;background:#29351f;color:#b9e583}
+.customer-wallet-topup-row>span.success,.customer-wallet-transaction-row>span.success{background:#1d382b;color:#a9e3a9}
+.customer-wallet-topup-row>span.danger,.customer-wallet-transaction-row>span.danger{background:#3a2528;color:#f2a0a4}
+.customer-wallet-topup-row>span.pending,.customer-wallet-transaction-row>span.pending{background:#3b3423;color:#e5c785}
+.customer-wallet-topup-row>div,.customer-wallet-transaction-row>div{display:grid;gap:4px;flex:1;min-width:0}
+.customer-wallet-topup-row>div>b,.customer-wallet-transaction-row>div>b{color:#dce5df;font-size:9px}
+.customer-wallet-topup-row>div>small,.customer-wallet-transaction-row>div>small{overflow-wrap:anywhere;color:#829099;font-size:7px;line-height:1.8}
+.customer-wallet-topup-row>strong,.customer-wallet-transaction-row>strong{flex:none;color:#dce8d7;font-size:9px;text-align:left;direction:rtl}
+.customer-wallet-topup-row>strong small,.customer-wallet-transaction-row>strong small{color:#84978b;font-size:7px;font-weight:500}
+.customer-wallet-transaction-row>strong.positive{color:#9edb9f}
+.customer-wallet-transaction-row>strong.negative{color:#eea0a0}
+.customer-wallet-security{display:flex;align-items:flex-start;gap:7px;margin:0;color:#84928f;font-size:8px;line-height:1.9}
+.customer-wallet-security svg{flex:none;margin-top:2px;color:#a7d86d}
+@media(max-width:620px){
+ .customer-wallet-fund-card,.customer-wallet-history{padding:11px}
+ .customer-wallet-balance{padding:14px}
+ .customer-wallet-balance>strong{font-size:23px}
+ .customer-wallet-fund-actions{align-items:stretch;flex-direction:column}
+ .customer-wallet-fund-actions button{width:100%}
+ .customer-wallet-transfer-form{grid-template-columns:1fr}
+ .customer-wallet-transfer-form label.wide{grid-column:auto}
+ .customer-wallet-topup-row,.customer-wallet-transaction-row{gap:7px}
+ .customer-wallet-topup-row>strong,.customer-wallet-transaction-row>strong{font-size:8px}
+}
