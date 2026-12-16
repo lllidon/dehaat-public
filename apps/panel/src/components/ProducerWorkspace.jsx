@@ -789,7 +789,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           <div className="producer-movement-history">
             {movements.length ? movements.slice(0, 30).map(item => <article key={item._id}>
               <span className={'movement-type movement-' + item.movementType}>{['receipt', 'adjustment_in', 'return_in', 'opening'].includes(item.movementType) ? <ArrowDownToLine size={16}/> : <ArrowUpFromLine size={16}/>}</span>
-              <div><strong>{item.productName} · {movementLabels[item.movementType] || item.movementType}</strong><small>{item.qualityLabel || 'طبقه‌بندی‌نشده'} · کیفیت {item.qualityCode || '0'} · {item.reason || '—'} {item.orderCode ? ' · سفارش ' + item.orderCode : ''}</small><small>{orderDate(item.createdAt)} · {movementStatusLabels[item.status] || item.status}</small></div>
+              <div><strong>{item.productName} · {item.productSku ? item.productSku + (item.qualityCode || '0') : '—'} · {movementLabels[item.movementType] || item.movementType}</strong><small>{item.qualityLabel || 'طبقه‌بندی‌نشده'} · کیفیت {item.qualityCode || '0'} · {item.reason || '—'} {item.orderCode ? ' · سفارش ' + item.orderCode : ''}</small><small>{orderDate(item.createdAt)} · {movementStatusLabels[item.status] || item.status}</small></div>
               <div className="movement-quantity"><b>{formatNumber(item.quantity)} {item.unitCode}</b><small>{formatNumber(item.physicalBefore)} ← {formatNumber(item.physicalAfter)} فیزیکی</small><small>{formatNumber(item.reservedBefore)} ← {formatNumber(item.reservedAfter)} رزروشده</small></div>
             </article>) : <div className="producer-empty-inline"><History size={18}/> سابقه گردش انباری ثبت نشده است.</div>}
           </div>
