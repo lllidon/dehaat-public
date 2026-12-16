@@ -510,10 +510,17 @@ export class ProducerOfferService {
       isActive: true,
     }).lean().exec();
     if (!offer) throw new NotFoundException('ابتدا عرضه محصول را ثبت کنید؛ سپس گردش انبار را وارد کنید.');
-    const quality = this.resolveProductQuality(product, input.qualityCode, true);
     const positive = ['receipt', 'adjustment_in', 'return_in'].includes(input.movementType);
-    if (positive && quality.code === '0') {
-      throw new BadRequestException('ورود موجودی جدید باید با یکی از چهار سطح ثابت کیفیت ثبت شود.');
+    const fixedQuality = PRODUCER_QUALITY_OPTIONS.find(option => option.code === String(input.qualityCode ?? '').trim());
+    let quality: { code: string; label: string };
+    if (fixedQuality) {
+      quality = { code: fixedQuality.code, label: fixedQuality.label };
+    } else {
+      const legacyStock = !positive
+        ? this.normalizeQualityStocks(offer).find(stock => stock.qualityCode === String(input.qualityCode ?? '').trim().toUpperCase() && stock.physicalQuantity > 0)
+        : undefined;
+      if (!legacyStock) throw new BadRequestException('برای ورود موجودی فقط چهار سطح ثابت دهات مجاز است؛ کیفیت قدیمی فقط برای خروج موجودی قبلی قابل استفاده است.');
+      quality = { code: legacyStock.qualityCode, label: legacyStock.qualityLabel };
     }
     const delta = positive ? input.quantity : -input.quantity;
     return this.executeStockOperation({
