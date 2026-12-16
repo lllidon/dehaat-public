@@ -16,6 +16,23 @@ const PRODUCER_QUALITY_OPTIONS = Object.freeze([
 
 const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 3 });
 const formatRatio = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 6 });
+const formatPercent = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 });
+const wholesaleThresholdsForUnit = unitCode => {
+  const unit = String(unitCode ?? '').trim().toLowerCase();
+  const kilogramsPerBaseUnit = { kg: 1, kilogram: 1, kilograms: 1, g: 0.001, gram: 0.001, grams: 0.001, ton: 1000, tonne: 1000, tonnes: 1000, t: 1000 };
+  const kgPerUnit = kilogramsPerBaseUnit[unit];
+  return kgPerUnit ? [100 / kgPerUnit, 1000 / kgPerUnit] : [100, 1000];
+};
+const getBulkPriceSummary = (stock, unitCode) => {
+  const [firstThreshold, secondThreshold] = wholesaleThresholdsForUnit(unitCode);
+  const basePrice = Number(stock?.priceAmount ?? 0);
+  const firstDiscount = Number(stock?.bulkDiscount100Percent ?? 10);
+  const secondDiscount = Number(stock?.bulkDiscount1000Percent ?? 20);
+  const rows = [];
+  if (firstDiscount > 0) rows.push(`از ${formatNumber(firstThreshold)} ${unitCode}: ${formatNumber(Math.ceil(basePrice * (100 - firstDiscount) / 100))} ریال (${formatPercent(firstDiscount)}٪ تخفیف)`);
+  if (secondDiscount > 0) rows.push(`از ${formatNumber(secondThreshold)} ${unitCode}: ${formatNumber(Math.ceil(basePrice * (100 - secondDiscount) / 100))} ریال (${formatPercent(secondDiscount)}٪ تخفیف)`);
+  return rows.join(' · ');
+};
 const normalizeIntegerInput = value => String(value ?? '')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
   .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
@@ -38,6 +55,8 @@ const getOfferQualityFormValues = (offer, qualityCode) => {
     qualityCode,
     priceAmount: stock ? String(stock.priceAmount ?? '') : '',
     physicalQuantity: stock ? String(stock.physicalQuantity ?? 0) : '',
+    bulkDiscount100Percent: String(stock?.bulkDiscount100Percent ?? 10),
+    bulkDiscount1000Percent: String(stock?.bulkDiscount1000Percent ?? 20),
   };
 };
 const getOfferSecondaryRatio = offer => {
@@ -142,7 +161,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [withdrawals, setWithdrawals] = useState([]);
   const [movements, setMovements] = useState([]);
   const [priceBatches, setPriceBatches] = useState([]);
-  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1', secondaryUnitCode: '', secondaryToBaseRatio: '' });
+  const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1', secondaryUnitCode: '', secondaryToBaseRatio: '', bulkDiscount100Percent: '10', bulkDiscount1000Percent: '20' });
   const [productSearch, setProductSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [catalogLoading, setCatalogLoading] = useState(false);
@@ -425,6 +444,15 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       setError('قیمت این کیفیت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
       return;
     }
+    const bulkDiscount100Percent = Number(form.bulkDiscount100Percent);
+    const bulkDiscount1000Percent = Number(form.bulkDiscount1000Percent);
+    if (!Number.isFinite(bulkDiscount100Percent) || bulkDiscount100Percent < 0 || bulkDiscount100Percent > 80 ||
+        !Number.isFinite(bulkDiscount1000Percent) || bulkDiscount1000Percent < bulkDiscount100Percent || bulkDiscount1000Percent > 80 ||
+        !/^\\d+(?:\\.\\d{1,2})?$/.test(String(form.bulkDiscount100Percent)) ||
+        !/^\\d+(?:\\.\\d{1,2})?$/.test(String(form.bulkDiscount1000Percent))) {
+      setError('تخفیف عمده باید بین صفر تا ۸۰ درصد باشد و تخفیف یک‌تنی نمی‌تواند از تخفیف عمده کمتر باشد.');
+      return;
+    }
     if (!selectedQualityStock && (
       form.physicalQuantity === '' ||
       !Number.isFinite(Number(form.physicalQuantity)) ||
@@ -463,6 +491,8 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           qualityOffers: [{
             qualityCode: form.qualityCode || '1',
             priceAmount: Number(form.priceAmount),
+            bulkDiscount100Percent,
+            bulkDiscount1000Percent,
             ...(!selectedQualityStock ? { physicalQuantity: Number(form.physicalQuantity) } : {}),
           }],
         },
@@ -1065,7 +1095,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                     : 'هر کیفیت قیمت و موجودی مستقل دارد؛ شناسه محصول برای همه کیفیت‌ها یکسان می‌ماند.'}</small>
               </label>
               <div className="producer-price-stock-grid">
-                <label><span><CircleDollarSign size={15}/> قیمت هر واحد اصلی ({selectedProduct?.baseUnitCode || 'واحد'}) (ریال)</span>
+                <label><span><CircleDollarSign size={15}/> قیمت عادی هر واحد اصلی ({selectedProduct?.baseUnitCode || 'واحد'}) (ریال)</span>
                   <div className="producer-input-with-unit"><input required type="text" inputMode="numeric" autoComplete="off" value={formatGroupedInteger(form.priceAmount)} onChange={event => setForm(current => ({ ...current, priceAmount: normalizeIntegerInput(event.target.value) }))} placeholder="مثلاً 1,250,000"/><small>ریال</small></div>
                   <small>قیمت پایه برای واحد اصلی دهات ثبت می‌شود؛ قیمت واحد دوم از نسبت تبدیل محاسبه خواهد شد.</small>
                 </label>
@@ -1076,6 +1106,27 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                     : <small>{selectedOffer ? 'این کیفیت جدید است؛ موجودی افتتاحیه آن جدا از سایر کیفیت‌ها ثبت می‌شود.' : 'موجودی افتتاحیه فقط برای کیفیت انتخاب‌شده ثبت خواهد شد.'}</small>}
                 </label>
               </div>
+
+              <section className="producer-bulk-pricing-section">
+                <div className="producer-bulk-pricing-heading">
+                  <strong>قیمت عمده همین کیفیت</strong>
+                  <small>پیشنهاد پیش‌فرض دهات: تخفیف ۱۰٪ از ۱۰۰ کیلو و ۲۰٪ از یک تن</small>
+                </div>
+                <div className="producer-bulk-pricing-grid">
+                  <label>تخفیف از {formatNumber(wholesaleThresholdsForUnit(selectedProduct?.baseUnitCode)[0])} {selectedProduct?.baseUnitCode || 'واحد'} تا قبل از پله بعدی
+                    <div className="producer-bulk-input"><input type="number" min="0" max="80" step="0.01" value={form.bulkDiscount100Percent} onChange={event => setForm(current => ({ ...current, bulkDiscount100Percent: event.target.value }))}/><span>٪</span></div>
+                  </label>
+                  <label>تخفیف از {formatNumber(wholesaleThresholdsForUnit(selectedProduct?.baseUnitCode)[1])} {selectedProduct?.baseUnitCode || 'واحد'} به بالا
+                    <div className="producer-bulk-input"><input type="number" min="0" max="80" step="0.01" value={form.bulkDiscount1000Percent} onChange={event => setForm(current => ({ ...current, bulkDiscount1000Percent: event.target.value }))}/><span>٪</span></div>
+                  </label>
+                </div>
+                {Number(form.priceAmount) > 0 && <div className="producer-bulk-pricing-preview">
+                  <span>قیمت عادی: <strong>{formatNumber(form.priceAmount)} ریال</strong></span>
+                  <span>عمده: <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount100Percent || 0)) / 100))} ریال</strong></span>
+                  <span>عمده ویژه: <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount1000Percent || 0)) / 100))} ریال</strong></span>
+                </div>}
+                <small className="producer-bulk-pricing-hint">تخفیف‌ها فقط برای کیفیت انتخاب‌شده ذخیره می‌شوند. پله عمده از آستانه اول و پله ویژه از آستانه دوم، روی تمام مقدار سفارش اعمال می‌شود؛ قیمت و موجودی انبار همچنان بر اساس واحد اصلی دهات است. برای غیرفعال‌کردن تخفیف هر پله، مقدار آن را صفر قرار دهید.</small>
+              </section>
               <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || (!selectedQualityStock && form.physicalQuantity === '')}>
                 <Save size={17}/>{saving ? 'در حال ذخیره...' : selectedOffer ? selectedQualityStock ? 'ذخیره قیمت این کیفیت' : 'افزودن کیفیت به محصول' : 'ثبت عرضه و کیفیت'}
               </button>
@@ -1091,7 +1142,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <thead><tr><th>محصول و واحد فروش</th><th>قیمت و موجودی هر کیفیت</th><th>قیمت هر واحد اصلی (ریال)</th><th>موجودی کل</th><th>موجودی آزاد</th><th>عملیات</th></tr></thead>
                   <tbody>{offers.map(offer => <tr key={offer._id}>
                     <td><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.productSku}</small>{offer.secondaryUnitCode && getOfferSecondaryRatio(offer) > 0 && <small>هر ۱ {offer.secondaryUnitCode} = {formatRatio(getOfferSecondaryRatio(offer))} {offer.unitCode}</small>}</td>
-                    <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال · {formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</small>)}</div></td>
+                    <td><div className="producer-quality-summary">{(offer.qualityStocks||[]).map(stock=><small key={stock.qualityCode}>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال · {formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد{getBulkPriceSummary(stock, offer.unitCode) ? <span className="producer-bulk-summary">{getBulkPriceSummary(stock, offer.unitCode)}</span> : null}</small>)}</div></td>
                     <td>{formatNumber(offer.priceAmount)}</td>
                     <td>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</td>
                     <td>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</td>
@@ -1104,7 +1155,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   {offer.secondaryUnitCode && getOfferSecondaryRatio(offer) > 0 && <div><span>واحد دوم</span><b>هر ۱ {offer.secondaryUnitCode} = {formatRatio(getOfferSecondaryRatio(offer))} {offer.unitCode}</b></div>}
                   <div><span>موجودی فیزیکی</span><b>{formatNumber(offer.physicalQuantity)} {offer.unitCode}</b></div>
                   <div><span>موجودی آزاد</span><b>{formatNumber(offer.availableQuantity ?? Math.max(0, Number(offer.physicalQuantity) - Number(offer.reservedQuantity)))} {offer.unitCode}</b></div>
-                  {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</b></div>)}
+                  {(offer.qualityStocks||[]).map(stock=><div key={stock.qualityCode}><span>{stock.qualityLabel} · {formatNumber(stock.priceAmount)} ریال</span><b>{formatNumber(stock.availableQuantity)} {offer.unitCode} آزاد</b>{getBulkPriceSummary(stock, offer.unitCode) && <small className="producer-bulk-summary">{getBulkPriceSummary(stock, offer.unitCode)}</small>}</div>)}
                   <button className="secondary small" onClick={() => editOffer(offer)}>ویرایش قیمت</button>
                 </article>)}</div>
               </div>
