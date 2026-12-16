@@ -48,11 +48,16 @@ export class CreateOrderItemDto {
   @MaxLength(120)
   sourceProductId?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Base catalog SKU without the selected quality suffix.' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
   productSku?: string;
+
+  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1' })
+  @IsOptional()
+  @IsIn(['1', '2', '3'])
+  qualityCode?: '1' | '2' | '3';
 
   @ApiProperty()
   @IsString()
@@ -475,6 +480,24 @@ export class CreateOrderMetaEventDto {
   sourceSystem?: OrderSourceSystem;
 }
 
+
+export class UpdateSellerOrderStatusDto {
+  @ApiProperty({ enum: ['accepted', 'rejected', 'preparing', 'ready_for_dispatch'] })
+  @IsIn(['accepted', 'rejected', 'preparing', 'ready_for_dispatch'])
+  toStatus!: 'accepted' | 'rejected' | 'preparing' | 'ready_for_dispatch';
+
+  @ApiProperty({ example: 'dehaat-service:order:D0509000001:accepted:7c8f' })
+  @IsString()
+  @MaxLength(120)
+  @Matches(/^[A-Za-z0-9:_-]{12,120}$/)
+  idempotencyKey!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+}
 
 export class AssignOrderBranchDto {
   @ApiProperty({ description: 'Target branch identifier.' })

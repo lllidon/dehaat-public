@@ -244,6 +244,15 @@ export class OrderItemRecord {
   @Prop({ trim: true, maxlength: 80, immutable: true })
   productSku?: string;
 
+  @Prop({ trim: true, maxlength: 80, immutable: true })
+  lineSku?: string;
+
+  @Prop({ type: String, enum: ['1', '2', '3'], default: '1', immutable: true })
+  qualityCode!: '1' | '2' | '3';
+
+  @Prop({ trim: true, maxlength: 40, default: 'عالی', immutable: true })
+  qualityLabel!: string;
+
   @Prop({ required: true, trim: true, maxlength: 240, immutable: true })
   productName!: string;
 
@@ -360,6 +369,7 @@ OrderItemSchema.index({ orderCode: 1, lineNo: 1 }, { unique: true, name: 'uniq_o
 OrderItemSchema.index({ orderId: 1, lineNo: 1 });
 OrderItemSchema.index({ productId: 1, createdAt: -1 });
 OrderItemSchema.index({ sellerTenantId: 1, createdAt: -1 });
+OrderItemSchema.index({ sellerOrganizationId: 1, createdAt: -1 }, { name: 'order_item_seller_org_created' });
 
 @Schema({ collection: 'order_counters', timestamps: false, versionKey: false, strict: 'throw' })
 export class OrderCounterRecord {

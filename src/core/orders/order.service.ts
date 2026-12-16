@@ -48,6 +48,12 @@ type OrderActor = {
   actorId?: string | null;
 };
 
+const ORDER_QUALITY_LABELS: Record<'1' | '2' | '3', string> = {
+  '1': 'عالی',
+  '2': 'متوسط',
+  '3': 'معمولی',
+};
+
 const STATUS_FIELD: Record<OrderMetaScope, string> = {
   [OrderMetaScope.ORDER]: 'orderStatus',
   [OrderMetaScope.PAYMENT]: 'paymentStatus',
@@ -86,7 +92,7 @@ const TRANSITIONS: Record<OrderMetaScope, Record<string, string[]>> = {
   [OrderMetaScope.SHIPMENT]: {
     [OrderShipmentStatus.NOT_READY]: [OrderShipmentStatus.READY, OrderShipmentStatus.CANCELLED],
     [OrderShipmentStatus.READY]: [OrderShipmentStatus.ASSIGNED, OrderShipmentStatus.CANCELLED],
-    [OrderShipmentStatus.ASSIGNED]: [OrderShipmentStatus.PICKED_UP, OrderShipmentStatus.CANCELLED],
+    [OrderShipmentStatus.ASSIGNED]: [OrderShipmentStatus.PICKED_UP, OrderShipmentStatus.CANCELLED, OrderShipmentStatus.READY],
     [OrderShipmentStatus.PICKED_UP]: [OrderShipmentStatus.IN_TRANSIT],
     [OrderShipmentStatus.IN_TRANSIT]: [OrderShipmentStatus.PARTIALLY_DELIVERED, OrderShipmentStatus.DELIVERED, OrderShipmentStatus.FAILED],
     [OrderShipmentStatus.PARTIALLY_DELIVERED]: [OrderShipmentStatus.DELIVERED, OrderShipmentStatus.RETURNED],
@@ -501,6 +507,9 @@ export class OrderService implements OnModuleInit {
               sourceProductId: item.sourceProductId ?? null,
               productId: objectId(item.productId),
               productSku: item.productSku ?? null,
+              lineSku: item.productSku ? item.productSku + (item.qualityCode ?? '1') : null,
+              qualityCode: item.qualityCode ?? '1',
+              qualityLabel: ORDER_QUALITY_LABELS[item.qualityCode ?? '1'],
               productName: item.productName,
               brandId: objectId(item.brandId),
               brandName: item.brandName ?? null,
@@ -595,6 +604,158 @@ export class OrderService implements OnModuleInit {
     if (!/^D\d{10}$/.test(orderCode)) {
       throw new BadRequestException('orderCode must use the Dehaat format DYYMMNNNNNN.');
     }
+  }
+
+  private async requireSellerOrder(orderCode: string, sellerOrganizationId: string) {
+    this.assertOrderCode(orderCode);
+    const organizationId = objectId(sellerOrganizationId);
+    const order = await this.orders.findOne({
+      orderCode,
+      creationStatus: OrderCreationStatus.READY,
+    }).lean().exec();
+    if (!order) throw new NotFoundException('Order not found.');
+    const headerMatch = String(order.sellerOrganizationId ?? '') === String(organizationId);
+    const [sellerLineExists, anyLineHasSeller] = await Promise.all([
+      this.items.exists({ orderCode, sellerOrganizationId: organizationId }),
+      this.items.exists({ orderCode, sellerOrganizationId: { $exists: true, $ne: null } }),
+    ]);
+    const legacyHeaderMatch = headerMatch && !anyLineHasSeller;
+    if (!sellerLineExists && !legacyHeaderMatch) {
+      throw new NotFoundException('Order not found for this seller organization.');
+    }
+    return order;
+  }
+
+  async listSellerOrders(sellerOrganizationId: string, requestedLimit = 50, requestedSkip = 0) {
+    const organizationId = objectId(sellerOrganizationId);
+    const limit = Math.min(200, Math.max(1, Number(requestedLimit) || 50));
+    const skip = Math.min(100000, Math.max(0, Number(requestedSkip) || 0));
+    const lineOrderIds = await this.items.distinct('orderId', { sellerOrganizationId: organizationId });
+    const filter: Record<string, any> = {
+      creationStatus: OrderCreationStatus.READY,
+      $or: [
+        { sellerOrganizationId: organizationId },
+        ...(lineOrderIds.length ? [{ _id: { $in: lineOrderIds } }] : []),
+      ],
+    };
+    const [orders, total] = await Promise.all([
+      this.orders.find(filter).sort({ placedAt: -1, _id: -1 }).skip(skip).limit(limit).lean().exec(),
+      this.orders.countDocuments(filter).exec(),
+    ]);
+    if (!orders.length) return { items: [], total, limit, skip };
+    const orderIds = orders.map(order => order._id);
+    const orderCodes = orders.map(order => order.orderCode);
+    const headerOrderIds = orders
+      .filter(order => String(order.sellerOrganizationId ?? '') === String(organizationId))
+      .map(order => order._id);
+    const [headerLines, sellerLines, states] = await Promise.all([
+      headerOrderIds.length
+        ? this.items.find({ orderId: { $in: headerOrderIds } }).select('orderId sellerOrganizationId').lean().exec()
+        : Promise.resolve([]),
+      this.items.find({
+        orderId: { $in: orderIds },
+        sellerOrganizationId: organizationId,
+      }).sort({ lineNo: 1 }).lean().exec(),
+      this.meta.find({
+        orderCode: { $in: orderCodes },
+        recordType: OrderMetaRecordType.STATE,
+      }).lean().exec(),
+    ]);
+    const ordersWithAnySellerLine = new Set(
+      headerLines.filter(line => line.sellerOrganizationId).map(line => String(line.orderId)),
+    );
+    const legacyHeaderOrderIds = headerOrderIds.filter(id => !ordersWithAnySellerLine.has(String(id)));
+    const legacyLines = legacyHeaderOrderIds.length
+      ? await this.items.find({ orderId: { $in: legacyHeaderOrderIds } }).sort({ lineNo: 1 }).lean().exec()
+      : [];
+    const lines = [...sellerLines, ...legacyLines];
+    const linesByOrder = new Map<string, any[]>();
+    for (const line of lines) {
+      const key = String(line.orderId);
+      linesByOrder.set(key, [...(linesByOrder.get(key) ?? []), line]);
+    }
+    const statesByCode = new Map(states.map(state => [state.orderCode, state]));
+    return {
+      items: orders.map(order => ({
+        order,
+        meta: statesByCode.get(order.orderCode) ?? null,
+        items: linesByOrder.get(String(order._id)) ?? [],
+      })),
+      total,
+      limit,
+      skip,
+    };
+  }
+
+  async getSellerOrderDetail(orderCode: string, sellerOrganizationId: string) {
+    const order = await this.requireSellerOrder(orderCode, sellerOrganizationId);
+    const organizationId = objectId(sellerOrganizationId);
+    const orderHeaderMatches = String(order.sellerOrganizationId ?? '') === String(organizationId);
+    const [allLines, meta, events] = await Promise.all([
+      this.items.find({ orderId: order._id }).sort({ lineNo: 1 }).lean().exec(),
+      this.meta.findOne({ orderCode, recordType: OrderMetaRecordType.STATE }).lean().exec(),
+      this.meta.find({ orderCode, recordType: OrderMetaRecordType.EVENT })
+        .sort({ occurredAt: -1, _id: -1 }).limit(100).lean().exec(),
+    ]);
+    const sellerLines = allLines.filter(line => String(line.sellerOrganizationId ?? '') === String(organizationId));
+    const hasAnySellerLine = allLines.some(line => line.sellerOrganizationId);
+    const items = sellerLines.length ? sellerLines : (orderHeaderMatches && !hasAnySellerLine ? allLines : []);
+    return { order, items, meta, events };
+  }
+
+  async updateSellerOrderStatus(
+    orderCode: string,
+    sellerOrganizationId: string,
+    input: { toStatus: 'accepted' | 'rejected' | 'preparing' | 'ready_for_dispatch'; idempotencyKey: string; reason?: string },
+  ) {
+    await this.requireSellerOrder(orderCode, sellerOrganizationId);
+    const statusLabels: Record<string, string> = {
+      accepted: 'تأیید سفارش توسط فروشنده',
+      rejected: 'رد سفارش توسط فروشنده',
+      preparing: 'شروع آماده‌سازی سفارش',
+      ready_for_dispatch: 'آماده تحویل به حمل‌ونقل',
+    };
+    const currentState = await this.meta.findOne({
+      orderCode,
+      recordType: OrderMetaRecordType.STATE,
+    }).lean().exec();
+    if (!currentState) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
+
+    if (currentState.orderStatus !== input.toStatus) {
+      await this.applyMetaEvent(orderCode, {
+        scope: OrderMetaScope.ORDER,
+        eventType: 'seller_order_status_changed',
+        toStatus: input.toStatus,
+        idempotencyKey: input.idempotencyKey,
+        reason: input.reason?.trim() || statusLabels[input.toStatus],
+        sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
+      }, { actorType: 'service' });
+    }
+
+    const fulfillmentStatus = input.toStatus === 'accepted' ? OrderFulfillmentStatus.ACCEPTED
+      : input.toStatus === 'preparing' ? OrderFulfillmentStatus.PREPARING
+        : input.toStatus === 'ready_for_dispatch' ? OrderFulfillmentStatus.READY : null;
+    if (fulfillmentStatus && currentState.fulfillmentStatus !== fulfillmentStatus) {
+      await this.applyMetaEvent(orderCode, {
+        scope: OrderMetaScope.FULFILLMENT,
+        eventType: 'seller_fulfillment_status_changed',
+        toStatus: fulfillmentStatus,
+        idempotencyKey: input.idempotencyKey.slice(0, 106) + ':fulfillment',
+        reason: statusLabels[input.toStatus],
+        sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
+      }, { actorType: 'service' });
+    }
+    if (input.toStatus === 'ready_for_dispatch' && currentState.shipmentStatus === OrderShipmentStatus.NOT_READY) {
+      await this.applyMetaEvent(orderCode, {
+        scope: OrderMetaScope.SHIPMENT,
+        eventType: 'seller_shipment_ready',
+        toStatus: OrderShipmentStatus.READY,
+        idempotencyKey: input.idempotencyKey.slice(0, 104) + ':shipment',
+        reason: statusLabels[input.toStatus],
+        sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
+      }, { actorType: 'service' });
+    }
+    return this.getSellerOrderDetail(orderCode, sellerOrganizationId);
   }
 
   async getOrderDetail(orderCode: string) {
