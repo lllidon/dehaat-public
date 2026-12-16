@@ -82,10 +82,8 @@ export class ProducerOfferService {
     return { allowedCodes, categories };
   }
 
-  private resolveProductQuality(_product: any, requestedCode?: string, allowInactive = false) {
+  private resolveProductQuality(_product: any, requestedCode?: string) {
     const code = String(requestedCode ?? '').trim();
-    // Code 0 is retained only for legacy stock rows and historical outbound movements.
-    if (allowInactive && code === '0') return { code: '0', label: 'طبقه‌بندی‌نشده' };
     const option = PRODUCER_QUALITY_OPTIONS.find(item => item.code === code);
     if (!option) throw new BadRequestException('کیفیت را از میان چهار سطح ثابت دهات انتخاب کنید.');
     return { code: option.code, label: option.label };
