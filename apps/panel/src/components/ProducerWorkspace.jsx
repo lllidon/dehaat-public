@@ -272,7 +272,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const movementSelectableQualityOptions = movementForm.movementType === 'receipt' ? activeMovementQualityOptions : movementQualityOptions;
   const selectedMovementOffer = offers.find(item => item.coreProductId === movementForm.coreProductId);
   const hasLegacyUnclassifiedStock = (selectedMovementOffer?.qualityStocks ?? []).some(stock => String(stock.qualityCode) === '0' && Number(stock.physicalQuantity) > 0);
-  const showUnclassifiedMovementOption = movementForm.movementType !== 'receipt' && hasLegacyUnclassifiedStock;
+  const showUnclassifiedMovementOption = ['adjustment_out', 'damage'].includes(movementForm.movementType) && hasLegacyUnclassifiedStock;
   const selectedCategory = catalog.categories.find(item => normalizeCode(item.code) === normalizeCode(form.categoryCode)) ?? null;
   const inventoryQualityRows = offers.flatMap(offer => {
     const buckets = Array.isArray(offer.qualityStocks) && offer.qualityStocks.length
