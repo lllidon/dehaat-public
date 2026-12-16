@@ -19,6 +19,8 @@ const areUnitDimensionsCompatible = (baseDimension: string, secondaryDimension: 
 
 @Injectable()
 export class CatalogService {
+  private readonly categoryMigrations = new Map<string, Promise<void>>();
+
   constructor(
     private readonly core: CoreIntegrationService,
     private readonly config: ConfigService,
@@ -30,6 +32,7 @@ export class CatalogService {
   }
 
   async listCategories(request: TenantRequest, page = 1, limit = 100, search?: string) {
+    await this.ensureCategoryHierarchy(request);
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
@@ -54,6 +57,29 @@ export class CatalogService {
     return { items: codedItems, total, page: Math.max(1, page), limit: safeLimit };
   }
 
+  private async ensureCategoryHierarchy(request: TenantRequest) {
+    const key = String(request.tenant.businessId);
+    const existing = this.categoryMigrations.get(key);
+    if (existing) return existing;
+    const migration = (async () => {
+      const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+      const legacy = await categories.find({ level: { $gt: 2 }, archivedAt: null }).lean().exec();
+      for (const item of legacy) {
+        const parent = item.parentId ? await categories.findById(item.parentId).select('parentId').lean().exec() : null;
+        const rootId = parent?.parentId;
+        if (!rootId) continue;
+        const duplicate = await categories.exists({ _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null });
+        const slug = duplicate ? String(item.slug) + '-' + String(item._id).slice(-4) : item.slug;
+        await categories.updateOne({ _id: item._id }, {
+          $set: { parentId: rootId, level: 2, qualityLevels: [], slug },
+        }).exec();
+      }
+    })();
+    this.categoryMigrations.set(key, migration);
+    try { await migration; }
+    catch (error) { this.categoryMigrations.delete(key); throw error; }
+  }
+
   private normalizeQualityLevels(values: any[]) {
     if (!Array.isArray(values) || values.length > 9) throw new BadRequestException('حداکثر ۹ سطح کیفیت برای هر دسته‌بندی ریشه مجاز است.');
     const seen = new Set<string>();
@@ -69,6 +95,7 @@ export class CatalogService {
   }
 
   async createCategory(request: TenantRequest, input: CategoryDto) {
+    await this.ensureCategoryHierarchy(request);
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     let parent: any = null;
     if (input.parentId) {
@@ -88,6 +115,7 @@ export class CatalogService {
   }
 
   async importCoreCategory(request: TenantRequest, id: string, depth = 0): Promise<any> {
+    await this.ensureCategoryHierarchy(request);
     if (!isObjectIdOrHexString(id) || depth > 1) throw new BadRequestException('شناسه یا عمق دسته‌بندی معتبر نیست.');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const item = await this.core.getCoreCatalogItem('categories', id) as any;
@@ -322,6 +350,7 @@ export class CatalogService {
   }
 
   async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string) {
+    await this.ensureCategoryHierarchy(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     tenantModel<any>(request.tenantConnection, 'BusinessBrand', BusinessBrandSchema, 'business_brands');
