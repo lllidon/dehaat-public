@@ -249,7 +249,7 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       name:item.name,code:item.code,slug:item.slug,parentId:item.parentId||'',title:item.title||'',
       shortDescription:item.shortDescription||'',description:item.description||'',imageUrl:item.imageUrl||'',
       isFeatured:!!item.isFeatured,sortOrder:String(item.sortOrder??0),
-      qualityLevelsText:(item.qualityLevels||[]).filter(q=>q.isActive!==false).map(q=>q.code+'|'+q.label).join('\n')
+      qualityLevelsText:(item.qualityLevels||[]).map(q=>q.code+'|'+q.label).join('\n')
     }:{...initialCategory});
     ErrorText('');
   };
