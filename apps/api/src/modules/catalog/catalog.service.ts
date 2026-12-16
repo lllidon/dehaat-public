@@ -477,9 +477,8 @@ export class CatalogService {
       const coreCategoryId = this.referenceId(coreItem.categoryId) || this.referenceId(coreItem.category) || this.referenceId(coreItem.category_id);
       if (!isObjectIdOrHexString(coreCategoryId)) throw new ConflictException('دسته‌بندی مرجع محصول در کاتالوگ دهات معتبر نیست.');
       await this.importCoreCategory(request, coreCategoryId);
-      const existingCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-      const existingCategory = await existingCategories.findById(existing.categoryId).lean().exec();
-      if (existingCategory) await this.assertProducerCategoryAllowed(request, existingCategory);
+      // Re-import repairs only central references; preserve the business's local
+      // category, SKU, prices, and inventory assignments.
       const updates: Record<string, unknown> = {};
       if (String(existing.coreSku ?? '').trim().toUpperCase() !== canonicalCoreSku) updates.coreSku = canonicalCoreSku;
       if (String(existing.coreCategoryId ?? '').trim() !== coreCategoryId) updates.coreCategoryId = coreCategoryId;
