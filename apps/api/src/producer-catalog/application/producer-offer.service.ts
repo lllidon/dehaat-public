@@ -95,7 +95,7 @@ export class ProducerOfferService {
     const rows = Array.isArray(offer?.qualityStocks) ? offer.qualityStocks : [];
     if (rows.length) return rows.map((item: any) => ({
       qualityCode: String(item.qualityCode ?? '0').toUpperCase(),
-      qualityLabel: String(item.qualityLabel ?? (String(item.qualityCode ?? '0') === '0' ? 'طبقه‌بندی‌نشده' : item.qualityCode)),
+      qualityLabel: PRODUCER_QUALITY_OPTIONS.find(option => option.code === String(item.qualityCode ?? '').toUpperCase())?.label ?? String(item.qualityLabel ?? (String(item.qualityCode ?? '0') === '0' ? 'طبقه‌بندی‌نشده' : item.qualityCode)),
       physicalQuantity: Math.max(0, Number(item.physicalQuantity ?? 0)),
       reservedQuantity: Math.max(0, Number(item.reservedQuantity ?? 0)),
     }));
@@ -135,8 +135,6 @@ export class ProducerOfferService {
       products: products.map(item => {
         const categoryId = String(item.categoryId?._id ?? item.categoryId ?? '');
         const category = categories.find(candidate => String(candidate._id) === categoryId);
-        const rootCategoryId = Number(category?.level) === 1 ? categoryId : String(category?.parentId ?? category?.ancestorIds?.[0] ?? '');
-        const rootCategory = categories.find(candidate => String(candidate._id) === rootCategoryId);
         return {
           id: String(item._id),
           sku: String(item.sku ?? ''),
