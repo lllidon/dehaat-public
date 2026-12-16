@@ -112,16 +112,11 @@ function offerAvailableForQuality(offer: MarketplaceOffer, qualityCode: string):
   return offer.qualityStocks?.length ? 0 : Math.max(0, Number(offer.availableQuantity) || 0);
 }
 
-function offerUnitRatio(offer: MarketplaceOffer, unitCode: string): number | null {
-  if (unitCode === offer.unitCode) return 1;
-  if (unitCode === offer.secondaryUnitCode) {
-    const numerator = Number(offer.secondaryToBaseNumerator);
-    const denominator = Number(offer.secondaryToBaseDenominator);
-    if (Number.isFinite(numerator) && numerator > 0 && Number.isFinite(denominator) && denominator > 0) {
-      return numerator / denominator;
-    }
-  }
-  return null;
+function offerUnitRatio(offer: MarketplaceOffer, unitCode: string, productBaseUnitCode: string): number | null {
+  // Marketplace orders currently reserve the business/producer base quantity
+  // directly. Only an exact base-unit match is safe until cross-system unit
+  // conversion is carried end-to-end in the order contract.
+  return unitCode === productBaseUnitCode && offer.unitCode === productBaseUnitCode ? 1 : null;
 }
 
 function SellerOffersPanel({
@@ -142,7 +137,7 @@ function SellerOffersPanel({
   const selectedOffer = offers.find(offer =>
     offer.id === selectedOfferId &&
     offerAvailableForQuality(offer, qualityCode) > 0 &&
-    productUnitOptions.some(code => offerUnitRatio(offer, code) !== null),
+    offerUnitRatio(offer, productBaseUnitCode, productBaseUnitCode) !== null,
   );
   const producerCount = offers.filter(offer => offer.sellerType === 'producer').length;
   const businessCount = offers.filter(offer => offer.sellerType === 'business').length;
@@ -186,7 +181,7 @@ function SellerOffersPanel({
             const selected = selectedOfferId === offer.id;
             const qualityAvailable = offerAvailableForQuality(offer, qualityCode);
             const hasQualityStock = qualityAvailable > 0;
-            const hasCompatibleUnit = productUnitOptions.some(code => offerUnitRatio(offer, code) !== null);
+            const hasCompatibleUnit = offerUnitRatio(offer, productBaseUnitCode, productBaseUnitCode) !== null;
             const location = [offer.location?.city, offer.location?.province].filter(Boolean).join('، ');
             return (
               <article className={selected ? 'store-seller-card selected' : 'store-seller-card'} key={offer.id}>
@@ -289,9 +284,9 @@ function PurchaseCard({
   onAdd: () => void;
 }) {
   const unitName = catalogUnitName(unitCode);
-  const unitRatio = offer ? offerUnitRatio(offer, unitCode) : null;
+  const unitRatio = offer ? offerUnitRatio(offer, unitCode, productBaseUnitCode) : null;
   const supportedUnits = offer
-    ? unitOptions.filter(code => offerUnitRatio(offer, code) !== null)
+    ? unitOptions.filter(code => offerUnitRatio(offer, code, productBaseUnitCode) !== null)
     : unitOptions;
   const unitSupported = unitRatio !== null;
   const requiredBaseQuantity = unitSupported ? quantity * Number(unitRatio) : 0;
@@ -453,7 +448,7 @@ export default function ProductDetailView({
   const eligibleOffers = useMemo(
     () => offers.filter(offer =>
       offerAvailableForQuality(offer, qualityCode) > 0 &&
-      unitOptions.some(code => offerUnitRatio(offer, code) !== null),
+      unitOptions.some(code => offerUnitRatio(offer, code, productBaseUnitCode) !== null),
     ),
     [offers, qualityCode, unitOptions],
   );
@@ -463,7 +458,7 @@ export default function ProductDetailView({
   }, [eligibleOffers, selectedOfferId]);
   const selectedOffer = eligibleOffers.find(offer => offer.id === selectedOfferId) || null;
   const supportedUnitOptions = useMemo(
-    () => selectedOffer ? unitOptions.filter(code => offerUnitRatio(selectedOffer, code) !== null) : unitOptions,
+    () => selectedOffer ? unitOptions.filter(code => offerUnitRatio(selectedOffer, code, selected.baseUnitCode) !== null) : unitOptions,
     [selectedOffer, unitOptions],
   );
   useEffect(() => {
