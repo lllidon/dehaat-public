@@ -69,6 +69,7 @@ export class InventoryService {
     if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
     const code = String(requestedCode ?? (options.length === 1 ? options[0].code : '')).trim().toUpperCase();
     if (!code) throw new BadRequestException('برای این محصول باید کیفیت را انتخاب کنید.');
+    if (allowInactive && code === '0') return { code: '0', label: 'طبقه‌بندی‌نشده' };
     const option = options.find((item: any) => String(item.code).toUpperCase() === code);
     if (!option || (!allowInactive && option.isActive === false)) {
       throw new BadRequestException('کیفیت انتخاب‌شده برای این محصول معتبر یا فعال نیست.');
