@@ -168,7 +168,13 @@ export class CatalogService {
       throw new BadRequestException('سطوح کیفیت فقط در دسته‌بندی ریشه قابل تعریف هستند.');
     }
     const update = Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== 'parentId' && value !== undefined));
-    if (input.qualityLevels !== undefined) update.qualityLevels = this.normalizeQualityLevels(input.qualityLevels);
+    if (input.qualityLevels !== undefined) {
+      const nextQualityLevels = this.normalizeQualityLevels(input.qualityLevels);
+      const nextCodes = new Set(nextQualityLevels.map((item: any) => item.code));
+      const removedCodes = (category.qualityLevels ?? []).map((item: any) => item.code).filter((code: string) => !nextCodes.has(code));
+      if (removedCodes.length) throw new BadRequestException('کدهای کیفیت ثبت‌شده قابل حذف نیستند؛ برای توقف استفاده، آن‌ها را غیرفعال کنید.');
+      update.qualityLevels = nextQualityLevels;
+    }
     category.set(update);
     try {
       return await category.save();
