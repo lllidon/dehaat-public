@@ -1958,3 +1958,12 @@
  .customer-wallet-topup-row,.customer-wallet-transaction-row{gap:7px}
  .customer-wallet-topup-row>strong,.customer-wallet-transaction-row>strong{font-size:8px}
 }
+
+
+.dehaat-cart-note a{color:var(--cart-green);font-weight:850;text-decoration:underline;text-underline-offset:2px}
+.dehaat-cart-checkout-result{display:flex;align-items:flex-start;gap:8px;padding:10px 11px;border:1px solid #d5e8d1;border-radius:9px;background:#f2f8ef;color:#426c45;font-size:9px;line-height:1.9}
+.dehaat-cart-checkout-result>svg{flex:none;margin-top:2px}
+.dehaat-cart-checkout-result>div{display:grid;gap:4px;min-width:0}
+.dehaat-cart-checkout-result b{font-weight:850}
+.dehaat-cart-checkout-result small{color:#68806a;font-size:8px}
+.dehaat-cart-wallet-link{display:inline-flex;align-items:center;gap:6px;color:#4f874f;font-size:9px;font-weight:850;text-decoration:underline;text-underline-offset:3px}
