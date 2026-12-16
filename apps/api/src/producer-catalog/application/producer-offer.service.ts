@@ -1131,6 +1131,9 @@ export class ProducerOfferService {
           qualityCode,
           qualityLabel: quality.label,
           priceAmount,
+          basePriceAmount: Number.isSafeInteger(Number(item.priceAmount)) && Number(item.priceAmount) > 0
+            ? Number(item.priceAmount)
+            : priceAmount,
           currencyCode: String(item.currencyCode ?? 'IRR'),
           unitCode: String(item.unitCode ?? ''),
           physicalQuantity,
