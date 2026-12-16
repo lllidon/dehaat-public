@@ -18,6 +18,12 @@ export class PurchaseInvoiceItemDto {
   @Length(1, 30)
   unitCode!: string;
 
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
+
   @ApiPropertyOptional({ minimum: 1, description: 'Optional purchase cost per selected unit, in tenant currency.' })
   @IsOptional()
   @IsInt()
