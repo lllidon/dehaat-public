@@ -746,7 +746,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               </label>
               <label>کیفیت
                 <select required value={movementForm.qualityCode} onChange={event => setMovementForm(current => ({ ...current, qualityCode: event.target.value }))}>
-                  <option value="0">طبقه‌بندی‌نشده · 0</option>
+                  {(movementForm.movementType!=='receipt'||movementQualityOptions.length===0)&&<option value="0">طبقه‌بندی‌نشده · 0</option>}
                   {movementQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label}{option.isActive===false?' (غیرفعال)':''} · {option.code}</option>)}
                 </select>
               </label>
