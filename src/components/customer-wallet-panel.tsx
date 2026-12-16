@@ -221,6 +221,7 @@ export default function CustomerWalletPanel() {
             <div><b>{item.source==='card'?'کارت‌به‌کارت':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {statusLabel[item.status] || item.status}</small>
               {item.source==='card' && <small>پیگیری: {item.referenceNumber} · کارت **** {item.senderCardLast4}</small>}
               {item.source==='gateway' && item.gatewayReference && <small>کد رهگیری درگاه: {item.gatewayReference}</small>}
+              {item.source==='gateway' && item.failureMessage && <small>{item.failureMessage}</small>}
               {item.reviewNote && <small>توضیح بررسی: {item.reviewNote}</small>}
             </div>
             <strong>{money(item.amountMinor)} <small>ریال</small></strong>
