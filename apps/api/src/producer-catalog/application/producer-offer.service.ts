@@ -1,4 +1,11 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+
+const PRODUCER_QUALITY_OPTIONS = Object.freeze([
+  { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
+  { code: '2', label: 'کیفیت خوب', sortOrder: 2, isActive: true },
+  { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
+  { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
+]);
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'node:crypto';
 import { Model, Types } from 'mongoose';
@@ -75,17 +82,13 @@ export class ProducerOfferService {
     return { allowedCodes, categories };
   }
 
-  private resolveProductQuality(product: any, requestedCode?: string, allowInactive = false) {
-    const options = (product?.qualityOptions ?? [])
-      .filter((option: any) => allowInactive || option.isActive !== false)
-      .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
-    if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
-    const code = String(requestedCode ?? (options.length === 1 ? options[0].code : '')).trim().toUpperCase();
-    if (!code) throw new BadRequestException('برای این محصول باید کیفیت را انتخاب کنید.');
+  private resolveProductQuality(_product: any, requestedCode?: string, allowInactive = false) {
+    const code = String(requestedCode ?? '').trim();
+    // Code 0 is retained only for legacy stock rows and historical outbound movements.
     if (allowInactive && code === '0') return { code: '0', label: 'طبقه‌بندی‌نشده' };
-    const option = options.find((item: any) => String(item.code).toUpperCase() === code);
-    if (!option) throw new BadRequestException('کیفیت انتخاب‌شده برای این محصول معتبر یا فعال نیست.');
-    return { code, label: String(option.label) };
+    const option = PRODUCER_QUALITY_OPTIONS.find(item => item.code === code);
+    if (!option) throw new BadRequestException('کیفیت را از میان چهار سطح ثابت دهات انتخاب کنید.');
+    return { code: option.code, label: option.label };
   }
 
   private normalizeQualityStocks(offer: any) {
@@ -128,15 +131,12 @@ export class ProducerOfferService {
         parentId: item.parentId ? String(item.parentId) : null,
         ancestorIds: Array.isArray(item.ancestorIds) ? item.ancestorIds.map((id: unknown) => String(id)) : [],
         approved: allowedCodes.has(String(item.code ?? '').toUpperCase()),
-        qualityLevels: Number(item.level) === 1 ? (item.qualityLevels ?? []) : [],
       })),
       products: products.map(item => {
         const categoryId = String(item.categoryId?._id ?? item.categoryId ?? '');
         const category = categories.find(candidate => String(candidate._id) === categoryId);
         const rootCategoryId = Number(category?.level) === 1 ? categoryId : String(category?.parentId ?? category?.ancestorIds?.[0] ?? '');
         const rootCategory = categories.find(candidate => String(candidate._id) === rootCategoryId);
-        const qualityOptions = (rootCategory?.qualityLevels ?? [])
-          .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
         return {
           id: String(item._id),
           sku: String(item.sku ?? ''),
@@ -147,7 +147,7 @@ export class ProducerOfferService {
           categoryId,
           categoryCode: String(item.categoryId?.code ?? category?.code ?? ''),
           categoryName: String(item.categoryId?.name ?? category?.name ?? ''),
-          qualityOptions,
+          qualityOptions: PRODUCER_QUALITY_OPTIONS,
         };
       }),
     };
