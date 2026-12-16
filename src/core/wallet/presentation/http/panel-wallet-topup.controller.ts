@@ -31,7 +31,7 @@ export class PanelWalletTopUpController {
     return {
       items: requests.map((item: any) => {
         const customer: any = customerById.get(String(item.customerId));
-        const { requestFingerprint: _fingerprint, reviewLockId: _lock, reviewLockAt: _lockAt, ...safe } = item;
+        const { requestFingerprint: _fingerprint, requestKey: _key, walletDepositAttemptKey: _depositKey, walletOperationId: _operationId, submittedBy: _submittedBy, reviewLockId: _lock, reviewLockAt: _lockAt, ...safe } = item;
         return {
           ...safe,
           customer: customer ? { id: String(customer._id), name: [customer.firstName, customer.lastName].filter(Boolean).join(' '), mobile: customer.mobile } : null,
