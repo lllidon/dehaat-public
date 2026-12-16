@@ -53,6 +53,11 @@ export class ProducerProductOfferRecord {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 40 }) categoryCode!: string;
   @Prop({ required: true, trim: true, maxlength: 160 }) categoryName!: string;
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 30 }) unitCode!: string;
+  // The canonical base unit above is owned by Core. These optional fields describe
+  // one producer-defined selling unit as an exact fraction of that base unit.
+  @Prop({ trim: true, maxlength: 40 }) secondaryUnitCode?: string;
+  @Prop({ type: Number, min: 1, max: 1000000000000, validate: Number.isSafeInteger }) secondaryToBaseNumerator?: number;
+  @Prop({ type: Number, min: 1, max: 1000000, validate: Number.isSafeInteger }) secondaryToBaseDenominator?: number;
   @Prop({ required: true, type: Number, min: 1, validate: Number.isSafeInteger }) priceAmount!: number;
   @Prop({ required: true, trim: true, uppercase: true, default: 'IRR', match: /^[A-Z]{3}$/ }) currencyCode!: string;
   @Prop({ required: true, type: Number, min: 0, default: 0 }) physicalQuantity!: number;
