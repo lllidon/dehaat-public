@@ -1,7 +1,7 @@
 
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get,
-  NotFoundException, Param, Patch, Post, Query, Req, UseGuards,
+  NotFoundException, OnModuleInit, Param, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import {
@@ -34,7 +34,7 @@ type FilterValue = string | number | boolean | string[] | { min?: number; max?: 
 @UseGuards(PanelAccessGuard)
 @RequireRoles(PlatformRole.PLATFORM_ADMIN)
 @Controller('panel/catalog')
-export class CatalogAdminController {
+export class CatalogAdminController implements OnModuleInit {
   constructor(
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
     @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
@@ -42,6 +42,39 @@ export class CatalogAdminController {
     @InjectModel(CategoryAttributeDefinitionRecord.name) private readonly definitions: Model<CategoryAttributeDefinitionRecord>,
     @InjectModel(UnitRecord.name) private readonly units: Model<UnitRecord>,
   ) {}
+
+  async onModuleInit() {
+    await this.migrateLegacyCategoryHierarchy();
+  }
+
+  private async migrateLegacyCategoryHierarchy() {
+    const legacy = await this.categories.find({ level: { $gt: 2 }, archivedAt: null }).lean().exec();
+    for (const item of legacy) {
+      let rootId = item.ancestorIds?.[0];
+      if (!rootId && item.parentId) {
+        const parent = await this.categories.findById(item.parentId).select('parentId').lean().exec();
+        rootId = parent?.parentId;
+      }
+      if (!rootId) continue;
+      const duplicate = await this.categories.exists({ _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null });
+      const slug = duplicate ? String(item.slug) + '-' + String(item._id).slice(-4) : item.slug;
+      await this.categories.updateOne({ _id: item._id }, {
+        $set: { parentId: rootId, level: 2, ancestorIds: [rootId], qualityLevels: [], slug },
+      }).exec();
+    }
+
+    const children = await this.categories.find({ level: 2, archivedAt: null }).select('_id ancestorIds').lean().exec();
+    for (const child of children) {
+      const rootId = child.ancestorIds?.[0];
+      if (!rootId) continue;
+      const definitions = await this.definitions.find({ categoryId: child._id }).lean().exec();
+      for (const definition of definitions) {
+        const duplicate = await this.definitions.exists({ categoryId: rootId, key: definition.key });
+        if (duplicate) await this.definitions.updateOne({ _id: definition._id }, { $set: { isActive: false } }).exec();
+        else await this.definitions.updateOne({ _id: definition._id }, { $set: { categoryId: rootId } }).exec();
+      }
+    }
+  }
 
   @Get('categories')
   @RequireAccess('catalog.category.read')
