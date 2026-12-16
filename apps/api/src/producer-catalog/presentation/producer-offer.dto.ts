@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsMongoId, IsNumber, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsMongoId, IsNumber, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 
 const idempotencyPattern = /^[A-Za-z0-9:_-]{12,160}$/;
 
@@ -36,6 +36,25 @@ export class SaveProducerOfferDto extends ProducerOfferScopeDto {
   @ApiProperty({ description: 'Published Core product ObjectId from an approved producer category.', example: '665f1a2b3c4d5e6f708192a5' })
   @IsMongoId()
   coreProductId!: string;
+
+  @ApiPropertyOptional({ maxLength: 40, description: 'Producer-defined secondary selling unit name. The canonical base unit remains controlled by Core.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  secondaryUnitCode?: string;
+
+  @ApiPropertyOptional({ description: 'Number of canonical base units contained in one secondary selling unit.', minimum: 0.000001, maximum: 1000000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 6 })
+  @Min(0.000001)
+  @Max(1000000)
+  secondaryToBaseRatio?: number;
+
+  @ApiPropertyOptional({ description: 'Explicitly remove the optional secondary selling unit.' })
+  @IsOptional()
+  @IsBoolean()
+  clearSecondaryUnit?: boolean;
 
   @ApiPropertyOptional({ type: [ProducerQualityOfferDto], description: 'Independent price and optional opening stock for each fixed quality level.' })
   @IsOptional()
