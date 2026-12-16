@@ -21,7 +21,7 @@ function PortalCard({ title, description, href, icon: Icon, tone, action }: {
       <span className="portal-icon"><Icon size={25}/></span>
       <div className="portal-content"><h2>{title}</h2><p>{description}</p></div>
       {ready
-        ? <a href={href} className="portal-action" {...(/^https?:\\/\\//.test(href) ? { target: '_blank', rel: 'noreferrer' } : {})}>{action}<ArrowLeft size={16}/></a>
+        ? <a href={href} className="portal-action" {...(href.startsWith('http://') || href.startsWith('https://') ? { target: '_blank', rel: 'noreferrer' } : {})}>{action}<ArrowLeft size={16}/></a>
         : <span className="portal-action disabled">به‌زودی متصل می‌شود</span>}
     </article>
   );
