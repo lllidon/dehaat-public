@@ -63,8 +63,9 @@ export class WalletTopUpService {
   }
 
   gatewayReturnUrl(status: 'success' | 'failed' | 'processing', paymentId?: string) {
-    const raw = this.config.get<string>('CUSTOMER_WALLET_RETURN_URL', 'http://localhost:3000/account?tab=wallet');
-    const url = new URL(raw);
+    const raw = this.config.get<string>('CUSTOMER_WALLET_RETURN_URL', 'http://localhost:3000/account?tab=wallet') || 'http://localhost:3000/account?tab=wallet';
+    let url: URL;
+    try { url = new URL(raw); } catch { url = new URL('http://localhost:3000/account?tab=wallet'); }
     url.searchParams.set('tab', 'wallet');
     url.searchParams.set('walletPayment', status);
     if (paymentId) url.searchParams.set('walletPaymentId', paymentId);
@@ -81,7 +82,7 @@ export class WalletTopUpService {
       minimumAmountMinor: Math.max(1000, Number(this.config.get<string>('WALLET_TOPUP_MIN_IRR', '10000')) || 10000),
       maximumAmountMinor: Math.min(2_000_000_000_000, Number(this.config.get<string>('WALLET_TOPUP_MAX_IRR', '5000000000')) || 5000000000),
       cardTransfer: {
-        enabled: Boolean(cardNumber && accountHolder),
+        enabled: /^\\d{16}$/.test(cardNumber) && Boolean(accountHolder),
         bankName: this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim(),
         cardNumber,
         accountHolder,
