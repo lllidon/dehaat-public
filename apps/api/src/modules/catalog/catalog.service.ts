@@ -533,7 +533,7 @@ export class CatalogService {
       name: overrides.name ?? item.name,
       categoryId: String(category._id),
       brandId: overrides.brandId ?? brandId,
-      baseUnitCode: overrides.baseUnitCode ?? 'kg',
+      baseUnitCode: overrides.baseUnitCode ?? item.baseUnitCode ?? 'kg',
       secondaryUnitCode: overrides.secondaryUnitCode,
       secondaryToBaseNumerator: overrides.secondaryToBaseNumerator,
       secondaryToBaseDenominator: overrides.secondaryToBaseDenominator,
