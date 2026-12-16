@@ -16,11 +16,16 @@ import {
 
 const number = new Intl.NumberFormat('fa-IR');
 const quantityNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 6 });
-const qualityOptions: Array<{ value: '1' | '2' | '3'; label: string }> = [
-  { value: '1', label: 'عالی' },
-  { value: '2', label: 'متوسط' },
-  { value: '3', label: 'معمولی' },
-];
+function qualityOptionsForProduct(product: CatalogProduct): Array<{ value: string; label: string }> {
+  const category = typeof product.categoryId === 'object' ? product.categoryId : null;
+  const root = Number(category?.level) === 1
+    ? category
+    : category?.parentId && typeof category.parentId === 'object' ? category.parentId : null;
+  return (root?.qualityLevels || [])
+    .filter(option => option.isActive !== false)
+    .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+    .map(option => ({ value: String(option.code).toUpperCase(), label: option.label }));
+}
 
 function imageList(product: CatalogProduct) {
   return [...new Set([
@@ -247,7 +252,7 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
 
 
 function PurchaseCard({
-  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, ready, added, onAdd,
+  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, qualityOptions, ready, added, onAdd,
 }: {
   selected: CatalogProduct;
   unitCode: string;
@@ -255,8 +260,9 @@ function PurchaseCard({
   unitOptions: string[];
   quantity: number;
   setQuantity: (value: number) => void;
-  qualityCode: '1' | '2' | '3';
-  setQualityCode: (value: '1' | '2' | '3') => void;
+  qualityCode: string;
+  setQualityCode: (value: string) => void;
+  qualityOptions: Array<{ value: string; label: string }>;
   ready: boolean;
   added: boolean;
   onAdd: () => void;
@@ -293,13 +299,13 @@ function PurchaseCard({
         </select>
       </label>
 
-      <label className="store-purchase-unit">
+      {qualityOptions.length > 0 ? <label className="store-purchase-unit">
         <span>کیفیت محصول</span>
-        <select value={qualityCode} onChange={event => setQualityCode(event.target.value as '1' | '2' | '3')}>
+        <select value={qualityCode} onChange={event => setQualityCode(event.target.value)}>
           {qualityOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
         <small>شناسه این ردیف: <bdi>{selected.sku}{qualityCode}</bdi></small>
-      </label>
+      </label> : <div className="store-purchase-unit"><span>کیفیت محصول</span><strong>طبقه‌بندی‌نشده</strong><small>شناسه این ردیف: <bdi>{selected.sku}0</bdi></small></div>}
 
       <div className="store-purchase-quantity">
         <span>تعداد سفارش</span>
@@ -338,10 +344,14 @@ export default function ProductDetailView({
   const [unitCode, setUnitCode] = useState(product.baseUnitCode);
   const [added, setAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
-  const [qualityCode, setQualityCode] = useState<'1' | '2' | '3'>('1');
+  const [qualityCode, setQualityCode] = useState('0');
   const { addItem, ready } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
+  const productQualityOptions = useMemo(() => qualityOptionsForProduct(product), [product]);
+  useEffect(() => {
+    setQualityCode(current => productQualityOptions.some(option => option.value === current) ? current : (productQualityOptions[0]?.value || '0'));
+  }, [selected._id, productQualityOptions]);
   const unitOptions = [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))];
   const brand = catalogName(product.brandId);
   const categoryId = catalogId(product.categoryId);
@@ -371,9 +381,9 @@ export default function ProductDetailView({
             {variants.length > 0 && (
               <fieldset className="store-variant-picker">
                 <legend>گزینه‌های محصول</legend>
-                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setQuantity(1); setQualityCode('1'); setAdded(false); }}/><span>محصول اصلی</span></label>
+                <label><input type="radio" name="product-variant" checked={!variantId} onChange={() => { setVariantId(''); setUnitCode(product.baseUnitCode); setQuantity(1); setQualityCode(productQualityOptions[0]?.value || '0'); setAdded(false); }}/><span>محصول اصلی</span></label>
                 {variants.map(variant => (
-                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setQuantity(1); setQualityCode('1'); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
+                  <label key={variant._id}><input type="radio" name="product-variant" checked={variantId === variant._id} onChange={() => { setVariantId(variant._id); setUnitCode(variant.baseUnitCode); setQuantity(1); setQualityCode(productQualityOptions[0]?.value || '0'); setAdded(false); }}/><span>{variant.name}{variant.sku ? ' · ' + variant.sku : ''}</span></label>
                 ))}
               </fieldset>
             )}
@@ -389,6 +399,7 @@ export default function ProductDetailView({
           <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
             unitOptions={unitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
             qualityCode={qualityCode} setQualityCode={value => { setQualityCode(value); setAdded(false); }}
+            qualityOptions={productQualityOptions}
             ready={ready} added={added} onAdd={() => { addItem(selected, unitCode, quantity, qualityCode); setAdded(true); }}/>
         </article>
 
