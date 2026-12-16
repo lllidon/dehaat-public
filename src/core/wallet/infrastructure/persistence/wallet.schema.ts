@@ -180,7 +180,7 @@ export class WalletCardTransferRequestRecord {
  @Prop({required:true,trim:true,unique:true,maxlength:160}) requestKey!:string;
  @Prop({required:true,trim:true,maxlength:160}) requestFingerprint!:string;
  @Prop({required:true,trim:true,uppercase:true,maxlength:100}) bankName!:string;
- @Prop({required:true,trim:true,match:/^\\d{4}$/,maxlength:4}) senderCardLast4!:string;
+ @Prop({required:true,trim:true,match:/^\d{4}$/,maxlength:4}) senderCardLast4!:string;
  @Prop({required:true,trim:true,maxlength:120}) referenceNumber!:string;
  @Prop({type:Date,required:true}) transferredAt!:Date;
  @Prop({trim:true,maxlength:500}) receiptReference?:string;
