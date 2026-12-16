@@ -54,10 +54,17 @@ export class CreateOrderItemDto {
   @MaxLength(80)
   productSku?: string;
 
-  @ApiPropertyOptional({ enum: ['1', '2', '3'], default: '1' })
+  @ApiPropertyOptional({ example: '1', description: 'One-character category quality code; 0 means unclassified.' })
   @IsOptional()
-  @IsIn(['1', '2', '3'])
-  qualityCode?: '1' | '2' | '3';
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
+
+  @ApiPropertyOptional({ example: 'عالی' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  qualityLabel?: string;
 
   @ApiProperty()
   @IsString()
