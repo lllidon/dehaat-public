@@ -453,6 +453,11 @@ function PurchaseCard({
               {supportedUnits.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
             </select>
           : <strong>{unitName} · واحد عرضه با کاتالوگ محصول سازگار نیست</strong>}
+        {offer?.secondaryUnitCode &&
+          unitCode.trim().toLocaleLowerCase() === offer.secondaryUnitCode.trim().toLocaleLowerCase() &&
+          Number(offer.secondaryToBaseNumerator) > 0 &&
+          Number(offer.secondaryToBaseDenominator) > 0 &&
+          <small>هر ۱ {catalogUnitName(offer.secondaryUnitCode)} معادل {quantityNumber.format(Number(offer.secondaryToBaseNumerator) / Number(offer.secondaryToBaseDenominator))} {catalogUnitName(offer.unitCode)} است.</small>}
       </label>
 
       {qualityOptions.length > 0 ? <label className="store-purchase-unit">
