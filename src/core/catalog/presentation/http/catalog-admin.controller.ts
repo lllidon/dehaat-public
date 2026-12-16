@@ -562,7 +562,7 @@ export class CatalogAdminController {
     return document;
   }
 
-  private async previewMasterProductSku(category: CategoryRecord): Promise<string> {
+  private async previewMasterProductSku(category: CategoryRecord & { _id: Types.ObjectId }): Promise<string> {
     const prefix = String(category.code ?? '').trim().toUpperCase();
     if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{3}$/.test(prefix)) {
       throw new BadRequestException('کد دسته‌بندی باید سه‌کاراکتری و ترکیبی از حرف و عدد باشد تا شناسه محصول تولید شود.');
@@ -579,7 +579,7 @@ export class CatalogAdminController {
     return prefix + String(next).padStart(3, '0');
   }
 
-  private async generateMasterProductSku(category: CategoryRecord): Promise<string> {
+  private async generateMasterProductSku(category: CategoryRecord & { _id: Types.ObjectId }): Promise<string> {
     const prefix = String(category.code ?? '').trim().toUpperCase();
     if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{3}$/.test(prefix)) {
       throw new BadRequestException('کد دسته‌بندی باید سه‌کاراکتری و ترکیبی از حرف و عدد باشد تا شناسه محصول تولید شود.');
