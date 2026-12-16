@@ -10,7 +10,7 @@ export class CustomerCartItemDto {
 
   @ApiProperty({ example: 'kg' })
   @IsString()
-  @Matches(/^[a-z0-9][a-z0-9-]{0,29}$/)
+  @Matches(/^[a-z0-9\u0600-\u06FF][a-z0-9\u0600-\u06FF-]{0,29}$/i)
   unitCode!: string;
 
   @ApiProperty({ minimum: 0.001, maximum: 9999, description: 'Supports up to three decimal places for safe unit conversions.' })
