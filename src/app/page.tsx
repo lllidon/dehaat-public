@@ -58,7 +58,7 @@ export default async function HomePage() {
       <section className="container featured-row" id="offers">
         <aside className="delivery-card">
           <span className="delivery-icon"><Truck size={40}/></span>
-          <div><b><Zap size={15}/> ارسال سریع و مطمئن</b><p>هماهنگی ارسال و خدمات موردنیاز سفارش</p><a href="/services">اطلاعات بیشتر <ArrowLeft size={14}/></a></div>
+          <div><b><Zap size={15}/> ارسال سریع و مطمئن</b><p>هماهنگی ارسال و خدمات موردنیاز سفارش</p><a href="#services">اطلاعات بیشتر <ArrowLeft size={14}/></a></div>
         </aside>
         <div className="featured-offer">
           <div className="featured-details">
@@ -66,7 +66,7 @@ export default async function HomePage() {
             <h2>سبزی خشک معطر و باکیفیت</h2>
             <p>محصول منتخب از گروه کالاهای غذایی</p>
             <div className="featured-price"><span>برای مشاهده قیمت و شرایط خرید</span></div>
-            <a href="/login" className="button button-primary"><ShoppingBasket size={17}/> ورود برای خرید</a>
+            <a href="#entry-paths" className="button button-primary"><ShoppingBasket size={17}/> ورود برای خرید</a>
           </div>
           <div className="featured-photo"><Image src="/images/herbs.jpg" alt="نمونه محصول سبزی خشک" width={220} height={100}/></div>
           <div className="deal-list">{sideDeals.map((deal) => <div className="deal-item" key={deal.title}><span className="deal-emoji">{deal.icon}</span><div><b>{deal.title}</b><small>{deal.detail}</small><strong>{deal.discount}</strong></div></div>)}</div>
@@ -102,7 +102,7 @@ export default async function HomePage() {
         <div className="join-banner">
           <div className="field-art"><span>🌱</span><span>🌾</span><span>🚜</span></div>
           <div className="join-copy"><small>همکاری در اکوسیستم دهات</small><h2>کسب‌وکار یا ارائه‌دهنده خدمات هستید؟</h2><p>به دهات بپیوندید و از مسیرهای اختصاصی مدیریت فروش، عملیات و خدمات استفاده کنید.</p></div>
-          <div className="join-actions"><a className="button button-primary" href="/join">ثبت‌نام و همکاری <ArrowLeft size={16}/></a><a className="button button-outline" href="/services">مشاهده سرویس‌دهندگان <Truck size={16}/></a></div>
+          <div className="join-actions"><a className="button button-primary" href="#entry-paths">ثبت‌نام و همکاری <ArrowLeft size={16}/></a><a className="button button-outline" href="/services">مشاهده سرویس‌دهندگان <Truck size={16}/></a></div>
         </div>
       </section>
 
@@ -119,10 +119,10 @@ export default async function HomePage() {
 
     <footer className="site-footer" id="contact">
       <div className="container footer-main">
-        <div className="footer-brand"><a className="brand" href="/"><Image src="/images/dehaat-logo.png" alt="لوگوی دهات" width={58} height={58}/><span className="brand-copy"><strong>دهات</strong><small>بازار آنلاین محصولات کشاورزی</small></span></a><p>پیوندی میان تولیدکنندگان، کسب‌وکارها، مشتریان و سرویس‌دهندگان؛ از تولید تا بازار.</p></div>
-        <div><b>بازار دهات</b><a href="/products">دسته‌بندی کالاها</a><a href="/products">محصولات منتخب</a><a href="/products">پیشنهادهای ویژه</a></div>
-        <div><b>همکاری با دهات</b><a href="/join">ورود مشتریان</a><a href="/join">کسب‌وکارها</a><a href="/services">فهرست خدمات دهات</a><a href="/join">ورود سرویس‌دهندگان</a></div>
-        <div><b>راهنما و پشتیبانی</b><a href="/support">پشتیبانی دهات</a><a href="/services">خدمات و لجستیک</a><a href="/about">درباره دهات</a></div>
+        <div className="footer-brand"><a className="brand" href="#top"><Image src="/images/dehaat-logo.png" alt="لوگوی دهات" width={58} height={58}/><span className="brand-copy"><strong>دهات</strong><small>بازار آنلاین محصولات کشاورزی</small></span></a><p>پیوندی میان تولیدکنندگان، کسب‌وکارها، مشتریان و سرویس‌دهندگان؛ از تولید تا بازار.</p></div>
+        <div><b>بازار دهات</b><a href="#categories">دسته‌بندی کالاها</a><a href="#products">محصولات منتخب</a><a href="#offers">پیشنهادهای ویژه</a></div>
+        <div><b>همکاری با دهات</b><a href="#entry-paths">ورود مشتریان</a><a href="#entry-paths">کسب‌وکارها</a><a href="/services">فهرست خدمات دهات</a><a href="#entry-paths">ورود سرویس‌دهندگان</a></div>
+        <div><b>راهنما و پشتیبانی</b><a href="#contact">پشتیبانی دهات</a><a href="#services">خدمات و لجستیک</a><a href="#about">درباره دهات</a></div>
       </div>
       <div className="container footer-bottom"><span>© {new Date().getFullYear()} دهات. تمامی حقوق محفوظ است.</span><span>از مزرعه تا سفره‌ی شما</span></div>
     </footer>
