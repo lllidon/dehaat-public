@@ -158,10 +158,10 @@ export default function CustomerAccount() {
             <section className="account-credit-card">
               <div className="account-credit-heading"><span><WalletCards size={16}/></span><small>اعتبار مشتری</small></div>
               {walletLoading ? <div className="account-credit-loading"><LoaderCircle className="spin" size={15}/> در حال دریافت اعتبار...</div> : wallet ? <>
-                <strong>{formatWalletAmount(wallet.creditAvailableMinor, wallet.currency?.decimals)} <small>{wallet.currency?.symbol || wallet.currencyCode}</small></strong>
+                <strong>{formatWalletAmount(wallet.availableMinor, wallet.currency?.decimals)} <small>{wallet.currency?.symbol || wallet.currencyCode}</small></strong>
                 <div className="account-credit-details"><span>موجودی: {formatWalletAmount(wallet.availableMinor, wallet.currency?.decimals)}</span><span>رزروشده: {formatWalletAmount(wallet.reservedMinor, wallet.currency?.decimals)}</span></div>
               </> : <div className="account-credit-unavailable">کیف پول هنوز برای حساب شما فعال نشده است.</div>}
-              {wallet && <small className="account-credit-caption">اعتبار قابل استفاده</small>}
+              {wallet && <small className="account-credit-caption">موجودی قابل استفاده</small>}
             </section>
             <nav className="account-side-nav">
               <small className="account-side-nav-label">مدیریت حساب</small>
