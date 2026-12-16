@@ -13,8 +13,67 @@ export class InventoryService {
   private readonly logger = new Logger(InventoryService.name);
   private readonly marketplaceSyncQueues = new Map<string, Promise<void>>();
   private readonly marketplaceBackfillRuns = new Map<string, Promise<void>>();
+  private readonly qualitySchemaMigrations = new Map<string, Promise<void>>();
 
   constructor(private readonly core: CoreIntegrationService) {}
+
+  private async ensureQualitySchema(request: TenantRequest) {
+    const db = request.tenantConnection.db;
+    if (!db) throw new ConflictException('اتصال پایگاه داده کسب‌وکار آماده نیست.');
+    const key = String(request.tenant.businessId);
+    const running = this.qualitySchemaMigrations.get(key);
+    if (running) return running;
+    const migration = (async () => {
+      const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
+      const movements = tenantModel<any>(request.tenantConnection, 'InventoryMovement', InventoryMovementSchema, 'inventory_movements');
+      await Promise.all([balances.init(), movements.init()]);
+      await db.collection('inventory_balances').updateMany(
+        { qualityCode: { $exists: false } },
+        { $set: { qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده' } },
+      );
+      await db.collection('inventory_movements').updateMany(
+        { qualityCode: { $exists: false } },
+        { $set: { qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده' } },
+      );
+      const indexes = await db.collection('inventory_balances').indexes();
+      const legacy = indexes.find((index: any) => index.unique === true &&
+        index.key?.productId === 1 && index.key?.warehouseId === 1 &&
+        !Object.prototype.hasOwnProperty.call(index.key ?? {}, 'qualityCode'));
+      if (legacy?.name) {
+        try { await db.collection('inventory_balances').dropIndex(legacy.name); }
+        catch (error) {
+          const code = Number((error as any)?.code);
+          if (code !== 26 && code !== 27) throw error;
+        }
+      }
+      await db.collection('inventory_balances').createIndex(
+        { productId: 1, warehouseId: 1, qualityCode: 1 },
+        { unique: true, name: 'uniq_inventory_product_warehouse_quality' },
+      );
+    })();
+    this.qualitySchemaMigrations.set(key, migration);
+    try { await migration; }
+    catch (error) { this.qualitySchemaMigrations.delete(key); throw error; }
+  }
+
+  async resolveProductQuality(request: TenantRequest, product: any, requestedCode?: string, allowInactive = false): Promise<{ code: string; label: string }> {
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const category = await categories.findById(product.categoryId).select('_id level parentId').lean().exec();
+    if (!category) throw new BadRequestException('دسته‌بندی محصول برای تعیین کیفیت پیدا نشد.');
+    const rootId = Number(category.level) === 1 ? category._id : category.parentId;
+    if (!rootId) throw new BadRequestException('دسته‌بندی ریشه محصول برای تعیین کیفیت مشخص نیست.');
+    const root = await categories.findById(rootId).select('qualityLevels').lean().exec();
+    const options = (root?.qualityLevels ?? [])
+      .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
+    if (!options.length) return { code: '0', label: 'طبقه‌بندی‌نشده' };
+    const code = String(requestedCode ?? (options.length === 1 ? options[0].code : '')).trim().toUpperCase();
+    if (!code) throw new BadRequestException('برای این محصول باید کیفیت را انتخاب کنید.');
+    const option = options.find((item: any) => String(item.code).toUpperCase() === code);
+    if (!option || (!allowInactive && option.isActive === false)) {
+      throw new BadRequestException('کیفیت انتخاب‌شده برای این محصول معتبر یا فعال نیست.');
+    }
+    return { code, label: String(option.label) };
+  }
 
   async ensureMarketplaceSync(
     request: TenantRequest,
@@ -209,14 +268,21 @@ export class InventoryService {
 
     const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
     const warehouses = tenantModel<any>(request.tenantConnection, 'BusinessWarehouse', WarehouseSchema, 'warehouses');
+    await this.ensureQualitySchema(request);
     const [balanceRows, warehouseRows] = await Promise.all([
-      balances.find({ productId: new Types.ObjectId(String(product._id)) }).select('warehouseId quantityBase reservedQuantityBase').lean().exec(),
+      balances.find({ productId: new Types.ObjectId(String(product._id)) }).select('warehouseId qualityCode qualityLabel quantityBase reservedQuantityBase').lean().exec(),
       warehouses.find({ isActive: { $ne: false }, archivedAt: null }).lean().exec(),
     ]);
     const stockByWarehouse = new Map<string, number>();
+    const stockByWarehouseQuality = new Map<string, Map<string, number>>();
     for (const balance of balanceRows) {
-      const key = String(balance.warehouseId);
-      stockByWarehouse.set(key, (stockByWarehouse.get(key) ?? 0) + Math.max(0, Number(balance.quantityBase ?? 0) - Number(balance.reservedQuantityBase ?? 0)));
+      const warehouseKey = String(balance.warehouseId);
+      const qualityCode = String(balance.qualityCode ?? '0').toUpperCase();
+      const available = Math.max(0, Number(balance.quantityBase ?? 0) - Number(balance.reservedQuantityBase ?? 0));
+      stockByWarehouse.set(warehouseKey, (stockByWarehouse.get(warehouseKey) ?? 0) + available);
+      const qualityMap = stockByWarehouseQuality.get(warehouseKey) ?? new Map<string, number>();
+      qualityMap.set(qualityCode, (qualityMap.get(qualityCode) ?? 0) + available);
+      stockByWarehouseQuality.set(warehouseKey, qualityMap);
     }
     const totalStock = Math.max(0, Math.round(
       [...stockByWarehouse.values()].reduce((total, quantity) => total + quantity, 0) * 1000,
@@ -250,6 +316,12 @@ export class InventoryService {
     }
     const pickup = stockedPickupCandidates[0] ?? pickupCandidates[0];
     const stock = pickup ? pickup.stock : totalStock;
+    const selectedStockByQuality = pickup
+      ? Object.fromEntries([...(stockByWarehouseQuality.get(String(pickup.warehouse._id)) ?? new Map<string, number>()).entries()]
+          .map(([code, quantity]) => [code, Math.max(0, Math.round(quantity * 1000) / 1000)]))
+      : Object.fromEntries([...new Set(balanceRows.map(row => String(row.qualityCode ?? '0').toUpperCase()))]
+          .map(code => [code, Math.max(0, Math.round(balanceRows.filter(row => String(row.qualityCode ?? '0').toUpperCase() === code)
+            .reduce((sum, row) => sum + Number(row.quantityBase ?? 0) - Number(row.reservedQuantityBase ?? 0), 0) * 1000) / 1000)]));
     const pickupLocation = pickup ? {
       id: String(pickup.warehouse._id),
       title: String(pickup.warehouse.name ?? 'انبار کسب‌وکار'),
@@ -269,6 +341,7 @@ export class InventoryService {
       priceMinor: Number(retailPrice.amountMinor),
       currencyCode,
       stock,
+      stockByQuality: selectedStockByQuality,
       unit,
       pickupLocation,
       isActive: true,
@@ -507,26 +580,30 @@ export class InventoryService {
     return { success: true };
   }
 
-  async listBalances(request: TenantRequest, warehouseId?: string, productId?: string) {
+  async listBalances(request: TenantRequest, warehouseId?: string, productId?: string, qualityCode?: string) {
     const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
+    await this.ensureQualitySchema(request);
     const allowedProductIds = await this.getProducerAllowedProductIds(request);
     const filter: any = {
       ...(warehouseId && { warehouseId }),
       ...(productId && { productId }),
+      ...(qualityCode && { qualityCode: qualityCode.toUpperCase() }),
       ...(allowedProductIds ? { productId: { $in: [...allowedProductIds], ...(productId ? { $eq: productId } : {}) } } : {}),
     };
     const rows = await balances.find(filter).sort({ warehouseId: 1, productId: 1 }).lean().exec();
     return rows.map((row: any) => ({ ...row, reservedQuantityBase: Number(row.reservedQuantityBase ?? 0), availableQuantityBase: this.roundQuantity(Number(row.quantityBase ?? 0) - Number(row.reservedQuantityBase ?? 0)) }));
   }
 
-  async listMovements(request: TenantRequest, productId?: string, warehouseId?: string, page = 1, limit = 50) {
+  async listMovements(request: TenantRequest, productId?: string, warehouseId?: string, page = 1, limit = 50, qualityCode?: string) {
     const movements = tenantModel<any>(request.tenantConnection, 'InventoryMovement', InventoryMovementSchema, 'inventory_movements');
+    await this.ensureQualitySchema(request);
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const allowedProductIds = await this.getProducerAllowedProductIds(request);
     const filter: any = {
       ...(productId && { productId }),
       ...(warehouseId && { warehouseId }),
+      ...(qualityCode && { qualityCode: qualityCode.toUpperCase() }),
       ...(allowedProductIds ? { productId: { $in: [...allowedProductIds], ...(productId ? { $eq: productId } : {}) } } : {}),
     };
     const [items, total] = await Promise.all([
@@ -539,6 +616,7 @@ export class InventoryService {
   async receive(request: TenantRequest, input: InventoryReceiptDto) {
     const product = await this.getProduct(request, input.productId);
     await this.getWarehouse(request, input.warehouseId);
+    const quality = await this.resolveProductQuality(request, product, input.qualityCode, true);
     const quantityBase = this.toBaseQuantity(product, input.quantity, input.unitCode);
     const factor = quantityBase / input.quantity;
     const unitCostBase = factor > 0 ? Math.round(input.unitCostMinor / factor) : input.unitCostMinor;
@@ -547,6 +625,8 @@ export class InventoryService {
       warehouseId: input.warehouseId,
       type: 'receipt',
       quantityDeltaBase: quantityBase,
+      qualityCode: quality.code,
+      qualityLabel: quality.label,
       unitCostMinor: unitCostBase,
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
@@ -557,6 +637,7 @@ export class InventoryService {
   async adjust(request: TenantRequest, input: InventoryAdjustmentDto) {
     const product = await this.getProduct(request, input.productId);
     await this.getWarehouse(request, input.warehouseId);
+    const quality = await this.resolveProductQuality(request, product, input.qualityCode, true);
     const quantityBase = this.toBaseQuantity(product, Math.abs(input.quantityDelta), input.unitCode) * Math.sign(input.quantityDelta);
     if (!quantityBase) throw new BadRequestException('مقدار اصلاح موجودی نمی‌تواند صفر باشد.');
     return this.postMovement(request, {
@@ -564,6 +645,8 @@ export class InventoryService {
       warehouseId: input.warehouseId,
       type: 'adjustment',
       quantityDeltaBase: quantityBase,
+      qualityCode: quality.code,
+      qualityLabel: quality.label,
       unitCostMinor: 0,
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
@@ -576,6 +659,7 @@ export class InventoryService {
     const product = await this.getProduct(request, input.productId);
     await this.getWarehouse(request, input.fromWarehouseId);
     await this.getWarehouse(request, input.toWarehouseId);
+    const quality = await this.resolveProductQuality(request, product, input.qualityCode, true);
     const quantityBase = this.toBaseQuantity(product, input.quantity, input.unitCode);
     const transferId = input.idempotencyKey;
     const source = await this.postMovement(request, {
@@ -583,6 +667,8 @@ export class InventoryService {
       warehouseId: input.fromWarehouseId,
       type: 'transfer_out',
       quantityDeltaBase: -quantityBase,
+      qualityCode: quality.code,
+      qualityLabel: quality.label,
       unitCostMinor: 0,
       idempotencyKey: transferId + ':out',
       referenceType: 'warehouse_transfer',
@@ -595,6 +681,8 @@ export class InventoryService {
       warehouseId: input.toWarehouseId,
       type: 'transfer_in',
       quantityDeltaBase: quantityBase,
+      qualityCode: quality.code,
+      qualityLabel: quality.label,
       unitCostMinor: Number(source.unitCostMinor ?? 0),
       idempotencyKey: transferId + ':in',
       referenceType: 'warehouse_transfer',
@@ -612,6 +700,8 @@ export class InventoryService {
       warehouseId: string;
       type: 'opening' | 'receipt' | 'adjustment' | 'sale' | 'return' | 'transfer_in' | 'transfer_out' | 'reversal' | 'reserve' | 'release';
       quantityDeltaBase: number;
+      qualityCode?: string;
+      qualityLabel?: string;
       reservedDeltaBase?: number;
       reservationKey?: string;
       unitCostMinor: number;
@@ -622,9 +712,15 @@ export class InventoryService {
       actorId: string;
     },
   ) {
+    await this.ensureQualitySchema(request);
     const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
     const movements = tenantModel<any>(request.tenantConnection, 'InventoryMovement', InventoryMovementSchema, 'inventory_movements');
     await movements.init();
+    const qualityCode = String(input.qualityCode ?? '0').trim().toUpperCase();
+    const qualityLabel = String(input.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode)).trim();
+    if (!/^[A-Z0-9]$/.test(qualityCode) || !qualityLabel || qualityLabel.length > 40) {
+      throw new BadRequestException('کد یا عنوان کیفیت برای گردش انبار معتبر نیست.');
+    }
 
     const reservedDelta = this.roundQuantity(Number(input.reservedDeltaBase ?? 0));
     if (reservedDelta !== 0 && !input.reservationKey?.trim()) throw new BadRequestException('برای تغییر موجودی رزروشده، شناسه رزرو الزامی است.');
@@ -635,8 +731,8 @@ export class InventoryService {
       return existing;
     }
     const balance = await balances.findOneAndUpdate(
-      { productId: input.productId, warehouseId: input.warehouseId },
-      { $setOnInsert: { productId: input.productId, warehouseId: input.warehouseId, quantityBase: 0, reservedQuantityBase: 0, reservationKeys: [], averageCostMinor: 0, version: 0 } },
+      { productId: input.productId, warehouseId: input.warehouseId, qualityCode },
+      { $setOnInsert: { productId: input.productId, warehouseId: input.warehouseId, qualityCode, qualityLabel, quantityBase: 0, reservedQuantityBase: 0, reservationKeys: [], averageCostMinor: 0, version: 0 } },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     ).exec();
 
@@ -695,6 +791,8 @@ export class InventoryService {
       const movement = await movements.create({
         productId: input.productId,
         warehouseId: input.warehouseId,
+        qualityCode,
+        qualityLabel,
         type: input.type,
         quantityDeltaBase: delta,
         reservedDeltaBase: reservedDelta,
@@ -731,6 +829,7 @@ export class InventoryService {
     const pending = await movements.find({
       productId: balance.productId,
       warehouseId: balance.warehouseId,
+      qualityCode: balance.qualityCode ?? '0',
       status: 'pending',
     }).sort({ beforeVersion: 1, createdAt: 1 }).exec();
     for (const movement of pending) {
@@ -890,6 +989,8 @@ export class InventoryService {
         await this.postMovement(request, {
           productId,
           warehouseId,
+          qualityCode: String(item.qualityCode ?? '0'),
+          qualityLabel: String(item.qualityLabel ?? 'طبقه‌بندی‌نشده'),
           type: 'reserve',
           quantityDeltaBase: 0,
           reservedDeltaBase: quantityBase,
@@ -917,6 +1018,8 @@ export class InventoryService {
           await this.postMovement(request, {
             productId: item.productId,
             warehouseId: item.warehouseId,
+            qualityCode: String(invoice.items.find((line: any) => String(line._id) === item.itemId)?.qualityCode ?? '0'),
+            qualityLabel: String(invoice.items.find((line: any) => String(line._id) === item.itemId)?.qualityLabel ?? 'طبقه‌بندی‌نشده'),
             type: 'release',
             quantityDeltaBase: 0,
             reservedDeltaBase: -item.quantityBase,
@@ -966,6 +1069,8 @@ export class InventoryService {
       const movement = await this.postMovement(request, {
         productId,
         warehouseId,
+        qualityCode: String(item.qualityCode ?? '0'),
+        qualityLabel: String(item.qualityLabel ?? 'طبقه‌بندی‌نشده'),
         type: 'sale',
         quantityDeltaBase: -quantityBase,
         reservedDeltaBase: -quantityBase,
@@ -1007,11 +1112,16 @@ export class InventoryService {
       const itemId = String(item._id ?? '');
       const quantityBase = this.roundQuantity(Number(item.baseQuantity));
       const reservationKey = 'dehaat:' + orderId + ':' + itemId;
-      const activeReservation = await balances.exists({ productId: new Types.ObjectId(productId), warehouseId: new Types.ObjectId(warehouseId), reservationKeys: reservationKey }).exec();
+      const activeReservation = await balances.exists({
+        productId: new Types.ObjectId(productId), warehouseId: new Types.ObjectId(warehouseId),
+        qualityCode: String(item.qualityCode ?? '0'), reservationKeys: reservationKey,
+      }).exec();
       if (!activeReservation) continue;
       await this.postMovement(request, {
         productId,
         warehouseId,
+        qualityCode: String(item.qualityCode ?? '0'),
+        qualityLabel: String(item.qualityLabel ?? 'طبقه‌بندی‌نشده'),
         type: 'release',
         quantityDeltaBase: 0,
         reservedDeltaBase: -quantityBase,
