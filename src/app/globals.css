@@ -1967,3 +1967,10 @@
 .dehaat-cart-checkout-result b{font-weight:850}
 .dehaat-cart-checkout-result small{color:#68806a;font-size:8px}
 .dehaat-cart-wallet-link{display:inline-flex;align-items:center;gap:6px;color:#4f874f;font-size:9px;font-weight:850;text-decoration:underline;text-underline-offset:3px}
+
+
+.account-order-wallet-action{display:flex;align-items:center;gap:12px;padding-top:10px;border-top:1px solid #303a41}
+.account-order-wallet-action button{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 11px;border:1px solid #587b43;border-radius:8px;background:#293f24;color:#d9edc3;font:inherit;font-size:8px;font-weight:850}
+.account-order-wallet-action button:disabled{opacity:.5}
+.account-order-wallet-action a{color:#a7d778;font-size:8px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:620px){.account-order-wallet-action{align-items:flex-start;flex-direction:column}.account-order-wallet-action button{width:100%;justify-content:center}}
