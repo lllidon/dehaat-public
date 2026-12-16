@@ -37,6 +37,8 @@ export class CreateCategoryDto extends CatalogEntryDto {
   @IsOptional() @IsArray() @ArrayMaxSize(9) @ValidateNested({ each: true }) @Type(() => CategoryQualityLevelDto) qualityLevels?: CategoryQualityLevelDto[];
 }
 export class UpdateCategoryDto {
+  @ApiPropertyOptional({ description: 'Set to a root category ID to move this category under it, or null to make it a root category. Hierarchy and data-integrity checks are enforced by the controller.' })
+  @IsOptional() @IsMongoId() parentId?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*$/u) slug?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(180) title?: string;
