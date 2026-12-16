@@ -1019,11 +1019,9 @@ export class ProducerOfferService {
     const records = await this.offers.find({
       coreProductId,
       isActive: true,
-    }).sort({ priceAmount: 1, updatedAt: -1 }).limit(2000).lean().exec();
+    }).sort({ updatedAt: -1 }).limit(2000).lean().exec();
     const eligible = records.filter(item =>
-      Number(item.priceAmount) > 0 &&
-      Number(item.physicalQuantity) - Number(item.reservedQuantity) > 0 &&
-      /^[a-f\d]{24}$/i.test(String(item.organizationId ?? '')),
+      /^[a-f\\d]{24}$/i.test(String(item.organizationId ?? '')),
     );
     const organizationIds = [...new Set(eligible.map(item => String(item.organizationId)))];
     const organizationSummaries = new Map<string, NonNullable<Awaited<ReturnType<CoreIdentityClient['getOrganizationSummary']>>>>();
@@ -1042,32 +1040,44 @@ export class ProducerOfferService {
       const organizationId = String(item.organizationId);
       const seller = organizationSummaries.get(organizationId);
       if (!seller) return [];
-      const physicalQuantity = Math.max(0, Number(item.physicalQuantity ?? 0));
-      const reservedQuantity = Math.max(0, Number(item.reservedQuantity ?? 0));
-      const availableQuantity = Math.max(0, physicalQuantity - reservedQuantity);
-      const qualityStocks = this.serializeQualityStocks(item);
-      const availableByQuality = Object.fromEntries(qualityStocks.map(stock => [stock.qualityCode, stock.availableQuantity]));
-      return [{
-        id: 'producer:' + organizationId + ':' + String(item._id),
-        offerId: String(item._id),
-        sellerType: 'producer' as const,
-        sellerId: organizationId,
-        sellerName: seller.name,
-        sellerCode: seller.code,
-        organizationType: seller.type,
-        productId: coreProductId,
-        productName: String(item.productName ?? ''),
-        productSku: String(item.productSku ?? ''),
-        priceAmount: Number(item.priceAmount),
-        currencyCode: String(item.currencyCode ?? 'IRR'),
-        unitCode: String(item.unitCode ?? ''),
-        physicalQuantity,
-        reservedQuantity,
-        availableQuantity,
-        qualityStocks,
-        availableByQuality,
-        ...(seller.location ? { location: seller.location } : {}),
-      }];
+      const productSku = String(item.productSku ?? '');
+      return this.serializeQualityStocks(item).flatMap(stock => {
+        const qualityCode = String(stock.qualityCode ?? '');
+        const priceAmount = Number(stock.priceAmount);
+        const physicalQuantity = Math.max(0, Number(stock.physicalQuantity ?? 0));
+        const reservedQuantity = Math.max(0, Number(stock.reservedQuantity ?? 0));
+        const availableQuantity = Math.max(0, physicalQuantity - reservedQuantity);
+        // Only the four canonical quality levels are purchasable. Legacy
+        // unclassified buckets remain visible in producer inventory for audit.
+        if (!PRODUCER_QUALITY_OPTIONS.some(option => option.code === qualityCode) ||
+            !Number.isSafeInteger(priceAmount) || priceAmount < 1 || availableQuantity <= 0) return [];
+        const quality = PRODUCER_QUALITY_OPTIONS.find(option => option.code === qualityCode)!;
+        const qualityStock = { ...stock, qualityLabel: quality.label, priceAmount, availableQuantity };
+        return [{
+          id: 'producer:' + organizationId + ':' + String(item._id) + ':' + qualityCode,
+          offerId: String(item._id),
+          sellerType: 'producer' as const,
+          sellerId: organizationId,
+          sellerName: seller.name,
+          sellerCode: seller.code,
+          organizationType: seller.type,
+          productId: coreProductId,
+          productName: String(item.productName ?? ''),
+          productSku,
+          lineSku: productSku + qualityCode,
+          qualityCode,
+          qualityLabel: quality.label,
+          priceAmount,
+          currencyCode: String(item.currencyCode ?? 'IRR'),
+          unitCode: String(item.unitCode ?? ''),
+          physicalQuantity,
+          reservedQuantity,
+          availableQuantity,
+          qualityStocks: [qualityStock],
+          availableByQuality: { [qualityCode]: availableQuantity },
+          ...(seller.location ? { location: seller.location } : {}),
+        }];
+      });
     });
     items.sort((left, right) =>
       left.priceAmount - right.priceAmount ||
