@@ -91,17 +91,81 @@ export class ProducerOfferService {
 
   private normalizeQualityStocks(offer: any) {
     const rows = Array.isArray(offer?.qualityStocks) ? offer.qualityStocks : [];
-    if (rows.length) return rows.map((item: any) => ({
-      qualityCode: String(item.qualityCode ?? '0').toUpperCase(),
-      qualityLabel: PRODUCER_QUALITY_OPTIONS.find(option => option.code === String(item.qualityCode ?? '').toUpperCase())?.label ?? String(item.qualityLabel ?? (String(item.qualityCode ?? '0') === '0' ? 'طبقه‌بندی‌نشده' : item.qualityCode)),
-      physicalQuantity: Math.max(0, Number(item.physicalQuantity ?? 0)),
-      reservedQuantity: Math.max(0, Number(item.reservedQuantity ?? 0)),
-    }));
+    if (rows.length) {
+      // Old offers stored one shared top-level price. Use it only when none of
+      // the quality buckets has its own price; new mixed-price buckets stay independent.
+      const hasQualitySpecificPrices = rows.some((item: any) =>
+        Number.isSafeInteger(Number(item.priceAmount)) && Number(item.priceAmount) > 0,
+      );
+      return rows.map((item: any) => {
+        const qualityCode = String(item.qualityCode ?? '0').toUpperCase();
+        const storedPrice = Number(item.priceAmount);
+        const legacyPrice = Number(offer?.priceAmount);
+        const priceAmount = Number.isSafeInteger(storedPrice) && storedPrice > 0
+          ? storedPrice
+          : !hasQualitySpecificPrices && Number.isSafeInteger(legacyPrice) && legacyPrice > 0
+            ? legacyPrice
+            : undefined;
+        return {
+          qualityCode,
+          qualityLabel: PRODUCER_QUALITY_OPTIONS.find(option => option.code === qualityCode)?.label
+            ?? String(item.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode)),
+          ...(priceAmount ? { priceAmount } : {}),
+          physicalQuantity: Math.max(0, Number(item.physicalQuantity ?? 0)),
+          reservedQuantity: Math.max(0, Number(item.reservedQuantity ?? 0)),
+        };
+      });
+    }
     const physicalQuantity = Math.max(0, Number(offer?.physicalQuantity ?? 0));
     const reservedQuantity = Math.max(0, Number(offer?.reservedQuantity ?? 0));
+    const legacyPrice = Number(offer?.priceAmount);
     return physicalQuantity > 0 || reservedQuantity > 0
-      ? [{ qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده', physicalQuantity, reservedQuantity }]
+      ? [{
+          qualityCode: '0',
+          qualityLabel: 'طبقه‌بندی‌نشده',
+          ...(Number.isSafeInteger(legacyPrice) && legacyPrice > 0 ? { priceAmount: legacyPrice } : {}),
+          physicalQuantity,
+          reservedQuantity,
+        }]
       : [];
+  }
+
+  private async setQualityPrice(
+    subjectId: string,
+    organizationId: string,
+    offerId: string,
+    qualityCode: string,
+    qualityLabel: string,
+    priceAmount: number,
+  ) {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const current = await this.offers.findOne({ _id: offerId, subjectId, organizationId }).lean().exec();
+      if (!current) throw new NotFoundException('عرضه محصول برای ثبت قیمت کیفیت پیدا نشد.');
+      const qualityStocks = this.normalizeQualityStocks(current);
+      let qualityStock = qualityStocks.find(item => item.qualityCode === qualityCode);
+      if (!qualityStock) {
+        qualityStock = { qualityCode, qualityLabel, physicalQuantity: 0, reservedQuantity: 0 };
+        qualityStocks.push(qualityStock);
+      }
+      qualityStock.qualityLabel = qualityLabel;
+      qualityStock.priceAmount = priceAmount;
+      const basePrice = qualityStocks.find(item => item.qualityCode === '1' && Number(item.priceAmount) > 0)?.priceAmount
+        ?? qualityStocks.find(item => Number(item.priceAmount) > 0)?.priceAmount
+        ?? Number(current.priceAmount);
+      const filter: Record<string, any> = {
+        _id: offerId,
+        subjectId,
+        organizationId,
+      };
+      filter.revision = current.revision === undefined ? { $exists: false } : current.revision;
+      const updated = await this.offers.findOneAndUpdate(
+        filter,
+        { $set: { qualityStocks, priceAmount: basePrice }, $inc: { revision: 1 } },
+        { new: true, runValidators: true },
+      ).lean().exec();
+      if (updated) return updated;
+    }
+    throw new ConflictException('قیمت یا موجودی محصول هم‌زمان تغییر کرده است؛ فهرست را تازه‌سازی و دوباره ذخیره کنید.');
   }
 
   private serializeQualityStocks(offer: any) {
