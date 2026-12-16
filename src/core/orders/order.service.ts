@@ -503,7 +503,7 @@ export class OrderService implements OnModuleInit {
               sourceProductId: item.sourceProductId ?? null,
               productId: objectId(item.productId),
               productSku: item.productSku ?? null,
-              lineSku: item.productSku ? item.productSku + (item.qualityCode ?? '1') : null,
+              lineSku: item.productSku ? item.productSku + (item.qualityCode ?? '0') : null,
               qualityCode: String(item.qualityCode ?? '0').toUpperCase(),
               qualityLabel: item.qualityLabel?.trim() || (String(item.qualityCode ?? '0') === '0' ? UNCLASSIFIED_QUALITY_LABEL : String(item.qualityCode)),
               productName: item.productName,
