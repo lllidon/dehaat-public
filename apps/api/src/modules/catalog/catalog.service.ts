@@ -33,6 +33,7 @@ export class CatalogService {
 
   async listCategories(request: TenantRequest, page = 1, limit = 100, search?: string) {
     await this.ensureCategoryHierarchy(request);
+    await this.syncImportedRootQualities(request);
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
@@ -55,6 +56,22 @@ export class CatalogService {
     ]);
     const codedItems = await Promise.all(items.map((item: any) => this.ensureCategoryCode(request, item)));
     return { items: codedItems, total, page: Math.max(1, page), limit: safeLimit };
+  }
+
+  private async syncImportedRootQualities(request: TenantRequest) {
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    try {
+      const result = await this.core.listCoreCatalog('categories', 1, 100) as any;
+      for (const item of result?.items ?? []) {
+        if (Number(item.level) !== 1 || !Array.isArray(item.qualityLevels)) continue;
+        await categories.updateOne(
+          { coreId: String(item._id), source: 'core' },
+          { $set: { qualityLevels: this.normalizeQualityLevels(item.qualityLevels) } },
+        ).exec();
+      }
+    } catch {
+      // Local category browsing must remain available when the central catalog is temporarily offline.
+    }
   }
 
   private async ensureCategoryHierarchy(request: TenantRequest) {
