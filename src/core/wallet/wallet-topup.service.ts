@@ -62,6 +62,15 @@ export class WalletTopUpService {
     return this.wallets.getOrCreateWallet(WalletOwnerType.CUSTOMER, customerId, 'IRR', { actorType: 'system' });
   }
 
+  gatewayReturnUrl(status: 'success' | 'failed' | 'processing', paymentId?: string) {
+    const raw = this.config.get<string>('CUSTOMER_WALLET_RETURN_URL', 'http://localhost:3000/account?tab=wallet');
+    const url = new URL(raw);
+    url.searchParams.set('tab', 'wallet');
+    url.searchParams.set('walletPayment', status);
+    if (paymentId) url.searchParams.set('walletPaymentId', paymentId);
+    return url.toString();
+  }
+
   getPublicConfig() {
     const cardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '');
     const accountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
@@ -89,6 +98,10 @@ export class WalletTopUpService {
   async submitCardTransfer(walletId: string, customerId: string, input: CardTransferInput, actor: TopUpActor) {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(input.amountMinor);
+    const limits = this.getPublicConfig();
+    if (input.amountMinor < limits.minimumAmountMinor || input.amountMinor > limits.maximumAmountMinor) {
+      throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
+    }
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
