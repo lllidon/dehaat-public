@@ -32,7 +32,14 @@ export class ReportsService {
     if (options.qualityCode && !/^[A-Z0-9]$/i.test(options.qualityCode)) throw new BadRequestException('کد کیفیت برای گزارش معتبر نیست.');
     const page = Math.max(1, Number(options.page) || 1);
     const limit = Math.min(100, Math.max(1, Number(options.limit) || 50));
-    const match: Record<string, any> = { status: { $in: ['issued', 'partially_paid', 'paid'] }, issuedAt: { $exists: true } };
+    const match: Record<string, any> = {
+      status: { $in: ['issued', 'partially_paid', 'paid'] },
+      issuedAt: { $exists: true },
+      $or: [
+        { 'marketplaceSource.provider': { $ne: 'dehaat' } },
+        { 'marketplaceSource.provider': 'dehaat', 'marketplaceSource.settlementStatus': 'settled' },
+      ],
+    };
     const range = this.dateRange(options.from, options.to);
     if (Object.keys(range).length) match.issuedAt = range;
     if (options.productId) match['items.productId'] = new Types.ObjectId(options.productId);
