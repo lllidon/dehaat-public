@@ -2,16 +2,34 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote, BarChart3,
   Boxes, Check, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
-  Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal,
+  Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal, HelpCircle,
   Truck, Wallet, Warehouse, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
+import HelpDialog from './HelpDialog';
 
 const PRODUCER_QUALITY_OPTIONS = Object.freeze([
   { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
   { code: '2', label: 'کیفیت خوب', sortOrder: 2, isActive: true },
   { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
   { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
+]);
+
+const SECONDARY_SELLING_UNIT_OPTIONS = Object.freeze([
+  { value: 'جعبه', label: 'جعبه' },
+  { value: 'کارتن', label: 'کارتن' },
+  { value: 'سبد', label: 'سبد' },
+  { value: 'صندوق', label: 'صندوق' },
+  { value: 'کیسه', label: 'کیسه' },
+  { value: 'گونی', label: 'گونی' },
+  { value: 'بسته', label: 'بسته' },
+  { value: 'پالت', label: 'پالت' },
+  { value: 'سینی', label: 'سینی' },
+  { value: 'ظرف', label: 'ظرف' },
+  { value: 'شانه', label: 'شانه' },
+  { value: 'عدد', label: 'عدد' },
+  { value: 'بطری', label: 'بطری' },
+  { value: 'بشکه', label: 'بشکه' },
 ]);
 
 const formatNumber = value => Number(value ?? 0).toLocaleString('fa-IR', { maximumFractionDigits: 3 });
@@ -166,6 +184,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [activeTab, setActiveTab] = useState('overview');
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showOfferHelp, setShowOfferHelp] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [warnings, setWarnings] = useState([]);
@@ -312,6 +331,8 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     );
   }, [visibleProducts, productSearch]);
   const selectedProduct = catalog.products.find(item => item.id === form.coreProductId) ?? null;
+  const legacySecondaryUnitCode = form.secondaryUnitCode && !SECONDARY_SELLING_UNIT_OPTIONS.some(option => option.value === form.secondaryUnitCode)
+    ? form.secondaryUnitCode : '';
   const selectedQualityOptions = selectedProduct?.qualityOptions?.length ? selectedProduct.qualityOptions : PRODUCER_QUALITY_OPTIONS;
   const movementProduct = catalog.products.find(item => item.id === movementForm.coreProductId) ?? null;
   const movementQualityOptions = movementProduct?.qualityOptions?.length ? movementProduct.qualityOptions : PRODUCER_QUALITY_OPTIONS;
@@ -993,7 +1014,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       {activeTab === 'products' && <>
         <section className="panel producer-categories-panel">
           <div className="section-title">
-            <div><h2>دسته‌بندی‌های مجاز عرضه</h2><p>دسته‌بندی‌های تأییدشده و تمام زیرشاخه‌های آن‌ها برای انتخاب محصول در دسترس هستند.</p></div>
+            <div><h2>دسته‌بندی‌های مجاز عرضه</h2><p>دسته‌بندی‌های تأییدشده شما</p></div>
             <ShieldCheck size={21}/>
           </div>
           <div className="producer-category-chips">
@@ -1004,9 +1025,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
         <div className="producer-workspace-grid">
           <section className="panel producer-offer-form-panel">
-            <div className="section-title">
-              <div><h2>ثبت یا ویرایش عرضه محصول</h2><p>محصول مرجع را انتخاب کنید و قیمت و موجودی افتتاحیه را ثبت کنید.</p></div>
-              <Package size={21}/>
+            <div className="section-title producer-offer-form-heading">
+              <div><h2>ثبت یا ویرایش عرضه محصول</h2><p>انتخاب محصول، تعیین کیفیت و ثبت قیمت و موجودی</p></div>
+              <div className="producer-form-heading-actions">
+                <button type="button" className="producer-help-trigger" onClick={() => setShowOfferHelp(true)}>
+                  <HelpCircle size={16}/> راهنمای ثبت عرضه
+                </button>
+                <Package size={21}/>
+              </div>
             </div>
             <form className="producer-offer-form producer-offer-form-enhanced" onSubmit={save}>
               <label>دسته‌بندی مجاز
@@ -1059,79 +1085,131 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
               <section className="producer-secondary-unit-section">
                 <div className="producer-secondary-unit-heading">
-                  <strong>واحد دوم فروش (اختیاری)</strong>
-                  <small>واحد اصلی فقط توسط دهات تعیین می‌شود: {selectedProduct?.baseUnitCode || '—'}</small>
+                  <div><strong>واحد دوم فروش</strong><small>اختیاری</small></div>
+                  <span>واحد اصلی: <b>{selectedProduct?.baseUnitCode || '—'}</b></span>
                 </div>
                 <div className="producer-secondary-unit-grid">
-                  <label>نام واحد دوم
-                    <input type="text" maxLength="40" value={form.secondaryUnitCode} onChange={event => setForm(current => ({ ...current, secondaryUnitCode: event.target.value }))} placeholder="مثلاً جعبه، سبد یا کارتن"/>
+                  <label>واحد فروش
+                    <select value={form.secondaryUnitCode} onChange={event => setForm(current => ({
+                      ...current,
+                      secondaryUnitCode: event.target.value,
+                      secondaryToBaseRatio: event.target.value ? current.secondaryToBaseRatio : '',
+                    }))}>
+                      <option value="">بدون واحد دوم</option>
+                      {legacySecondaryUnitCode && <option value={legacySecondaryUnitCode}>واحد قبلی: {legacySecondaryUnitCode}</option>}
+                      {SECONDARY_SELLING_UNIT_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                    </select>
                   </label>
-                  <label>تعداد واحد اصلی در هر واحد دوم
-                    <input type="number" min="0.000001" max="1000000" step="0.000001" value={form.secondaryToBaseRatio} onChange={event => setForm(current => ({ ...current, secondaryToBaseRatio: event.target.value }))} placeholder="مثلاً 10"/>
-                  </label>
+                  {form.secondaryUnitCode && <label>تعداد واحد اصلی در هر {form.secondaryUnitCode}
+                    <input type="number" inputMode="decimal" min="0.000001" max="1000000" step="0.000001"
+                      value={form.secondaryToBaseRatio}
+                      onChange={event => setForm(current => ({ ...current, secondaryToBaseRatio: event.target.value }))}
+                      placeholder="مثلاً ۱۰"/>
+                  </label>}
                 </div>
-                <small className="producer-secondary-unit-hint">نسبت تبدیل مشخص می‌کند هر واحد دوم چند واحد اصلی دهات دارد. قیمت و موجودی انبار همچنان بر اساس واحد اصلی ثبت می‌شوند.</small>
-                {selectedProduct && form.secondaryUnitCode.trim() && Number(form.secondaryToBaseRatio) > 0 && <div className="producer-secondary-unit-preview">
-                  <span>هر ۱ {form.secondaryUnitCode.trim()} برابر است با</span>
+                {selectedProduct && form.secondaryUnitCode && Number(form.secondaryToBaseRatio) > 0 && <div className="producer-secondary-unit-preview">
+                  <span>هر ۱ {form.secondaryUnitCode} =</span>
                   <strong>{formatRatio(form.secondaryToBaseRatio)} {selectedProduct.baseUnitCode}</strong>
-                  {Number(form.priceAmount) > 0 && <small>قیمت محاسبه‌شده هر {form.secondaryUnitCode.trim()}: {formatNumber(Math.ceil(Number(form.priceAmount) * Number(form.secondaryToBaseRatio)))} ریال</small>}
+                  {Number(form.priceAmount) > 0 && <small>{formatNumber(Math.ceil(Number(form.priceAmount) * Number(form.secondaryToBaseRatio)))} ریال برای هر {form.secondaryUnitCode}</small>}
                 </div>}
               </section>
 
               <label className="producer-quality-select">
-                کیفیت محصول
+                <span className="producer-quality-select-heading">
+                  <span>کیفیت محصول</span>
+                  <em className={selectedQualityStock ? 'is-registered' : 'is-new'}>{selectedQualityStock ? 'ثبت‌شده' : 'کیفیت جدید'}</em>
+                </span>
                 <select required value={form.qualityCode} onChange={event => chooseQuality(event.target.value)}>
-                  {selectedQualityOptions.map(option => {
-                    const registeredQuality = findOfferQualityStock(selectedOffer, option.code);
-                    return <option key={option.code} value={option.code}>
-                      {option.label} · {registeredQuality ? 'ثبت‌شده' : 'افزودن'}
-                    </option>;
-                  })}
+                  {selectedQualityOptions.map(option => <option key={option.code} value={option.code}>{option.label}</option>)}
                 </select>
-                <small>{selectedQualityStock
-                  ? 'این کیفیت قبلاً ثبت شده است؛ قیمت آن قابل ویرایش است و تغییر موجودی فقط از بخش انبار انجام می‌شود.'
-                  : selectedOffer
-                    ? 'این کیفیت هنوز برای محصول ثبت نشده است؛ با ذخیره، قیمت و موجودی افتتاحیه مستقل به همین محصول اضافه می‌شود.'
-                    : 'هر کیفیت قیمت و موجودی مستقل دارد؛ شناسه محصول برای همه کیفیت‌ها یکسان می‌ماند.'}</small>
               </label>
               <div className="producer-price-stock-grid">
                 <label><span><CircleDollarSign size={15}/> قیمت عادی هر واحد اصلی ({selectedProduct?.baseUnitCode || 'واحد'}) (ریال)</span>
                   <div className="producer-input-with-unit"><input required type="text" inputMode="numeric" autoComplete="off" value={formatGroupedInteger(form.priceAmount)} onChange={event => setForm(current => ({ ...current, priceAmount: normalizeIntegerInput(event.target.value) }))} placeholder="مثلاً 1,250,000"/><small>ریال</small></div>
-                  <small>قیمت پایه برای واحد اصلی دهات ثبت می‌شود؛ قیمت واحد دوم از نسبت تبدیل محاسبه خواهد شد.</small>
                 </label>
                 <label><span><Warehouse size={15}/> موجودی فیزیکی این کیفیت</span>
                   <div className="producer-input-with-unit"><input required={!selectedQualityStock} type="number" min="0" step="0.000001" value={form.physicalQuantity} disabled={Boolean(selectedQualityStock)} onChange={event => setForm(current => ({ ...current, physicalQuantity: event.target.value }))} placeholder="مقدار موجود در انبار یا محل تولید"/><small>{selectedProduct?.baseUnitCode || 'واحد'}</small></div>
-                  {selectedQualityStock
-                    ? <small>موجودی ثبت‌شده این کیفیت: {formatNumber(selectedQualityStock.physicalQuantity)} {selectedProduct?.baseUnitCode || ''}؛ برای تغییر، از بخش انبار گردش موجودی ثبت کنید.</small>
-                    : <small>{selectedOffer ? 'این کیفیت جدید است؛ موجودی افتتاحیه آن جدا از سایر کیفیت‌ها ثبت می‌شود.' : 'موجودی افتتاحیه فقط برای کیفیت انتخاب‌شده ثبت خواهد شد.'}</small>}
                 </label>
               </div>
 
               <section className="producer-bulk-pricing-section">
                 <div className="producer-bulk-pricing-heading">
-                  <strong>قیمت عمده همین کیفیت</strong>
-                  <small>پیشنهاد پیش‌فرض دهات: تخفیف ۱۰٪ از ۱۰۰ کیلو و ۲۰٪ از یک تن</small>
+                  <strong>تخفیف عمده این کیفیت</strong>
+                  <small>پیش‌فرض دهات: ۱۰٪ و ۲۰٪</small>
                 </div>
                 <div className="producer-bulk-pricing-grid">
-                  <label>تخفیف از {formatNumber(wholesaleThresholdsForUnit(selectedProduct?.baseUnitCode)[0])} {selectedProduct?.baseUnitCode || 'واحد'} تا قبل از پله بعدی
+                  <label>از {formatNumber(wholesaleThresholdsForUnit(selectedProduct?.baseUnitCode)[0])} {selectedProduct?.baseUnitCode || 'واحد'}
                     <div className="producer-bulk-input"><input type="number" min="0" max="80" step="0.01" value={form.bulkDiscount100Percent} onChange={event => setForm(current => ({ ...current, bulkDiscount100Percent: event.target.value }))}/><span>٪</span></div>
                   </label>
-                  <label>تخفیف از {formatNumber(wholesaleThresholdsForUnit(selectedProduct?.baseUnitCode)[1])} {selectedProduct?.baseUnitCode || 'واحد'} به بالا
+                  <label>از {formatNumber(wholesaleThresholdsForUnit(selectedProduct?.baseUnitCode)[1])} {selectedProduct?.baseUnitCode || 'واحد'} به بالا
                     <div className="producer-bulk-input"><input type="number" min="0" max="80" step="0.01" value={form.bulkDiscount1000Percent} onChange={event => setForm(current => ({ ...current, bulkDiscount1000Percent: event.target.value }))}/><span>٪</span></div>
                   </label>
                 </div>
                 {Number(form.priceAmount) > 0 && <div className="producer-bulk-pricing-preview">
-                  <span>قیمت عادی: <strong>{formatNumber(form.priceAmount)} ریال</strong></span>
-                  <span>عمده: <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount100Percent || 0)) / 100))} ریال</strong></span>
-                  <span>عمده ویژه: <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount1000Percent || 0)) / 100))} ریال</strong></span>
+                  <span>عادی <strong>{formatNumber(form.priceAmount)} ریال</strong></span>
+                  <span>عمده <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount100Percent || 0)) / 100))} ریال</strong></span>
+                  <span>عمده ویژه <strong>{formatNumber(Math.ceil(Number(form.priceAmount) * (100 - Number(form.bulkDiscount1000Percent || 0)) / 100))} ریال</strong></span>
                 </div>}
-                <small className="producer-bulk-pricing-hint">تخفیف‌ها فقط برای کیفیت انتخاب‌شده ذخیره می‌شوند. پله عمده از آستانه اول و پله ویژه از آستانه دوم، روی تمام مقدار سفارش اعمال می‌شود؛ قیمت و موجودی انبار همچنان بر اساس واحد اصلی دهات است. برای غیرفعال‌کردن تخفیف هر پله، مقدار آن را صفر قرار دهید.</small>
               </section>
               <button className="primary producer-save-button" disabled={saving || catalogLoading || !form.coreProductId || !form.priceAmount || (!selectedQualityStock && form.physicalQuantity === '')}>
                 <Save size={17}/>{saving ? 'در حال ذخیره...' : selectedOffer ? selectedQualityStock ? 'ذخیره قیمت این کیفیت' : 'افزودن کیفیت به محصول' : 'ثبت عرضه و کیفیت'}
               </button>
             </form>
             {!catalogLoading && !catalog.products.length && <p className="producer-catalog-hint">در دسته‌بندی‌های مجاز، محصول منتشرشده‌ای در کاتالوگ مرکزی وجود ندارد. ابتدا محصول مرجع باید در کاتالوگ دهات تعریف و منتشر شود.</p>}
+            <HelpDialog
+              open={showOfferHelp}
+              onClose={() => setShowOfferHelp(false)}
+              title="راهنمای ثبت عرضه محصول"
+              description="نکات واحد فروش، کیفیت، قیمت‌گذاری و موجودی"
+            >
+              <div className="producer-help-grid">
+                <article className="producer-help-card">
+                  <span className="producer-help-card-icon"><Package size={19}/></span>
+                  <div><h3>واحد اصلی و واحد دوم</h3>
+                    <p>واحد اصلی را دهات تعیین می‌کند و قابل تغییر نیست. واحد دوم اختیاری است و از فهرست انتخاب می‌شود.</p>
+                    <ul>
+                      <li>مثال: واحد اصلی «کیلوگرم»، واحد دوم «کارتن» و نسبت ۱۰.</li>
+                      <li>یعنی هر کارتن دقیقاً معادل ۱۰ کیلوگرم است.</li>
+                      <li>قیمت و موجودی همیشه بر اساس واحد اصلی ذخیره می‌شوند.</li>
+                    </ul>
+                  </div>
+                </article>
+                <article className="producer-help-card">
+                  <span className="producer-help-card-icon"><BadgeCheck size={19}/></span>
+                  <div><h3>کیفیت‌های مستقل</h3>
+                    <p>هر محصول می‌تواند چهار کیفیت ثابت داشته باشد:</p>
+                    <ul>
+                      <li>کیفیت عالی، کیفیت خوب، کیفیت متوسط و مخصوص آبگیری.</li>
+                      <li>برای هر کیفیت، قیمت و موجودی جداگانه ثبت می‌شود.</li>
+                      <li>شناسه پایه محصول تکرار نمی‌شود؛ کیفیت در شناسه نهایی مشخص می‌شود.</li>
+                    </ul>
+                  </div>
+                </article>
+                <article className="producer-help-card">
+                  <span className="producer-help-card-icon"><CircleDollarSign size={19}/></span>
+                  <div><h3>قیمت عادی و تخفیف عمده</h3>
+                    <p>قیمت عادی برای یک واحد اصلی ثبت می‌شود. تخفیف‌های عمده فقط به کیفیت انتخاب‌شده تعلق دارند.</p>
+                    <ul>
+                      <li>پله اول از آستانه ۱۰۰ کیلوگرم (با تبدیل به واحد پایه) آغاز می‌شود؛ پیشنهاد پیش‌فرض ۱۰٪ است.</li>
+                      <li>پله دوم از ۱ تن آغاز می‌شود؛ پیشنهاد پیش‌فرض ۲۰٪ است.</li>
+                      <li>تخفیف پله دوم نباید از پله اول کمتر باشد؛ هر پله با مقدار صفر غیرفعال می‌شود.</li>
+                    </ul>
+                  </div>
+                </article>
+                <article className="producer-help-card">
+                  <span className="producer-help-card-icon"><Warehouse size={19}/></span>
+                  <div><h3>موجودی انبار</h3>
+                    <p>موجودی هر کیفیت جداگانه نگهداری می‌شود.</p>
+                    <ul>
+                      <li>هنگام افزودن کیفیت جدید، موجودی افتتاحیه همان کیفیت را ثبت کنید.</li>
+                      <li>برای کیفیتی که قبلاً ثبت شده، موجودی از این فرم تغییر نمی‌کند.</li>
+                      <li>افزایش، کاهش و اصلاح موجودی از بخش انبار انجام می‌شود.</li>
+                    </ul>
+                  </div>
+                </article>
+              </div>
+              <div className="producer-help-note"><Boxes size={18}/><span>اگر واحد دوم فروش ندارید، گزینه «بدون واحد دوم» را انتخاب کنید. تعریف واحد دوم برای ثبت قیمت یا موجودی الزامی نیست.</span></div>
+            </HelpDialog>
           </section>
 
           <section className="panel producer-offers-panel">
