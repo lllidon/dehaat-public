@@ -38,6 +38,8 @@ export class ProducerQualityStock {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/ }) qualityCode!: string;
   @Prop({ required: true, trim: true, maxlength: 40 }) qualityLabel!: string;
   @Prop({ type: Number, min: 1, validate: Number.isSafeInteger }) priceAmount?: number;
+  @Prop({ type: Number, min: 0, max: 80, default: 10 }) bulkDiscount100Percent!: number;
+  @Prop({ type: Number, min: 0, max: 80, default: 20 }) bulkDiscount1000Percent!: number;
   @Prop({ required: true, type: Number, min: 0, default: 0 }) physicalQuantity!: number;
   @Prop({ required: true, type: Number, min: 0, default: 0 }) reservedQuantity!: number;
 }
