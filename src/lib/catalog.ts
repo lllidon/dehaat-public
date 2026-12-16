@@ -1,10 +1,18 @@
+export type CatalogQualityOption = {
+  code: string;
+  label: string;
+  sortOrder?: number;
+  isActive?: boolean;
+};
+
 export type CatalogCategory = {
   _id: string;
   name: string;
   slug: string;
   code: string;
-  parentId?: string | null;
+  parentId?: string | { qualityLevels?: CatalogQualityOption[] } | null;
   level?: number;
+  qualityLevels?: CatalogQualityOption[];
   sortOrder?: number;
   imageUrl?: string;
   thumbnailUrl?: string;
