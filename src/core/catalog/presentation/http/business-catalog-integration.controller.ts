@@ -71,7 +71,7 @@ export class BusinessCatalogIntegrationController {
 
     let query = model.find(filter);
     if (collection === 'products') {
-      query = query.populate('categoryId', 'name slug code parentId level ancestorIds qualityLevels').populate('brandId', 'name slug code');
+      query = query.populate({ path: 'categoryId', select: 'name slug code parentId level ancestorIds qualityLevels', populate: { path: 'parentId', select: 'qualityLevels' } }).populate('brandId', 'name slug code');
     }
     const sort: Record<string, 1 | -1> = sortValue === 'newest' ? { updatedAt: -1, _id: 1 } : { sortOrder: 1, name: 1, _id: 1 };
     const [items, total] = await Promise.all([
@@ -90,7 +90,7 @@ export class BusinessCatalogIntegrationController {
       isPublished: true,
       kind: ProductKind.MASTER,
       archivedAt: null,
-    }).populate('categoryId', 'name slug code parentId level ancestorIds qualityLevels').populate('brandId', 'name slug code').lean().exec();
+    }).populate({ path: 'categoryId', select: 'name slug code parentId level ancestorIds qualityLevels', populate: { path: 'parentId', select: 'qualityLevels' } }).populate('brandId', 'name slug code').lean().exec();
     if (!product) throw new NotFoundException('محصول منتشرشده‌ای با این شناسه پیدا نشد.');
     const variants = await this.products.find({
       masterProductId: product._id,
@@ -108,7 +108,7 @@ export class BusinessCatalogIntegrationController {
     if (collection !== 'brands') filter.archivedAt = null;
     let query = model.findOne(filter);
     if (collection === 'products') {
-      query = query.populate('categoryId', 'name slug code parentId level ancestorIds qualityLevels').populate('brandId', 'name slug code');
+      query = query.populate({ path: 'categoryId', select: 'name slug code parentId level ancestorIds qualityLevels', populate: { path: 'parentId', select: 'qualityLevels' } }).populate('brandId', 'name slug code');
     }
     const item = await query.lean().exec();
     if (!item) throw new NotFoundException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');
