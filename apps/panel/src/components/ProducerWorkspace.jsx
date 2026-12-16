@@ -761,7 +761,6 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <form className="producer-movement-form" onSubmit={saveMovement}>
               <label>محصول
                 <select required value={movementForm.coreProductId} onChange={event => {
-                  const product = catalog.products.find(item => item.id === event.target.value);
                   setMovementForm(current => ({ ...current, coreProductId: event.target.value, qualityCode: PRODUCER_QUALITY_OPTIONS[0].code }));
                 }}>
                   <option value="">انتخاب محصول</option>{offers.map(offer => <option key={offer._id} value={offer.coreProductId}>{offer.productName} · {offer.unitCode}</option>)}
