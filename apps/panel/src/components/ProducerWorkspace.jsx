@@ -402,7 +402,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           coreProductId: form.coreProductId,
           priceAmount: Number(form.priceAmount),
           physicalQuantity: Number(form.physicalQuantity),
-          qualityCode: form.qualityCode || '0',
+          qualityCode: form.qualityCode || '1',
         },
       });
       setMessage('قیمت عرضه محصول با موفقیت ذخیره شد.');
@@ -468,7 +468,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           coreProductId: movementForm.coreProductId,
           movementType: movementForm.movementType,
           quantity,
-          qualityCode: movementForm.qualityCode || '0',
+          qualityCode: movementForm.qualityCode || '1',
           reason: movementForm.reason.trim(),
           idempotencyKey: getOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.qualityCode + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason, 'dehaat-service:stock'),
         },
