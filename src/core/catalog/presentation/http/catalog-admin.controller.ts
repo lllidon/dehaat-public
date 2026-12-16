@@ -266,8 +266,10 @@ export class CatalogAdminController {
     const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
     const attributes = await this.validateProductAttributes(body.categoryId, body.attributes ?? [], true, false, true);
     const actorId = new Types.ObjectId(request.user.userId);
+    const sku = await this.generateMasterProductSku(category);
     return this.products.create({
       ...body,
+      sku,
       kind: ProductKind.MASTER,
       masterProductId: null,
       categoryId: category._id,
@@ -377,6 +379,7 @@ export class CatalogAdminController {
     }
     const changes: Record<string, unknown> = {
       ...body,
+      sku: old.sku,
       categoryId: new Types.ObjectId(categoryId),
       baseUnitCode: unitCodes.baseUnitCode,
       alternativeUnitCodes: unitCodes.alternativeUnitCodes,
@@ -548,6 +551,49 @@ export class CatalogAdminController {
     }
     const document = await this.units.findOneAndUpdate({ code: unit.code }, { $set: body }, { new: true, runValidators: true }).exec();
     return document;
+  }
+
+  private async generateMasterProductSku(category: CategoryRecord): Promise<string> {
+    const prefix = String(category.code ?? '').trim().toUpperCase();
+    if (!/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9]{3}$/.test(prefix)) {
+      throw new BadRequestException('کد دسته‌بندی باید سه‌کاراکتری و ترکیبی از حرف و عدد باشد تا شناسه محصول تولید شود.');
+    }
+
+    const pattern = new RegExp('^' + prefix + '\\\\d{3}$');
+    const lastProduct = await this.products.findOne({ sku: pattern })
+      .select('sku').sort({ sku: -1 }).lean().exec();
+    const lastCounter = Number(String(lastProduct?.sku ?? '').slice(3)) || 0;
+    const sequenceId = 'master-product-sku:' + String(category._id);
+    const sequences = this.products.db.collection<{ _id: string; value: number }>('catalog_sequences');
+
+    // Seed from existing SKUs so deployment is safe for catalogs that already contain products.
+    await sequences.updateOne(
+      { _id: sequenceId },
+      { $max: { value: lastCounter } },
+      { upsert: true },
+    );
+
+    for (let attempt = 0; attempt < 999; attempt += 1) {
+      const allocation = await sequences.findOneAndUpdate(
+        { _id: sequenceId },
+        { $inc: { value: 1 } },
+        { upsert: true, returnDocument: 'after' },
+      ) as any;
+      const sequenceDocument = allocation?.value && typeof allocation.value === 'object'
+        ? allocation.value
+        : allocation;
+      const counter = Number(sequenceDocument?.value);
+      if (!Number.isInteger(counter) || counter < 1) {
+        throw new ConflictException('تخصیص شمارنده شناسه محصول ناموفق بود؛ دوباره تلاش کنید.');
+      }
+      if (counter > 999) {
+        throw new BadRequestException('ظرفیت شناسه محصولات این دسته‌بندی تکمیل شده است.');
+      }
+      const sku = prefix + String(counter).padStart(3, '0');
+      if (!await this.products.exists({ sku })) return sku;
+    }
+
+    throw new ConflictException('تولید شناسه یکتای محصول ناموفق بود؛ دوباره تلاش کنید.');
   }
 
   private async findCategory(id: string) {
