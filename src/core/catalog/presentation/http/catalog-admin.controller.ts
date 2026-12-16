@@ -564,10 +564,10 @@ export class CatalogAdminController {
 
   private async previewMasterProductSku(category: CategoryRecord): Promise<string> {
     const prefix = String(category.code ?? '').trim().toUpperCase();
-    if (!/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9]{3}$/.test(prefix)) {
+    if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{3}$/.test(prefix)) {
       throw new BadRequestException('کد دسته‌بندی باید سه‌کاراکتری و ترکیبی از حرف و عدد باشد تا شناسه محصول تولید شود.');
     }
-    const pattern = new RegExp('^' + prefix + '\\\\d{3}$');
+    const pattern = new RegExp('^' + prefix + '\\d{3}$');
     const [lastProduct, sequence] = await Promise.all([
       this.products.findOne({ sku: pattern }).select('sku').sort({ sku: -1 }).lean().exec(),
       this.products.db.collection<{ _id: string; value: number }>('catalog_sequences')
@@ -581,11 +581,11 @@ export class CatalogAdminController {
 
   private async generateMasterProductSku(category: CategoryRecord): Promise<string> {
     const prefix = String(category.code ?? '').trim().toUpperCase();
-    if (!/^(?=.*[A-Z])(?=.*\\d)[A-Z0-9]{3}$/.test(prefix)) {
+    if (!/^(?=.*[A-Z])(?=.*\d)[A-Z0-9]{3}$/.test(prefix)) {
       throw new BadRequestException('کد دسته‌بندی باید سه‌کاراکتری و ترکیبی از حرف و عدد باشد تا شناسه محصول تولید شود.');
     }
 
-    const pattern = new RegExp('^' + prefix + '\\\\d{3}$');
+    const pattern = new RegExp('^' + prefix + '\\d{3}$');
     const lastProduct = await this.products.findOne({ sku: pattern })
       .select('sku').sort({ sku: -1 }).lean().exec();
     const lastCounter = Number(String(lastProduct?.sku ?? '').slice(3)) || 0;
