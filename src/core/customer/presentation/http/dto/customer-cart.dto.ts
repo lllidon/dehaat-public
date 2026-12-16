@@ -20,7 +20,7 @@ export class CustomerCartItemDto {
   @Max(9999)
   quantity!: number;
 
-  @ApiPropertyOptional({ example: '1', description: 'One-character quality code defined by the product root category. 0 is reserved for unclassified stock.' })
+  @ApiPropertyOptional({ example: '1', description: 'New selections use fixed global quality codes 1-4; one-character legacy codes remain readable for existing cart lines.' })
   @IsOptional()
   @IsString()
   @Matches(/^[A-Z0-9]$/i)

@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { HydratedDocument, Model, Types } from 'mongoose';
-import { CategoryRecord, ProductRecord } from '../../catalog/infrastructure/persistence/catalog.schema';
+import { ProductRecord } from '../../catalog/infrastructure/persistence/catalog.schema';
+import { PRODUCT_QUALITY_OPTIONS } from '../../catalog/domain/catalog.enums';
 import { CustomerCartDto, CustomerCartItemDto, MergeCustomerCartDto } from '../presentation/http/dto/customer-cart.dto';
 import { CustomerCartRecord } from '../infrastructure/persistence/customer-cart.schema';
 
@@ -24,7 +25,6 @@ export class CustomerCartService {
   constructor(
     @InjectModel(CustomerCartRecord.name) private readonly carts: Model<CustomerCartRecord>,
     @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
-    @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
   ) {}
 
   private async mutate(customerId: string, operation: (cart: CartDocument) => Promise<boolean> | boolean): Promise<CartDocument> {
@@ -80,42 +80,14 @@ export class CustomerCartService {
     const byId = new Map(products.map(product => [String(product._id), product]));
     if (byId.size !== ids.length) throw new BadRequestException('یکی از محصولات سبد دیگر فعال یا قابل عرضه نیست؛ سبد را به‌روزرسانی کنید.');
 
-    const categoryIds = [...new Set(products.map(product => String(product.categoryId)).filter(id => Types.ObjectId.isValid(id)))];
-    const categoryRows = categoryIds.length
-      ? await this.categories.find({ _id: { $in: categoryIds.map(id => new Types.ObjectId(id)) } })
-          .select('_id name level parentId ancestorIds qualityLevels').lean().exec()
-      : [];
-    const categoryById = new Map(categoryRows.map(category => [String(category._id), category]));
-    const rootIds = [...new Set(categoryRows.map(category =>
-      Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''),
-    ).filter(id => Types.ObjectId.isValid(id)))];
-    const rootRows = rootIds.length
-      ? await this.categories.find({ _id: { $in: rootIds.map(id => new Types.ObjectId(id)) } })
-          .select('_id qualityLevels').lean().exec()
-      : [];
-    const rootById = new Map(rootRows.map(category => [String(category._id), category]));
-
     const combined = new Map<string, NormalizedItem>();
     for (const item of items) {
       const product = byId.get(item.productId);
       if (!product) throw new NotFoundException('محصول سبد خرید پیدا نشد.');
       const validUnits = [product.baseUnitCode, ...(product.alternativeUnitCodes ?? [])];
       if (!validUnits.includes(item.unitCode)) throw new BadRequestException('واحد انتخاب‌شده برای یکی از محصولات معتبر نیست.');
-      const category = categoryById.get(String(product.categoryId));
-      const rootId = category
-        ? (Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''))
-        : '';
-      const allQualityOptions = (rootById.get(rootId)?.qualityLevels ?? [])
-        .slice()
-        .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
-      const activeQualityOptions = allQualityOptions.filter((quality: any) => quality.isActive !== false);
-      let qualityCode = '0';
-      if (allQualityOptions.length) {
-        qualityCode = String(item.qualityCode ?? activeQualityOptions[0]?.code ?? allQualityOptions[0].code).toUpperCase();
-        if (!allQualityOptions.some((quality: any) => String(quality.code).toUpperCase() === qualityCode)) {
-          throw new BadRequestException('کیفیت انتخاب‌شده برای این دسته‌بندی معتبر نیست.');
-        }
-      }
+      const qualityCode = String(item.qualityCode ?? PRODUCT_QUALITY_OPTIONS[0].code).trim().toUpperCase();
+      if (!/^[A-Z0-9]$/i.test(qualityCode)) throw new BadRequestException('کد کیفیت یکی از محصولات معتبر نیست.');
       // Inactive qualities remain valid snapshots for existing cart lines. New
       // product selections expose active qualities only; the cart must not silently
       // rewrite an older quality code to a different SKU suffix.
@@ -146,45 +118,26 @@ export class CustomerCartService {
 
   private async serialize(cart: CartDocument) {
     const productIds = cart.items.map(item => item.productId);
-    const products = productIds.length ? await this.products.find({ _id: { $in: productIds } }).lean().exec() : [];
+    const products = productIds.length
+      ? await this.products.find({ _id: { $in: productIds } }).populate('categoryId', 'name').lean().exec()
+      : [];
     const productById = new Map(products.map(product => [String(product._id), product]));
-    const categoryIds = [...new Set(products.map(product => String(product.categoryId)).filter(id => Types.ObjectId.isValid(id)))];
-    const categoryRows = categoryIds.length
-      ? await this.categories.find({ _id: { $in: categoryIds.map(id => new Types.ObjectId(id)) } })
-          .select('_id name level parentId ancestorIds qualityLevels').lean().exec()
-      : [];
-    const categoryById = new Map(categoryRows.map(category => [String(category._id), category]));
-    const rootIds = [...new Set(categoryRows.map(category =>
-      Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''),
-    ).filter(id => Types.ObjectId.isValid(id)))];
-    const rootRows = rootIds.length
-      ? await this.categories.find({ _id: { $in: rootIds.map(id => new Types.ObjectId(id)) } })
-          .select('_id qualityLevels').lean().exec()
-      : [];
-    const rootById = new Map(rootRows.map(category => [String(category._id), category]));
     return {
       id: String(cart._id), customerId: String(cart.customerId),
       items: cart.items.map(line => {
         const product = productById.get(String(line.productId));
         const available = Boolean(product && product.isActive && product.isPublished && product.archivedAt == null);
         const unitCodes = product ? [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes ?? []), line.unitCode])] : [line.unitCode];
-        const category = product ? categoryById.get(String(product.categoryId)) : undefined;
-        const rootId = category
-          ? (Number(category.level) === 1 ? String(category._id) : String(category.ancestorIds?.[0] ?? category.parentId ?? ''))
-          : '';
-        const qualityOptions = (rootById.get(rootId)?.qualityLevels ?? [])
-          .slice()
-          .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0))
-          .map((quality: any) => ({
-            code: String(quality.code).toUpperCase(),
-            label: String(quality.label),
-            isActive: quality.isActive !== false,
-          }));
-        const storedCode = String(line.qualityCode ?? '0').toUpperCase();
-        const selectedQuality = qualityOptions.find(option => option.code === storedCode) ??
-          qualityOptions.find(option => option.isActive) ?? null;
-        const qualityCode = selectedQuality?.code ?? (qualityOptions.length ? storedCode : UNCLASSIFIED_QUALITY.code);
-        const qualityLabel = selectedQuality?.label ?? UNCLASSIFIED_QUALITY.label;
+        const category = product?.categoryId && typeof product.categoryId === 'object' ? product.categoryId as any : undefined;
+        const storedCode = String(line.qualityCode ?? PRODUCT_QUALITY_OPTIONS[0].code).toUpperCase();
+        const standardQuality = PRODUCT_QUALITY_OPTIONS.find((option) => option.code === storedCode);
+        const qualityCode = standardQuality?.code ?? storedCode;
+        const legacyQuality = !standardQuality;
+        const qualityOptions = [
+          ...PRODUCT_QUALITY_OPTIONS,
+          ...(legacyQuality ? [{ code: qualityCode, label: qualityCode === '0' ? 'طبقه‌بندی‌نشده (قدیمی)' : 'کیفیت قدیمی ' + qualityCode, isActive: false }] : []),
+        ];
+        const qualityLabel = standardQuality?.label ?? (qualityCode === '0' ? UNCLASSIFIED_QUALITY.label : 'کیفیت قدیمی ' + qualityCode);
         const sellerType = line.sellerType ?? undefined;
         const sellerId = line.sellerId ? String(line.sellerId) : undefined;
         const offerId = line.offerId ?? undefined;

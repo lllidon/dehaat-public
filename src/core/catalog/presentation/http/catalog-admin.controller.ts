@@ -135,7 +135,7 @@ export class CatalogAdminController implements OnModuleInit {
   @ApiOperation({ summary: 'List active categories as a flat tree-ready collection.' })
   @ApiOkResponse({ description: 'Categories include parentId, level and ancestorIds for tree rendering.' })
   categoriesList() {
-    return this.categories.find({ archivedAt: null, isActive: true })
+    return this.categories.find({ archivedAt: null, isActive: true }).select('-qualityLevels')
       .sort({ level: 1, sortOrder: 1, name: 1 }).lean().exec();
   }
 
@@ -155,12 +155,9 @@ export class CatalogAdminController implements OnModuleInit {
       level = 2;
       ancestorIds = [...parent.ancestorIds, parent._id];
     }
-    const qualityLevels = this.normalizeQualityLevels(body.qualityLevels ?? []);
-    if (parent && qualityLevels.length) throw new BadRequestException('کیفیت فقط در دسته‌بندی ریشه تعریف می‌شود.');
     const actorId = new Types.ObjectId(request.user.userId);
     return this.categories.create({
       ...body,
-      qualityLevels: parent ? [] : qualityLevels,
       code: body.code.toUpperCase(),
       slug: body.slug.toLowerCase(),
       parentId: parent?._id ?? null,
@@ -207,7 +204,7 @@ export class CatalogAdminController implements OnModuleInit {
             this.products.exists({ categoryId: current._id }),
             this.definitions.exists({ categoryId: current._id }),
           ]);
-          if (hasChildren || hasProducts || hasDefinitions || (nextLevel === 1 && (current.qualityLevels ?? []).length > 0)) {
+          if (hasChildren || hasProducts || hasDefinitions) {
             throw new ConflictException('تغییر والد ممکن نیست؛ این دسته‌بندی دارای محصول، زیر‌دسته، مشخصات یا سطوح کیفیت وابسته است.');
           }
         }
@@ -231,16 +228,6 @@ export class CatalogAdminController implements OnModuleInit {
       }
     }
 
-    if (body.qualityLevels !== undefined && nextLevel !== 1) {
-      throw new BadRequestException('تنظیم کیفیت فقط در دسته‌بندی ریشه امکان‌پذیر است.');
-    }
-    if (body.qualityLevels !== undefined) {
-      const nextQualityLevels = this.normalizeQualityLevels(body.qualityLevels);
-      const nextCodes = new Set(nextQualityLevels.map(item => item.code));
-      const removedCodes = (current.qualityLevels ?? []).map(item => item.code).filter(code => !nextCodes.has(code));
-      if (removedCodes.length) throw new BadRequestException('کدهای کیفیت ثبت‌شده قابل حذف نیستند؛ برای توقف استفاده، آن‌ها را غیرفعال کنید.');
-      changes.qualityLevels = nextQualityLevels;
-    }
     if (body.slug) changes.slug = body.slug.toLowerCase();
     const document = await this.categories.findOneAndUpdate(
       { _id: id, archivedAt: null },
@@ -806,20 +793,6 @@ export class CatalogAdminController implements OnModuleInit {
     }
 
     throw new ConflictException('تولید شناسه یکتای محصول ناموفق بود؛ دوباره تلاش کنید.');
-  }
-
-  private normalizeQualityLevels(values: any[]) {
-    if (!Array.isArray(values) || values.length > 9) throw new BadRequestException('حداکثر ۹ سطح کیفیت برای هر دسته‌بندی ریشه مجاز است.');
-    const seen = new Set<string>();
-    return values.map((value, index) => {
-      const code = String(value?.code ?? '').trim().toUpperCase();
-      const label = String(value?.label ?? '').trim();
-      if (!/^[A-Z1-9]$/.test(code) || !label || label.length > 40 || seen.has(code)) {
-        throw new BadRequestException('کد کیفیت باید یک کاراکتر یکتا از A-Z یا 1-9 و عنوان آن حداکثر ۴۰ کاراکتر باشد؛ کد صفر رزرو شده است.');
-      }
-      seen.add(code);
-      return { code, label, sortOrder: Number.isInteger(Number(value.sortOrder)) ? Number(value.sortOrder) : index, isActive: value.isActive !== false };
-    }).sort((left, right) => left.sortOrder - right.sortOrder || left.code.localeCompare(right.code));
   }
 
   private async findCategory(id: string) {

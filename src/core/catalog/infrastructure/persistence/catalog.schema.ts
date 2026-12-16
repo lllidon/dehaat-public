@@ -57,6 +57,7 @@ export class CategoryRecord extends CatalogEntryBase {
   @Prop({ type: MongoSchema.Types.ObjectId, ref: CategoryRecord.name, default: null })
   parentId!: Types.ObjectId | null;
   @Prop({ required: true, type: Number, enum: [1, 2] }) level!: number;
+  /** @deprecated Legacy category-owned quality settings. Runtime quality is global and fixed in catalog.enums. */
   @Prop({ type: [categoryQualityLevelSchema], default: [] }) qualityLevels!: CategoryQualityLevelRecord[];
   @Prop({ type: [MongoSchema.Types.ObjectId], default: [] }) ancestorIds!: Types.ObjectId[];
   @Prop({ default: false }) isFeatured!: boolean;

@@ -54,7 +54,7 @@ export class CreateOrderItemDto {
   @MaxLength(80)
   productSku?: string;
 
-  @ApiPropertyOptional({ example: '1', description: 'One-character category quality code; 0 means unclassified.' })
+  @ApiPropertyOptional({ example: '1', description: 'New selections use fixed global quality codes 1-4; one-character legacy codes remain supported for existing stock/order snapshots.' })
   @IsOptional()
   @IsString()
   @Matches(/^[A-Z0-9]$/i)
