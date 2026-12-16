@@ -22,6 +22,9 @@ type CartMarketplaceOffer = {
   basePriceAmount?: number;
   currencyCode: string;
   unitCode: string;
+  secondaryUnitCode?: string;
+  secondaryToBaseNumerator?: number;
+  secondaryToBaseDenominator?: number;
   availableQuantity: number;
   qualityStocks?: Array<{ qualityCode: string; priceAmount?: number; availableQuantity: number }>;
   availableByQuality?: Record<string, number>;
@@ -34,6 +37,20 @@ type CartLinePricing = {
   currencyCode: string;
   availableQuantity: number | null;
 };
+
+function cartOfferUnitRatio(offer: CartMarketplaceOffer, unitCode: string, baseUnitCode: string): number | null {
+  const selectedCode = String(unitCode ?? '').trim().toLocaleLowerCase();
+  const secondaryCode = String(offer.secondaryUnitCode ?? '').trim().toLocaleLowerCase();
+  if (selectedCode && secondaryCode && selectedCode === secondaryCode) {
+    const numerator = Number(offer.secondaryToBaseNumerator);
+    const denominator = Number(offer.secondaryToBaseDenominator);
+    if (!Number.isSafeInteger(numerator) || numerator <= 0 ||
+        !Number.isSafeInteger(denominator) || denominator <= 0) return null;
+    const ratio = numerator / denominator;
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+  }
+  return unitConversionFactor(unitCode, offer.unitCode || baseUnitCode);
+}
 
 function resolveCartLinePricing(
   item: StoreCartItem,
@@ -52,7 +69,7 @@ function resolveCartLinePricing(
   );
   if (!offer) return empty('missing');
 
-  const unitFactor = unitConversionFactor(item.unitCode, offer.unitCode);
+  const unitFactor = cartOfferUnitRatio(offer, item.unitCode, item.baseUnitCode);
   if (unitFactor === null || unitFactor <= 0) return empty('unsupported');
 
   const qualityRows = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
@@ -96,17 +113,22 @@ function currencyLabel(code: string) {
 }
 
 function CartLine({
-  item, pricing, setQuantity, setUnit, setQuality, removeItem,
+  item, pricing, setQuantity, setUnit, setQuality, removeItem, offer,
 }: {
   item: StoreCartItem;
   pricing: CartLinePricing;
+  offer?: CartMarketplaceOffer;
   setQuantity: (id: string, quantity: number) => void;
-  setUnit: (id: string, unitCode: string) => void;
+  setUnit: (id: string, unitCode: string, currentFactorToBase?: number, nextFactorToBase?: number) => void;
+  offer?: CartMarketplaceOffer;
   setQuality: (id: string, qualityCode: string) => void;
   removeItem: (id: string) => void;
 }) {
   const step = quantityStep(item.unitCode);
-  const unitConversionSupported = unitConversionFactor(item.unitCode, item.baseUnitCode) !== null;
+  const factorForUnit = (code: string) => offer
+    ? cartOfferUnitRatio(offer, code, item.baseUnitCode)
+    : unitConversionFactor(code, item.baseUnitCode);
+  const unitConversionSupported = factorForUnit(item.unitCode) !== null;
   const [quantityDraft, setQuantityDraft] = useState(String(item.quantity));
   useEffect(() => setQuantityDraft(String(item.quantity)), [item.quantity]);
   const priceMessage: Record<CartLinePricing['status'], string> = {
@@ -143,9 +165,16 @@ function CartLine({
         <div className="dehaat-cart-item-controls">
           <label className="dehaat-cart-unit">
             <span>واحد خرید</span>
-            <select value={item.unitCode} disabled={!unitConversionSupported} onChange={event => setUnit(item.id, event.target.value)}>
+            <select value={item.unitCode} disabled={!unitConversionSupported} onChange={event => {
+              const nextCode = event.target.value;
+              const currentFactor = factorForUnit(item.unitCode);
+              const nextFactor = factorForUnit(nextCode);
+              if (currentFactor !== null && nextFactor !== null) {
+                setUnit(item.id, nextCode, currentFactor, nextFactor);
+              }
+            }}>
               {item.unitOptions.map(unit => (
-                <option value={unit.code} key={unit.code} disabled={unitConversionFactor(unit.code, item.baseUnitCode) === null}>
+                <option value={unit.code} key={unit.code} disabled={factorForUnit(unit.code) === null}>
                   {unit.name}
                 </option>
               ))}
@@ -270,10 +299,19 @@ export default function StoreCartPage() {
     return () => controller.abort();
   }, [productIdsKey]);
 
-  const pricedItems = items.map(item => ({
-    item,
-    pricing: resolveCartLinePricing(item, offersByProduct[item.productId] || [], offersLoading),
-  }));
+  const pricedItems = items.map(item => {
+    const itemOffers = offersByProduct[item.productId] || [];
+    const offer = itemOffers.find(candidate =>
+      candidate.sellerType === item.sellerType &&
+      candidate.sellerId === item.sellerId &&
+      candidate.offerId === item.offerId,
+    );
+    return {
+      item,
+      offer,
+      pricing: resolveCartLinePricing(item, itemOffers, offersLoading),
+    };
+  });
   const pricedSubtotal = pricedItems.reduce((sum, row) => sum + (row.pricing.lineTotal ?? 0), 0);
   const pricedCount = pricedItems.filter(row => row.pricing.lineTotal !== null).length;
   const unpricedCount = items.length - pricedCount;
@@ -322,8 +360,8 @@ export default function StoreCartPage() {
                 </div>
               )}
               <div className="dehaat-cart-lines">
-                {pricedItems.map(({ item, pricing }) => (
-                  <CartLine key={item.id} item={item} pricing={pricing}
+                {pricedItems.map(({ item, offer, pricing }) => (
+                  <CartLine key={item.id} item={item} offer={offer} pricing={pricing}
                     setQuantity={setQuantity} setUnit={setUnit} setQuality={setQuality} removeItem={removeItem}/>
                 ))}
               </div>
