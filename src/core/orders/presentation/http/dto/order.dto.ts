@@ -589,3 +589,19 @@ export class ReviewOrderPaymentTransactionDto {
   @MaxLength(1000)
   reviewNote!: string;
 }
+
+
+export class CreateWalletCheckoutDto {
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{12,120}$/)
+  checkoutGroupId!: string;
+
+  @ApiProperty({ type: [CreateOrderDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  @ValidateNested({ each: true })
+  @Type(() => CreateOrderDto)
+  orders!: CreateOrderDto[];
+}
