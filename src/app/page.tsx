@@ -66,7 +66,7 @@ export default async function HomePage() {
             <h2>سبزی خشک معطر و باکیفیت</h2>
             <p>محصول منتخب از گروه کالاهای غذایی</p>
             <div className="featured-price"><span>برای مشاهده قیمت و شرایط خرید</span></div>
-            <a href="/join" className="button button-primary"><ShoppingBasket size={17}/> ورود برای خرید</a>
+            <a href="/login" className="button button-primary"><ShoppingBasket size={17}/> ورود برای خرید</a>
           </div>
           <div className="featured-photo"><Image src="/images/herbs.jpg" alt="نمونه محصول سبزی خشک" width={220} height={100}/></div>
           <div className="deal-list">{sideDeals.map((deal) => <div className="deal-item" key={deal.title}><span className="deal-emoji">{deal.icon}</span><div><b>{deal.title}</b><small>{deal.detail}</small><strong>{deal.discount}</strong></div></div>)}</div>
