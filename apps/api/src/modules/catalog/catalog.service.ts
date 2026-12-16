@@ -375,7 +375,7 @@ export class CatalogService {
   async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string) {
     await this.ensureCategoryHierarchy(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
-    tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     tenantModel<any>(request.tenantConnection, 'BusinessBrand', BusinessBrandSchema, 'business_brands');
     await this.ensureKilogramUnit(request);
     await products.updateMany(
@@ -388,21 +388,32 @@ export class CatalogService {
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
     const producerScope = await this.getProducerCategoryScope(request);
     const authorizedCategoryIds = producerScope
-      ? await tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories')
-          .find({ source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] }, archivedAt: null })
-          .distinct('_id')
+      ? await categories.find({ source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] }, archivedAt: null }).distinct('_id')
       : null;
+    let selectedCategoryIds: string[] | null = null;
+    if (categoryId) {
+      if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('شناسه دسته‌بندی معتبر نیست.');
+      const selectedCategory = await categories.findById(categoryId).select('_id level').lean().exec();
+      if (!selectedCategory) throw new NotFoundException('دسته‌بندی پیدا نشد.');
+      if (Number(selectedCategory.level) === 1) {
+        const children = await categories.find({ parentId: selectedCategory._id, isActive: true, archivedAt: null }).select('_id').lean().exec();
+        selectedCategoryIds = children.map((item: any) => String(item._id));
+      } else {
+        selectedCategoryIds = [String(selectedCategory._id)];
+      }
+    }
+    const authorizedIds = (authorizedCategoryIds ?? []).map((id: any) => String(id));
     const categoryFilter = producerScope
-      ? { $in: authorizedCategoryIds ?? [] }
-      : categoryId;
+      ? { $in: authorizedIds.filter((id: string) => !selectedCategoryIds || selectedCategoryIds.includes(id)) }
+      : selectedCategoryIds ? { $in: selectedCategoryIds } : undefined;
     const filter: any = {
       archivedAt: null,
       isActive: true,
-      ...(producerScope ? { categoryId: categoryFilter } : categoryId ? { categoryId } : {}),
+      ...(producerScope || categoryFilter ? { categoryId: categoryFilter } : {}),
       ...(brandId && { brandId }),
       ...(pattern && { $or: [{ name: pattern }, { sku: pattern }, { barcode: pattern }] }),
     };
-    if (producerScope && categoryId && !(authorizedCategoryIds ?? []).some((id: any) => String(id) === String(categoryId))) {
+    if (producerScope && categoryId && !selectedCategoryIds?.some(id => authorizedIds.includes(id))) {
       filter.categoryId = { $in: [] };
     }
     const [items, total] = await Promise.all([
