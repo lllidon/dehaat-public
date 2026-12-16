@@ -48,30 +48,84 @@ export class CatalogAdminController implements OnModuleInit {
   }
 
   private async migrateLegacyCategoryHierarchy() {
-    const legacy = await this.categories.find({ level: { $gt: 2 }, archivedAt: null }).lean().exec();
-    for (const item of legacy) {
-      let rootId = item.ancestorIds?.[0];
-      if (!rootId && item.parentId) {
-        const parent = await this.categories.findById(item.parentId).select('parentId').lean().exec();
-        rootId = parent?.parentId;
+    // Normalize the complete parent chain, not only records whose stored level is > 2.
+    // This also repairs legacy rows whose level says "2" while their parent is itself a child.
+    const allCategories = await this.categories.find({})
+      .select('_id parentId level ancestorIds slug qualityLevels')
+      .lean().exec();
+    const byId = new Map(allCategories.map((item: any) => [String(item._id), item]));
+
+    for (const item of allCategories as any[]) {
+      if (!item.parentId) {
+        if (Number(item.level) !== 1 || (item.ancestorIds ?? []).length) {
+          await this.categories.updateOne({ _id: item._id }, {
+            $set: { level: 1, parentId: null, ancestorIds: [] },
+          }).exec();
+        }
+        continue;
       }
-      if (!rootId) continue;
-      const duplicate = await this.categories.exists({ _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null });
+
+      let root: any = null;
+      const visited = new Set<string>([String(item._id)]);
+      let parent = byId.get(String(item.parentId));
+      while (parent) {
+        const parentId = String(parent._id);
+        if (visited.has(parentId)) break;
+        visited.add(parentId);
+        if (!parent.parentId) {
+          root = parent;
+          break;
+        }
+        parent = byId.get(String(parent.parentId));
+      }
+      // Use the stored ancestor path only as a fallback for incomplete parent links.
+      if (!root && item.ancestorIds?.[0]) {
+        const legacyRoot = byId.get(String(item.ancestorIds[0]));
+        if (legacyRoot && !legacyRoot.parentId) root = legacyRoot;
+      }
+      // Leave irrecoverable orphan/cyclic records untouched for explicit data repair.
+      if (!root) continue;
+
+      const rootId = root._id;
+      const duplicate = await this.categories.exists({
+        _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null,
+      });
       const slug = duplicate ? String(item.slug) + '-' + String(item._id).slice(-4) : item.slug;
-      await this.categories.updateOne({ _id: item._id }, {
-        $set: { parentId: rootId, level: 2, ancestorIds: [rootId], qualityLevels: [], slug },
-      }).exec();
+      const ancestors = item.ancestorIds ?? [];
+      const needsUpdate = Number(item.level) !== 2 ||
+        String(item.parentId) !== String(rootId) ||
+        ancestors.length !== 1 || String(ancestors[0]) !== String(rootId) ||
+        (item.qualityLevels ?? []).length > 0 || slug !== item.slug;
+      if (needsUpdate) {
+        await this.categories.updateOne({ _id: item._id }, {
+          $set: { parentId: rootId, level: 2, ancestorIds: [rootId], qualityLevels: [], slug },
+        }).exec();
+      }
     }
 
-    const children = await this.categories.find({ level: 2, archivedAt: null }).select('_id ancestorIds').lean().exec();
+    const children = await this.categories.find({ level: 2, parentId: { $ne: null }, archivedAt: null })
+      .select('_id parentId ancestorIds').lean().exec();
     for (const child of children) {
-      const rootId = child.ancestorIds?.[0];
+      const rootId = child.parentId ?? child.ancestorIds?.[0];
       if (!rootId) continue;
+      const root = await this.categories.findById(rootId).select('_id level parentId').lean().exec();
+      if (!root || Number(root.level) !== 1 || root.parentId) continue;
+
+      // Legacy child-owned definitions are moved to the root. Duplicate keys are
+      // deactivated rather than deleted, preserving their historical product values.
       const definitions = await this.definitions.find({ categoryId: child._id }).lean().exec();
       for (const definition of definitions) {
         const duplicate = await this.definitions.exists({ categoryId: rootId, key: definition.key });
-        if (duplicate) await this.definitions.updateOne({ _id: definition._id }, { $set: { isActive: false } }).exec();
-        else await this.definitions.updateOne({ _id: definition._id }, { $set: { categoryId: rootId } }).exec();
+        if (duplicate) {
+          await this.definitions.updateOne({ _id: definition._id, categoryId: child._id }, { $set: { isActive: false } }).exec();
+        } else {
+          try {
+            await this.definitions.updateOne({ _id: definition._id, categoryId: child._id }, { $set: { categoryId: rootId } }).exec();
+          } catch (error: any) {
+            if (error?.code !== 11000) throw error;
+            await this.definitions.updateOne({ _id: definition._id, categoryId: child._id }, { $set: { isActive: false } }).exec();
+          }
+        }
       }
     }
   }

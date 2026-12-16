@@ -43,6 +43,38 @@ describe('Core catalog persistence invariants', () => {
     await expect(category.validate()).rejects.toHaveProperty('errors.parentId');
   });
 
+  it('rejects categories deeper than the root and child levels', async () => {
+    const rootId = new Types.ObjectId();
+    const childId = new Types.ObjectId();
+    const category = new CategoryModel({
+      name: 'Grandchild',
+      slug: 'grandchild',
+      code: 'GRANDCHILD',
+      level: 3,
+      parentId: childId,
+      ancestorIds: [rootId, childId],
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+    await expect(category.validate()).rejects.toHaveProperty('errors.level');
+  });
+
+  it('rejects independent quality definitions on child categories', async () => {
+    const rootId = new Types.ObjectId();
+    const category = new CategoryModel({
+      name: 'Child with own quality',
+      slug: 'child-with-own-quality',
+      code: 'CHILDQUALITY',
+      level: 2,
+      parentId: rootId,
+      ancestorIds: [rootId],
+      qualityLevels: [{ code: '1', label: 'عالی' }],
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+    await expect(category.validate()).rejects.toHaveProperty('errors.qualityLevels');
+  });
+
   it('normalizes legacy absolute Core media URLs before persistence', () => {
     const product = new ProductModel({
       name: 'Image test',
