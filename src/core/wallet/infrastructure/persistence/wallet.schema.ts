@@ -190,6 +190,7 @@ export class WalletCardTransferRequestRecord {
  @Prop({type:MongoSchema.Types.ObjectId,default:null}) reviewedBy?:Types.ObjectId|null;
  @Prop({type:Date,default:null}) reviewedAt?:Date|null;
  @Prop({type:MongoSchema.Types.ObjectId,default:null}) walletOperationId?:Types.ObjectId|null;
+ @Prop({trim:true,maxlength:180}) walletDepositAttemptKey?:string;
  @Prop({type:MongoSchema.Types.ObjectId,default:null,select:false}) reviewLockId?:Types.ObjectId|null;
  @Prop({type:Date,default:null,select:false}) reviewLockAt?:Date|null;
 }
@@ -217,6 +218,7 @@ export class WalletGatewayPaymentRecord {
  @Prop({type:Date,default:null}) initiatedAt?:Date|null;
  @Prop({type:Date,default:null}) verifiedAt?:Date|null;
  @Prop({type:MongoSchema.Types.ObjectId,default:null}) walletOperationId?:Types.ObjectId|null;
+ @Prop({trim:true,maxlength:180}) walletDepositAttemptKey?:string;
 }
 export const WalletGatewayPaymentSchema=SchemaFactory.createForClass(WalletGatewayPaymentRecord);
 WalletGatewayPaymentSchema.index({walletId:1,createdAt:-1});
