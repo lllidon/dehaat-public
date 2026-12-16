@@ -91,47 +91,17 @@ type MarketplaceOffer = {
   };
 };
 
-function SellerOffersPanel({ productId }: { productId: string }) {
-  const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [warnings, setWarnings] = useState<string[]>([]);
+function SellerOffersPanel({
+  offers, loading, error, warnings, selectedOfferId, onSelectOffer,
+}: {
+  offers: MarketplaceOffer[];
+  loading: boolean;
+  error: string;
+  warnings: string[];
+  selectedOfferId: string;
+  onSelectOffer: (offerId: string) => void;
+}) {
   const [filter, setFilter] = useState<'all' | 'producer' | 'business'>('all');
-  const [selectedOfferId, setSelectedOfferId] = useState('');
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError('');
-      try {
-        const response = await fetch('/api/marketplace/product-offers?coreProductId=' + encodeURIComponent(productId), {
-          cache: 'no-store',
-          signal: controller.signal,
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload?.message || 'دریافت فهرست فروشندگان ناموفق بود.');
-        if (!active) return;
-        setOffers(Array.isArray(payload.items) ? payload.items : []);
-        setWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
-        setSelectedOfferId('');
-      } catch (reason) {
-        if (!active || controller.signal.aborted) return;
-        setError(reason instanceof Error ? reason.message : 'ارتباط با فهرست فروشندگان برقرار نشد.');
-        setOffers([]);
-        setWarnings([]);
-      } finally {
-        if (active && !controller.signal.aborted) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [productId]);
-
   const visibleOffers = offers.filter(offer => filter === 'all' || offer.sellerType === filter);
   const selectedOffer = offers.find(offer => offer.id === selectedOfferId);
   const producerCount = offers.filter(offer => offer.sellerType === 'producer').length;
@@ -201,7 +171,7 @@ function SellerOffersPanel({ productId }: { productId: string }) {
                   </div>
                 )}
 
-                <button type="button" className="store-seller-select" aria-pressed={selected} onClick={() => setSelectedOfferId(selected ? '' : offer.id)}>
+                <button type="button" className="store-seller-select" aria-pressed={selected} onClick={() => onSelectOffer(selected ? '' : offer.id)}>
                   {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : 'انتخاب این عرضه'}
                 </button>
               </article>
@@ -252,7 +222,8 @@ function SpecificationRows({ product }: { product: CatalogProduct }) {
 
 
 function PurchaseCard({
-  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, qualityOptions, ready, added, onAdd,
+  selected, unitCode, setUnitCode, unitOptions, quantity, setQuantity, qualityCode, setQualityCode, qualityOptions,
+  offer, offersLoading, offersError, ready, added, onAdd,
 }: {
   selected: CatalogProduct;
   unitCode: string;
@@ -263,6 +234,9 @@ function PurchaseCard({
   qualityCode: string;
   setQualityCode: (value: string) => void;
   qualityOptions: Array<{ value: string; label: string }>;
+  offer: MarketplaceOffer | null;
+  offersLoading: boolean;
+  offersError: string;
   ready: boolean;
   added: boolean;
   onAdd: () => void;
@@ -270,21 +244,33 @@ function PurchaseCard({
   const unitName = catalogUnitName(unitCode);
   const mockPrice = 185000;
   const mockStock = 250;
+  const sellerLocation = offer
+    ? [offer.location?.warehouseName, offer.location?.city, offer.location?.province].filter(Boolean).join('، ')
+    : '';
 
   return (
     <aside className="store-purchase-card" aria-label="خرید محصول">
       <div className="store-purchase-card-heading">
         <div><span>عرضه‌کننده محصول</span><h2>خرید محصول</h2></div>
-        <span className="store-mock-badge">اطلاعات نمونه</span>
+        <span className="store-mock-badge">{offer ? 'فروشنده پیش‌فرض' : offersLoading ? 'در حال دریافت' : 'بدون عرضه فعال'}</span>
       </div>
 
       <div className="store-mock-seller">
-        <span className="store-mock-seller-icon"><Store size={19}/></span>
-        <div><strong>تأمین‌کننده نمونه دهات</strong><small><MapPin size={13}/> قم، ایران</small></div>
+        <span className="store-mock-seller-icon">
+          {offer?.sellerType === 'producer' ? <Sprout size={19}/> : <Store size={19}/>}
+        </span>
+        <div>
+          <strong>{offer?.sellerName || (offersLoading ? 'در حال دریافت فهرست فروشندگان...' : 'عرضه‌کننده فعالی ثبت نشده است')}</strong>
+          <small>
+            {offer
+              ? <><MapPin size={13}/> {sellerLocation || 'موقعیت فروشنده ثبت نشده'}</>
+              : offersError ? 'دریافت فهرست فروشندگان ناموفق بود' : 'با ثبت عرضه فعال، فروشنده در این قسمت نمایش داده می‌شود.'}
+          </small>
+        </div>
       </div>
       <div className="store-mock-seller-meta">
-        <span><Star size={14} fill="currentColor"/> <bdi>۴٫۸ از ۵</bdi> <small>امتیاز نمونه</small></span>
-        <span><ShieldCheck size={14}/> پروفایل نمایشی</span>
+        <span><BadgeCheck size={14}/> {offer ? (offer.sellerType === 'producer' ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده') : 'بدون فروشنده انتخاب‌شده'}</span>
+        <span><ShieldCheck size={14}/> {offer ? 'اولین عرضه در فهرست' : 'فروشنده پیش‌فرضی وجود ندارد'}</span>
       </div>
 
       <div className="store-mock-commercial">
@@ -327,7 +313,11 @@ function PurchaseCard({
       </button>
       <WeeklyBasketToggle productId={selected._id} productName={selected.name}/>
       {added && <Link className="store-purchase-cart-link" href="/cart"><CheckCircle2 size={16}/> محصول به سبد اضافه شد؛ مشاهده سبد <ArrowLeft size={15}/></Link>}
-      <p className="store-purchase-disclaimer">نام فروشنده، امتیاز، قیمت و موجودی صرفاً داده‌های ماک برای نمایش رابط کاربری هستند و پیشنهاد واقعی فروشنده محسوب نمی‌شوند.</p>
+      <p className="store-purchase-disclaimer">
+        {offer
+          ? 'فروشنده پیش‌فرض از میان عرضه‌های فعال انتخاب شده است. قیمت و موجودی این کارت همچنان نمونه‌اند و انتخاب فروشنده هنوز به ثبت سفارش اختصاصی متصل نیست.'
+          : 'قیمت و موجودی این کارت نمونه‌اند؛ با ثبت عرضه فعال، اولین فروشنده فهرست به‌عنوان فروشنده پیش‌فرض نمایش داده می‌شود.'}
+      </p>
     </aside>
   );
 }
@@ -345,6 +335,11 @@ export default function ProductDetailView({
   const [added, setAdded] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [qualityCode, setQualityCode] = useState('0');
+  const [offers, setOffers] = useState<MarketplaceOffer[]>([]);
+  const [offersLoading, setOffersLoading] = useState(true);
+  const [offersError, setOffersError] = useState('');
+  const [offerWarnings, setOfferWarnings] = useState<string[]>([]);
+  const [selectedOfferId, setSelectedOfferId] = useState('');
   const { addItem, ready } = useStoreCart();
   const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
@@ -352,6 +347,47 @@ export default function ProductDetailView({
   useEffect(() => {
     setQualityCode(current => productQualityOptions.some(option => option.value === current) ? current : (productQualityOptions[0]?.value || '0'));
   }, [selected._id, productQualityOptions]);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+
+    async function loadOffers() {
+      setOffersLoading(true);
+      setOffersError('');
+      setOffers([]);
+      setOfferWarnings([]);
+      setSelectedOfferId('');
+      try {
+        const response = await fetch('/api/marketplace/product-offers?coreProductId=' + encodeURIComponent(selected._id), {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload?.message || 'دریافت فهرست فروشندگان ناموفق بود.');
+        if (!active) return;
+        const items: MarketplaceOffer[] = Array.isArray(payload.items) ? payload.items : [];
+        setOffers(items);
+        // The API returns offers ordered by lowest price; the first active offer is the default seller.
+        setSelectedOfferId(items[0]?.id || '');
+        setOfferWarnings(Array.isArray(payload.warnings) ? payload.warnings : []);
+      } catch (reason) {
+        if (!active || controller.signal.aborted) return;
+        setOffersError(reason instanceof Error ? reason.message : 'ارتباط با فهرست فروشندگان برقرار نشد.');
+        setOffers([]);
+        setSelectedOfferId('');
+        setOfferWarnings([]);
+      } finally {
+        if (active && !controller.signal.aborted) setOffersLoading(false);
+      }
+    }
+
+    void loadOffers();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [selected._id]);
+  const selectedOffer = offers.find(offer => offer.id === selectedOfferId) || null;
   const unitOptions = [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))];
   const brand = catalogName(product.brandId);
   const categoryId = catalogId(product.categoryId);
@@ -399,7 +435,7 @@ export default function ProductDetailView({
           <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
             unitOptions={unitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
             qualityCode={qualityCode} setQualityCode={value => { setQualityCode(value); setAdded(false); }}
-            qualityOptions={productQualityOptions}
+            qualityOptions={productQualityOptions} offer={selectedOffer} offersLoading={offersLoading} offersError={offersError}
             ready={ready} added={added} onAdd={() => { addItem(selected, unitCode, quantity, qualityCode); setAdded(true); }}/>
         </article>
 
@@ -419,7 +455,14 @@ export default function ProductDetailView({
           </section>
         )}
 
-        {tab === 'sellers' && <SellerOffersPanel productId={selected._id} />}
+        {tab === 'sellers' && <SellerOffersPanel
+          offers={offers}
+          loading={offersLoading}
+          error={offersError}
+          warnings={offerWarnings}
+          selectedOfferId={selectedOfferId}
+          onSelectOffer={setSelectedOfferId}
+        />}
 
         {tab === 'specifications' && (
           <section className="store-detail-panel">
