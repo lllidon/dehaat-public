@@ -1,0 +1,365 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectModel } from '@nestjs/mongoose';
+import { createHash } from 'node:crypto';
+import { Model, Types } from 'mongoose';
+import { WalletDepositRequestStatus, WalletGatewayPaymentStatus, WalletOwnerType } from './domain/wallet.enums';
+import {
+  WalletAuditEventRecord,
+  WalletCardTransferRequestRecord,
+  WalletGatewayPaymentRecord,
+} from './infrastructure/persistence/wallet.schema';
+import { WalletService } from './wallet.service';
+
+type TopUpActor = { actorType: 'user' | 'service' | 'system'; actorId?: string | null };
+type CardTransferInput = {
+  amountMinor: number;
+  requestKey: string;
+  bankName: string;
+  senderCardLast4: string;
+  referenceNumber: string;
+  transferredAt: string;
+  receiptReference?: string;
+};
+
+function fingerprint(value: unknown) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+@Injectable()
+export class WalletTopUpService {
+  constructor(
+    private readonly wallets: WalletService,
+    private readonly config: ConfigService,
+    @InjectModel(WalletCardTransferRequestRecord.name) private readonly cardRequests: Model<WalletCardTransferRequestRecord>,
+    @InjectModel(WalletGatewayPaymentRecord.name) private readonly gatewayPayments: Model<WalletGatewayPaymentRecord>,
+    @InjectModel(WalletAuditEventRecord.name) private readonly audit: Model<WalletAuditEventRecord>,
+  ) {}
+
+  private objectId(value?: string | null) {
+    return value && Types.ObjectId.isValid(value) ? new Types.ObjectId(value) : null;
+  }
+
+  private positiveAmount(value: number) {
+    if (!Number.isSafeInteger(value) || value <= 0 || value > 2_000_000_000_000) {
+      throw new BadRequestException('مبلغ باید عدد صحیح مثبت و در محدوده مجاز باشد.');
+    }
+  }
+
+  private async ownedWallet(walletId: string, customerId: string) {
+    const wallet: any = await this.wallets.getWallet(walletId);
+    if (wallet.ownerType !== WalletOwnerType.CUSTOMER || String(wallet.ownerId) !== customerId) {
+      throw new NotFoundException('کیف پول پیدا نشد.');
+    }
+    if (wallet.currencyCode !== 'IRR') {
+      throw new BadRequestException('شارژ کیف پول مشتری در حال حاضر فقط با واحد ریال انجام می‌شود.');
+    }
+    if (wallet.status !== 'active') throw new ConflictException('کیف پول در حال حاضر فعال نیست.');
+    return wallet;
+  }
+
+  async getCustomerWallet(customerId: string) {
+    return this.wallets.getOrCreateWallet(WalletOwnerType.CUSTOMER, customerId, 'IRR', { actorType: 'system' });
+  }
+
+  getPublicConfig() {
+    const cardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '');
+    const accountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
+    const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
+    const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
+    return {
+      currencyCode: 'IRR',
+      minimumAmountMinor: Math.max(1000, Number(this.config.get<string>('WALLET_TOPUP_MIN_IRR', '10000')) || 10000),
+      maximumAmountMinor: Math.min(2_000_000_000_000, Number(this.config.get<string>('WALLET_TOPUP_MAX_IRR', '5000000000')) || 5000000000),
+      cardTransfer: {
+        enabled: Boolean(cardNumber && accountHolder),
+        bankName: this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim(),
+        cardNumber,
+        accountHolder,
+        iban: this.config.get<string>('WALLET_CARD_TO_CARD_IBAN', '').trim(),
+      },
+      gateway: {
+        provider: 'zarinpal',
+        enabled: Boolean(merchantId && callbackUrl),
+        sandbox: this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false',
+      },
+    };
+  }
+
+  async submitCardTransfer(walletId: string, customerId: string, input: CardTransferInput, actor: TopUpActor) {
+    const wallet = await this.ownedWallet(walletId, customerId);
+    this.positiveAmount(input.amountMinor);
+    if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
+      throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
+    }
+    const bankName = String(input.bankName || '').trim().toUpperCase();
+    const senderCardLast4 = String(input.senderCardLast4 || '').trim();
+    const referenceNumber = String(input.referenceNumber || '').trim();
+    const transferredAt = new Date(input.transferredAt);
+    if (!bankName || bankName.length > 100) throw new BadRequestException('نام بانک مبدأ را وارد کنید.');
+    if (!/^\d{4}$/.test(senderCardLast4)) throw new BadRequestException('چهار رقم پایانی کارت مبدأ معتبر نیست.');
+    if (referenceNumber.length < 4 || referenceNumber.length > 120) throw new BadRequestException('شماره پیگیری انتقال معتبر نیست.');
+    if (!Number.isFinite(transferredAt.getTime()) || transferredAt.getTime() > Date.now() + 5 * 60 * 1000 || transferredAt.getTime() < Date.now() - 90 * 86400000) {
+      throw new BadRequestException('تاریخ انتقال باید در بازه ۹۰ روز گذشته باشد.');
+    }
+    if (input.receiptReference && input.receiptReference.length > 500) throw new BadRequestException('شناسه رسید بیش از حد طولانی است.');
+    const data = {
+      walletId, customerId, currencyCode: wallet.currencyCode, amountMinor: input.amountMinor,
+      bankName, senderCardLast4, referenceNumber, transferredAt: transferredAt.toISOString(),
+      receiptReference: input.receiptReference?.trim() || null,
+    };
+    const requestFingerprint = fingerprint(data);
+    const existing = await this.cardRequests.findOne({ requestKey: input.requestKey }).lean().exec();
+    if (existing) {
+      if (existing.requestFingerprint !== requestFingerprint) throw new ConflictException('شناسه درخواست قبلاً با اطلاعات متفاوت استفاده شده است.');
+      return existing;
+    }
+    try {
+      const created = await this.cardRequests.create({
+        ...data,
+        requestKey: input.requestKey,
+        requestFingerprint,
+        status: WalletDepositRequestStatus.PENDING,
+        submittedBy: this.objectId(actor.actorId),
+      });
+      await this.audit.create({
+        action: 'wallet.card_transfer.submitted', resourceType: 'wallet_card_transfer',
+        resourceId: String(created._id), actorType: actor.actorType, actorId: this.objectId(actor.actorId),
+        before: null, after: { walletId, amountMinor: input.amountMinor, currencyCode: wallet.currencyCode, referenceNumber },
+        occurredAt: new Date(),
+      });
+      return created.toObject();
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        const duplicate = await this.cardRequests.findOne({ $or: [{ requestKey: input.requestKey }, { bankName, referenceNumber }] }).lean().exec();
+        if (duplicate?.requestKey === input.requestKey && duplicate.requestFingerprint === requestFingerprint) return duplicate;
+        throw new ConflictException('این شماره پیگیری بانکی قبلاً برای یک درخواست دیگر ثبت شده است.');
+      }
+      throw error;
+    }
+  }
+
+  async listCustomerCardTransfers(walletId: string, customerId: string, limit = 50) {
+    await this.ownedWallet(walletId, customerId);
+    return this.cardRequests.find({ walletId: new Types.ObjectId(walletId), customerId: new Types.ObjectId(customerId) })
+      .sort({ createdAt: -1, _id: -1 }).limit(Math.min(100, Math.max(1, Number(limit) || 50))).lean().exec();
+  }
+
+  async listPanelCardTransfers(status?: string, limit = 100) {
+    if (status && !Object.values(WalletDepositRequestStatus).includes(status as WalletDepositRequestStatus)) {
+      throw new BadRequestException('وضعیت درخواست شارژ معتبر نیست.');
+    }
+    return this.cardRequests.find(status ? { status } : {})
+      .sort({ createdAt: -1, _id: -1 }).limit(Math.min(300, Math.max(1, Number(limit) || 100))).lean().exec();
+  }
+
+  async reviewCardTransfer(id: string, decision: 'approved' | 'rejected', reviewNote: string, actor: TopUpActor) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('شناسه درخواست معتبر نیست.');
+    if (!reviewNote?.trim()) throw new BadRequestException('ثبت توضیح بررسی الزامی است.');
+    const requestId = new Types.ObjectId(id);
+    const current = await this.cardRequests.findById(requestId).lean().exec();
+    if (!current) throw new NotFoundException('درخواست شارژ پیدا نشد.');
+    if (current.status === decision) return { request: current, duplicate: true };
+    if (current.status !== WalletDepositRequestStatus.PENDING) throw new ConflictException('این درخواست قبلاً بررسی شده است.');
+    if (actor.actorId && current.submittedBy && String(current.submittedBy) === actor.actorId) {
+      throw new ConflictException('ثبت‌کننده رسید نمی‌تواند درخواست خودش را تأیید یا رد کند.');
+    }
+    const lockId = new Types.ObjectId();
+    const staleBefore = new Date(Date.now() - 2 * 60 * 1000);
+    const locked = await this.cardRequests.findOneAndUpdate({
+      _id: requestId, status: WalletDepositRequestStatus.PENDING,
+      $or: [{ reviewLockId: null }, { reviewLockAt: { $lt: staleBefore } }],
+    }, { $set: { reviewLockId: lockId, reviewLockAt: new Date() } }, { new: true }).exec();
+    if (!locked) throw new ConflictException('درخواست توسط مدیر دیگری در حال بررسی است. کمی بعد دوباره تلاش کنید.');
+    try {
+      if (decision === 'rejected') {
+        const posted = await this.wallets.listTransactionsByReference('wallet_card_transfer', id, 5);
+        if (posted.length) throw new ConflictException('برای این درخواست سند مالی ثبت شده و امکان رد آن وجود ندارد.');
+        const rejected = await this.cardRequests.findOneAndUpdate(
+          { _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId },
+          { $set: { status: WalletDepositRequestStatus.REJECTED, reviewNote: reviewNote.trim(), reviewedBy: this.objectId(actor.actorId), reviewedAt: new Date(), reviewLockId: null, reviewLockAt: null } },
+          { new: true },
+        ).lean().exec();
+        if (!rejected) throw new ConflictException('وضعیت درخواست هم‌زمان تغییر کرده است.');
+        await this.audit.create({
+          action: 'wallet.card_transfer.rejected', resourceType: 'wallet_card_transfer', resourceId: id,
+          actorType: actor.actorType, actorId: this.objectId(actor.actorId), before: { status: 'pending' },
+          after: { status: 'rejected', reviewNote: reviewNote.trim() }, occurredAt: new Date(),
+        });
+        return { request: rejected, duplicate: false };
+      }
+      const document: any = await this.wallets.deposit(
+        String(locked.walletId), locked.amountMinor, `wallet:card-transfer:${id}:deposit:v1`,
+        {
+          description: 'شارژ کیف پول از طریق کارت‌به‌کارت',
+          referenceType: 'wallet_card_transfer',
+          referenceId: id,
+          metadata: { bankName: locked.bankName, referenceNumber: locked.referenceNumber, senderCardLast4: locked.senderCardLast4 },
+        },
+        actor,
+      );
+      const approved = await this.cardRequests.findOneAndUpdate(
+        { _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId },
+        { $set: { status: WalletDepositRequestStatus.APPROVED, reviewNote: reviewNote.trim(), reviewedBy: this.objectId(actor.actorId), reviewedAt: new Date(), walletOperationId: this.objectId(document?.operationId), reviewLockId: null, reviewLockAt: null } },
+        { new: true },
+      ).lean().exec();
+      if (!approved) {
+        const latest = await this.cardRequests.findById(requestId).lean().exec();
+        if (latest?.status === WalletDepositRequestStatus.APPROVED) return { request: latest, duplicate: true };
+        throw new ServiceUnavailableException('سند مالی ثبت شده اما وضعیت درخواست نیازمند بازیابی است.');
+      }
+      await this.audit.create({
+        action: 'wallet.card_transfer.approved', resourceType: 'wallet_card_transfer', resourceId: id,
+        actorType: actor.actorType, actorId: this.objectId(actor.actorId), before: { status: 'pending' },
+        after: { status: 'approved', amountMinor: locked.amountMinor, walletOperationId: String(document?.operationId ?? '') },
+        occurredAt: new Date(),
+      });
+      return { request: approved, document, duplicate: false };
+    } catch (error) {
+      await this.cardRequests.updateOne({ _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId }, { $set: { reviewLockId: null, reviewLockAt: null } }).exec().catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async createGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, customer: { mobile?: string; email?: string | null }, actor: TopUpActor) {
+    const wallet = await this.ownedWallet(walletId, customerId);
+    this.positiveAmount(amountMinor);
+    const config = this.getPublicConfig();
+    if (!config.gateway.enabled) throw new ServiceUnavailableException('درگاه اینترنتی در تنظیمات سامانه فعال نشده است.');
+    if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
+    if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
+    const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'zarinpal' };
+    const requestFingerprint = fingerprint(data);
+    let payment: any = await this.gatewayPayments.findOne({ requestKey }).exec();
+    if (payment) {
+      if (payment.requestFingerprint !== requestFingerprint) throw new ConflictException('شناسه درخواست قبلاً با مبلغ یا اطلاعات متفاوت استفاده شده است.');
+      if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.redirectUrl) return { id: String(payment._id), status: payment.status, redirectUrl: payment.redirectUrl };
+      if (payment.status === WalletGatewayPaymentStatus.PAID) return { id: String(payment._id), status: payment.status, redirectUrl: null, duplicate: true };
+      throw new ConflictException('درخواست درگاه قبلاً ایجاد شده یا در حال بازیابی است. از تاریخچه کیف پول وضعیت را بررسی کنید.');
+    }
+    try {
+      payment = await this.gatewayPayments.create({
+        ...data, requestKey, requestFingerprint, status: WalletGatewayPaymentStatus.INITIATING,
+      });
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      payment = await this.gatewayPayments.findOne({ requestKey }).exec();
+      if (!payment || payment.requestFingerprint !== requestFingerprint) throw new ConflictException('درخواست شارژ تکراری یا ناسازگار است.');
+      if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.redirectUrl) return { id: String(payment._id), status: payment.status, redirectUrl: payment.redirectUrl };
+      throw new ConflictException('درخواست درگاه در حال پردازش است. کمی بعد وضعیت را بررسی کنید.');
+    }
+    const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
+    const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
+    const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
+    const apiBase = sandbox ? 'https://sandbox.zarinpal.com/pg/v4/payment' : 'https://api.zarinpal.com/pg/v4/payment';
+    try {
+      const response = await fetch(apiBase + '/request.json', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          merchant_id: merchantId,
+          amount: amountMinor,
+          currency: 'IRR',
+          callback_url: callbackUrl,
+          description: `شارژ کیف پول دهات - ${String(payment._id)}`,
+          metadata: { mobile: customer.mobile || undefined, email: customer.email || undefined },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      const payload: any = await response.json().catch(() => ({}));
+      const authority = payload?.data?.authority;
+      if (!response.ok || Number(payload?.data?.code) !== 100 || typeof authority !== 'string' || !authority.trim()) {
+        const failureCode = String(payload?.errors?.code ?? payload?.data?.code ?? response.status);
+        const failureMessage = String(payload?.errors?.message ?? payload?.data?.message ?? 'درخواست درگاه ناموفق بود.').slice(0, 500);
+        await this.gatewayPayments.updateOne({ _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING }, { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode, failureMessage } }).exec();
+        throw new ServiceUnavailableException('ایجاد درخواست پرداخت در درگاه ناموفق بود.');
+      }
+      const redirectBase = sandbox ? 'https://sandbox.zarinpal.com/pg/StartPay/' : 'https://www.zarinpal.com/pg/StartPay/';
+      const updated = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+        { $set: { authority, redirectUrl: redirectBase + encodeURIComponent(authority), status: WalletGatewayPaymentStatus.PENDING, initiatedAt: new Date() } },
+        { new: true },
+      ).lean().exec();
+      if (!updated) throw new ServiceUnavailableException('ثبت پاسخ درگاه ناموفق بود.');
+      return { id: String(updated._id), status: updated.status, redirectUrl: updated.redirectUrl };
+    } catch (error: any) {
+      if (error instanceof ServiceUnavailableException) throw error;
+      await this.gatewayPayments.updateOne({ _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING }, { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode: 'NETWORK_ERROR', failureMessage: 'Gateway request could not be completed.' } }).exec();
+      throw new ServiceUnavailableException('ارتباط با درگاه پرداخت برقرار نشد.');
+    }
+  }
+
+  async listCustomerGatewayPayments(walletId: string, customerId: string, limit = 50) {
+    await this.ownedWallet(walletId, customerId);
+    return this.gatewayPayments.find({ walletId: new Types.ObjectId(walletId), customerId: new Types.ObjectId(customerId) })
+      .sort({ createdAt: -1, _id: -1 }).limit(Math.min(100, Math.max(1, Number(limit) || 50))).lean().exec();
+  }
+
+  async handleGatewayCallback(authority: string, status: string) {
+    if (!authority || authority.length > 80) throw new BadRequestException('شناسه درگاه معتبر نیست.');
+    const payment = await this.gatewayPayments.findOne({ authority }).exec();
+    if (!payment) throw new NotFoundException('درخواست پرداخت پیدا نشد.');
+    if (payment.status === WalletGatewayPaymentStatus.PAID) return { success: true, duplicate: true, payment: payment.toObject() };
+    if (status.toUpperCase() !== 'OK') {
+      const failed = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] } },
+        { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode: 'CUSTOMER_CANCELLED', failureMessage: 'پرداخت توسط کاربر تکمیل نشد.' } },
+        { new: true },
+      ).lean().exec();
+      return { success: false, duplicate: false, payment: failed ?? payment.toObject() };
+    }
+    const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
+    const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
+    if (!merchantId) throw new ServiceUnavailableException('تنظیمات درگاه پرداخت ناقص است.');
+    const apiBase = sandbox ? 'https://sandbox.zarinpal.com/pg/v4/payment' : 'https://api.zarinpal.com/pg/v4/payment';
+    const response = await fetch(apiBase + '/verify.json', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ merchant_id: merchantId, amount: payment.amountMinor, authority }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const payload: any = await response.json().catch(() => ({}));
+    const code = Number(payload?.data?.code);
+    if (!response.ok || ![100, 101].includes(code)) {
+      const failureCode = String(payload?.errors?.code ?? payload?.data?.code ?? response.status);
+      const failureMessage = String(payload?.errors?.message ?? payload?.data?.message ?? 'تأیید پرداخت از سوی درگاه انجام نشد.').slice(0, 500);
+      await this.gatewayPayments.updateOne({ _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID } }, { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode, failureMessage } }).exec();
+      return { success: false, duplicate: false, payment: await this.gatewayPayments.findById(payment._id).lean().exec() };
+    }
+    const document: any = await this.wallets.deposit(
+      String(payment.walletId), payment.amountMinor, `wallet:zarinpal:${payment._id}:deposit:v1`,
+      {
+        description: 'شارژ کیف پول از طریق درگاه اینترنتی زرین‌پال',
+        referenceType: 'wallet_gateway_payment',
+        referenceId: String(payment._id),
+        metadata: { provider: 'zarinpal', authority, gatewayReference: String(payload?.data?.ref_id ?? '') },
+      },
+      { actorType: 'service' },
+    );
+    const updated = await this.gatewayPayments.findOneAndUpdate(
+      { _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID } },
+      { $set: {
+        status: WalletGatewayPaymentStatus.PAID,
+        gatewayReference: String(payload?.data?.ref_id ?? ''),
+        maskedCardPan: String(payload?.data?.card_pan ?? '').slice(0, 30) || undefined,
+        verifiedAt: new Date(),
+        walletOperationId: this.objectId(document?.operationId),
+        failureCode: null,
+        failureMessage: null,
+      } },
+      { new: true },
+    ).lean().exec();
+    return { success: true, duplicate: false, payment: updated };
+  }
+
+  async listCustomerTopUps(walletId: string, customerId: string) {
+    const [cardTransfers, gatewayPayments] = await Promise.all([
+      this.listCustomerCardTransfers(walletId, customerId, 100),
+      this.listCustomerGatewayPayments(walletId, customerId, 100),
+    ]);
+    return {
+      cardTransfers,
+      gatewayPayments,
+    };
+  }
+}
