@@ -31,7 +31,10 @@ function CartLine({
           <div>
             {item.categoryName && <span>{item.categoryName}</span>}
             <h2><Link href={'/products/' + encodeURIComponent(item.slug)}>{item.title || item.name}</Link></h2>
-            <small>کد کالا: <bdi>{item.sku || '—'}</bdi></small>
+            <small>شناسه نهایی کالا: <bdi>{item.sku || '—'}</bdi></small>
+            {item.sellerName
+              ? <small>فروشنده: <strong>{item.sellerName}</strong> · {item.sellerType === 'business' ? 'کسب‌وکار' : 'تولیدکننده'}</small>
+              : <small>فروشنده انتخاب نشده · <Link href={'/products/' + encodeURIComponent(item.slug)}>انتخاب فروشنده</Link></small>}
           </div>
           <button type="button" className="dehaat-cart-remove" onClick={() => removeItem(item.id)} aria-label={'حذف ' + item.name}>
             <Trash2 size={17}/>
@@ -47,9 +50,10 @@ function CartLine({
           {item.qualityOptions.length > 0 ? <label className="dehaat-cart-unit">
             <span>کیفیت</span>
             <select value={item.qualityCode} onChange={event => setQuality(item.id, event.target.value)}>
-              {item.qualityOptions.map(option => <option value={option.code} key={option.code}>{option.label}</option>)}
+              {item.qualityOptions.map(option => <option value={option.code} key={option.code} disabled={option.isActive === false}>{option.label}{option.isActive === false ? ' · غیرفعال' : ''}</option>)}
             </select>
           </label> : <div className="dehaat-cart-unit"><span>کیفیت</span><strong>{item.qualityLabel || 'طبقه‌بندی‌نشده'}</strong></div>}
+          {item.qualityOptions.some(option => option.code === item.qualityCode && option.isActive === false) && <small className="dehaat-cart-quality-warning">این کیفیت غیرفعال شده است؛ برای سفارش، کیفیت فعال دیگری انتخاب کنید.</small>}
           <div className="dehaat-cart-quantity" aria-label={'تعداد ' + item.name}>
             <button type="button" onClick={() => setQuantity(item.id, item.quantity - 1)} disabled={item.quantity <= 1} aria-label="کاهش تعداد"><Minus size={15}/></button>
             <output aria-live="polite">{number.format(item.quantity)}</output>
