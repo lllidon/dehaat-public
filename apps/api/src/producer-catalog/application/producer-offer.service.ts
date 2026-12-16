@@ -1,11 +1,4 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-
-const PRODUCER_QUALITY_OPTIONS = Object.freeze([
-  { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
-  { code: '2', label: 'کیفیت خوب', sortOrder: 2, isActive: true },
-  { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
-  { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
-]);
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash } from 'node:crypto';
 import { Model, Types } from 'mongoose';
@@ -21,6 +14,13 @@ import {
   SaveProducerOfferDto,
   UpdateProducerOrderStatusDto,
 } from '../presentation/producer-offer.dto';
+
+const PRODUCER_QUALITY_OPTIONS = Object.freeze([
+  { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
+  { code: '2', label: 'کیفیت خوب', sortOrder: 2, isActive: true },
+  { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
+  { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
+]);
 
 type CatalogItem = Record<string, any>;
 type StockReservationAction =
