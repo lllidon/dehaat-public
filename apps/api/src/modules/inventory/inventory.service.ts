@@ -58,11 +58,30 @@ export class InventoryService {
 
   async resolveProductQuality(request: TenantRequest, product: any, requestedCode?: string, allowInactive = false): Promise<{ code: string; label: string }> {
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-    const category = await categories.findById(product.categoryId).select('_id level parentId').lean().exec();
+    let category: any;
+    if (product.source === 'core') {
+      const coreCategoryId = String(product.coreCategoryId ?? '').trim();
+      if (coreCategoryId) {
+        category = await categories.findOne({ coreId: coreCategoryId, source: 'core', archivedAt: null })
+          .select('_id level parentId source').lean().exec();
+      } else {
+        const legacyCategory = await categories.findById(product.categoryId)
+          .select('_id level parentId source').lean().exec();
+        if (legacyCategory?.source === 'core') category = legacyCategory;
+        else throw new BadRequestException('نگاشت دسته‌بندی مرجع محصول واردشده از دهات ناقص است؛ محصول را مجدداً از کاتالوگ دهات همگام کنید.');
+      }
+      if (!category) throw new BadRequestException('دسته‌بندی مرجع محصول در کاتالوگ دهات پیدا نشد؛ همگام‌سازی دسته‌بندی را انجام دهید.');
+    } else {
+      category = await categories.findById(product.categoryId).select('_id level parentId source').lean().exec();
+    }
     if (!category) throw new BadRequestException('دسته‌بندی محصول برای تعیین کیفیت پیدا نشد.');
     const rootId = Number(category.level) === 1 ? category._id : category.parentId;
     if (!rootId) throw new BadRequestException('دسته‌بندی ریشه محصول برای تعیین کیفیت مشخص نیست.');
-    const root = await categories.findById(rootId).select('qualityLevels').lean().exec();
+    const root = await categories.findById(rootId).select('qualityLevels source').lean().exec();
+    if (!root) throw new BadRequestException('دسته‌بندی ریشه محصول برای تعیین کیفیت پیدا نشد.');
+    if (product.source === 'core' && root.source !== 'core') {
+      throw new BadRequestException('سطوح کیفیت محصول واردشده باید از دسته‌بندی مرجع دهات خوانده شوند.');
+    }
     const options = (root?.qualityLevels ?? [])
       .filter((option: any) => allowInactive || option.isActive !== false)
       .sort((left: any, right: any) => Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0));
