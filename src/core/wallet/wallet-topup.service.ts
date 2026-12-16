@@ -108,9 +108,12 @@ export class WalletTopUpService {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(input.amountMinor);
     const limits = this.getPublicConfig();
+    if (!limits.cardTransfer.enabled) throw new ServiceUnavailableException('روش کارت‌به‌کارت در تنظیمات سامانه فعال نشده است.');
     if (input.amountMinor < limits.minimumAmountMinor || input.amountMinor > limits.maximumAmountMinor) {
       throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
     }
+    const pendingCount = await this.cardRequests.countDocuments({ walletId: new Types.ObjectId(walletId), status: WalletDepositRequestStatus.PENDING }).exec();
+    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست شارژ در انتظار بررسی برای هر کیف پول مجاز است.');
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
@@ -262,6 +265,8 @@ export class WalletTopUpService {
     this.positiveAmount(amountMinor);
     const config = this.getPublicConfig();
     if (!config.gateway.enabled) throw new ServiceUnavailableException('درگاه اینترنتی در تنظیمات سامانه فعال نشده است.');
+    const pendingCount = await this.gatewayPayments.countDocuments({ walletId: new Types.ObjectId(walletId), status: { $in: [WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.PENDING] } }).exec();
+    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
     if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
     const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'zarinpal' };
