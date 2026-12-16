@@ -16,6 +16,8 @@ import {
 
 const number = new Intl.NumberFormat('fa-IR');
 const pageSize = 12;
+// Keep the catalog intro banner available in code, but hide it until the marketplace launch needs it.
+const SHOW_CATALOG_HERO = false;
 
 type CategoryNode = CatalogCategory & { children: CategoryNode[] };
 
@@ -235,6 +237,7 @@ export default function ProductCatalog({
           <Link href="/">صفحه اصلی</Link><span>/</span><span aria-current="page">محصولات</span>
         </nav>
 
+        {SHOW_CATALOG_HERO && (
         <section className="store-catalog-hero">
           <div className="store-catalog-hero-copy">
             <span><LayoutGrid size={16}/> بازار محصولات دهات</span>
@@ -244,6 +247,7 @@ export default function ProductCatalog({
           </div>
           <div className="store-catalog-hero-art"><Image src="/images/hero-grocery.jpg" alt="محصولات کشاورزی و سوپرمارکتی" width={560} height={300} priority/></div>
         </section>
+        )}
 
         <section id="store-products" className="store-catalog-layout">
           <aside className="store-filter-panel">
