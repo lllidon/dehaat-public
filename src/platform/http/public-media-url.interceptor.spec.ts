@@ -19,7 +19,7 @@ describe('PublicMediaUrlInterceptor', () => {
       gallery: ['/upload/product/one.jpg', 'http://127.0.0.1:6030/upload/product/two.jpg?size=large'],
       nested: { image: '/upload/category/fruit.png' },
     };
-    const next = { handle: () => of(payload) } as unknown as CallHandler;
+    const next = { handle: () => of(payload) } as unknown as unknown as CallHandler;
 
     const result = await lastValueFrom(interceptor.intercept({} as ExecutionContext, next));
 
@@ -38,7 +38,7 @@ describe('PublicMediaUrlInterceptor', () => {
       customer: '/upload/customer/private.jpg',
       text: 'product image',
     };
-    const next = { handle: () => of(payload) } as CallHandler;
+    const next = { handle: () => of(payload) } as unknown as CallHandler;
 
     const result = await lastValueFrom(interceptor.intercept({} as ExecutionContext, next));
 
@@ -48,7 +48,7 @@ describe('PublicMediaUrlInterceptor', () => {
   it('does not duplicate the origin when a response is serialized more than once', async () => {
     const interceptor = createInterceptor();
     const payload = { imageUrl: baseUrl + '/upload/product/item.jpg' };
-    const next = { handle: () => of(payload) } as CallHandler;
+    const next = { handle: () => of(payload) } as unknown as CallHandler;
 
     const result = await lastValueFrom(interceptor.intercept({} as ExecutionContext, next));
 
