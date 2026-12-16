@@ -17,8 +17,9 @@ export type StoreCartItem = {
   title: string;
   sku: string;
   productSku: string;
-  qualityCode: '1' | '2' | '3';
+  qualityCode: string;
   qualityLabel: string;
+  qualityOptions: Array<{ code: string; label: string }>;
   imageUrl: string;
   imageAlt: string;
   categoryName: string;
@@ -45,8 +46,9 @@ type CartApiItem = {
   title?: string;
   sku?: string;
   productSku?: string;
-  qualityCode?: '1' | '2' | '3';
+  qualityCode?: string;
   qualityLabel?: string;
+  qualityOptions?: Array<{ code: string; label: string }>;
   imageUrl?: string;
   imageAlt?: string;
   categoryName?: string;
@@ -69,10 +71,10 @@ type StoreCartContextValue = StoreCartState & {
   authenticated: boolean;
   syncError: string;
   count: number;
-  addItem: (product: CatalogProduct, unitCode?: string, quantity?: number, qualityCode?: '1' | '2' | '3') => void;
+  addItem: (product: CatalogProduct, unitCode?: string, quantity?: number, qualityCode?: string) => void;
   setQuantity: (itemId: string, quantity: number) => void;
   setUnit: (itemId: string, unitCode: string) => void;
-  setQuality: (itemId: string, qualityCode: '1' | '2' | '3') => void;
+  setQuality: (itemId: string, qualityCode: string) => void;
   removeItem: (itemId: string) => void;
   clearCart: () => void;
   setDeliveryMethod: (method: CartDeliveryMethod) => void;
@@ -83,7 +85,16 @@ type StoreCartContextValue = StoreCartState & {
 };
 
 const STORAGE_KEY = 'dehaat.store-cart.v1';
-const qualityLabels: Record<'1' | '2' | '3', string> = { '1':'عالی', '2':'متوسط', '3':'معمولی' };
+const unclassifiedQuality = { code: '0', label: 'طبقه‌بندی‌نشده' };
+function productQualityOptions(product: CatalogProduct) {
+  const category = typeof product.categoryId === 'object' ? product.categoryId : null;
+  const root = Number(category?.level) === 1
+    ? category
+    : category?.parentId && typeof category.parentId === 'object' ? category.parentId : null;
+  return (root?.qualityLevels || []).filter(option => option.isActive !== false)
+    .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
+    .map(option => ({ code: String(option.code).toUpperCase(), label: option.label }));
+}
 const initialState: StoreCartState = {
   guestCartId: '',
   items: [],
@@ -107,14 +118,17 @@ function normalizeState(value: unknown): StoreCartState {
       typeof item.name === 'string' && typeof item.unitCode === 'string' &&
       Number.isInteger(item.quantity) && item.quantity > 0);
   }).map(item => {
-    const qualityCode: '1' | '2' | '3' = item.qualityCode === '2' ? '2' : item.qualityCode === '3' ? '3' : '1';
+    const qualityOptions = Array.isArray(item.qualityOptions) ? item.qualityOptions : [];
+    const selectedQuality = qualityOptions.find(option => option.code === item.qualityCode) || qualityOptions[0];
+    const qualityCode = selectedQuality?.code || unclassifiedQuality.code;
     const productSku = item.productSku || item.sku || '';
     return {
       ...item,
       id: item.productId + '::' + item.unitCode + '::' + qualityCode,
       productSku,
       qualityCode,
-      qualityLabel: item.qualityLabel || qualityLabels[qualityCode],
+      qualityLabel: selectedQuality?.label || item.qualityLabel || unclassifiedQuality.label,
+      qualityOptions,
       sku: productSku + qualityCode,
       quantity: Math.min(9999, item.quantity),
       unitOptions: Array.isArray(item.unitOptions) && item.unitOptions.length
@@ -153,7 +167,9 @@ function toApiPayload(cart: StoreCartState) {
 
 function fromApiCart(value: CartApiResponse): StoreCartState {
   const items = Array.isArray(value.items) ? value.items.map(item => {
-    const qualityCode: '1' | '2' | '3' = item.qualityCode === '2' ? '2' : item.qualityCode === '3' ? '3' : '1';
+    const qualityOptions = Array.isArray(item.qualityOptions) ? item.qualityOptions : [];
+    const selectedQuality = qualityOptions.find(option => option.code === item.qualityCode) || qualityOptions[0];
+    const qualityCode = selectedQuality?.code || unclassifiedQuality.code;
     const productSku = item.productSku || item.sku || '';
     return {
     id: item.id || item.productId + '::' + item.unitCode + '::' + qualityCode,
@@ -164,7 +180,8 @@ function fromApiCart(value: CartApiResponse): StoreCartState {
     sku: item.sku || productSku + qualityCode,
     productSku,
     qualityCode,
-    qualityLabel: item.qualityLabel || qualityLabels[qualityCode],
+    qualityLabel: selectedQuality?.label || item.qualityLabel || unclassifiedQuality.label,
+    qualityOptions,
     imageUrl: catalogMediaUrl(item.imageUrl) || '',
     imageAlt: item.imageAlt || item.name || 'تصویر محصول',
     categoryName: item.categoryName || '',
@@ -297,11 +314,13 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('storage', syncOtherTab);
   }, []);
 
-  const addItem = useCallback((product: CatalogProduct, requestedUnitCode?: string, requestedQuantity = 1, requestedQualityCode: '1' | '2' | '3' = '1') => {
+  const addItem = useCallback((product: CatalogProduct, requestedUnitCode?: string, requestedQuantity = 1, requestedQualityCode?: string) => {
     const unitCodes = [...new Set([product.baseUnitCode, ...(product.alternativeUnitCodes || [])].filter(Boolean))];
     const unitOptions = unitCodes.map(code => ({ code, name: catalogUnitName(code) }));
     const unitCode = unitCodes.includes(requestedUnitCode || '') ? requestedUnitCode as string : product.baseUnitCode;
-    const qualityCode = requestedQualityCode;
+    const qualityOptions = productQualityOptions(product);
+    const selectedQuality = qualityOptions.find(option => option.code === requestedQualityCode) || qualityOptions[0] || unclassifiedQuality;
+    const qualityCode = selectedQuality.code;
     const id = product._id + '::' + unitCode + '::' + qualityCode;
     const quantityToAdd = Math.max(1, Math.min(9999, Math.floor(Number.isFinite(requestedQuantity) ? requestedQuantity : 1)));
     const categoryName = typeof product.categoryId === 'object' ? product.categoryId.name : '';
@@ -314,7 +333,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
           items: [...current.items, {
             id, productId: product._id, slug: product.slug || product.sku,
             name: product.name, title: product.title || product.name, sku: product.sku + qualityCode,
-            productSku: product.sku, qualityCode, qualityLabel: qualityLabels[qualityCode],
+            productSku: product.sku, qualityCode, qualityLabel: selectedQuality.label, qualityOptions,
             imageUrl: catalogProductImage(product), imageAlt: product.imageAlt || product.name,
             categoryName, unitCode, unitName: catalogUnitName(unitCode), unitOptions, quantity: quantityToAdd,
           }],
@@ -348,10 +367,12 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     commit({ ...current, items: nextItems });
   }, [commit]);
 
-  const setQuality = useCallback((itemId: string, qualityCode: '1' | '2' | '3') => {
+  const setQuality = useCallback((itemId: string, qualityCode: string) => {
     const current = cartRef.current;
     const item = current.items.find(line => line.id === itemId);
     if (!item) return;
+    const selectedQuality = item.qualityOptions.find(option => option.code === qualityCode);
+    if (!selectedQuality) return;
     const nextId = item.productId + '::' + item.unitCode + '::' + qualityCode;
     const duplicate = current.items.find(line => line.id === nextId && line.id !== itemId);
     const nextItems = duplicate
@@ -359,7 +380,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
           ? { ...line, quantity: Math.min(9999, line.quantity + item.quantity) }
           : line)
       : current.items.map(line => line.id === itemId
-          ? { ...line, id: nextId, qualityCode, qualityLabel: qualityLabels[qualityCode], sku: line.productSku + qualityCode }
+          ? { ...line, id: nextId, qualityCode, qualityLabel: selectedQuality.label, sku: line.productSku + qualityCode }
           : line);
     commit({ ...current, items: nextItems });
   }, [commit]);
