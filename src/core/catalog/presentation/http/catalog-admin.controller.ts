@@ -173,17 +173,67 @@ export class CatalogAdminController implements OnModuleInit {
 
   @Patch('categories/:id')
   @RequireAccess('catalog.category.update')
-  @ApiOperation({ summary: 'Update category metadata. Parent changes are deliberately separate to preserve tree integrity.' })
+  @ApiOperation({ summary: 'Update category metadata and safely move categories within the two-level hierarchy.' })
   async updateCategory(
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() body: UpdateCategoryDto,
     @Req() request: PanelRequest,
   ) {
     const current = await this.findCategory(id);
-    if (body.qualityLevels !== undefined && Number(current.level) !== 1) {
+    let nextLevel = Number(current.level);
+    const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
+
+    // Parent changes are explicit (parentId may be null) so ordinary edits never
+    // accidentally alter the hierarchy. Every move recomputes the canonical path.
+    if (Object.prototype.hasOwnProperty.call(body, 'parentId')) {
+      const requestedParentId = body.parentId ? String(body.parentId) : null;
+      if (![1, 2].includes(nextLevel)) {
+        throw new ConflictException('ساختار دسته‌بندی فقط دو سطح را پشتیبانی می‌کند؛ ابتدا ساختار فعلی را اصلاح کنید.');
+      }
+
+      if (requestedParentId) {
+        if (requestedParentId === String(current._id)) {
+          throw new BadRequestException('یک دسته‌بندی نمی‌تواند والد خودش باشد.');
+        }
+        const parent = await this.findCategory(requestedParentId);
+        if (Number(parent.level) !== 1) {
+          throw new BadRequestException('والد دسته‌بندی فقط می‌تواند از دسته‌بندی‌های ریشه انتخاب شود.');
+        }
+
+        const parentChanged = nextLevel !== 2 || String(current.parentId ?? '') !== String(parent._id);
+        if (parentChanged) {
+          const [hasChildren, hasProducts, hasDefinitions] = await Promise.all([
+            this.categories.exists({ parentId: current._id }),
+            this.products.exists({ categoryId: current._id }),
+            this.definitions.exists({ categoryId: current._id }),
+          ]);
+          if (hasChildren || hasProducts || hasDefinitions || (nextLevel === 1 && (current.qualityLevels ?? []).length > 0)) {
+            throw new ConflictException('تغییر والد ممکن نیست؛ این دسته‌بندی دارای محصول، زیر‌دسته، مشخصات یا سطوح کیفیت وابسته است.');
+          }
+        }
+
+        changes.parentId = parent._id;
+        changes.level = 2;
+        changes.ancestorIds = [parent._id];
+        nextLevel = 2;
+      } else if (nextLevel === 2) {
+        const [hasChildren, hasProducts] = await Promise.all([
+          this.categories.exists({ parentId: current._id }),
+          this.products.exists({ categoryId: current._id }),
+        ]);
+        if (hasChildren || hasProducts) {
+          throw new ConflictException('تبدیل به دسته اصلی ممکن نیست؛ ابتدا زیر‌دسته‌ها و محصولات وابسته را منتقل کنید.');
+        }
+        changes.parentId = null;
+        changes.level = 1;
+        changes.ancestorIds = [];
+        nextLevel = 1;
+      }
+    }
+
+    if (body.qualityLevels !== undefined && nextLevel !== 1) {
       throw new BadRequestException('تنظیم کیفیت فقط در دسته‌بندی ریشه امکان‌پذیر است.');
     }
-    const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
     if (body.qualityLevels !== undefined) {
       const nextQualityLevels = this.normalizeQualityLevels(body.qualityLevels);
       const nextCodes = new Set(nextQualityLevels.map(item => item.code));
