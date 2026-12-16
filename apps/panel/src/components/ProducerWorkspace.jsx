@@ -286,7 +286,8 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         const key = String(item.sourceProductId ?? item.productId ?? item.productSku ?? item.lineSku ?? item.productName) + ':' + qualityCode + ':' + currencyCode;
         const group = groups.get(key) ?? {
           productName: item.productName || item.productSku || 'محصول',
-          productSku: item.productSku || item.lineSku || '—',
+          productSku: item.productSku || '—',
+          lineSku: item.lineSku || (item.productSku ? item.productSku + qualityCode : '—'),
           qualityCode,
           qualityLabel,
           currencyCode,
@@ -681,7 +682,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           </div>
           <div className="producer-order-lines">
             {(selectedOrder.items ?? []).map(item => <div key={item._id || item.lineNo}>
-              <div><strong>{item.productName}</strong><small>{item.productSku || item.lineSku || '—'} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>
+              <div><strong>{item.productName}</strong><small>شناسه نهایی: {item.lineSku || ((item.productSku) ? item.productSku + (item.qualityCode || '0') : '—')} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>
               <span>{formatNumber(Number(item.quantityMilli) / 1000)} {item.unitCode}</span>
               <b>{formatMoney(item.lineSellerSubtotalMinor, selectedOrder.order?.currencyCode)}</b>
             </div>)}
@@ -709,7 +710,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <table className="producer-inventory-table">
               <thead><tr><th>محصول</th><th>کیفیت</th><th>مقدار تحویل‌شده</th><th>تعداد سفارش</th><th>فروش فروشنده</th></tr></thead>
               <tbody>{salesByQuality.map(item=><tr key={item.productSku+':'+item.qualityCode}>
-                <td><strong>{item.productName}</strong><small>{item.productSku}</small></td>
+                <td><strong>{item.productName}</strong><small>{item.lineSku || (item.productSku ? item.productSku + item.qualityCode : item.productSku)}</small></td>
                 <td><span className="producer-quality-pill">{item.qualityLabel} · {item.qualityCode}</span></td>
                 <td>{formatNumber(item.quantity)}</td>
                 <td>{formatNumber(item.orderCount)}</td>
@@ -735,7 +736,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <table className="producer-inventory-table">
                 <thead><tr><th>محصول</th><th>کیفیت</th><th>فیزیکی</th><th>رزرو</th><th>آزاد</th><th>عملیات</th></tr></thead>
                 <tbody>{inventoryQualityRows.map(({offer,stock}) => <tr key={offer._id+':'+stock.qualityCode}>
-                  <td><strong>{offer.productName}</strong><small>{offer.productSku} · {offer.categoryName}</small></td>
+                  <td><strong>{offer.productName}</strong><small>{offer.productSku}{stock.qualityCode} · {offer.categoryName}</small></td>
                   <td><span className="producer-quality-pill">{stock.qualityLabel} · {stock.qualityCode}</span></td>
                   <td>{formatNumber(stock.physicalQuantity)} {offer.unitCode}</td>
                   <td>{formatNumber(stock.reservedQuantity)} {offer.unitCode}</td>
