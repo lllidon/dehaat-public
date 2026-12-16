@@ -120,7 +120,6 @@ function CartLine({
   offer?: CartMarketplaceOffer;
   setQuantity: (id: string, quantity: number) => void;
   setUnit: (id: string, unitCode: string, currentFactorToBase?: number, nextFactorToBase?: number) => void;
-  offer?: CartMarketplaceOffer;
   setQuality: (id: string, qualityCode: string) => void;
   removeItem: (id: string) => void;
 }) {
