@@ -73,7 +73,7 @@ export class WalletTopUpService {
   }
 
   getPublicConfig() {
-    const cardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '');
+    const cardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '').replace(/\D/g, '');
     const accountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
@@ -82,7 +82,7 @@ export class WalletTopUpService {
       minimumAmountMinor: Math.max(1000, Number(this.config.get<string>('WALLET_TOPUP_MIN_IRR', '10000')) || 10000),
       maximumAmountMinor: Math.min(2_000_000_000_000, Number(this.config.get<string>('WALLET_TOPUP_MAX_IRR', '5000000000')) || 5000000000),
       cardTransfer: {
-        enabled: /^\\d{16}$/.test(cardNumber) && Boolean(accountHolder),
+        enabled: /^\d{16}$/.test(cardNumber) && Boolean(accountHolder),
         bankName: this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim(),
         cardNumber,
         accountHolder,
@@ -265,6 +265,9 @@ export class WalletTopUpService {
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
     const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
+    if (!callbackUrl || (!sandbox && !callbackUrl.startsWith('https://'))) {
+      throw new ServiceUnavailableException('نشانی بازگشت امن درگاه در تنظیمات تعریف نشده است.');
+    }
     const apiBase = sandbox ? 'https://sandbox.zarinpal.com/pg/v4/payment' : 'https://api.zarinpal.com/pg/v4/payment';
     try {
       const response = await fetch(apiBase + '/request.json', {
