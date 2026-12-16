@@ -162,6 +162,16 @@ function offerUnitRatio(offer: MarketplaceOffer, unitCode: string, productBaseUn
   return selectedUnitToBase / offerUnitToBase;
 }
 
+function sellerProfileHref(offer: MarketplaceOffer): string {
+  const namePart = offer.sellerName.trim().replace(/\s+/g, '-').replace(/[/?#%]/g, '').slice(0, 48) || 'seller';
+  const idPart = String(offer.sellerId || offer.sellerCode || 'demo').replace(/[^a-zA-Z0-9]/g, '').slice(-10) || 'demo';
+  const params = new URLSearchParams();
+  params.set('name', offer.sellerName);
+  params.set('type', offer.sellerType);
+  if (offer.sellerCode) params.set('code', offer.sellerCode);
+  return '/store/' + encodeURIComponent(offer.sellerType + '-' + namePart + '-' + idPart) + '?' + params.toString();
+}
+
 function SellerOffersPanel({
   offers, loading, error, warnings, selectedOfferId, onSelectOffer, qualityCode, qualityLabel, productBaseUnitCode,
 }: {
@@ -251,7 +261,10 @@ function SellerOffersPanel({
                         </span>
                         <div>
                           <small>{isProducer ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده'}</small>
-                          <strong>{offer.sellerName}</strong>
+                          <Link href={sellerProfileHref(offer)} className="store-seller-profile-link" prefetch={false}>
+                            <strong>{offer.sellerName}</strong>
+                            <span>مشاهده صفحه فروشگاه <ArrowLeft size={11}/></span>
+                          </Link>
                           <span>کد فروشنده: <bdi>{offer.sellerCode || '—'}</bdi></span>
                           <span>شناسه کالا: <bdi>{offer.productSku}</bdi></span>
                           {location && <span className="store-seller-table-location"><MapPin size={12}/>{location}</span>}

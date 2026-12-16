@@ -1772,3 +1772,11 @@
   .dehaat-cart-item-image{width:60px;height:60px}
   .dehaat-cart-item-controls{gap:6px}
 }
+
+
+/* Seller identity links open the dedicated, API-free storefront mockup. */
+.store-seller-profile-link{display:grid;justify-items:start;gap:2px;width:max-content;max-width:100%;text-decoration:none}
+.store-seller-profile-link>strong{color:#2f7040;transition:color .18s ease}
+.store-seller-profile-link>span{display:inline-flex;align-items:center;gap:4px;color:#779078;font-size:8px;font-weight:800}
+.store-seller-profile-link:hover>strong,.store-seller-profile-link:hover>span{color:#245c37}
+.store-seller-profile-link:focus-visible{outline:2px solid #78a875;outline-offset:3px;border-radius:4px}
