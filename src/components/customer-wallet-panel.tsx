@@ -195,7 +195,7 @@ export default function CustomerWalletPanel() {
             </div>}
             <div className="customer-wallet-transfer-form">
               <label><span>بانک مبدأ</span><input value={bankName} onChange={e=>setBankName(e.target.value)} placeholder="مثلاً ملت"/></label>
-              <label><span>چهار رقم آخر کارت مبدأ</span><input value={senderCardLast4} onChange={e=>setSenderCardLast4(e.target.value.replace(/\D/g,'').slice(0,4))} inputMode="numeric" maxLength={4} placeholder="۱۲۳۴"/></label>
+              <label><span>چهار رقم آخر کارت مبدأ</span><input value={senderCardLast4} onChange={e=>setSenderCardLast4(e.target.value.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g,'').slice(0,4))} inputMode="numeric" maxLength={4} placeholder="۱۲۳۴"/></label>
               <label><span>شماره پیگیری انتقال</span><input value={referenceNumber} onChange={e=>setReferenceNumber(e.target.value)} placeholder="شماره مرجع بانکی"/></label>
               <label><span>زمان انتقال</span><input type="datetime-local" value={transferredAt} onChange={e=>setTransferredAt(e.target.value)}/></label>
               <label className="wide"><span>شناسه رسید (اختیاری)</span><input value={receiptReference} onChange={e=>setReceiptReference(e.target.value)} placeholder="شماره رسید یا کد پیگیری"/></label>
