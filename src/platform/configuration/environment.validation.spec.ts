@@ -13,7 +13,40 @@ describe('validateEnvironment', () => {
     expect(validateEnvironment(validEnvironment)).toMatchObject({
       MONGODB_DATABASE: 'dehaat_core_test',
       PORT: 124,
+      PUBLIC_MEDIA_BASE_URL: 'http://localhost:124',
     });
+  });
+
+  it('normalizes the configured public media origin', () => {
+    expect(validateEnvironment({
+      ...validEnvironment,
+      PUBLIC_MEDIA_BASE_URL: 'https://api.dehaat.example/',
+    })).toMatchObject({ PUBLIC_MEDIA_BASE_URL: 'https://api.dehaat.example' });
+  });
+
+  it('requires an explicit public media origin in production', () => {
+    expect(() => validateEnvironment({ ...validEnvironment, NODE_ENV: 'production' }))
+      .toThrow('PUBLIC_MEDIA_BASE_URL');
+    expect(validateEnvironment({
+      ...validEnvironment,
+      NODE_ENV: 'production',
+      PUBLIC_MEDIA_BASE_URL: 'https://api.dehaat.example',
+    })).toMatchObject({ PUBLIC_MEDIA_BASE_URL: 'https://api.dehaat.example' });
+  });
+
+  it('rejects a loopback media origin in production', () => {
+    expect(() => validateEnvironment({
+      ...validEnvironment,
+      NODE_ENV: 'production',
+      PUBLIC_MEDIA_BASE_URL: 'http://localhost:6030',
+    })).toThrow('externally reachable host');
+  });
+
+  it('rejects a media base URL containing an API path', () => {
+    expect(() => validateEnvironment({
+      ...validEnvironment,
+      PUBLIC_MEDIA_BASE_URL: 'https://api.dehaat.example/api',
+    })).toThrow('HTTP(S) origin');
   });
 
   it('rejects a weak JWT secret', () => {

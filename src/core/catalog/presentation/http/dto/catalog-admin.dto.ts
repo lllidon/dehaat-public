@@ -21,11 +21,20 @@ export class CatalogEntryDto {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
 }
 
+export class CategoryQualityLevelDto {
+  @ApiProperty({ example: '1', description: 'One-character code appended to the base product SKU. Code 0 is reserved.' })
+  @IsString() @Matches(/^[A-Z1-9]$/) code!: string;
+  @ApiProperty({ example: 'عالی' }) @IsString() @MaxLength(40) label!: string;
+  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
+}
 export class CreateCategoryDto extends CatalogEntryDto {
   @ApiProperty({ example: 'VEG' }) @IsString() @Matches(/^[A-Z0-9][A-Z0-9_-]*$/) code!: string;
-  @ApiPropertyOptional({ description: 'Parent category ID; omit for root category.' })
+  @ApiPropertyOptional({ description: 'Parent category ID; only a root category can be selected.' })
   @IsOptional() @IsMongoId() parentId?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isFeatured?: boolean;
+  @ApiPropertyOptional({ type: [CategoryQualityLevelDto], maxItems: 9, description: 'Root-category quality options inherited by all child categories.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(9) @ValidateNested({ each: true }) @Type(() => CategoryQualityLevelDto) qualityLevels?: CategoryQualityLevelDto[];
 }
 export class UpdateCategoryDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(160) name?: string;
@@ -38,6 +47,8 @@ export class UpdateCategoryDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isFeatured?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) @Max(10000) sortOrder?: number;
+  @ApiPropertyOptional({ type: [CategoryQualityLevelDto], maxItems: 9, description: 'Only root categories may define quality options.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(9) @ValidateNested({ each: true }) @Type(() => CategoryQualityLevelDto) qualityLevels?: CategoryQualityLevelDto[];
 }
 export class CreateBrandDto extends CatalogEntryDto {
   @ApiProperty({ example: 'LOCAL' }) @IsString() @Matches(/^[A-Z0-9][A-Z0-9_-]*$/) code!: string;

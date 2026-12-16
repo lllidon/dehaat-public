@@ -43,6 +43,33 @@ describe('Core catalog persistence invariants', () => {
     await expect(category.validate()).rejects.toHaveProperty('errors.parentId');
   });
 
+  it('normalizes legacy absolute Core media URLs before persistence', () => {
+    const product = new ProductModel({
+      name: 'Image test',
+      slug: 'image-test',
+      sku: 'SKU-IMAGE-TEST',
+      kind: 'master',
+      masterProductId: null,
+      categoryId: new Types.ObjectId(),
+      baseUnitCode: 'kg',
+      imageUrl: 'http://localhost:6030/upload/product/main.jpg',
+      thumbnailUrl: '/upload/product/thumb.jpg',
+      gallery: [
+        'http://localhost:6030/upload/product/one.jpg',
+        'https://cdn.example.com/images/external.jpg',
+      ],
+      createdBy: actorId,
+      updatedBy: actorId,
+    });
+
+    expect(product.imageUrl).toBe('/upload/product/main.jpg');
+    expect(product.thumbnailUrl).toBe('/upload/product/thumb.jpg');
+    expect(product.gallery).toEqual([
+      '/upload/product/one.jpg',
+      'https://cdn.example.com/images/external.jpg',
+    ]);
+  });
+
   it('requires a master reference for product variants', async () => {
     const product = new ProductModel({
       name: 'Variant',

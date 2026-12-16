@@ -45,12 +45,27 @@ export class BusinessCatalogIntegrationController {
     }
     if (collection === 'products' && categoryId) {
       if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('شناسه دسته‌بندی معتبر نیست.');
-      filter.categoryId = categoryId;
+      const selectedCategory = await this.categories.findOne({ _id: categoryId, isActive: true, archivedAt: null }).lean().exec();
+      if (!selectedCategory) throw new NotFoundException('دسته‌بندی پیدا نشد.');
+      if (Number(selectedCategory.level) === 1) {
+        const children = await this.categories.find({ parentId: selectedCategory._id, isActive: true, archivedAt: null }).select('_id').lean().exec();
+        filter.categoryId = { $in: children.map(child => child._id) };
+      } else {
+        filter.categoryId = selectedCategory._id;
+      }
     }
     if (collection === 'products' && categoryIdsValue?.trim()) {
       const ids = [...new Set(categoryIdsValue.split(',').map((value) => value.trim()).filter(Boolean))];
       if (ids.some((id) => !isObjectIdOrHexString(id))) throw new BadRequestException('شناسه یکی از دسته‌بندی‌ها معتبر نیست.');
-      if (ids.length) filter.categoryId = { $in: ids };
+      if (ids.length) {
+        const selectedCategories = await this.categories.find({ _id: { $in: ids }, isActive: true, archivedAt: null }).select('_id level').lean().exec();
+        const roots = selectedCategories.filter(category => Number(category.level) === 1).map(category => category._id);
+        const children = roots.length
+          ? await this.categories.find({ parentId: { $in: roots }, isActive: true, archivedAt: null }).select('_id').lean().exec()
+          : [];
+        const childIds = selectedCategories.filter(category => Number(category.level) === 2).map(category => category._id);
+        filter.categoryId = { $in: [...childIds, ...children.map(child => child._id)] };
+      }
     }
     if (collection === 'products' && brandId) {
       if (!isObjectIdOrHexString(brandId)) throw new BadRequestException('شناسه برند معتبر نیست.');
@@ -71,7 +86,7 @@ export class BusinessCatalogIntegrationController {
 
     let query = model.find(filter);
     if (collection === 'products') {
-      query = query.populate('categoryId', 'name slug code').populate('brandId', 'name slug code');
+      query = query.populate({ path: 'categoryId', select: 'name slug code parentId level ancestorIds qualityLevels', populate: { path: 'parentId', select: 'qualityLevels' } }).populate('brandId', 'name slug code');
     }
     const sort: Record<string, 1 | -1> = sortValue === 'newest' ? { updatedAt: -1, _id: 1 } : { sortOrder: 1, name: 1, _id: 1 };
     const [items, total] = await Promise.all([
@@ -90,7 +105,7 @@ export class BusinessCatalogIntegrationController {
       isPublished: true,
       kind: ProductKind.MASTER,
       archivedAt: null,
-    }).populate('categoryId', 'name slug code').populate('brandId', 'name slug code').lean().exec();
+    }).populate({ path: 'categoryId', select: 'name slug code parentId level ancestorIds qualityLevels', populate: { path: 'parentId', select: 'qualityLevels' } }).populate('brandId', 'name slug code').lean().exec();
     if (!product) throw new NotFoundException('محصول منتشرشده‌ای با این شناسه پیدا نشد.');
     const variants = await this.products.find({
       masterProductId: product._id,
@@ -108,7 +123,7 @@ export class BusinessCatalogIntegrationController {
     if (collection !== 'brands') filter.archivedAt = null;
     let query = model.findOne(filter);
     if (collection === 'products') {
-      query = query.populate('categoryId', 'name slug code').populate('brandId', 'name slug code');
+      query = query.populate({ path: 'categoryId', select: 'name slug code parentId level ancestorIds qualityLevels', populate: { path: 'parentId', select: 'qualityLevels' } }).populate('brandId', 'name slug code');
     }
     const item = await query.lean().exec();
     if (!item) throw new NotFoundException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');

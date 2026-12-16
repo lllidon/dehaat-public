@@ -1,7 +1,7 @@
 
 import {
   BadRequestException, Body, ConflictException, Controller, Delete, Get,
-  NotFoundException, Param, Patch, Post, Query, Req, UseGuards,
+  NotFoundException, OnModuleInit, Param, Patch, Post, Query, Req, UseGuards,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import {
@@ -34,7 +34,7 @@ type FilterValue = string | number | boolean | string[] | { min?: number; max?: 
 @UseGuards(PanelAccessGuard)
 @RequireRoles(PlatformRole.PLATFORM_ADMIN)
 @Controller('panel/catalog')
-export class CatalogAdminController {
+export class CatalogAdminController implements OnModuleInit {
   constructor(
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
     @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
@@ -42,6 +42,39 @@ export class CatalogAdminController {
     @InjectModel(CategoryAttributeDefinitionRecord.name) private readonly definitions: Model<CategoryAttributeDefinitionRecord>,
     @InjectModel(UnitRecord.name) private readonly units: Model<UnitRecord>,
   ) {}
+
+  async onModuleInit() {
+    await this.migrateLegacyCategoryHierarchy();
+  }
+
+  private async migrateLegacyCategoryHierarchy() {
+    const legacy = await this.categories.find({ level: { $gt: 2 }, archivedAt: null }).lean().exec();
+    for (const item of legacy) {
+      let rootId = item.ancestorIds?.[0];
+      if (!rootId && item.parentId) {
+        const parent = await this.categories.findById(item.parentId).select('parentId').lean().exec();
+        rootId = parent?.parentId;
+      }
+      if (!rootId) continue;
+      const duplicate = await this.categories.exists({ _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null });
+      const slug = duplicate ? String(item.slug) + '-' + String(item._id).slice(-4) : item.slug;
+      await this.categories.updateOne({ _id: item._id }, {
+        $set: { parentId: rootId, level: 2, ancestorIds: [rootId], qualityLevels: [], slug },
+      }).exec();
+    }
+
+    const children = await this.categories.find({ level: 2, archivedAt: null }).select('_id ancestorIds').lean().exec();
+    for (const child of children) {
+      const rootId = child.ancestorIds?.[0];
+      if (!rootId) continue;
+      const definitions = await this.definitions.find({ categoryId: child._id }).lean().exec();
+      for (const definition of definitions) {
+        const duplicate = await this.definitions.exists({ categoryId: rootId, key: definition.key });
+        if (duplicate) await this.definitions.updateOne({ _id: definition._id }, { $set: { isActive: false } }).exec();
+        else await this.definitions.updateOne({ _id: definition._id }, { $set: { categoryId: rootId } }).exec();
+      }
+    }
+  }
 
   @Get('categories')
   @RequireAccess('catalog.category.read')
@@ -62,15 +95,18 @@ export class CatalogAdminController {
     let ancestorIds: Types.ObjectId[] = [];
     if (body.parentId) {
       parent = await this.categories.findOne({ _id: body.parentId, archivedAt: null, isActive: true }).exec();
-      if (!parent || parent.level >= 3) {
-        throw new BadRequestException('Parent category not found, inactive, or maximum depth reached.');
+      if (!parent || Number(parent.level) !== 1) {
+        throw new BadRequestException('والد دسته‌بندی فقط می‌تواند از دسته‌بندی‌های ریشه انتخاب شود.');
       }
-      level = parent.level + 1;
+      level = 2;
       ancestorIds = [...parent.ancestorIds, parent._id];
     }
+    const qualityLevels = this.normalizeQualityLevels(body.qualityLevels ?? []);
+    if (parent && qualityLevels.length) throw new BadRequestException('کیفیت فقط در دسته‌بندی ریشه تعریف می‌شود.');
     const actorId = new Types.ObjectId(request.user.userId);
     return this.categories.create({
       ...body,
+      qualityLevels: parent ? [] : qualityLevels,
       code: body.code.toUpperCase(),
       slug: body.slug.toLowerCase(),
       parentId: parent?._id ?? null,
@@ -89,7 +125,18 @@ export class CatalogAdminController {
     @Body() body: UpdateCategoryDto,
     @Req() request: PanelRequest,
   ) {
+    const current = await this.findCategory(id);
+    if (body.qualityLevels !== undefined && Number(current.level) !== 1) {
+      throw new BadRequestException('تنظیم کیفیت فقط در دسته‌بندی ریشه امکان‌پذیر است.');
+    }
     const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
+    if (body.qualityLevels !== undefined) {
+      const nextQualityLevels = this.normalizeQualityLevels(body.qualityLevels);
+      const nextCodes = new Set(nextQualityLevels.map(item => item.code));
+      const removedCodes = (current.qualityLevels ?? []).map(item => item.code).filter(code => !nextCodes.has(code));
+      if (removedCodes.length) throw new BadRequestException('کدهای کیفیت ثبت‌شده قابل حذف نیستند؛ برای توقف استفاده، آن‌ها را غیرفعال کنید.');
+      changes.qualityLevels = nextQualityLevels;
+    }
     if (body.slug) changes.slug = body.slug.toLowerCase();
     const document = await this.categories.findOneAndUpdate(
       { _id: id, archivedAt: null },
@@ -174,7 +221,13 @@ export class CatalogAdminController {
 
     if (categoryId) {
       if (!Types.ObjectId.isValid(categoryId)) throw new BadRequestException('Invalid categoryId.');
-      query.categoryId = new Types.ObjectId(categoryId);
+      const selectedCategory = await this.findCategory(categoryId);
+      if (Number(selectedCategory.level) === 1) {
+        const children = await this.categories.find({ parentId: selectedCategory._id, isActive: true, archivedAt: null }).select('_id').lean().exec();
+        query.categoryId = { $in: children.map(child => child._id) };
+      } else {
+        query.categoryId = selectedCategory._id;
+      }
     }
     if (brandId) {
       if (!Types.ObjectId.isValid(brandId)) throw new BadRequestException('Invalid brandId.');
@@ -203,7 +256,10 @@ export class CatalogAdminController {
       let filters: Record<string, FilterValue>;
       try { filters = JSON.parse(filtersJson); } catch { throw new BadRequestException('Filters must be valid JSON.'); }
       if (!filters || typeof filters !== 'object' || Array.isArray(filters)) throw new BadRequestException('Filters must be a JSON object.');
-      const definitions = await this.definitions.find({ categoryId, isActive: true, isFilterable: true }).lean().exec();
+      const selectedCategory = await this.findCategory(categoryId);
+      const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
+      if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای فیلترها مشخص نیست.');
+      const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true, isFilterable: true }).lean().exec();
       const byKey = new Map(definitions.map((definition) => [definition.key, definition]));
       const clauses: Record<string, unknown>[] = [];
       for (const [key, value] of Object.entries(filters)) {
@@ -271,6 +327,7 @@ export class CatalogAdminController {
   @ApiCreatedResponse({ description: 'Created product master.' })
   async createProduct(@Body() body: CreateProductDto, @Req() request: PanelRequest) {
     const category = await this.findCategory(body.categoryId);
+    if (Number(category.level) !== 2) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم متصل شود؛ انتخاب دسته‌بندی ریشه مجاز نیست.');
     if (body.brandId && !await this.brands.exists({ _id: body.brandId, isActive: true })) throw new NotFoundException('Brand not found.');
     const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
     const attributes = await this.validateProductAttributes(body.categoryId, body.attributes ?? [], true, false, true);
@@ -314,7 +371,10 @@ export class CatalogAdminController {
     if (!master) throw new NotFoundException('Active master product not found.');
     const unitCodes = await this.validateUnitSelection(body.baseUnitCode, body.alternativeUnitCodes ?? []);
     const variantAttributes = await this.validateProductAttributes(master.categoryId.toString(), body.attributes ?? [], true, true);
-    const definitions = await this.definitions.find({ categoryId: master.categoryId, isActive: true }).lean().exec();
+    const masterCategory = await this.findCategory(String(master.categoryId));
+    const rootCategoryId = Number(masterCategory.level) === 1 ? masterCategory._id : masterCategory.ancestorIds?.[0];
+    if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات گونه محصول مشخص نیست.');
+    const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
     const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
     const inheritedAttributes = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
     const attributes = [...inheritedAttributes, ...variantAttributes];
@@ -365,7 +425,10 @@ export class CatalogAdminController {
     if (!old) throw new NotFoundException('Product not found.');
     if (old.kind === ProductKind.VARIANT && body.categoryId && body.categoryId !== old.categoryId.toString()) throw new BadRequestException('A variant must remain in its master product category.');
     const categoryId = body.categoryId ?? old.categoryId.toString();
-    if (body.categoryId) await this.findCategory(body.categoryId);
+    const selectedCategory = await this.findCategory(categoryId);
+    if (old.kind === ProductKind.MASTER && Number(selectedCategory.level) !== 2) {
+      throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم متصل باشد.');
+    }
     if (body.brandId && !await this.brands.exists({ _id: body.brandId, isActive: true })) throw new NotFoundException('Brand not found.');
     const unitCodes = body.baseUnitCode || body.alternativeUnitCodes
       ? await this.validateUnitSelection(body.baseUnitCode ?? old.baseUnitCode, body.alternativeUnitCodes ?? old.alternativeUnitCodes)
@@ -376,7 +439,10 @@ export class CatalogAdminController {
         const master = old.masterProductId ? await this.products.findById(old.masterProductId).lean().exec() : null;
         if (!master) throw new NotFoundException('Master product not found for variant.');
         const variantAttributes = await this.validateProductAttributes(categoryId, body.attributes, true, true);
-        const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+        const selectedCategory = await this.findCategory(categoryId);
+        const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
+        if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات گونه محصول مشخص نیست.');
+        const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
         const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
         const inherited = (master.attributes ?? []).filter((attribute) => !variantKeys.has(attribute.key));
         attributes = [...inherited, ...variantAttributes] as unknown as ProductAttributeInput[];
@@ -399,7 +465,10 @@ export class CatalogAdminController {
     if (body.slug) changes.slug = body.slug.toLowerCase();
     const document = await this.products.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
     if (old.kind === ProductKind.MASTER && body.attributes) {
-      const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+      const selectedCategory = await this.findCategory(categoryId);
+      const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
+      if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات گونه محصول مشخص نیست.');
+      const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
       const variantKeys = new Set(definitions.filter((definition) => definition.isVariantAxis).map((definition) => definition.key));
       const childVariants = await this.products.find({ masterProductId: old._id, kind: ProductKind.VARIANT, archivedAt: null }).exec();
       for (const variant of childVariants) {
@@ -455,16 +524,20 @@ export class CatalogAdminController {
   @RequireAccess('catalog.attribute.read')
   @ApiOperation({ summary: 'List all category-specific attribute definitions.' })
   async attributes(@Param('categoryId', ParseObjectIdPipe) id: string) {
-    await this.findCategory(id);
-    return this.definitions.find({ categoryId: id, isActive: true }).sort({ sortOrder: 1, label: 1 }).lean().exec();
+    const category = await this.findCategory(id);
+    const rootCategoryId = Number(category.level) === 1 ? category._id : category.ancestorIds?.[0];
+    if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه مشخص نیست.');
+    return this.definitions.find({ categoryId: rootCategoryId, isActive: true }).sort({ sortOrder: 1, label: 1 }).lean().exec();
   }
 
   @Get('categories/:categoryId/filters')
   @RequireAccess('catalog.attribute.read')
   @ApiOperation({ summary: 'List active, filterable attributes for a category storefront filter panel.' })
   async filters(@Param('categoryId', ParseObjectIdPipe) id: string) {
-    await this.findCategory(id);
-    return this.definitions.find({ categoryId: id, isActive: true, isFilterable: true })
+    const category = await this.findCategory(id);
+    const rootCategoryId = Number(category.level) === 1 ? category._id : category.ancestorIds?.[0];
+    if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه مشخص نیست.');
+    return this.definitions.find({ categoryId: rootCategoryId, isActive: true, isFilterable: true })
       .sort({ sortOrder: 1, label: 1 }).lean().exec();
   }
 
@@ -475,10 +548,11 @@ export class CatalogAdminController {
     @Param('categoryId', ParseObjectIdPipe) id: string,
     @Body() body: CreateAttributeDefinitionDto,
   ) {
-    await this.findCategory(id);
+    const category = await this.findCategory(id);
+    if (Number(category.level) !== 1) throw new BadRequestException('مشخصات و فیلترها فقط در دسته‌بندی ریشه تعریف می‌شوند.');
     this.validateAttributeDefinition(body);
     if (body.unitCode && !await this.units.exists({ code: body.unitCode, isActive: true })) throw new BadRequestException('Attribute unit not found.');
-    return this.definitions.create({ ...body, categoryId: new Types.ObjectId(id) });
+    return this.definitions.create({ ...body, categoryId: category._id });
   }
 
   @Patch('category-attributes/:id')
@@ -488,6 +562,10 @@ export class CatalogAdminController {
     @Param('id', ParseObjectIdPipe) id: string,
     @Body() body: UpdateAttributeDefinitionDto,
   ) {
+    const existingDefinition = await this.definitions.findById(id).lean().exec();
+    if (!existingDefinition) throw new NotFoundException('Attribute definition not found.');
+    const ownerCategory = await this.findCategory(String(existingDefinition.categoryId));
+    if (Number(ownerCategory.level) !== 1) throw new ConflictException('مشخصات دسته‌بندی باید به دسته‌بندی ریشه منتقل شوند.');
     this.validateAttributeDefinition(body);
     if (body.unitCode && !await this.units.exists({ code: body.unitCode, isActive: true })) throw new BadRequestException('Attribute unit not found.');
     const document = await this.definitions.findByIdAndUpdate(id, { $set: body }, { new: true, runValidators: true }).exec();
@@ -499,6 +577,10 @@ export class CatalogAdminController {
   @RequireAccess('catalog.attribute.update')
   @ApiOperation({ summary: 'Deactivate an attribute definition without deleting historical product data.' })
   async archiveAttribute(@Param('id', ParseObjectIdPipe) id: string) {
+    const existingDefinition = await this.definitions.findById(id).lean().exec();
+    if (!existingDefinition) throw new NotFoundException('Attribute definition not found.');
+    const ownerCategory = await this.findCategory(String(existingDefinition.categoryId));
+    if (Number(ownerCategory.level) !== 1) throw new ConflictException('مشخصات دسته‌بندی باید به دسته‌بندی ریشه منتقل شوند.');
     const document = await this.definitions.findByIdAndUpdate(id, { $set: { isActive: false } }, { new: true }).exec();
     if (!document) throw new NotFoundException('Attribute definition not found.');
     return document;
@@ -622,6 +704,20 @@ export class CatalogAdminController {
     throw new ConflictException('تولید شناسه یکتای محصول ناموفق بود؛ دوباره تلاش کنید.');
   }
 
+  private normalizeQualityLevels(values: any[]) {
+    if (!Array.isArray(values) || values.length > 9) throw new BadRequestException('حداکثر ۹ سطح کیفیت برای هر دسته‌بندی ریشه مجاز است.');
+    const seen = new Set<string>();
+    return values.map((value, index) => {
+      const code = String(value?.code ?? '').trim().toUpperCase();
+      const label = String(value?.label ?? '').trim();
+      if (!/^[A-Z1-9]$/.test(code) || !label || label.length > 40 || seen.has(code)) {
+        throw new BadRequestException('کد کیفیت باید یک کاراکتر یکتا از A-Z یا 1-9 و عنوان آن حداکثر ۴۰ کاراکتر باشد؛ کد صفر رزرو شده است.');
+      }
+      seen.add(code);
+      return { code, label, sortOrder: Number.isInteger(Number(value.sortOrder)) ? Number(value.sortOrder) : index, isActive: value.isActive !== false };
+    }).sort((left, right) => left.sortOrder - right.sortOrder || left.code.localeCompare(right.code));
+  }
+
   private async findCategory(id: string) {
     if (!Types.ObjectId.isValid(id)) throw new BadRequestException('A valid categoryId is required.');
     const category = await this.categories.findOne({ _id: id, archivedAt: null, isActive: true }).exec();
@@ -663,7 +759,10 @@ export class CatalogAdminController {
     masterOnly = false,
   ) {
     if (!Types.ObjectId.isValid(categoryId)) throw new BadRequestException('A valid categoryId is required.');
-    const definitions = await this.definitions.find({ categoryId, isActive: true }).lean().exec();
+    const selectedCategory = await this.findCategory(categoryId);
+    const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
+    if (!rootCategoryId) throw new BadRequestException('دسته‌بندی ریشه برای مشخصات محصول مشخص نیست.');
+    const definitions = await this.definitions.find({ categoryId: rootCategoryId, isActive: true }).lean().exec();
     const byKey = new Map(definitions.map((definition) => [definition.key, definition]));
     const seen = new Set<string>();
     const normalized: ProductAttributeInput[] = [];

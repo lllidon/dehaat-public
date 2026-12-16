@@ -6,6 +6,10 @@ import {
   TagScope,
   UnitDimension,
 } from '../../domain/catalog.enums';
+import {
+  normalizeStoredMediaReference,
+  normalizeStoredMediaReferences,
+} from '../../../../platform/media/media-reference';
 
 const safeSlug = /^[\p{L}\p{M}\p{N}]+(?:-[\p{L}\p{M}\p{N}]+)*$/u;
 const imageReference = {
@@ -22,8 +26,8 @@ abstract class CatalogEntryBase {
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 180, match: safeSlug }) slug!: string;
   @Prop({ trim: true, maxlength: 500 }) shortDescription?: string;
   @Prop({ trim: true, maxlength: 20000 }) description?: string;
-  @Prop({ trim: true, maxlength: 2048, validate: imageReference }) imageUrl?: string;
-  @Prop({ trim: true, maxlength: 2048, validate: imageReference }) thumbnailUrl?: string;
+  @Prop({ trim: true, maxlength: 2048, set: normalizeStoredMediaReference, validate: imageReference }) imageUrl?: string;
+  @Prop({ trim: true, maxlength: 2048, set: normalizeStoredMediaReference, validate: imageReference }) thumbnailUrl?: string;
   @Prop({ type: [MongoSchema.Types.ObjectId], default: [] }) tagIds!: Types.ObjectId[];
   @Prop({ type: Boolean, default: true }) isActive!: boolean;
   @Prop({ type: Number, min: 0, max: 10000, default: 0 }) sortOrder!: number;
@@ -33,13 +37,27 @@ abstract class CatalogEntryBase {
   updatedAt: Date;
 }
 
+@Schema({ _id: false, strict: 'throw' })
+export class CategoryQualityLevelRecord {
+  @Prop({ required: true, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z1-9]$/ })
+  code!: string;
+  @Prop({ required: true, trim: true, maxlength: 40 })
+  label!: string;
+  @Prop({ type: Number, min: 0, max: 10000, default: 0 })
+  sortOrder!: number;
+  @Prop({ type: Boolean, default: true })
+  isActive!: boolean;
+}
+const categoryQualityLevelSchema = SchemaFactory.createForClass(CategoryQualityLevelRecord);
+
 @Schema({ collection: 'categories', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class CategoryRecord extends CatalogEntryBase {
   @Prop({ required: true, trim: true, uppercase: true, maxlength: 40, match: /^[A-Z0-9][A-Z0-9_-]*$/ })
   code!: string;
   @Prop({ type: MongoSchema.Types.ObjectId, ref: CategoryRecord.name, default: null })
   parentId!: Types.ObjectId | null;
-  @Prop({ required: true, type: Number, enum: [1, 2, 3] }) level!: number;
+  @Prop({ required: true, type: Number, enum: [1, 2] }) level!: number;
+  @Prop({ type: [categoryQualityLevelSchema], default: [] }) qualityLevels!: CategoryQualityLevelRecord[];
   @Prop({ type: [MongoSchema.Types.ObjectId], default: [] }) ancestorIds!: Types.ObjectId[];
   @Prop({ default: false }) isFeatured!: boolean;
   @Prop({ type: Date, default: null }) archivedAt?: Date | null;
@@ -58,6 +76,13 @@ CategorySchema.pre('validate', function () {
   }
   if (this.level > 1 && this.ancestorIds.length !== this.level - 1) {
     this.invalidate('ancestorIds', 'Ancestor count must match category depth.');
+  }
+  if (this.level === 2 && this.qualityLevels?.length) {
+    this.invalidate('qualityLevels', 'Quality levels are defined only on root categories and inherited by children.');
+  }
+  const qualityCodes = (this.qualityLevels ?? []).map(item => String(item.code).toUpperCase());
+  if (new Set(qualityCodes).size !== qualityCodes.length || qualityCodes.includes('0')) {
+    this.invalidate('qualityLevels', 'Quality codes must be unique; code 0 is reserved for unclassified stock.');
   }
 });
 
@@ -119,7 +144,7 @@ export class ProductRecord extends CatalogEntryBase {
   masterProductId!: Types.ObjectId | null;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) categoryId!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, default: null, index: true }) brandId?: Types.ObjectId | null;
-  @Prop({ type: [String], default: [] }) gallery!: string[];
+  @Prop({ type: [String], default: [], set: normalizeStoredMediaReferences }) gallery!: string[];
   @Prop({ type: [productAttributeSchema], default: [] }) attributes!: ProductAttributeRecord[];
   @Prop({ required: true, trim: true, lowercase: true, maxlength: 30, match: /^[a-z0-9][a-z0-9-]{0,29}$/ })
   baseUnitCode!: string;

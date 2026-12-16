@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongoSchema, Types } from 'mongoose';
+import { normalizeStoredMediaReference } from '../../../../platform/media/media-reference';
 
 export const MEDIA_CATEGORIES = ['product', 'customer', 'business', 'category', 'brand', 'homepage'] as const;
 export type MediaCategory = typeof MEDIA_CATEGORIES[number];
@@ -18,7 +19,7 @@ export class MediaFileRecord {
   @Prop({ required: true, trim: true, maxlength: 500 })
   relativePath!: string;
 
-  @Prop({ type: String, default: null, maxlength: 2048 })
+  @Prop({ type: String, default: null, maxlength: 2048, set: normalizeStoredMediaReference })
   publicUrl!: string | null;
 
   @Prop({ required: true, trim: true, maxlength: 80 })

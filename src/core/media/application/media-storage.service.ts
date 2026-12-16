@@ -5,6 +5,7 @@ import { Model, Types } from 'mongoose';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, unlink, writeFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
+import { normalizeStoredMediaReference } from '../../../platform/media/media-reference';
 import { BrandRecord, CategoryRecord, ProductRecord } from '../../catalog/infrastructure/persistence/catalog.schema';
 import { MediaFileRecord, MEDIA_CATEGORIES, MediaCategory } from '../infrastructure/persistence/media-file.schema';
 
@@ -79,8 +80,7 @@ export class MediaStorageService implements OnModuleInit {
     const safeOriginalName = String(file.originalname || 'image')
       .normalize('NFKC').replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(-180) || 'image';
     const isPublic = category !== 'customer';
-    const mediaBase = this.config.get<string>('PUBLIC_MEDIA_BASE_URL', '').replace(/\/+$/, '');
-    const publicUrl = isPublic ? mediaBase + '/upload/' + category + '/' + fileName : null;
+    const publicUrl = isPublic ? '/upload/' + relativePath : null;
 
     await mkdir(resolve(this.root, category), { recursive: true });
     await writeFile(storedPath, file.buffer, { flag: 'wx' });
@@ -114,12 +114,20 @@ export class MediaStorageService implements OnModuleInit {
   async delete(id: string) {
     const file = await this.media.findById(id).exec();
     if (!file) throw new NotFoundException('فایل موردنظر پیدا نشد.');
-    if (file.publicUrl) {
-      const url = file.publicUrl;
+    if (file.isPublic || file.publicUrl) {
+      const normalizedUrl = typeof file.publicUrl === 'string'
+        ? normalizeStoredMediaReference(file.publicUrl) as string
+        : null;
+      const candidates = Array.from(new Set([
+        file.publicUrl,
+        normalizedUrl,
+        '/upload/' + String(file.relativePath).replace(/^\/+/, ''),
+      ].filter((value): value is string => typeof value === 'string' && value.length > 0)));
+      const reference = { $in: candidates };
       const [product, category, brand] = await Promise.all([
-        this.products.exists({ $or: [{ imageUrl: url }, { thumbnailUrl: url }, { gallery: url }] }),
-        this.categories.exists({ $or: [{ imageUrl: url }, { thumbnailUrl: url }] }),
-        this.brands.exists({ $or: [{ imageUrl: url }, { thumbnailUrl: url }] }),
+        this.products.exists({ $or: [{ imageUrl: reference }, { thumbnailUrl: reference }, { gallery: reference }] }),
+        this.categories.exists({ $or: [{ imageUrl: reference }, { thumbnailUrl: reference }] }),
+        this.brands.exists({ $or: [{ imageUrl: reference }, { thumbnailUrl: reference }] }),
       ]);
       if (product || category || brand) {
         throw new ConflictException('این تصویر در کاتالوگ استفاده شده است؛ ابتدا تصویر جایگزین را ثبت کنید.');
