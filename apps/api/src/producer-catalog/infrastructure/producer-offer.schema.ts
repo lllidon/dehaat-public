@@ -61,6 +61,8 @@ export class ProducerProductOfferRecord {
   @Prop({ type: [ProducerOrderReservationSchema], default: [] }) reservations!: ProducerOrderReservation[];
   @Prop({ type: [ProducerStockOperationSchema], default: [] }) stockOperations!: ProducerStockOperation[];
   @Prop({ type: Boolean, default: true, index: true }) isActive!: boolean;
+  // Mongoose versionKey configured above; optional for legacy records created before optimistic concurrency.
+  revision?: number;
   createdAt: Date;
   updatedAt: Date;
 }
