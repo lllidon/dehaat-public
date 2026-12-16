@@ -58,7 +58,7 @@ export class CustomerCartService {
     for (const item of items) {
       if (!Types.ObjectId.isValid(item.productId)) throw new BadRequestException('شناسه یکی از محصولات معتبر نیست.');
       if (!/^[a-z0-9][a-z0-9-]{0,29}$/.test(item.unitCode)) throw new BadRequestException('واحد یکی از محصولات معتبر نیست.');
-      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 9999) throw new BadRequestException('تعداد هر کالا باید بین ۱ تا ۹۹۹۹ باشد.');
+      if (!Number.isFinite(item.quantity) || item.quantity < 0.001 || item.quantity > 9999 || Math.abs(item.quantity * 1000 - Math.round(item.quantity * 1000)) > 0.000001) throw new BadRequestException('تعداد هر کالا باید بین ۰٫۰۰۱ تا ۹۹۹۹ و حداکثر با سه رقم اعشار باشد.');
       if (item.qualityCode !== undefined && !/^[A-Z0-9]$/i.test(item.qualityCode)) throw new BadRequestException('کد کیفیت یکی از محصولات معتبر نیست.');
       const hasSellerReference = Boolean(item.sellerType || item.sellerId || item.offerId);
       if (hasSellerReference && (
@@ -104,7 +104,7 @@ export class CustomerCartService {
       combined.set(key, {
         productId: new Types.ObjectId(item.productId),
         unitCode: item.unitCode,
-        quantity: Math.min(9999, (previous?.quantity ?? 0) + item.quantity),
+        quantity: Math.min(9999, Math.round(((previous?.quantity ?? 0) + item.quantity) * 1000) / 1000),
         qualityCode,
         ...(sellerType ? { sellerType } : {}),
         ...(sellerId ? { sellerId } : {}),
@@ -221,7 +221,7 @@ export class CustomerCartService {
         const previous = merged.get(key);
         merged.set(key, {
           productId: line.productId, unitCode: line.unitCode,
-          quantity: Math.min(9999, (previous?.quantity ?? 0) + line.quantity), qualityCode,
+          quantity: Math.min(9999, Math.round(((previous?.quantity ?? 0) + line.quantity) * 1000) / 1000), qualityCode,
           ...(sellerType ? { sellerType } : {}),
           ...(sellerId ? { sellerId } : {}),
           ...(offerId ? { offerId } : {}),
