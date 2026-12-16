@@ -47,6 +47,8 @@ type MarketplaceOffer = {
   };
 };
 
+type OfferResponse = { items?: MarketplaceOffer[]; total?: number; warnings?: string[] };
+
 function apiBase(value: string | undefined, fallback: string) {
   const raw = (value || fallback).trim();
   if (!raw) return '';
