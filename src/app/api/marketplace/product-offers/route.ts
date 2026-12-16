@@ -4,6 +4,7 @@ export const dynamic = 'force-dynamic';
 
 type MarketplaceOffer = {
   id: string;
+  offerId: string;
   sellerType: 'producer' | 'business';
   sellerId: string;
   sellerName: string;
@@ -17,6 +18,14 @@ type MarketplaceOffer = {
   physicalQuantity: number;
   reservedQuantity: number;
   availableQuantity: number;
+  qualityStocks?: Array<{
+    qualityCode: string;
+    qualityLabel: string;
+    physicalQuantity: number;
+    reservedQuantity: number;
+    availableQuantity: number;
+  }>;
+  availableByQuality?: Record<string, number>;
   location?: {
     warehouseName?: string;
     address?: string;
