@@ -730,7 +730,7 @@ export class ProducerOfferService {
         categoryCode: { $in: categoryCodes },
         isActive: true,
       }).sort({ productName: 1 }).lean().exec();
-      const changes = offers.flatMap(offer => {
+      const changes: Array<Record<string, unknown>> = offers.flatMap<Record<string, unknown>>(offer => {
         const qualityStocks = this.normalizeQualityStocks(offer);
         const qualityPrices = qualityStocks
           .filter(stock => Number.isSafeInteger(Number(stock.priceAmount)) && Number(stock.priceAmount) > 0)
