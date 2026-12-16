@@ -112,8 +112,6 @@ export class WalletTopUpService {
     if (input.amountMinor < limits.minimumAmountMinor || input.amountMinor > limits.maximumAmountMinor) {
       throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
     }
-    const pendingCount = await this.cardRequests.countDocuments({ walletId: new Types.ObjectId(walletId), status: WalletDepositRequestStatus.PENDING }).exec();
-    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست شارژ در انتظار بررسی برای هر کیف پول مجاز است.');
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
@@ -139,6 +137,8 @@ export class WalletTopUpService {
       if (existing.requestFingerprint !== requestFingerprint) throw new ConflictException('شناسه درخواست قبلاً با اطلاعات متفاوت استفاده شده است.');
       return existing;
     }
+    const pendingCount = await this.cardRequests.countDocuments({ walletId: new Types.ObjectId(walletId), status: WalletDepositRequestStatus.PENDING }).exec();
+    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست شارژ در انتظار بررسی برای هر کیف پول مجاز است.');
     try {
       const created = await this.cardRequests.create({
         ...data,
@@ -265,8 +265,6 @@ export class WalletTopUpService {
     this.positiveAmount(amountMinor);
     const config = this.getPublicConfig();
     if (!config.gateway.enabled) throw new ServiceUnavailableException('درگاه اینترنتی در تنظیمات سامانه فعال نشده است.');
-    const pendingCount = await this.gatewayPayments.countDocuments({ walletId: new Types.ObjectId(walletId), status: { $in: [WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.PENDING] } }).exec();
-    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
     if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
     const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'zarinpal' };
@@ -278,6 +276,8 @@ export class WalletTopUpService {
       if (payment.status === WalletGatewayPaymentStatus.PAID) return { id: String(payment._id), status: payment.status, redirectUrl: null, duplicate: true };
       throw new ConflictException('درخواست درگاه قبلاً ایجاد شده یا در حال بازیابی است. از تاریخچه کیف پول وضعیت را بررسی کنید.');
     }
+    const pendingCount = await this.gatewayPayments.countDocuments({ walletId: new Types.ObjectId(walletId), status: { $in: [WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.PENDING] } }).exec();
+    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
     try {
       payment = await this.gatewayPayments.create({
         ...data, requestKey, requestFingerprint, status: WalletGatewayPaymentStatus.INITIATING,
