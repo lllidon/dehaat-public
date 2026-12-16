@@ -7,7 +7,8 @@ export const BusinessCategorySchema = new Schema({
   slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
   code: { type: String, trim: true, uppercase: true, match: /^[A-Z]\d{2}$/ },
   parentId: { type: Schema.Types.ObjectId, ref: 'BusinessCategory', default: null },
-  level: { type: Number, required: true, min: 1, max: 3 },
+  level: { type: Number, required: true, min: 1, max: 2 },
+  qualityLevels: { type: [{ _id: false, code: { type: String, required: true, uppercase: true, trim: true, maxlength: 1, match: /^[A-Z1-9]$/ }, label: { type: String, required: true, trim: true, maxlength: 40 }, sortOrder: { type: Number, default: 0 }, isActive: { type: Boolean, default: true } }], default: [] },
   imageUrl: { type: String, trim: true, maxlength: 2048 },
   thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
   description: { type: String, trim: true, maxlength: 3000 },
@@ -18,6 +19,15 @@ BusinessCategorySchema.index({ source: 1, slug: 1 }, { unique: true });
 BusinessCategorySchema.index({ coreId: 1 }, { unique: true, sparse: true });
 BusinessCategorySchema.index({ code: 1 }, { unique: true, sparse: true });
 BusinessCategorySchema.index({ parentId: 1, isActive: 1, name: 1 });
+BusinessCategorySchema.pre('validate', function () {
+  if (Number(this.level) === 2 && this.qualityLevels?.length) {
+    this.invalidate('qualityLevels', 'Quality levels are defined only on root categories and inherited by children.');
+  }
+  const codes = (this.qualityLevels ?? []).map((item: any) => String(item.code).toUpperCase());
+  if (new Set(codes).size !== codes.length || codes.includes('0')) {
+    this.invalidate('qualityLevels', 'Quality codes must be unique; code 0 is reserved for unclassified stock.');
+  }
+});
 
 
 export const BusinessProductAttributeSchema = new Schema({
