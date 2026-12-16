@@ -436,9 +436,11 @@ export class ProducerOfferService {
         reservedQuantity: Number(offer.reservedQuantity ?? 0),
         'stockOperations.idempotencyKey': { $ne: input.idempotencyKey },
       };
+      filter.revision = offer.revision === undefined ? { $exists: false } : offer.revision;
       const update: Record<string, any> = {
         $set: { physicalQuantity: afterPhysical, reservedQuantity: afterReserved, qualityStocks },
         $push: { stockOperations: operationSnapshot },
+        $inc: { revision: 1 },
       };
       const arrayFilters: Record<string, any>[] = [];
       if (input.reservation?.kind === 'add') {
