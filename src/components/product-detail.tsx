@@ -16,12 +16,21 @@ import {
 
 const number = new Intl.NumberFormat('fa-IR');
 const quantityNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 6 });
+const CANONICAL_QUALITY_OPTIONS = [
+  { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
+  { code: '2', label: 'کیفیت خوب', sortOrder: 2, isActive: true },
+  { code: '3', label: 'کیفیت متوسط', sortOrder: 3, isActive: true },
+  { code: '4', label: 'مخصوص آبگیری', sortOrder: 4, isActive: true },
+];
+
 function qualityOptionsForProduct(product: CatalogProduct): Array<{ value: string; label: string }> {
   const category = typeof product.categoryId === 'object' ? product.categoryId : null;
   const root = Number(category?.level) === 1
     ? category
     : category?.parentId && typeof category.parentId === 'object' ? category.parentId : null;
-  const options = product.qualityOptions?.length ? product.qualityOptions : (root?.qualityLevels || []);
+  const options = product.qualityOptions?.length
+    ? product.qualityOptions
+    : root?.qualityLevels?.length ? root.qualityLevels : CANONICAL_QUALITY_OPTIONS;
   return options
     .filter(option => option.isActive !== false)
     .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
@@ -70,6 +79,16 @@ function ProductGallery({ product }: { product: CatalogProduct }) {
   );
 }
 
+type MarketplaceQualityStock = {
+  qualityCode: string;
+  qualityLabel: string;
+  lineSku?: string;
+  priceAmount?: number;
+  physicalQuantity: number;
+  reservedQuantity: number;
+  availableQuantity: number;
+};
+
 type MarketplaceOffer = {
   id: string;
   offerId: string;
@@ -80,6 +99,7 @@ type MarketplaceOffer = {
   productName: string;
   productSku: string;
   priceAmount: number;
+  basePriceAmount?: number;
   currencyCode: string;
   unitCode: string;
   secondaryUnitCode?: string;
@@ -88,13 +108,7 @@ type MarketplaceOffer = {
   physicalQuantity: number;
   reservedQuantity: number;
   availableQuantity: number;
-  qualityStocks?: Array<{
-    qualityCode: string;
-    qualityLabel: string;
-    physicalQuantity: number;
-    reservedQuantity: number;
-    availableQuantity: number;
-  }>;
+  qualityStocks?: MarketplaceQualityStock[];
   availableByQuality?: Record<string, number>;
   location?: {
     warehouseName?: string;
@@ -103,6 +117,41 @@ type MarketplaceOffer = {
     province?: string;
   };
 };
+
+function offerQualityStocks(offer: MarketplaceOffer): MarketplaceQualityStock[] {
+  const rows = offer.qualityStocks?.length
+    ? offer.qualityStocks
+    : Object.entries(offer.availableByQuality ?? {}).map(([qualityCode, availableQuantity]) => ({
+        qualityCode,
+        qualityLabel: CANONICAL_QUALITY_OPTIONS.find(option => option.code === qualityCode)?.label
+          ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : `کیفیت ${qualityCode}`),
+        physicalQuantity: Number(availableQuantity) + Number(offer.reservedQuantity ?? 0),
+        reservedQuantity: 0,
+        availableQuantity: Number(availableQuantity) || 0,
+      }));
+
+  const fallbackRows = rows.length ? rows : [{
+    qualityCode: '0',
+    qualityLabel: 'طبقه‌بندی‌نشده',
+    priceAmount: offer.priceAmount,
+    physicalQuantity: offer.physicalQuantity,
+    reservedQuantity: offer.reservedQuantity,
+    availableQuantity: offer.availableQuantity,
+  }];
+
+  return [...fallbackRows].sort((left, right) => {
+    const order = ['1', '2', '3', '4'];
+    const leftIndex = order.indexOf(left.qualityCode);
+    const rightIndex = order.indexOf(right.qualityCode);
+    return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex);
+  });
+}
+
+function offerPriceForQuality(offer: MarketplaceOffer, qualityCode: string): number {
+  const qualityPrice = Number(offerQualityStocks(offer).find(stock => stock.qualityCode === qualityCode)?.priceAmount);
+  if (Number.isSafeInteger(qualityPrice) && qualityPrice > 0) return qualityPrice;
+  return Math.max(0, Number(offer.basePriceAmount ?? offer.priceAmount) || 0);
+}
 
 function offerAvailableForQuality(offer: MarketplaceOffer, qualityCode: string): number {
   if (offer.availableByQuality) {
@@ -176,49 +225,94 @@ function SellerOffersPanel({
       )}
 
       {!loading && !error && visibleOffers.length > 0 && (
-        <div className="store-sellers-grid">
-          {visibleOffers.map(offer => {
-            const isProducer = offer.sellerType === 'producer';
-            const selected = selectedOfferId === offer.id;
-            const qualityAvailable = offerAvailableForQuality(offer, qualityCode);
-            const hasQualityStock = qualityAvailable > 0;
-            const hasCompatibleUnit = offerUnitRatio(offer, productBaseUnitCode, productBaseUnitCode) !== null;
-            const location = [offer.location?.city, offer.location?.province].filter(Boolean).join('، ');
-            return (
-              <article className={selected ? 'store-seller-card selected' : 'store-seller-card'} key={offer.id}>
-                <div className="store-seller-card-heading">
-                  <span className={isProducer ? 'store-seller-icon producer' : 'store-seller-icon business'}>
-                    {isProducer ? <Sprout size={20}/> : <Store size={20}/>}
-                  </span>
-                  <div className="store-seller-identity">
-                    <small>{isProducer ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده'}</small>
-                    <strong>{offer.sellerName}</strong>
-                    <span>کد شناسایی فروشنده: <bdi>{offer.sellerCode || '—'}</bdi></span>
-                    <span>شناسه نهایی کالا: <bdi>{offer.productSku}{qualityCode}</bdi></span>
-                  </div>
-                  <span className={hasQualityStock ? 'store-seller-available' : 'store-seller-available unavailable'}>
-                    {!hasCompatibleUnit ? <>واحد ناسازگار</> : hasQualityStock ? <><CheckCircle2 size={13}/> موجودی {qualityLabel}</> : <>ناموجود · {qualityLabel}</>}
-                  </span>
-                </div>
-
-                <div className="store-seller-commercial">
-                  <div><span>قیمت هر {catalogUnitName(offer.unitCode)}</span><strong>{number.format(offer.priceAmount)} <small>{offer.currencyCode === 'IRR' ? 'ریال' : offer.currencyCode}</small></strong></div>
-                  <div><span>موجودی کیفیت {qualityLabel}</span><strong>{quantityNumber.format(qualityAvailable)} <small>{catalogUnitName(offer.unitCode)}</small></strong></div>
-                </div>
-
-                {(location || offer.location?.warehouseName) && (
-                  <div className="store-seller-location">
-                    <MapPin size={14}/>
-                    <span>{[offer.location?.warehouseName, location].filter(Boolean).join(' · ')}</span>
-                  </div>
-                )}
-
-                <button type="button" className="store-seller-select" aria-pressed={selected} disabled={!hasQualityStock || !hasCompatibleUnit} onClick={() => onSelectOffer(offer.id)}>
-                  {selected ? <><CheckCircle2 size={16}/> عرضه انتخاب شد</> : !hasCompatibleUnit ? 'واحد عرضه ناسازگار است' : hasQualityStock ? 'انتخاب این عرضه' : 'موجودی این کیفیت ندارد'}
-                </button>
-              </article>
-            );
-          })}
+        <div className="store-sellers-table-wrap">
+          <table className="store-sellers-table">
+            <thead>
+              <tr>
+                <th scope="col">فروشنده</th>
+                <th scope="col">قیمت و موجودی هر کیفیت</th>
+                <th scope="col">قیمت مبنا</th>
+                <th scope="col">موجودی کل</th>
+                <th scope="col">موجودی آزاد</th>
+                <th scope="col">عملیات</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visibleOffers.map(offer => {
+                const isProducer = offer.sellerType === 'producer';
+                const selected = selectedOfferId === offer.id;
+                const qualityAvailable = offerAvailableForQuality(offer, qualityCode);
+                const hasQualityStock = qualityAvailable > 0;
+                const hasCompatibleUnit = offerUnitRatio(offer, productBaseUnitCode, productBaseUnitCode) !== null;
+                const qualityRows = offerQualityStocks(offer);
+                const location = [offer.location?.warehouseName, offer.location?.city, offer.location?.province].filter(Boolean).join(' · ');
+                const unitName = catalogUnitName(offer.unitCode);
+                const basePrice = Number(offer.basePriceAmount ?? offer.priceAmount) || 0;
+                const currencyLabel = offer.currencyCode === 'IRR' ? 'ریال' : offer.currencyCode;
+                return (
+                  <tr className={selected ? 'is-selected' : ''} key={offer.id}>
+                    <td data-label="فروشنده">
+                      <div className="store-seller-table-identity">
+                        <span className={isProducer ? 'store-seller-icon producer' : 'store-seller-icon business'}>
+                          {isProducer ? <Sprout size={19}/> : <Store size={19}/>}
+                        </span>
+                        <div>
+                          <small>{isProducer ? 'تولیدکننده' : 'کسب‌وکار عرضه‌کننده'}</small>
+                          <strong>{offer.sellerName}</strong>
+                          <span>کد فروشنده: <bdi>{offer.sellerCode || '—'}</bdi></span>
+                          <span>شناسه کالا: <bdi>{offer.productSku}</bdi></span>
+                          {location && <span className="store-seller-table-location"><MapPin size={12}/>{location}</span>}
+                          <span className={hasQualityStock ? 'store-seller-table-status' : 'store-seller-table-status unavailable'}>
+                            {hasQualityStock ? `موجودی ${qualityLabel}` : `بدون موجودی ${qualityLabel}`}
+                          </span>
+                        </div>
+                      </div>
+                    </td>
+                    <td data-label="قیمت و موجودی هر کیفیت">
+                      <div className="store-seller-quality-list">
+                        {qualityRows.map(stock => {
+                          const price = Number(stock.priceAmount ?? offer.priceAmount) || 0;
+                          const available = Math.max(0, Number(stock.availableQuantity ?? offer.availableByQuality?.[stock.qualityCode] ?? 0));
+                          const lineSku = stock.lineSku || `${offer.productSku}${stock.qualityCode}`;
+                          return (
+                            <div className="store-seller-quality-row" key={stock.qualityCode}>
+                              <div className="store-seller-quality-name">
+                                <strong>{stock.qualityLabel || `کیفیت ${stock.qualityCode}`}</strong>
+                                <small><bdi>{lineSku}</bdi></small>
+                              </div>
+                              <span className="store-seller-quality-price">{number.format(price)} <small>{currencyLabel}</small></span>
+                              <span className="store-seller-quality-stock">{quantityNumber.format(available)} <small>{unitName} آزاد</small></span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </td>
+                    <td data-label="قیمت مبنا">
+                      <strong className="store-seller-table-number">{number.format(basePrice)}</strong>
+                      <small>ریال / {unitName}</small>
+                    </td>
+                    <td data-label="موجودی کل">
+                      <strong className="store-seller-table-number">{quantityNumber.format(Math.max(0, Number(offer.physicalQuantity) || 0))}</strong>
+                      <small>{unitName}</small>
+                    </td>
+                    <td data-label="موجودی آزاد">
+                      <strong className="store-seller-table-number">{quantityNumber.format(Math.max(0, Number(offer.availableQuantity) || 0))}</strong>
+                      <small>{Number(offer.reservedQuantity) > 0 ? `رزرو شده: ${quantityNumber.format(Number(offer.reservedQuantity))} ${unitName}` : 'قابل سفارش'}</small>
+                    </td>
+                    <td data-label="عملیات">
+                      <button type="button" className="store-seller-select" aria-pressed={selected}
+                        disabled={!hasQualityStock || !hasCompatibleUnit}
+                        onClick={() => onSelectOffer(offer.id)}>
+                        {selected
+                          ? <><CheckCircle2 size={15}/> انتخاب شد</>
+                          : !hasCompatibleUnit ? 'واحد ناسازگار' : hasQualityStock ? 'انتخاب فروشنده' : 'موجودی این کیفیت ندارد'}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -293,7 +387,7 @@ function PurchaseCard({
     : unitOptions;
   const unitSupported = unitRatio !== null;
   const requiredBaseQuantity = unitSupported ? quantity * Number(unitRatio) : 0;
-  const pricePerSelectedUnit = offer && unitSupported ? Math.ceil(Number(offer.priceAmount) * Number(unitRatio)) : null;
+  const pricePerSelectedUnit = offer && unitSupported ? Math.ceil(offerPriceForQuality(offer, qualityCode) * Number(unitRatio)) : null;
   const currencyLabel = offer?.currencyCode === 'IRR' ? 'ریال' : offer?.currencyCode || '—';
   const canAdd = Boolean(ready && offer && unitSupported && qualityAvailableQuantity > 0 &&
     requiredBaseQuantity + existingCartQuantity <= qualityAvailableQuantity + 0.000001);
