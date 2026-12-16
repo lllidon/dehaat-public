@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, IsArray, IsIn, IsInt, IsMongoId, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsMongoId, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { CART_DELIVERY_METHODS, CART_PAYMENT_METHODS } from '../../../infrastructure/persistence/customer-cart.schema';
 
@@ -13,10 +13,10 @@ export class CustomerCartItemDto {
   @Matches(/^[a-z0-9][a-z0-9-]{0,29}$/)
   unitCode!: string;
 
-  @ApiProperty({ minimum: 1, maximum: 9999 })
+  @ApiProperty({ minimum: 0.001, maximum: 9999, description: 'Supports up to three decimal places for safe unit conversions.' })
   @Type(() => Number)
-  @IsInt()
-  @Min(1)
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0.001)
   @Max(9999)
   quantity!: number;
 
