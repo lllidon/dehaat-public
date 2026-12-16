@@ -1,6 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongoSchema, Types } from 'mongoose';
-import { WalletAccountType, WalletDocumentType, WalletOperationStatus, WalletOperationType, WalletOwnerType, WalletStatus, WalletWithdrawalStatus } from '../../domain/wallet.enums';
+import { WalletAccountType, WalletDocumentType, WalletOperationStatus, WalletOperationType, WalletOwnerType, WalletStatus, WalletWithdrawalStatus, WalletDepositRequestStatus, WalletGatewayPaymentStatus } from '../../domain/wallet.enums';
 @Schema({collection:'wallet_currencies',timestamps:true,versionKey:false,strict:'throw'}) export class WalletCurrencyRecord {
  @Prop({required:true,trim:true,uppercase:true,match:/^[A-Z][A-Z0-9]{1,11}$/}) code!:string;
  @Prop({required:true,trim:true,maxlength:100}) name!:string;
@@ -169,3 +169,56 @@ WalletAuditEventSchema.index({actorId:1,occurredAt:-1});
  @Prop({required:true,min:0}) value!:number;
 }
 export const WalletDocumentCounterSchema=SchemaFactory.createForClass(WalletDocumentCounterRecord);
+
+
+@Schema({collection:'wallet_card_transfer_requests',timestamps:true,versionKey:false,strict:'throw'})
+export class WalletCardTransferRequestRecord {
+ @Prop({type:MongoSchema.Types.ObjectId,required:true,index:true}) walletId!:Types.ObjectId;
+ @Prop({type:MongoSchema.Types.ObjectId,required:true,index:true}) customerId!:Types.ObjectId;
+ @Prop({required:true,uppercase:true}) currencyCode!:string;
+ @Prop({required:true,min:1,max:Number.MAX_SAFE_INTEGER}) amountMinor!:number;
+ @Prop({required:true,trim:true,unique:true,maxlength:160}) requestKey!:string;
+ @Prop({required:true,trim:true,unique:true,maxlength:160}) requestFingerprint!:string;
+ @Prop({required:true,trim:true,uppercase:true,maxlength:100}) bankName!:string;
+ @Prop({required:true,trim:true,match:/^\\d{4}$/,maxlength:4}) senderCardLast4!:string;
+ @Prop({required:true,trim:true,maxlength:120}) referenceNumber!:string;
+ @Prop({type:Date,required:true}) transferredAt!:Date;
+ @Prop({trim:true,maxlength:500}) receiptReference?:string;
+ @Prop({required:true,enum:Object.values(WalletDepositRequestStatus),default:WalletDepositRequestStatus.PENDING}) status!:WalletDepositRequestStatus;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null}) submittedBy?:Types.ObjectId|null;
+ @Prop({trim:true,maxlength:1000}) reviewNote?:string;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null}) reviewedBy?:Types.ObjectId|null;
+ @Prop({type:Date,default:null}) reviewedAt?:Date|null;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null}) walletOperationId?:Types.ObjectId|null;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null,select:false}) reviewLockId?:Types.ObjectId|null;
+ @Prop({type:Date,default:null,select:false}) reviewLockAt?:Date|null;
+}
+export const WalletCardTransferRequestSchema=SchemaFactory.createForClass(WalletCardTransferRequestRecord);
+WalletCardTransferRequestSchema.index({walletId:1,status:1,createdAt:-1});
+WalletCardTransferRequestSchema.index({customerId:1,createdAt:-1});
+WalletCardTransferRequestSchema.index({bankName:1,referenceNumber:1},{unique:true,name:'uniq_wallet_card_transfer_bank_reference'});
+
+@Schema({collection:'wallet_gateway_payments',timestamps:true,versionKey:false,strict:'throw'})
+export class WalletGatewayPaymentRecord {
+ @Prop({type:MongoSchema.Types.ObjectId,required:true,index:true}) walletId!:Types.ObjectId;
+ @Prop({type:MongoSchema.Types.ObjectId,required:true,index:true}) customerId!:Types.ObjectId;
+ @Prop({required:true,uppercase:true}) currencyCode!:string;
+ @Prop({required:true,min:1,max:Number.MAX_SAFE_INTEGER}) amountMinor!:number;
+ @Prop({required:true,trim:true,unique:true,maxlength:160}) requestKey!:string;
+ @Prop({required:true,trim:true,unique:true,maxlength:160}) requestFingerprint!:string;
+ @Prop({required:true,trim:true,lowercase:true,default:'zarinpal'}) provider!:string;
+ @Prop({trim:true,unique:true,sparse:true,maxlength:80}) authority?:string;
+ @Prop({trim:true,maxlength:500}) redirectUrl?:string;
+ @Prop({required:true,enum:Object.values(WalletGatewayPaymentStatus),default:WalletGatewayPaymentStatus.INITIATING}) status!:WalletGatewayPaymentStatus;
+ @Prop({trim:true,maxlength:100}) gatewayReference?:string;
+ @Prop({trim:true,maxlength:30}) maskedCardPan?:string;
+ @Prop({trim:true,maxlength:100}) failureCode?:string;
+ @Prop({trim:true,maxlength:500}) failureMessage?:string;
+ @Prop({type:Date,default:null}) initiatedAt?:Date|null;
+ @Prop({type:Date,default:null}) verifiedAt?:Date|null;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null}) walletOperationId?:Types.ObjectId|null;
+}
+export const WalletGatewayPaymentSchema=SchemaFactory.createForClass(WalletGatewayPaymentRecord);
+WalletGatewayPaymentSchema.index({walletId:1,createdAt:-1});
+WalletGatewayPaymentSchema.index({customerId:1,createdAt:-1});
+WalletGatewayPaymentSchema.index({status:1,createdAt:-1});
