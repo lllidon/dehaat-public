@@ -660,6 +660,17 @@ export default function ProductDetailView({
                 offerId: selectedOffer.offerId,
                 sellerName: selectedOffer.sellerName,
                 ...(selectedOffer.sellerCode ? { sellerCode: selectedOffer.sellerCode } : {}),
+                ...(selectedOffer.secondaryUnitCode &&
+                    Number.isSafeInteger(Number(selectedOffer.secondaryToBaseNumerator)) &&
+                    Number(selectedOffer.secondaryToBaseNumerator) > 0 &&
+                    Number.isSafeInteger(Number(selectedOffer.secondaryToBaseDenominator)) &&
+                    Number(selectedOffer.secondaryToBaseDenominator) > 0
+                  ? {
+                      secondaryUnitCode: selectedOffer.secondaryUnitCode,
+                      secondaryToBaseNumerator: Number(selectedOffer.secondaryToBaseNumerator),
+                      secondaryToBaseDenominator: Number(selectedOffer.secondaryToBaseDenominator),
+                    }
+                  : {}),
               };
               addItem(selected, unitCode, quantity, qualityCode, seller);
               setAdded(true);
