@@ -218,7 +218,7 @@ export class CoreIntegrationService {
 
   async syncBusinessMarketplaceOffer(input: {
     businessId: string; coreMemberId: string; businessProductId: string; coreProductId: string;
-    priceMinor: number; currencyCode: string; stock: number; unit: string; isActive?: boolean;
+    priceMinor: number; currencyCode: string; stock: number; stockByQuality?: Record<string, number>; unit: string; isActive?: boolean;
     pickupLocation?: {
       id: string; title: string; details?: string; address?: string; city?: string; province?: string;
       latitude: number; longitude: number;
