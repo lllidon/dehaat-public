@@ -446,10 +446,10 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           quantity,
           qualityCode: movementForm.qualityCode || '0',
           reason: movementForm.reason.trim(),
-          idempotencyKey: getOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason, 'dehaat-service:stock'),
+          idempotencyKey: getOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.qualityCode + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason, 'dehaat-service:stock'),
         },
       });
-      clearOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason);
+      clearOperationKey('movement:' + movementForm.coreProductId + ':' + movementForm.qualityCode + ':' + movementForm.movementType + ':' + quantity + ':' + movementForm.reason);
       setMovementForm(current => ({ ...current, quantity: '', reason: '' }));
       setMessage('گردش انبار ثبت و موجودی به‌روزرسانی شد.');
       await load();
@@ -680,6 +680,31 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {!selectedOrder.events?.length && <p>هنوز رویدادی برای این سفارش ثبت نشده است.</p>}
           </div>
         </section>}
+      </>}
+
+      {activeTab === 'sales' && <>
+        <section className="producer-inventory-kpis">
+          <article><BarChart3 size={19}/><span><small>فروش تحویل‌شده</small><strong>{formatMoney(salesByQuality.reduce((sum,item)=>sum+item.salesMinor,0),'IRR')}</strong></span></article>
+          <article><Boxes size={19}/><span><small>مقدار تحویل‌شده</small><strong>{formatNumber(salesByQuality.reduce((sum,item)=>sum+item.quantity,0))}</strong></span></article>
+          <article><ClipboardList size={19}/><span><small>ردیف محصول/کیفیت</small><strong>{formatNumber(salesByQuality.length)}</strong></span></article>
+          <article><Check size={19}/><span><small>سفارش‌های دارای تحویل</small><strong>{formatNumber(new Set(salesByQuality.flatMap(item=>Array.from(item.orderCodes||[]))).size)}</strong></span></article>
+        </section>
+        <section className="panel producer-section-panel">
+          <div className="section-title"><div><h2>گزارش فروش به تفکیک کیفیت</h2><p>مقدار و مبلغ فروش بر اساس ردیف‌های تحویل‌شده سفارش‌های بازارگاه؛ هر کیفیت زیر همان محصول مادر گزارش می‌شود.</p></div><BarChart3 size={21}/></div>
+          {salesByQuality.length ? <div className="producer-inventory-table-wrap">
+            <table className="producer-inventory-table">
+              <thead><tr><th>محصول</th><th>کیفیت</th><th>مقدار تحویل‌شده</th><th>تعداد سفارش</th><th>فروش فروشنده</th></tr></thead>
+              <tbody>{salesByQuality.map(item=><tr key={item.productSku+':'+item.qualityCode}>
+                <td><strong>{item.productName}</strong><small>{item.productSku}</small></td>
+                <td><span className="producer-quality-pill">{item.qualityLabel} · {item.qualityCode}</span></td>
+                <td>{formatNumber(item.quantity)}</td>
+                <td>{formatNumber(item.orderCount)}</td>
+                <td><b>{formatMoney(item.salesMinor,'IRR')}</b></td>
+              </tr>)}</tbody>
+            </table>
+          </div> : <div className="producer-empty-offers"><BarChart3 size={28}/><strong>فروش تحویل‌شده‌ای برای گزارش وجود ندارد</strong><p>پس از تحویل سفارش‌ها، مقدار و مبلغ فروش به تفکیک کیفیت در این قسمت نمایش داده می‌شود.</p></div>}
+          <small className="producer-report-note">گزارش بر اساس آخرین سفارش‌های دریافتی از هسته مرکزی محاسبه می‌شود؛ سفارش‌های در انتظار تحویل در مبلغ فروش لحاظ نمی‌شوند.</small>
+        </section>
       </>}
 
       {activeTab === 'inventory' && <>
