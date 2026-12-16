@@ -387,8 +387,30 @@ export default function ProductDetailView({
       controller.abort();
     };
   }, [selected._id]);
-  const selectedOffer = offers.find(offer => offer.id === selectedOfferId) || null;
-  const unitOptions = [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))];
+  const eligibleOffers = useMemo(
+    () => offers.filter(offer => offerAvailableForQuality(offer, qualityCode) > 0),
+    [offers, qualityCode],
+  );
+  useEffect(() => {
+    if (eligibleOffers.some(offer => offer.id === selectedOfferId)) return;
+    setSelectedOfferId(eligibleOffers[0]?.id || '');
+  }, [eligibleOffers, selectedOfferId]);
+  const selectedOffer = eligibleOffers.find(offer => offer.id === selectedOfferId) || null;
+  const unitOptions = useMemo(
+    () => [...new Set([selected.baseUnitCode, ...(selected.alternativeUnitCodes || [])].filter(Boolean))],
+    [selected],
+  );
+  const supportedUnitOptions = useMemo(
+    () => selectedOffer ? unitOptions.filter(code => offerUnitRatio(selectedOffer, code) !== null) : unitOptions,
+    [selectedOffer, unitOptions],
+  );
+  useEffect(() => {
+    if (selectedOffer && offerUnitRatio(selectedOffer, unitCode) === null) {
+      setUnitCode(selectedOffer.unitCode);
+    }
+  }, [selectedOffer, unitCode]);
+  const selectedQualityLabel = productQualityOptions.find(option => option.value === qualityCode)?.label || 'طبقه‌بندی‌نشده';
+  const selectedQualityAvailable = selectedOffer ? offerAvailableForQuality(selectedOffer, qualityCode) : 0;
   const brand = catalogName(product.brandId);
   const categoryId = catalogId(product.categoryId);
   const title = product.title || product.name;
@@ -433,10 +455,22 @@ export default function ProductDetailView({
             </section>
           </section>
           <PurchaseCard selected={selected} unitCode={unitCode} setUnitCode={value => { setUnitCode(value); setAdded(false); }}
-            unitOptions={unitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
+            unitOptions={supportedUnitOptions} quantity={quantity} setQuantity={value => { setQuantity(value); setAdded(false); }}
             qualityCode={qualityCode} setQualityCode={value => { setQualityCode(value); setAdded(false); }}
-            qualityOptions={productQualityOptions} offer={selectedOffer} offersLoading={offersLoading} offersError={offersError}
-            ready={ready} added={added} onAdd={() => { addItem(selected, unitCode, quantity, qualityCode); setAdded(true); }}/>
+            qualityOptions={productQualityOptions} qualityLabel={selectedQualityLabel} qualityAvailableQuantity={selectedQualityAvailable}
+            offer={selectedOffer} offersLoading={offersLoading} offersError={offersError}
+            ready={ready} added={added} onAdd={() => {
+              if (!selectedOffer) return;
+              const seller: StoreCartSellerSelection = {
+                sellerType: selectedOffer.sellerType,
+                sellerId: selectedOffer.sellerId,
+                offerId: selectedOffer.offerId,
+                sellerName: selectedOffer.sellerName,
+                ...(selectedOffer.sellerCode ? { sellerCode: selectedOffer.sellerCode } : {}),
+              };
+              addItem(selected, unitCode, quantity, qualityCode, seller);
+              setAdded(true);
+            }}/>
         </article>
 
         <nav className="store-detail-tabs" aria-label="بخش‌های صفحه محصول">
@@ -462,6 +496,8 @@ export default function ProductDetailView({
           warnings={offerWarnings}
           selectedOfferId={selectedOfferId}
           onSelectOffer={setSelectedOfferId}
+          qualityCode={qualityCode}
+          qualityLabel={selectedQualityLabel}
         />}
 
         {tab === 'specifications' && (
