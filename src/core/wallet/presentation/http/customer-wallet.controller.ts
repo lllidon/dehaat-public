@@ -93,7 +93,7 @@ export class CustomerWalletController {
     return this.topUps.createGatewayPayment(String(wallet._id), String(customer._id), input.amountMinor, input.requestKey, {
       mobile: customer.mobile,
       email: customer.email,
-    }, { actorType: 'user', actorId: member.id });
+    }, { actorType: 'user', actorId: member.id }, input.checkoutGroupId);
   }
 
   @Post('test-gateway')
@@ -105,6 +105,7 @@ export class CustomerWalletController {
     return this.topUps.createTestGatewayPayment(
       String(wallet._id), String(customer._id), input.amountMinor, input.requestKey,
       { actorType: 'user', actorId: member.id },
+      input.checkoutGroupId,
     );
   }
 
@@ -142,8 +143,17 @@ export class CustomerWalletController {
   ) {
     try {
       const result = await this.topUps.handleGatewayCallback(authority, status || '');
-      return response.redirect(303, this.topUps.gatewayReturnUrl(result.success ? 'success' : 'failed', String((result.payment as any)?._id ?? '')));
+      const payment: any = result.payment;
+      const paymentId = String(payment?._id ?? '');
+      const returnUrl = payment?.purpose === 'cart_checkout' && paymentId
+        ? this.topUps.checkoutReturnUrl(paymentId)
+        : this.topUps.gatewayReturnUrl(result.success ? 'success' : 'failed', paymentId);
+      return response.redirect(303, returnUrl);
     } catch {
+      const payment = await this.topUps.getGatewayPaymentByAuthority(authority).catch(() => null);
+      if (payment?.purpose === 'cart_checkout') {
+        return response.redirect(303, this.topUps.checkoutReturnUrl(payment.id));
+      }
       return response.redirect(303, this.topUps.gatewayReturnUrl('processing'));
     }
   }
