@@ -113,14 +113,13 @@ export default function CustomerWalletPanel() {
     setBusy(true); setError(''); setNotice('');
     try {
       const testMode = Boolean(config?.gateway.testMode);
-      if (!gatewayRequestKey.current) {
-        gatewayRequestKey.current = (testMode ? 'test-gateway:' : 'gateway:') + crypto.randomUUID();
-      }
+      const requestKey = gatewayRequestKey.current
+        || ((gatewayRequestKey.current = (testMode ? 'test-gateway:' : 'gateway:') + crypto.randomUUID()));
       const result = await coreRequest<{redirectUrl?:string;status:string}>(
         testMode ? '/customer/wallet/test-gateway' : '/customer/wallet/gateway',
         {
           method:'POST',
-          body:JSON.stringify({ amountMinor:parsedAmount, requestKey:gatewayRequestKey.current }),
+          body:JSON.stringify({ amountMinor:parsedAmount, requestKey }),
         },
       );
       if (!result.redirectUrl) throw new Error('نشانی درگاه دریافت نشد.');
