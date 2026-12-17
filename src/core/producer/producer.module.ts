@@ -1,3 +1,4 @@
+import { MediaFileRecord, MediaFileSchema } from '../media/infrastructure/persistence/media-file.schema';
 import { MediaModule } from '../media/media.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { MemberProducerCatalogRequestController, PanelProducerCatalogRequestController, ProducerCatalogRequestSchema } from './presentation/http/producer-catalog-request.controller';
@@ -19,6 +20,7 @@ import { IntegrationProducerProfileController } from './presentation/http/integr
     MongooseModule.forFeature([
       { name: ProducerProfileRecord.name, schema: ProducerProfileSchema },
       { name: 'ProducerCatalogRequest', schema: ProducerCatalogRequestSchema },
+      { name: MediaFileRecord.name, schema: MediaFileSchema },
       { name: OrganizationRecord.name, schema: OrganizationSchema },
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
     ]),

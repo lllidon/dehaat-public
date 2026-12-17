@@ -12,6 +12,7 @@ import { PlatformRole } from '../../../identity/domain/platform-role';
 import { AccountUpgradeService } from '../../../organization/application/account-upgrade.service';
 import { CapabilityGrantRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { MediaFileRecord } from '../../../media/infrastructure/persistence/media-file.schema';
 import { MediaStorageService, UploadedMediaFile } from '../../../media/application/media-storage.service';
 
 export const ProducerCatalogRequestSchema = new Schema({
@@ -24,6 +25,7 @@ export const ProducerCatalogRequestSchema = new Schema({
   reviewedBy: { type: Schema.Types.ObjectId, default: null },
   reviewedAt: { type: Date, default: null },
   reviewNote: { type: String, default: '' },
+  publicationPending: { type: Boolean, default: false },
 }, { collection: 'producer_catalog_requests', timestamps: true, strict: 'throw' });
 ProducerCatalogRequestSchema.index({ organizationId: 1, createdAt: -1 });
 ProducerCatalogRequestSchema.index({ status: 1, createdAt: 1 });
@@ -60,6 +62,7 @@ export class MemberProducerCatalogRequestController {
     @InjectModel(UnitRecord.name) private readonly units: Model<UnitRecord>,
     @InjectModel(CategoryAttributeDefinitionRecord.name) private readonly definitions: Model<CategoryAttributeDefinitionRecord>,
     private readonly storage: MediaStorageService,
+    @InjectModel(MediaFileRecord.name) private readonly media: Model<MediaFileRecord>,
   ) {}
   private async scope(organizationId: string, req: MemberRequest) {
     const subjectId = req.member.sub;
@@ -124,6 +127,9 @@ export class MemberProducerCatalogRequestController {
     if (!input.name.trim() || !input.imageUrl || !/^\/upload\/product\/[a-f0-9-]+\.(jpg|png|webp)$/i.test(input.imageUrl)) throw new BadRequestException('نام و تصویر بارگذاری‌شده محصول الزامی است.');
     if ((input.gallery ?? []).some(url => typeof url !== 'string' || !/^\/upload\/product\/[a-f0-9-]+\.(jpg|png|webp)$/i.test(url))) throw new BadRequestException('تصاویر گالری باید در دهات بارگذاری شوند.');
     if (!await this.units.exists({ code: input.baseUnitCode, isActive: true })) throw new BadRequestException('واحد محصول معتبر نیست.');
+    const urls = [...new Set([input.imageUrl, ...(input.gallery ?? []), ...(input.thumbnailUrl ? [input.thumbnailUrl] : [])])];
+    const owned = await this.media.countDocuments({ category: 'product', publicUrl: { $in: urls }, uploadedBy: oid(req.member.sub), isPublic: true }).exec();
+    if (owned !== urls.length) throw new BadRequestException('همه تصاویر درخواست باید توسط همین عضو در دهات بارگذاری شده باشند.');
     const proposal = { ...input };
     delete proposal.sku;
     return this.requests.create({ organizationId: oid(organizationId), subjectId: oid(req.member.sub), categoryId: category._id, proposal, status: 'pending_review' });
@@ -151,7 +157,8 @@ export class PanelProducerCatalogRequestController {
   async review(@Param('id') id: string, @Body() input: ReviewCatalogRequestDto, @Req() req: PanelRequest) {
     const row = await this.requests.findById(oid(id)).lean().exec() as any;
     if (!row) throw new NotFoundException('درخواست پیدا نشد.');
-    if (row.status !== 'pending_review') throw new ConflictException('درخواست قبلاً بررسی شده است.');
+    const retry = row.status === 'approved' && row.publicationPending === true && input.decision === 'approved' && String(row.productId) === input.productId;
+    if (row.status !== 'pending_review' && !retry) throw new ConflictException('درخواست قبلاً بررسی شده است.');
     if (!input.note.trim()) throw new BadRequestException('شرح بررسی الزامی است.');
     let productId: Types.ObjectId | null = null;
     if (input.decision === 'approved') {
@@ -161,12 +168,24 @@ export class PanelProducerCatalogRequestController {
       const category = await this.categories.findOne({ _id: row.categoryId, level: 2, isActive: true, archivedAt: null }).lean().exec();
       if (!auth.approved || !category || !categoryInProducerScope(category, allowed, new Set(roots.map(r => String(r._id))))) throw new ForbiddenException('مجوز دسته‌بندی دیگر معتبر نیست.');
       if (!input.productId) throw new BadRequestException('محصول مرجع تأییدشده را مشخص کنید.');
-      const product = await this.products.findOne({ _id: oid(input.productId), categoryId: row.categoryId, isPublished: true, isActive: true, archivedAt: null }).lean().exec();
-      if (!product) throw new BadRequestException('محصول مرجع منتشرشده در دسته مجاز یافت نشد.');
+      const product = await this.products.findOne({ _id: oid(input.productId), categoryId: row.categoryId, kind: 'master', isActive: true, archivedAt: null }).lean().exec();
+      if (!product) throw new BadRequestException('محصول مرجع فعال در دسته مجاز یافت نشد.');
       productId = product._id;
     }
-    const updated = await this.requests.findOneAndUpdate({ _id: row._id, status: 'pending_review' }, { $set: { status: input.decision, productId, reviewedBy: oid(req.user.userId), reviewedAt: new Date(), reviewNote: input.note.trim() } }, { new: true, runValidators: true }).lean().exec();
+    // Claim approval before publication. A failed publication is explicitly recoverable;
+    // no product from this review is published before the approval decision is durable.
+    const updated = retry ? row : await this.requests.findOneAndUpdate({ _id: row._id, status: 'pending_review' }, { $set: { status: input.decision, productId, publicationPending: input.decision === 'approved', reviewedBy: oid(req.user.userId), reviewedAt: new Date(), reviewNote: input.note.trim() } }, { new: true, runValidators: true }).lean().exec();
     if (!updated) throw new ConflictException('درخواست هم‌زمان بررسی شده است.');
+    if (input.decision === 'approved') {
+      const product = await this.products.findOneAndUpdate(
+        { _id: productId, categoryId: row.categoryId, kind: 'master', isActive: true, archivedAt: null },
+        { $set: { isPublished: true, publishedAt: new Date(), updatedBy: oid(req.user.userId) } },
+        { new: true, runValidators: true },
+      ).exec();
+      if (!product) throw new ConflictException('انتشار محصول انجام نشد؛ وضعیت محصول را بررسی و انتشار را دوباره انجام دهید.');
+      await this.requests.updateOne({ _id: row._id, status: 'approved', productId }, { $set: { publicationPending: false } }).exec();
+      return this.requests.findById(row._id).lean().exec();
+    }
     return updated;
   }
 }

@@ -129,7 +129,11 @@ export class MediaStorageService implements OnModuleInit {
         this.categories.exists({ $or: [{ imageUrl: reference }, { thumbnailUrl: reference }] }),
         this.brands.exists({ $or: [{ imageUrl: reference }, { thumbnailUrl: reference }] }),
       ]);
-      if (product || category || brand) {
+      const request = await this.media.db.collection('producer_catalog_requests').findOne({
+        status: { $in: ['pending_review', 'approved'] },
+        $or: [{ 'proposal.imageUrl': reference }, { 'proposal.thumbnailUrl': reference }, { 'proposal.gallery': reference }],
+      }, { projection: { _id: 1 } });
+      if (product || category || brand || request) {
         throw new ConflictException('این تصویر در کاتالوگ استفاده شده است؛ ابتدا تصویر جایگزین را ثبت کنید.');
       }
     }
