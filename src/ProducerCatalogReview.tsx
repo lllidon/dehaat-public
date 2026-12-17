@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-type RequestRow = { _id: string; organizationId: string; subjectId: string; categoryId: string; status: string; proposal: { name: string; slug: string; baseUnitCode: string; description?: string; imageUrl?: string; gallery?: string[]; attributes?: {key:string;label:string;value:string}[] }; productId?: string; reviewNote?: string; createdAt?: string };
+type RequestRow = { _id: string; organizationId: string; subjectId: string; categoryId: string; status: string; proposal: { name: string; slug: string; baseUnitCode: string; description?: string; imageUrl?: string; gallery?: string[]; attributes?: {key:string;label:string;value:string}[] }; productId?: string; publicationPending?: boolean; reviewNote?: string; createdAt?: string };
 type Product = { _id: string; name: string; sku: string; slug: string; isPublished: boolean };
 type Props = { token:string; api:(path:string,token:string,init?:RequestInit)=>Promise<any>; mediaUrl:(value?:string)=>string; onChanged:()=>void };
 const labels:Record<string,string> = {pending_review:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده'};
@@ -23,7 +23,7 @@ export default function ProducerCatalogReview({token,api,mediaUrl,onChanged}:Pro
     setProducts(Array.isArray(result?.items)?result.items:[]);
   };
   async function open(row:RequestRow) {
-    setSelected(row);setProductId(row.productId||'');setSearch(row.proposal.name);setNote('');setProducts([]);setError('');setNotice('');setBusy(true);
+    setSelected(row);setProductId(row.productId||'');setSearch(row.proposal.name);setNote(row.publicationPending ? row.reviewNote || '' : '');setProducts([]);setError('');setNotice('');setBusy(true);
     try{await lookup(row,row.proposal.name);}catch(e:any){setError(e.message);}finally{setBusy(false);}
   }
   async function createDraft() {
@@ -47,7 +47,7 @@ export default function ProducerCatalogReview({token,api,mediaUrl,onChanged}:Pro
   return <section className="card iam-panel" dir="rtl">
     <div className="iam-toolbar"><div><b>درخواست محصول تولیدکنندگان</b><small>بررسی مشخصات و تصاویر، ایجاد پیش‌نویس یا انتخاب محصول مرجع معادل، تأیید و انتشار</small></div><select value={status} disabled={busy} onChange={e=>setStatus(e.target.value)}>{Object.entries(labels).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select><button disabled={busy} onClick={()=>load().catch(e=>setError(e.message))}>بروزرسانی</button></div>
     {error&&<div role="alert" className="iam-alert error">{error}</div>}{notice&&<div role="status" className="iam-alert success">{notice}</div>}
-    <div className="iam-table-wrap"><table className="iam-table"><thead><tr><th>محصول</th><th>سازمان</th><th>تاریخ</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{rows.map(row=><tr key={row._id}><td>{row.proposal.name}</td><td><code>{row.organizationId}</code></td><td>{row.createdAt?new Date(row.createdAt).toLocaleDateString('fa-IR'):'—'}</td><td>{labels[row.status]}</td><td><button disabled={busy} onClick={()=>void open(row)}>مشاهده</button></td></tr>)}{!rows.length&&<tr><td colSpan={5}>درخواستی وجود ندارد.</td></tr>}</tbody></table></div>
+    <div className="iam-table-wrap"><table className="iam-table"><thead><tr><th>محصول</th><th>سازمان</th><th>تاریخ</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>{rows.map(row=><tr key={row._id}><td>{row.proposal.name}</td><td><code>{row.organizationId}</code></td><td>{row.createdAt?new Date(row.createdAt).toLocaleDateString('fa-IR'):'—'}</td><td>{row.publicationPending?'تأیید شده؛ انتشار معلق':labels[row.status]}</td><td><button disabled={busy} onClick={()=>void open(row)}>مشاهده</button></td></tr>)}{!rows.length&&<tr><td colSpan={5}>درخواستی وجود ندارد.</td></tr>}</tbody></table></div>
     {selected&&<section className="card" style={{padding:16,margin:12}}>
       <h3>{selected.proposal.name}</h3><p>دسته: <code>{selected.categoryId}</code> · واحد: {selected.proposal.baseUnitCode}</p>
       <p style={{whiteSpace:'pre-wrap'}}>{selected.proposal.description}</p>
@@ -59,7 +59,7 @@ export default function ProducerCatalogReview({token,api,mediaUrl,onChanged}:Pro
         <p>در صورت نیاز به اصلاح پیش‌نویس، از تب محصولات کاتالوگ استفاده کنید و دوباره به این درخواست برگردید.</p>
         <label>توضیح بررسی<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/></label>
         <div className="iam-toolbar-actions"><button className="primary" disabled={busy||!note.trim()||!productId} onClick={()=>void review('approved')}>تأیید و انتشار محصول</button><button disabled={busy||!note.trim()} onClick={()=>void review('rejected')}>رد درخواست</button></div>
-      </>:<p>نتیجه بررسی: {selected.reviewNote} {selected.productId&&<code>{selected.productId}</code>}</p>}
+      </>:<><p>نتیجه بررسی: {selected.reviewNote} {selected.productId&&<code>{selected.productId}</code>}</p>{selected.publicationPending&&<div role="alert"><p>تأیید ثبت شده اما انتشار هنوز کامل نشده است.</p><button disabled={busy||!productId||!note.trim()} onClick={()=>void review('approved')}>تلاش مجدد انتشار</button></div>}</>}
       <button disabled={busy} onClick={()=>setSelected(null)}>بستن</button>
     </section>}
   </section>;
