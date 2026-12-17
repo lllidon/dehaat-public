@@ -404,6 +404,11 @@ export default function StoreCartPage() {
     if (!result) return;
     if (result === 'success') {
       clearCart();
+      localStorage.removeItem('dehaat.wallet-checkout.group');
+      localStorage.removeItem('dehaat.wallet-checkout.fingerprint');
+      setCheckoutGroupId('');
+      setSavedCheckoutFingerprint('');
+      onlinePaymentRequestKey.current = '';
       setCheckoutNotice('پرداخت درگاه با موفقیت تأیید شد و سفارش‌های سبد شما تسویه شدند.');
       try {
         const saved = localStorage.getItem('dehaat.checkout.last-result');
@@ -619,7 +624,9 @@ export default function StoreCartPage() {
         localStorage.removeItem('dehaat.wallet-checkout.fingerprint');
         setCheckoutGroupId('');
         setSavedCheckoutFingerprint('');
+        onlinePaymentRequestKey.current = '';
         setCheckoutNotice('سفارش‌های این سبد قبلاً تسویه شده‌اند.');
+        setCheckoutBusy(false);
         return;
       }
       throw new Error('نشانی درگاه دریافت نشد؛ وضعیت سفارش‌ها را بررسی و دوباره تلاش کنید.');
@@ -653,6 +660,7 @@ export default function StoreCartPage() {
             <span><ShoppingCart size={36}/></span>
             <h2>سبد خرید شما خالی است</h2>
             <p>برای شروع، محصولات موردنظر خود را از کاتالوگ دهات انتخاب کنید.</p>
+            {checkoutNotice && <div className="dehaat-cart-checkout-result"><CheckCircle2 size={16}/><div><b>{checkoutNotice}</b>{checkoutOrders.map(order=><small key={order.orderCode}>سفارش <bdi>{order.orderCode}</bdi> · {order.paymentStatus==='paid'?'پرداخت‌شده':'در انتظار پرداخت'}</small>)}</div></div>}
             <Link href="/products" className="dehaat-cart-primary">مشاهده محصولات <ArrowLeft size={17}/></Link>
           </section>
         ) : (
