@@ -387,7 +387,7 @@
 .store-detail-primary-action{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:9px 14px;border-radius:9px;background:var(--store-green);color:white!important;font-size:12px;font-weight:800}
 .store-detail-actions>span{display:flex;align-items:center;gap:7px;color:var(--store-muted);font-size:10px}
 .store-detail-actions>span svg{flex:none;color:var(--store-green)}
-.store-detail-tabs{display:flex;gap:8px;margin-top:22px;padding-bottom:9px;border-bottom:1px solid var(--store-line)}
+.store-detail-tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px;padding-bottom:9px;border-bottom:1px solid var(--store-line)}
 .store-detail-tabs button{display:flex;align-items:center;gap:7px;padding:10px 14px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--store-muted);font-size:12px;font-weight:700;cursor:pointer}
 .store-detail-tabs button[aria-pressed=true]{border-color:#d4e3d4;background:#edf4eb;color:var(--store-green)}
 .store-detail-panel{margin-top:14px;padding:20px;border:1px solid var(--store-line);border-radius:13px;background:#fff}
