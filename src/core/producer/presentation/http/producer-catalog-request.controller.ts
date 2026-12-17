@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Schema, Types } from 'mongoose';
 import { IsMongoId, IsIn, IsString, Length, Matches, IsOptional, MaxLength } from 'class-validator';
 import { CategoryRecord, ProductRecord, UnitRecord, CategoryAttributeDefinitionRecord } from '../../../catalog/infrastructure/persistence/catalog.schema';
+import { validateCatalogProductAttributes } from '../../../catalog/domain/product-attribute-validation';
 import { CreateProductDto } from '../../../catalog/presentation/http/dto/catalog-admin.dto';
 import { MemberAccessGuard, MemberRequest } from '../../../identity/presentation/http/guards/member-access.guard';
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
@@ -83,6 +84,7 @@ export class MemberProducerCatalogRequestController {
   @Post('categories')
   async createCategory(@Param('organizationId') organizationId: string, @Req() req: MemberRequest, @Body() input: ProducerCategoryDto) {
     const { roots } = await this.scope(organizationId, req);
+    if (!input.name.trim()) throw new BadRequestException('نام دسته‌بندی الزامی است.');
     if (!roots.has(input.parentId)) throw new ForbiddenException('فقط زیر دسته ریشه مجاز قابل تعریف است.');
     const parent = await this.categories.findOne({ _id: oid(input.parentId), level: 1, isActive: true, archivedAt: null }).lean().exec();
     if (!parent) throw new NotFoundException('دسته‌بندی والد فعال نیست.');
@@ -130,7 +132,11 @@ export class MemberProducerCatalogRequestController {
     const urls = [...new Set([input.imageUrl, ...(input.gallery ?? []), ...(input.thumbnailUrl ? [input.thumbnailUrl] : [])])];
     const owned = await this.media.countDocuments({ category: 'product', publicUrl: { $in: urls }, uploadedBy: oid(req.member.sub), isPublic: true }).exec();
     if (owned !== urls.length) throw new BadRequestException('همه تصاویر درخواست باید توسط همین عضو در دهات بارگذاری شده باشند.');
-    const proposal = { ...input };
+    const rootId = category.parentId;
+    if (!rootId || !await this.categories.exists({ _id: rootId, level: 1, isActive: true, archivedAt: null })) throw new BadRequestException('دسته ریشه محصول فعال نیست.');
+    const definitions = await this.definitions.find({ categoryId: rootId, isActive: true }).lean().exec();
+    const attributes = validateCatalogProductAttributes(definitions, input.attributes ?? [], true, false, true);
+    const proposal = { ...input, attributes };
     delete proposal.sku;
     return this.requests.create({ organizationId: oid(organizationId), subjectId: oid(req.member.sub), categoryId: category._id, proposal, status: 'pending_review' });
   }
@@ -145,6 +151,7 @@ export class PanelProducerCatalogRequestController {
     @InjectModel('ProducerCatalogRequest') private readonly requests: Model<any>,
     @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
+    @InjectModel(CapabilityGrantRecord.name) private readonly grants: Model<CapabilityGrantRecord>,
   ) {}
   @Get()
   @RequireAccess('catalog.product.read')
@@ -162,6 +169,8 @@ export class PanelProducerCatalogRequestController {
     if (!input.note.trim()) throw new BadRequestException('شرح بررسی الزامی است.');
     let productId: Types.ObjectId | null = null;
     if (input.decision === 'approved') {
+      const now = new Date();
+      if (!await this.grants.exists({ subjectId: row.subjectId, organizationId: null, scopeType: 'global', capability: 'service.producer.access', status: 'active', validFrom: { $lte: now }, $or: [{ validUntil: null }, { validUntil: { $gt: now } }] })) throw new ForbiddenException('مجوز تولیدکننده دیگر فعال نیست.');
       const auth = await this.upgrades.getProducerAuthorization(String(row.subjectId), String(row.organizationId));
       const allowed = new Set(auth.productCategoryCodes);
       const roots = await this.categories.find({ code: { $in: [...allowed] }, level: 1, isActive: true, archivedAt: null }).select('_id').lean().exec();
