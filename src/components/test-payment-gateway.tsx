@@ -55,18 +55,18 @@ export default function TestPaymentGateway({ token }: { token: string }) {
       setRemaining(null);
       return;
     }
-    let timer: ReturnType<typeof window.setInterval>;
+    let timer: ReturnType<typeof window.setInterval> | undefined;
     const update = () => {
       const seconds = Math.max(0, Math.floor((new Date(payment.expiresAt as string).getTime() - Date.now()) / 1000));
       setRemaining(seconds);
       if (seconds <= 0) {
-        window.clearInterval(timer);
+        if (timer !== undefined) window.clearInterval(timer);
         void load();
       }
     };
     update();
     timer = window.setInterval(update, 1000);
-    return () => window.clearInterval(timer);
+    return () => { if (timer !== undefined) window.clearInterval(timer); };
   }, [payment, load]);
 
   const returnUrl = '/payment/test-gateway/return?token=' + encodeURIComponent(token);
