@@ -1118,6 +1118,9 @@ export class ProducerOfferService {
     let orderForReservation: any = null;
     if (input.toStatus === 'accepted') {
       orderForReservation = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
+      if (orderForReservation.order?.paymentTerms === 'prepaid' && orderForReservation.meta?.paymentStatus !== 'paid') {
+        throw new ConflictException('پیش از پرداخت کامل مشتری، موجودی سفارش رزرو نمی‌شود.');
+      }
       await this.reserveOrderStock(subjectId, input.organizationId, orderForReservation);
     }
     try {

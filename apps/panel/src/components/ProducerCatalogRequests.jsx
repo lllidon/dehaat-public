@@ -98,7 +98,7 @@ export default function ProducerCatalogRequests({ token, organizationId, onChang
       </form>
       <h3>سوابق درخواست‌ها</h3>
       {!rows.length && <p>درخواستی ثبت نشده است.</p>}
-      {rows.map(row => <article key={row._id} className="producer-workflow-note"><b>{row.proposal?.name}</b> · {statuses[row.status] || row.status}<p>{row.reviewNote}</p>{row.status === 'approved' && <small>محصول تأیید شده است؛ کاتالوگ را بروزرسانی و عرضه را تعریف کنید.</small>}</article>)}
+      {rows.map(row => <article key={row._id} className="producer-workflow-note"><b>{row.proposal?.name}</b> · {row.publicationPending ? 'تأیید شده؛ در انتظار انتشار' : statuses[row.status] || row.status}<p>{row.reviewNote}</p>{row.status === 'approved' && !row.publicationPending && <small>محصول تأیید شده است؛ کاتالوگ را بروزرسانی و عرضه را تعریف کنید.</small>}</article>)}
     </>}
   </section>;
 }

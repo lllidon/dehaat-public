@@ -957,7 +957,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 <div className="producer-order-card-foot">
                   <button className="secondary small" onClick={() => openOrder(code)}><Eye size={14}/> جزئیات و پیگیری</button>
                   {status === 'pending_acceptance' && <>
-                    <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'accepted')}><Check size={14}/> تأیید و رزرو موجودی</button>
+                    <button className="primary small" disabled={saving || (order.paymentTerms === 'prepaid' && meta.paymentStatus !== 'paid')} onClick={() => changeOrderStatus(code, 'accepted')}><Check size={14}/> تأیید و رزرو موجودی</button>
                     <button className="danger small" disabled={saving} onClick={() => changeOrderStatus(code, 'rejected')}><X size={14}/> رد سفارش</button>
                   </>}
                   {status === 'accepted' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'preparing')}>شروع آماده‌سازی</button>}
