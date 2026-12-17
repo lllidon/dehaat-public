@@ -94,7 +94,7 @@ export class ProductReviewService {
     ]);
     const orderByCode = new Map<string, (typeof orders)[number]>(orders.map(order => [order.orderCode, order] as const));
     const statusByCode = new Map<string, string>(states.map(state => [state.orderCode, String(state.orderStatus ?? '')] as const));
-    const eligibleLines = lines.filter(line => {
+    const candidateLines = lines.filter(line => {
       const order = orderByCode.get(line.orderCode);
       if (!order || !line.productId) return false;
       const seller = resolveReviewSellerSnapshot(
@@ -103,12 +103,12 @@ export class ProductReviewService {
         order.channel === OrderChannel.BUSINESS ? 'business' : undefined,
       );
       const sellerOrganizationId = line.sellerOrganizationId ?? order.sellerOrganizationId;
-      return Boolean(seller && sellerOrganizationId && isReviewableOrderLine(statusByCode.get(line.orderCode) ?? '', line));
+      return Boolean(seller && sellerOrganizationId);
     });
-    if (!eligibleLines.length) return { items: [] };
+    if (!candidateLines.length) return { items: [] };
 
-    const lineIds = eligibleLines.map(line => line._id);
-    const productIds = eligibleLines.map(line => line.productId).filter((id): id is Types.ObjectId => Boolean(id));
+    const lineIds = candidateLines.map(line => line._id);
+    const productIds = candidateLines.map(line => line.productId).filter((id): id is Types.ObjectId => Boolean(id));
     const [existingReviews, catalogProducts] = await Promise.all([
       this.reviews.find({ customerId, orderItemId: { $in: lineIds } })
         .select('_id orderItemId status rating title moderationNote createdAt').lean().exec(),
@@ -123,8 +123,13 @@ export class ProductReviewService {
       : [];
     for (const master of masterProducts) productById.set(String(master._id), master as typeof catalogProducts[number]);
     const reviewsByLine = new Map<string, (typeof existingReviews)[number]>(existingReviews.map(review => [String(review.orderItemId), review] as const));
+    const displayLines = candidateLines.filter(line =>
+      reviewsByLine.has(String(line._id)) ||
+      isReviewableOrderLine(statusByCode.get(line.orderCode) ?? '', line),
+    );
+    if (!displayLines.length) return { items: [] };
     return {
-      items: eligibleLines.map(line => {
+      items: displayLines.map(line => {
         const order = orderByCode.get(line.orderCode)!;
         const seller = resolveReviewSellerSnapshot(
           order.sellerSnapshot,
