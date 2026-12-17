@@ -49,25 +49,38 @@ export default function WalletManagement({session,language}:{session:AuthSession
   const canManage=hasPermission('wallet.manage')||isPlatformAdmin;
 
   const load=useCallback(async()=>{
-    if(!canRead){Loading(false);return;}
-    Loading(true);ErrorText('');
-    try{
-      const [selected,pending,approved,rejected]=await Promise.all([
-        request('/panel/wallets/deposit-requests?status='+status+'&limit=100',session.accessToken),
-        request('/panel/wallets/deposit-requests?status=pending&limit=300',session.accessToken),
-        request('/panel/wallets/deposit-requests?status=approved&limit=300',session.accessToken),
-        request('/panel/wallets/deposit-requests?status=rejected&limit=300',session.accessToken),
-      ]);
-      Rows(Array.isArray(selected?.items)?selected.items:[]);
-      Counts({pending:pending?.items?.length||0,approved:approved?.items?.length||0,rejected:rejected?.items?.length||0});
-      if(canManage){
-        SettingsLoading(true);SettingsError('');
-        try{CanManageSettings(await request('/panel/wallets/payment-settings',session.accessToken));}
-        catch(e){SettingsError(e instanceof Error?e.message:tx('دریافت تنظیمات پرداخت ناموفق بود.','Could not load payment settings.'));}
-        finally{SettingsLoading(false);}
-      }
-    }catch(e){ErrorText(e instanceof Error?e.message:tx('دریافت درخواست‌های شارژ ناموفق بود.','Could not load wallet funding requests.'));}
-    finally{Loading(false);}
+    ErrorText('');
+    if(canRead)Loading(true);else Loading(false);
+
+    // Payment settings are an independent capability. A failure in the funding
+    // request list must never prevent an administrator from opening settings.
+    const settingsTask=(async()=>{
+      if(!canManage)return;
+      SettingsLoading(true);SettingsError('');
+      try{
+        CanManageSettings(await request('/panel/wallets/payment-settings',session.accessToken));
+      }catch(e){
+        SettingsError(e instanceof Error?e.message:tx('دریافت تنظیمات پرداخت ناموفق بود.','Could not load payment settings.'));
+      }finally{SettingsLoading(false);}
+    })();
+
+    const requestsTask=(async()=>{
+      if(!canRead){Rows([]);Counts({pending:0,approved:0,rejected:0});return;}
+      try{
+        const [selected,pending,approved,rejected]=await Promise.all([
+          request('/panel/wallets/deposit-requests?status='+status+'&limit=100',session.accessToken),
+          request('/panel/wallets/deposit-requests?status=pending&limit=300',session.accessToken),
+          request('/panel/wallets/deposit-requests?status=approved&limit=300',session.accessToken),
+          request('/panel/wallets/deposit-requests?status=rejected&limit=300',session.accessToken),
+        ]);
+        Rows(Array.isArray(selected?.items)?selected.items:[]);
+        Counts({pending:pending?.items?.length||0,approved:approved?.items?.length||0,rejected:rejected?.items?.length||0});
+      }catch(e){
+        ErrorText(e instanceof Error?e.message:tx('دریافت درخواست‌های شارژ ناموفق بود.','Could not load wallet funding requests.'));
+      }finally{Loading(false);}
+    })();
+
+    await Promise.all([settingsTask,requestsTask]);
   },[canRead,canManage,session.accessToken,status,language]);
 
   useEffect(()=>{void load();},[load]);
