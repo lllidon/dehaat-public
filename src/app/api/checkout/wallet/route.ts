@@ -265,6 +265,25 @@ export async function POST(request:NextRequest) {
     if(!Number.isSafeInteger(gatewayAmount)||gatewayAmount>maximumAmount){
       return fail('مبلغ سبد از سقف مجاز هر تراکنش درگاه بیشتر است؛ سفارش را به چند پرداخت تقسیم کنید یا از کیف پول استفاده کنید.',400);
     }
+    const pendingGatewayResponse=await fetch(
+      coreBase+'/customer/wallet/checkout-groups/'+encodeURIComponent(checkoutGroupId)+'/pending-gateway',
+      {headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)},
+    );
+    const pendingGatewayPayload:any=await readJson(pendingGatewayResponse);
+    if(!pendingGatewayResponse.ok)return fail('وضعیت درخواست پرداخت قبلی قابل بررسی نیست؛ برای جلوگیری از پرداخت تکراری دوباره تلاش کنید.',503);
+    const reusablePayment=pendingGatewayPayload?.payment;
+    if(reusablePayment){
+      if(Number(reusablePayment.amountMinor)!==gatewayAmount){
+        return fail('برای این سبد یک درخواست درگاه با مبلغ دیگری در انتظار است؛ ابتدا همان پرداخت را تعیین تکلیف کنید.',409);
+      }
+      return NextResponse.json({
+        ...checkoutResult,
+        redirectUrl:reusablePayment.redirectUrl,
+        gatewayPaymentId:reusablePayment.id,
+        gatewayMode:reusablePayment.provider==='dehaat-test'?'test':'online',
+        gatewayAmountMinor:gatewayAmount,
+      },{headers:{'Cache-Control':'no-store'}});
+    }
     const testMode=gatewayConfig?.gateway?.testMode===true;
     const gatewayPath=testMode?'/customer/wallet/test-gateway':'/customer/wallet/gateway';
     const gatewayResponse=await fetch(coreBase+gatewayPath,{
@@ -280,10 +299,25 @@ export async function POST(request:NextRequest) {
     });
     const gatewayResult:any=await readJson(gatewayResponse);
     if(!gatewayResponse.ok||!gatewayResult?.redirectUrl){
+      const recoveryResponse=await fetch(
+        coreBase+'/customer/wallet/checkout-groups/'+encodeURIComponent(checkoutGroupId)+'/pending-gateway',
+        {headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(10000)},
+      ).catch(()=>null);
+      const recovery:any=recoveryResponse?await readJson(recoveryResponse):{};
+      const recoveredPayment=recovery?.payment;
+      if(recoveryResponse?.ok&&recoveredPayment&&Number(recoveredPayment.amountMinor)===gatewayAmount){
+        return NextResponse.json({
+          ...checkoutResult,
+          redirectUrl:recoveredPayment.redirectUrl,
+          gatewayPaymentId:recoveredPayment.id,
+          gatewayMode:recoveredPayment.provider==='dehaat-test'?'test':'online',
+          gatewayAmountMinor:gatewayAmount,
+        },{headers:{'Cache-Control':'no-store'}});
+      }
       return NextResponse.json({
         message:gatewayResult?.message||'ایجاد پرداخت درگاه ناموفق بود. سفارش‌ها ثبت شده‌اند و می‌توانید دوباره تلاش کنید.',
         checkoutGroupId,
-        orders:result.orders,
+        orders:checkoutResult.orders,
       },{status:gatewayResponse.status||503,headers:{'Cache-Control':'no-store'}});
     }
     return NextResponse.json({
