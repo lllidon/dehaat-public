@@ -118,15 +118,13 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
   const paymentResult = payment?.status === 'paid' ? 'success'
     : payment?.status === 'pending' || payment?.status === 'initiating' ? 'processing' : 'failed';
   const returnUrl = isCheckout
-    ? payment?.status === 'paid' && settlement === 'success'
-      ? '/cart?checkoutPayment=success'
-      : payment?.status === 'paid' && settlement === 'failed'
-        ? '/cart?checkoutPayment=processing'
-        : payment?.status === 'cancelled'
-          ? '/cart?checkoutPayment=cancelled'
-          : payment?.status === 'pending' || payment?.status === 'initiating'
-            ? '/cart?checkoutPayment=processing'
-            : '/cart?checkoutPayment=failed'
+    ? payment?.status === 'paid'
+      ? settlement === 'success' ? '/cart?checkoutPayment=success' : '/cart?checkoutPayment=processing'
+      : payment?.status === 'cancelled'
+        ? '/cart?checkoutPayment=cancelled'
+        : payment?.status === 'pending' || payment?.status === 'initiating'
+          ? '/cart?checkoutPayment=processing'
+          : '/cart?checkoutPayment=failed'
     : '/account?tab=wallet&walletPayment=' + paymentResult;
 
   useEffect(() => {
