@@ -372,6 +372,9 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
         if (selected) window.localStorage.setItem(DELIVERY_ADDRESS_STORAGE_KEY, selected.id);
         else window.localStorage.removeItem(DELIVERY_ADDRESS_STORAGE_KEY);
       } catch { /* Storage is optional. */ }
+    } catch {
+      setDeliveryAddresses([]);
+      setSelectedDeliveryAddressIdState('');
     } finally {
       setDeliveryAddressesLoading(false);
     }
