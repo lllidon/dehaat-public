@@ -238,7 +238,7 @@ export default function CustomerWalletPanel() {
             <span className={item.status==='paid'||item.status==='approved'?'success':item.status==='rejected'||item.status==='failed'?'danger':'pending'}>
               {item.status==='paid'||item.status==='approved'?<CheckCircle2 size={17}/>:item.status==='rejected'||item.status==='failed'?<XCircle size={17}/>:<Clock3 size={17}/>}
             </span>
-            <div><b>{item.source==='card'?'کارت‌به‌کارت':item.provider==='dehaat-test'?'درگاه آزمایشی دهات':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {statusLabel[item.status] || item.status}</small>
+            <div><b>{item.source==='card'?'کارت‌به‌کارت':item.provider==='dehaat-test'?'درگاه آزمایشی دهات':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {item.source==='gateway' && item.status==='pending' ? 'در انتظار پرداخت' : statusLabel[item.status] || item.status}</small>
               {item.source==='card' && <small>پیگیری: {item.referenceNumber} · کارت **** {item.senderCardLast4}</small>}
               {item.source==='gateway' && item.gatewayReference && <small>کد رهگیری درگاه: {item.gatewayReference}</small>}
               {item.source==='gateway' && item.failureMessage && <small>{item.failureMessage}</small>}
