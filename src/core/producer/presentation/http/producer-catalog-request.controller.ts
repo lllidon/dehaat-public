@@ -187,8 +187,10 @@ export class PanelProducerCatalogRequestController {
     const updated = retry ? row : await this.requests.findOneAndUpdate({ _id: row._id, status: 'pending_review' }, { $set: { status: input.decision, productId, publicationPending: input.decision === 'approved', reviewedBy: oid(req.user.userId), reviewedAt: new Date(), reviewNote: input.note.trim() } }, { new: true, runValidators: true }).lean().exec();
     if (!updated) throw new ConflictException('درخواست هم‌زمان بررسی شده است.');
     if (input.decision === 'approved') {
+      const approvedProductId = productId;
+      if (!approvedProductId) throw new ConflictException('شناسه محصول برای انتشار مشخص نشده است.');
       const product = await this.products.findOneAndUpdate(
-        { _id: productId, categoryId: row.categoryId, kind: ProductKind.MASTER, isActive: true, archivedAt: null },
+        { _id: approvedProductId, categoryId: row.categoryId, kind: ProductKind.MASTER, isActive: true, archivedAt: null },
         { $set: { isPublished: true, publishedAt: new Date(), updatedBy: oid(req.user.userId) } },
         { new: true, runValidators: true },
       ).exec();
