@@ -6,7 +6,7 @@ import type { CatalogProduct } from '@/lib/catalog';
 import { catalogMediaUrl, catalogProductImage, catalogUnitName } from '@/lib/catalog';
 import { coreRequest } from '@/lib/core-api';
 
-export type CartDeliveryMethod = 'platform_logistics' | 'seller_delivery' | 'customer_pickup';
+export type CartDeliveryMethod = 'platform_express' | 'platform_shared' | 'seller_delivery' | 'customer_pickup';
 export type CartPaymentMethod = 'wallet' | 'online' | 'pay_on_delivery';
 export type StoreCartSellerSelection = {
   sellerType: 'producer' | 'business';
@@ -146,10 +146,22 @@ function validUnitFactor(value: number | undefined): value is number {
 function productQualityOptions(_product: CatalogProduct) {
   return CART_QUALITY_OPTIONS;
 }
+function normalizeDeliveryMethod(value: unknown): CartDeliveryMethod {
+  if (
+    value === 'platform_express' ||
+    value === 'platform_shared' ||
+    value === 'seller_delivery' ||
+    value === 'customer_pickup'
+  ) return value;
+  // Migrate carts saved by the previous three-option checkout.
+  if (value === 'platform_logistics') return 'platform_shared';
+  return 'platform_shared';
+}
+
 const initialState: StoreCartState = {
   guestCartId: '',
   items: [],
-  deliveryMethod: 'platform_logistics',
+  deliveryMethod: 'platform_shared',
   paymentMethod: 'wallet',
   note: '',
 };
@@ -196,9 +208,7 @@ function normalizeState(value: unknown): StoreCartState {
       unitOptions,
     };
   }) : [];
-  const deliveryMethod: CartDeliveryMethod =
-    raw.deliveryMethod === 'seller_delivery' || raw.deliveryMethod === 'customer_pickup'
-      ? raw.deliveryMethod : 'platform_logistics';
+  const deliveryMethod = normalizeDeliveryMethod(raw.deliveryMethod);
   const paymentMethod: CartPaymentMethod =
     raw.paymentMethod === 'online' || raw.paymentMethod === 'pay_on_delivery'
       ? raw.paymentMethod : 'wallet';
@@ -278,7 +288,7 @@ function fromApiCart(value: CartApiResponse): StoreCartState {
   return {
     guestCartId: createGuestCartId(),
     items,
-    deliveryMethod: value.deliveryMethod || 'platform_logistics',
+    deliveryMethod: normalizeDeliveryMethod(value.deliveryMethod),
     paymentMethod: value.paymentMethod || 'wallet',
     note: typeof value.note === 'string' ? value.note : '',
   };
