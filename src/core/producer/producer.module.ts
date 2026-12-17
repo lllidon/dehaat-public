@@ -1,3 +1,4 @@
+import { MediaModule } from '../media/media.module';
 import { CatalogModule } from '../catalog/catalog.module';
 import { MemberProducerCatalogRequestController, PanelProducerCatalogRequestController, ProducerCatalogRequestSchema } from './presentation/http/producer-catalog-request.controller';
 import { Module } from '@nestjs/common';
@@ -14,7 +15,7 @@ import { IntegrationProducerProfileController } from './presentation/http/integr
 
 @Module({
   imports: [
-    IdentityModule, OrganizationModule, CatalogModule,
+    IdentityModule, OrganizationModule, CatalogModule, MediaModule,
     MongooseModule.forFeature([
       { name: ProducerProfileRecord.name, schema: ProducerProfileSchema },
       { name: 'ProducerCatalogRequest', schema: ProducerCatalogRequestSchema },

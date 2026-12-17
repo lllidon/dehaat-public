@@ -15,5 +15,6 @@ import { MediaController } from './presentation/http/media.controller';
   ],
   controllers: [MediaController],
   providers: [PanelAccessGuard, MediaStorageService],
+  exports: [MediaStorageService],
 })
 export class MediaModule {}

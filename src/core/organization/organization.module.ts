@@ -40,6 +40,6 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
   ],
   controllers: [OrganizationReviewController, OrganizationApplicationIntegrationController, MemberOrganizationsController, BusinessTenantIntegrationController, CustomerAccountUpgradeController, PanelAccountUpgradeController, AccountUpgradeIntegrationController],
   providers: [MemberAccessGuard, PanelAccessGuard, CoreIntegrationGuard, AccountUpgradeService, AccountUpgradeDocumentStorage, BusinessTenantProvisioningService],
-  exports: [MongooseModule],
+  exports: [MongooseModule, AccountUpgradeService],
 })
 export class OrganizationModule {}

@@ -1,15 +1,18 @@
-import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Query, Req, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Schema, Types } from 'mongoose';
 import { IsMongoId, IsIn, IsString, Length, Matches, IsOptional, MaxLength } from 'class-validator';
-import { CategoryRecord, ProductRecord } from '../../../catalog/infrastructure/persistence/catalog.schema';
+import { CategoryRecord, ProductRecord, UnitRecord, CategoryAttributeDefinitionRecord } from '../../../catalog/infrastructure/persistence/catalog.schema';
 import { CreateProductDto } from '../../../catalog/presentation/http/dto/catalog-admin.dto';
 import { MemberAccessGuard, MemberRequest } from '../../../identity/presentation/http/guards/member-access.guard';
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
 import { RequireAccess } from '../../../identity/presentation/http/guards/require-access.decorator';
 import { PlatformRole } from '../../../identity/domain/platform-role';
-import { ProducerProfileService } from '../../application/producer-profile.service';
+import { AccountUpgradeService } from '../../../organization/application/account-upgrade.service';
+import { CapabilityGrantRecord } from '../../../identity/infrastructure/persistence/member-identity.schema';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { MediaStorageService, UploadedMediaFile } from '../../../media/application/media-storage.service';
 
 export const ProducerCatalogRequestSchema = new Schema({
   organizationId: { type: Schema.Types.ObjectId, required: true },
@@ -50,12 +53,20 @@ export function categoryInProducerScope(category: { code: string; ancestorIds?: 
 @UseGuards(MemberAccessGuard)
 export class MemberProducerCatalogRequestController {
   constructor(
-    private readonly profiles: ProducerProfileService,
+    private readonly upgrades: AccountUpgradeService,
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
     @InjectModel('ProducerCatalogRequest') private readonly requests: Model<any>,
+    @InjectModel(CapabilityGrantRecord.name) private readonly grants: Model<CapabilityGrantRecord>,
+    @InjectModel(UnitRecord.name) private readonly units: Model<UnitRecord>,
+    @InjectModel(CategoryAttributeDefinitionRecord.name) private readonly definitions: Model<CategoryAttributeDefinitionRecord>,
+    private readonly storage: MediaStorageService,
   ) {}
-  private async scope(organizationId: string, subjectId: string) {
-    const auth = await this.profiles.getAuthorizationForIntegration(organizationId, subjectId);
+  private async scope(organizationId: string, req: MemberRequest) {
+    const subjectId = req.member.sub;
+    if (req.member.audience !== 'dehaat-service-api') throw new ForbiddenException('توکن سرویس تولیدکننده الزامی است.');
+    const now = new Date();
+    if (!await this.grants.exists({ subjectId: oid(subjectId), organizationId: null, scopeType: 'global', capability: 'service.producer.access', status: 'active', validFrom: { $lte: now }, $or: [{ validUntil: null }, { validUntil: { $gt: now } }] })) throw new ForbiddenException('مجوز تولیدکننده فعال نیست.');
+    const auth = await this.upgrades.getProducerAuthorization(subjectId, organizationId);
     if (!auth.approved) throw new ForbiddenException('مجوز تولیدکنندگی فعال نیست.');
     const allowed = new Set(auth.productCategoryCodes);
     const roots = await this.categories.find({ code: { $in: [...allowed] }, level: 1, isActive: true, archivedAt: null }).select('_id').lean().exec();
@@ -63,12 +74,12 @@ export class MemberProducerCatalogRequestController {
   }
   @Get('categories')
   async listCategories(@Param('organizationId') organizationId: string, @Req() req: MemberRequest) {
-    const { allowed, roots } = await this.scope(organizationId, req.member.sub);
+    const { allowed, roots } = await this.scope(organizationId, req);
     return this.categories.find({ isActive: true, archivedAt: null, $or: [{ code: { $in: [...allowed] } }, { ancestorIds: { $in: [...roots].map(oid) } }] }).sort({ level: 1, name: 1 }).lean().exec();
   }
   @Post('categories')
   async createCategory(@Param('organizationId') organizationId: string, @Req() req: MemberRequest, @Body() input: ProducerCategoryDto) {
-    const { roots } = await this.scope(organizationId, req.member.sub);
+    const { roots } = await this.scope(organizationId, req);
     if (!roots.has(input.parentId)) throw new ForbiddenException('فقط زیر دسته ریشه مجاز قابل تعریف است.');
     const parent = await this.categories.findOne({ _id: oid(input.parentId), level: 1, isActive: true, archivedAt: null }).lean().exec();
     if (!parent) throw new NotFoundException('دسته‌بندی والد فعال نیست.');
@@ -82,14 +93,37 @@ export class MemberProducerCatalogRequestController {
   }
   @Get('product-requests')
   async list(@Param('organizationId') organizationId: string, @Req() req: MemberRequest) {
-    await this.scope(organizationId, req.member.sub);
+    await this.scope(organizationId, req);
     return this.requests.find({ organizationId: oid(organizationId) }).sort({ createdAt: -1 }).limit(200).lean().exec();
   }
+  @Get('reference')
+  async reference(@Param('organizationId') organizationId: string, @Req() req: MemberRequest) {
+    const { roots, allowed } = await this.scope(organizationId, req);
+    const children = await this.categories.find({ level: 2, isActive: true, archivedAt: null, code: { $in: [...allowed] } }).select('parentId').lean().exec();
+    const rootIds = [...new Set([...roots, ...children.map(row => String(row.parentId)).filter(id => Types.ObjectId.isValid(id))])];
+    const [units, definitions] = await Promise.all([
+      this.units.find({ isActive: true }).sort({ nameFa: 1 }).lean().exec(),
+      this.definitions.find({ categoryId: { $in: rootIds.map(oid) }, isActive: true, isVariantAxis: false }).sort({ sortOrder: 1 }).lean().exec(),
+    ]);
+    return { units, definitions };
+  }
+
+  @Post('images')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  async upload(@Param('organizationId') organizationId: string, @Req() req: MemberRequest, @UploadedFile() file: UploadedMediaFile) {
+    await this.scope(organizationId, req);
+    if (!file) throw new BadRequestException('تصویر انتخاب نشده است.');
+    return this.storage.upload('product', file, req.member.sub);
+  }
+
   @Post('product-requests')
   async submit(@Param('organizationId') organizationId: string, @Req() req: MemberRequest, @Body() input: ProducerProductRequestDto) {
-    const { allowed, roots } = await this.scope(organizationId, req.member.sub);
+    const { allowed, roots } = await this.scope(organizationId, req);
     const category = await this.categories.findOne({ _id: oid(input.categoryId), level: 2, isActive: true, archivedAt: null }).lean().exec();
     if (!category || !categoryInProducerScope(category, allowed, roots)) throw new ForbiddenException('دسته‌بندی محصول خارج از مجوز است.');
+    if (!input.name.trim() || !input.imageUrl || !/^\/upload\/product\/[a-f0-9-]+\.(jpg|png|webp)$/i.test(input.imageUrl)) throw new BadRequestException('نام و تصویر بارگذاری‌شده محصول الزامی است.');
+    if ((input.gallery ?? []).some(url => typeof url !== 'string' || !/^\/upload\/product\/[a-f0-9-]+\.(jpg|png|webp)$/i.test(url))) throw new BadRequestException('تصاویر گالری باید در دهات بارگذاری شوند.');
+    if (!await this.units.exists({ code: input.baseUnitCode, isActive: true })) throw new BadRequestException('واحد محصول معتبر نیست.');
     const proposal = { ...input };
     delete proposal.sku;
     return this.requests.create({ organizationId: oid(organizationId), subjectId: oid(req.member.sub), categoryId: category._id, proposal, status: 'pending_review' });
@@ -101,7 +135,7 @@ export class MemberProducerCatalogRequestController {
 @RequireRoles(PlatformRole.PLATFORM_ADMIN)
 export class PanelProducerCatalogRequestController {
   constructor(
-    private readonly profiles: ProducerProfileService,
+    private readonly upgrades: AccountUpgradeService,
     @InjectModel('ProducerCatalogRequest') private readonly requests: Model<any>,
     @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
     @InjectModel(CategoryRecord.name) private readonly categories: Model<CategoryRecord>,
@@ -121,7 +155,7 @@ export class PanelProducerCatalogRequestController {
     if (!input.note.trim()) throw new BadRequestException('شرح بررسی الزامی است.');
     let productId: Types.ObjectId | null = null;
     if (input.decision === 'approved') {
-      const auth = await this.profiles.getAuthorizationForIntegration(String(row.organizationId), String(row.subjectId));
+      const auth = await this.upgrades.getProducerAuthorization(String(row.subjectId), String(row.organizationId));
       const allowed = new Set(auth.productCategoryCodes);
       const roots = await this.categories.find({ code: { $in: [...allowed] }, level: 1, isActive: true, archivedAt: null }).select('_id').lean().exec();
       const category = await this.categories.findOne({ _id: row.categoryId, level: 2, isActive: true, archivedAt: null }).lean().exec();
