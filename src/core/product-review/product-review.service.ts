@@ -211,7 +211,7 @@ export class ProductReviewService {
         lineNo: line.lineNo,
         productId: catalogProduct.productId,
         purchasedProductId,
-        productName: catalogProduct.productName || line.productName,
+        productName: line.productName || catalogProduct.productName || 'محصول خریداری‌شده',
         productSlug: catalogProduct.productSlug ?? String((line.productSnapshot as Record<string, unknown> | null)?.slug ?? ''),
         productSku: line.productSku ?? null,
         productImageUrl: line.imageUrl ?? null,
