@@ -106,7 +106,11 @@ export class PanelAccessGuard implements CanActivate {
     }
 
     const requiredAccess = this.reflector.getAllAndOverride<string[]>(REQUIRED_ACCESS_KEY, [context.getHandler(), context.getClass()]) ?? [];
-    if (requiredAccess.length && !request.user.access.includes('*') && !requiredAccess.every((permission) => request.user.access.includes(permission))) {
+    const isPlatformAdmin = request.user.roles.includes(PlatformRole.PLATFORM_ADMIN);
+    const platformAdminWalletAccess = isPlatformAdmin
+      && requiredAccess.length === 1
+      && ['wallet.read', 'wallet.manage'].includes(requiredAccess[0]);
+    if (requiredAccess.length && !request.user.access.includes('*') && !platformAdminWalletAccess && !requiredAccess.every((permission) => request.user.access.includes(permission))) {
       throw new ForbiddenException('You do not have the required permission.');
     }
 
