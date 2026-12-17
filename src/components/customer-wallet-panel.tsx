@@ -117,8 +117,8 @@ export default function CustomerWalletPanel() {
 
   const submitCardTransfer = async () => {
     if (!amountValid) { setError('مبلغ شارژ را در محدوده مجاز وارد کنید.'); return; }
-    if (!bankName.trim() || !/^\d{4}$/.test(senderCardLast4) || referenceNumber.trim().length < 4) {
-      setError('بانک مبدأ، چهار رقم آخر کارت و شماره پیگیری را کامل وارد کنید.'); return;
+    if (!config?.banks?.some(bank=>bank.name===bankName) || !/^\d{4}$/.test(senderCardLast4) || referenceNumber.trim().length < 4) {
+      setError('بانک مبدأ را انتخاب کنید و چهار رقم آخر کارت و شماره پیگیری را کامل وارد کنید.'); return;
     }
     setBusy(true); setError(''); setNotice('');
     try {
