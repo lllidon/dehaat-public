@@ -9,6 +9,7 @@ import './test-payment-gateway.css';
 type PaymentStatus = 'pending' | 'initiating' | 'paid' | 'failed' | 'cancelled' | 'expired';
 type TestGatewayPayment = {
   id: string;
+  _id?: string;
   status: PaymentStatus;
   amountMinor: number;
   currencyCode: string;
@@ -49,10 +50,11 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
       } else if (paymentId) {
         if (!/^[a-f0-9]{24}$/i.test(paymentId)) throw new Error('شناسه تراکنش معتبر نیست.');
         const data = await coreRequest<{ gatewayPayments: TestGatewayPayment[] }>('/customer/wallet/topups');
-        const found = (data.gatewayPayments || []).find(item => item.id === paymentId);
+        const found = (data.gatewayPayments || []).find(item => (item.id || item._id) === paymentId);
         if (!found) throw new Error('تراکنش پرداخت برای حساب شما پیدا نشد.');
         setPayment({
           ...found,
+          id: found.id || found._id || paymentId,
           merchant: found.purpose === 'cart_checkout' ? 'دهات | پرداخت سفارش' : 'دهات | کیف پول مشتری',
           description: found.purpose === 'cart_checkout' ? 'پرداخت سبد خرید و تسویه سفارش‌ها' : 'افزایش موجودی کیف پول ریالی',
           testMode: false,
@@ -114,11 +116,13 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
   const returnUrl = isCheckout
     ? payment?.status === 'paid' && settlement === 'success'
       ? '/cart?checkoutPayment=success'
-      : payment?.status === 'cancelled'
-        ? '/cart?checkoutPayment=cancelled'
-        : payment?.status === 'pending' || payment?.status === 'initiating'
-          ? '/cart?checkoutPayment=processing'
-          : '/cart?checkoutPayment=failed'
+      : payment?.status === 'paid' && settlement === 'failed'
+        ? '/cart?checkoutPayment=processing'
+        : payment?.status === 'cancelled'
+          ? '/cart?checkoutPayment=cancelled'
+          : payment?.status === 'pending' || payment?.status === 'initiating'
+            ? '/cart?checkoutPayment=processing'
+            : '/cart?checkoutPayment=failed'
     : '/account?tab=wallet&walletPayment=' + paymentResult;
 
   useEffect(() => {
@@ -239,7 +243,7 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
           )}
 
           <div className="test-payment-return-action">
-            <Link href={error ? (isCheckout ? '/cart' : '/account?tab=wallet') : returnUrl}>{returnLabel}</Link>
+            <Link href={error ? (isCheckout || paymentId ? '/cart' : '/account?tab=wallet') : returnUrl}>{returnLabel}</Link>
             {final && <small>انتقال خودکار تا {money.format(countdown)} ثانیه دیگر…</small>}
             {settlementPending && <small>در حال ثبت پرداخت سفارش‌ها؛ لطفاً این صفحه را نبندید.</small>}
             {!final && !settlementPending && !loading && <small>پس از نهایی‌شدن پرداخت، وضعیت به‌روزرسانی خواهد شد.</small>}
