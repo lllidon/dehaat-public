@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { coreRequest } from '@/lib/core-api';
 import './test-payment-gateway.css';
 
@@ -137,7 +138,7 @@ export default function TestPaymentReturn({ token }: { token: string }) {
       <section className="test-payment-shell">
         <header className="test-payment-brand">
           <Link href="/" className="test-payment-logo">
-            <span className="test-payment-mark">د</span>
+            <Image src="/images/dehaat-logo.png" alt="دهات" width={42} height={42} className="test-payment-mark"/>
             <span><strong>دهات</strong><small>از تولید تا سفره</small></span>
           </Link>
           <span className="test-payment-mode">نتیجه پرداخت آزمایشی</span>
