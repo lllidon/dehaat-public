@@ -281,15 +281,15 @@ export async function POST(request:NextRequest) {
     if(!pendingGatewayResponse.ok)return fail(pendingGatewayPayload?.message||'وضعیت درخواست پرداخت قبلی قابل بررسی نیست؛ برای جلوگیری از پرداخت تکراری دوباره تلاش کنید.',pendingGatewayResponse.status===401?401:pendingGatewayResponse.status);
     const reusablePayment=pendingGatewayPayload?.payment;
     if(reusablePayment){
-      if(Number(reusablePayment.amountMinor)<gatewayAmount){
-        return fail('برای این سبد یک درخواست درگاه با مبلغ دیگری در انتظار است؛ ابتدا همان پرداخت را تعیین تکلیف کنید.',409);
+      if(!Number.isSafeInteger(Number(reusablePayment.amountMinor))||Number(reusablePayment.amountMinor)<=0||!reusablePayment.redirectUrl){
+        return fail('درخواست درگاه قبلی قابل بازیابی نیست؛ وضعیت آن را از پشتیبانی پیگیری کنید.',409);
       }
       return NextResponse.json({
         ...checkoutResult,
         redirectUrl:reusablePayment.redirectUrl,
         gatewayPaymentId:reusablePayment.id,
         gatewayMode:reusablePayment.provider==='dehaat-test'?'test':'online',
-        gatewayAmountMinor:gatewayAmount,
+        gatewayAmountMinor:Number(reusablePayment.amountMinor),
       },{headers:{'Cache-Control':'no-store'}});
     }
     const testMode=gatewayConfig?.gateway?.testMode===true;
@@ -313,13 +313,13 @@ export async function POST(request:NextRequest) {
       ).catch(()=>null);
       const recovery:any=recoveryResponse?await readJson(recoveryResponse):{};
       const recoveredPayment=recovery?.payment;
-      if(recoveryResponse?.ok&&recoveredPayment&&Number(recoveredPayment.amountMinor)>=gatewayAmount){
+      if(recoveryResponse?.ok&&recoveredPayment&&Number.isSafeInteger(Number(recoveredPayment.amountMinor))&&Number(recoveredPayment.amountMinor)>0&&recoveredPayment.redirectUrl){
         return NextResponse.json({
           ...checkoutResult,
           redirectUrl:recoveredPayment.redirectUrl,
           gatewayPaymentId:recoveredPayment.id,
           gatewayMode:recoveredPayment.provider==='dehaat-test'?'test':'online',
-          gatewayAmountMinor:gatewayAmount,
+          gatewayAmountMinor:Number(recoveredPayment.amountMinor),
         },{headers:{'Cache-Control':'no-store'}});
       }
       return NextResponse.json({
