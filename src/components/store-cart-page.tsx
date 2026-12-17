@@ -403,13 +403,19 @@ export default function StoreCartPage() {
     const result = params.get('checkoutPayment');
     if (!result) return;
     if (result === 'success') {
-      clearCart();
+      const paidFingerprint = localStorage.getItem('dehaat.wallet-checkout.fingerprint') || '';
+      const cartUnchanged = Boolean(paidFingerprint && paidFingerprint === checkoutFingerprint);
+      if (cartUnchanged) {
+        clearCart();
+        setCheckoutNotice('پرداخت درگاه با موفقیت تأیید شد و سفارش‌های سبد شما تسویه شدند.');
+      } else {
+        setCheckoutNotice('پرداخت سفارش‌ها موفق بود؛ چون سبد خرید در زمان پرداخت تغییر کرده، اقلام فعلی برای بررسی شما حفظ شدند.');
+      }
       localStorage.removeItem('dehaat.wallet-checkout.group');
       localStorage.removeItem('dehaat.wallet-checkout.fingerprint');
       setCheckoutGroupId('');
       setSavedCheckoutFingerprint('');
       onlinePaymentRequestKey.current = '';
-      setCheckoutNotice('پرداخت درگاه با موفقیت تأیید شد و سفارش‌های سبد شما تسویه شدند.');
       try {
         const saved = localStorage.getItem('dehaat.checkout.last-result');
         const parsed = saved ? JSON.parse(saved) : [];
