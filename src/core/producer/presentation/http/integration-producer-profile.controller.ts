@@ -21,7 +21,7 @@ export class IntegrationProducerProfileController {
   @Get('public-locations')
   publicLocations(@Query('organizationIds') organizationIds: string) {
     const ids = String(organizationIds ?? '').split(',').map(value => value.trim()).filter(Boolean);
-    if (!ids.length || ids.length > 100 || ids.some(id => !/^[a-f\\d]{24}$/i.test(id))) {
+    if (!ids.length || ids.length > 100 || ids.some(id => !/^[a-f\d]{24}$/i.test(id))) {
       throw new BadRequestException('فهرست شناسه تولیدکنندگان برای دریافت موقعیت معتبر نیست.');
     }
     return this.profiles.listPublicLocations(ids);
