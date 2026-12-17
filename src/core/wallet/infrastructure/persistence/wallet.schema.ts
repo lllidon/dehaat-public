@@ -208,6 +208,8 @@ export class WalletGatewayPaymentRecord {
  @Prop({required:true,trim:true,unique:true,maxlength:160}) requestKey!:string;
  @Prop({required:true,trim:true,maxlength:160}) requestFingerprint!:string;
  @Prop({required:true,trim:true,lowercase:true,default:'zarinpal'}) provider!:string;
+ @Prop({required:true,trim:true,enum:['wallet_topup','cart_checkout'],default:'wallet_topup',index:true}) purpose!:string;
+ @Prop({trim:true,maxlength:120,index:true}) checkoutGroupId?:string;
  @Prop({trim:true,unique:true,sparse:true,maxlength:80}) authority?:string;
  @Prop({trim:true,unique:true,sparse:true,select:false,maxlength:64}) testTokenHash?:string;
  @Prop({type:Date,default:null}) expiresAt?:Date|null;
