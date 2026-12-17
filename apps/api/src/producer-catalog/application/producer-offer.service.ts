@@ -1207,6 +1207,7 @@ export class ProducerOfferService {
         if (result.summary?.type === 'producer') organizationSummaries.set(result.id, result.summary);
       }
     }
+    const producerLocations = await this.identity.getProducerLocations(organizationIds);
 
     const items = eligible.flatMap(item => {
       const organizationId = String(item.organizationId);
@@ -1267,6 +1268,7 @@ export class ProducerOfferService {
           qualityStocks: [qualityStock],
           availableByQuality: { [qualityCode]: availableQuantity },
           ...(seller.location ? { location: seller.location } : {}),
+          ...(producerLocations[organizationId]?.length ? { locations: producerLocations[organizationId] } : {}),
         }];
       });
     });
