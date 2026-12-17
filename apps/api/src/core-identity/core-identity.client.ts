@@ -139,6 +139,51 @@ export class CoreIdentityClient {
     };
   }
 
+  async getProducerLocations(organizationIds: string[]): Promise<Record<string, Array<{
+    name: string; provinceCode?: string; cityCode?: string; latitude: number; longitude: number;
+  }>>> {
+    const result: Record<string, Array<{
+      name: string; provinceCode?: string; cityCode?: string; latitude: number; longitude: number;
+    }>> = {};
+    const validIds = [...new Set(organizationIds.filter(id => /^[a-f\\d]{24}$/i.test(id)))];
+    for (let index = 0; index < validIds.length; index += 100) {
+      const batch = validIds.slice(index, index + 100);
+      const url = this.baseUrl + '/integration/producer-profiles/public-locations?organizationIds=' +
+        encodeURIComponent(batch.join(','));
+      try {
+        const response = await fetch(url, {
+          headers: { 'x-core-integration-key': this.integrationKey },
+          signal: AbortSignal.timeout(7000),
+          cache: 'no-store',
+        });
+        if (!response.ok) continue;
+        const payload = await response.json().catch(() => ({})) as any;
+        if (!Array.isArray(payload.items)) continue;
+        for (const item of payload.items) {
+          const organizationId = String(item?.organizationId ?? '');
+          if (!batch.includes(organizationId) || !Array.isArray(item?.sites)) continue;
+          const sites = item.sites.flatMap((site: any) => {
+            const latitude = Number(site?.latitude);
+            const longitude = Number(site?.longitude);
+            if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+                !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return [];
+            return [{
+              name: String(site?.name ?? 'محل تولید'),
+              ...(site?.provinceCode ? { provinceCode: String(site.provinceCode) } : {}),
+              ...(site?.cityCode ? { cityCode: String(site.cityCode) } : {}),
+              latitude,
+              longitude,
+            }];
+          });
+          if (sites.length) result[organizationId] = sites;
+        }
+      } catch {
+        // Delivery distance is optional; the organization address remains a fallback.
+      }
+    }
+    return result;
+  }
+
   async assertCapability(subjectId: string, capability: string, organizationId?: string): Promise<void> {
     if (!await this.hasCapability(subjectId, capability, organizationId)) {
       throw new ForbiddenException('برای این عملیات مجوز خدماتی معتبر ندارید.');
