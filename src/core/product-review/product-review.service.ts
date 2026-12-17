@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, Types } from 'mongoose';
-import { CustomerRecord } from '../customer/infrastructure/persistence/customer.schema';
+import { CustomerDocument } from '../customer/infrastructure/persistence/customer.schema';
 import { ProductKind } from '../catalog/domain/catalog.enums';
 import { ProductRecord } from '../catalog/infrastructure/persistence/catalog.schema';
 import { OrderBuyerType, OrderCreationStatus, OrderMetaRecordType, OrderStatus } from '../orders/domain/order.enums';
@@ -76,8 +76,8 @@ export class ProductReviewService {
     return { productId: product?._id ?? productId, productSlug: product?.slug, productName: product?.name };
   }
 
-  async listCustomerPurchases(customer: CustomerRecord) {
-    const customerId = this.objectId(String((customer as CustomerRecord & { _id: Types.ObjectId })._id));
+  async listCustomerPurchases(customer: CustomerDocument) {
+    const customerId = this.objectId(String(customer._id));
     const orders = await this.orders.find({
       buyerId: customerId,
       buyerType: OrderBuyerType.CUSTOMER,
@@ -164,7 +164,7 @@ export class ProductReviewService {
     };
   }
 
-  async createCustomerReview(customer: CustomerRecord, input: CreateProductReviewDto) {
+  async createCustomerReview(customer: CustomerDocument, input: CreateProductReviewDto) {
     const customerId = this.objectId(String((customer as CustomerRecord & { _id: Types.ObjectId })._id));
     const order = await this.orders.findOne({
       orderCode: input.orderCode,
@@ -330,14 +330,14 @@ export class ProductReviewService {
     const id = this.objectId(reviewId, 'شناسه نظر معتبر نیست.');
     const current = await this.reviews.findById(id).lean().exec();
     if (!current) throw new NotFoundException('نظر موردنظر پیدا نشد.');
-    const fields: Record<string, unknown> = {};
-    for (const key of ['rating', 'title', 'body', 'pros', 'cons', 'recommended', 'anonymous'] as const) {
-      if (input[key] !== undefined) {
-        const value = input[key];
-        fields[key] = key === 'title' || key === 'body' ? String(value).trim()
-          : (key === 'pros' || key === 'cons' ? cleanList(value as string[]) : value);
-      }
-    }
+    const fields: Partial<Pick<ProductReviewRecord, 'rating' | 'title' | 'body' | 'pros' | 'cons' | 'recommended' | 'anonymous'>> = {};
+    if (input.rating !== undefined) fields.rating = input.rating;
+    if (input.title !== undefined) fields.title = input.title.trim();
+    if (input.body !== undefined) fields.body = input.body.trim();
+    if (input.pros !== undefined) fields.pros = cleanList(input.pros);
+    if (input.cons !== undefined) fields.cons = cleanList(input.cons);
+    if (input.recommended !== undefined) fields.recommended = input.recommended;
+    if (input.anonymous !== undefined) fields.anonymous = input.anonymous;
     if (!Object.keys(fields).length) return current;
     const editedAt = new Date();
     const before = {
