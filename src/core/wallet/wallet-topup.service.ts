@@ -909,15 +909,15 @@ export class WalletTopUpService {
       throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
     }
     const ownerId = new Types.ObjectId(customerId);
-    const pending: any = await this.gatewayPayments.findOne({
+    const pendingCandidates: any[] = await this.gatewayPayments.find({
       customerId: ownerId,
       purpose: 'cart_checkout',
       checkoutGroupId,
       currencyCode: 'IRR',
       status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.FAILED] },
       walletDepositAttemptKey: { $exists: true, $ne: null },
-    }).lean().exec();
-    if (pending?.walletDepositAttemptKey) {
+    }).sort({ createdAt: -1 }).limit(10).lean().exec();
+    for (const pending of pendingCandidates) {
       const operationStatus = await this.wallets.getOperationStatus(String(pending.walletDepositAttemptKey)).catch(() => null);
       if (operationStatus === 'posted') {
         await this.gatewayPayments.updateOne(
