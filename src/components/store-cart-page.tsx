@@ -432,7 +432,7 @@ export default function StoreCartPage() {
     params.delete('checkoutPayment');
     const query = params.toString();
     window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
-  }, [ready, clearCart]);
+  }, [ready, clearCart, checkoutFingerprint]);
 
 
   useEffect(() => {
