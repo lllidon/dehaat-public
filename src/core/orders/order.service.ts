@@ -1616,7 +1616,8 @@ export class OrderService implements OnModuleInit {
       recordType: OrderMetaRecordType.STATE,
       orderCode: { $in: orderCodes },
     }).lean().exec();
-    const statesByCode = new Map(states.map(state => [String(state.orderCode), state]));
+    const statesByCode = new Map<string, any>();
+    for (const state of states) statesByCode.set(String(state.orderCode), state);
     const unpaid = orders.filter(order => {
       const state = statesByCode.get(String(order.orderCode));
       return state?.paymentStatus !== OrderPaymentStatus.PAID;
