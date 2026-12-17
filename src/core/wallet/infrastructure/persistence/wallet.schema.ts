@@ -222,5 +222,19 @@ export class WalletGatewayPaymentRecord {
 }
 export const WalletGatewayPaymentSchema=SchemaFactory.createForClass(WalletGatewayPaymentRecord);
 WalletGatewayPaymentSchema.index({walletId:1,createdAt:-1});
+@Schema({collection:'wallet_payment_settings',timestamps:true,versionKey:false,strict:'throw'})
+export class WalletPaymentSettingsRecord {
+ @Prop({required:true,trim:true,unique:true,default:'primary',maxlength:40}) key!:string;
+ @Prop({type:Boolean,default:false}) cardTransferEnabled!:boolean;
+ @Prop({trim:true,maxlength:40,default:''}) cardTransferBankCode!:string;
+ @Prop({trim:true,maxlength:100,default:''}) cardTransferBankName!:string;
+ @Prop({trim:true,maxlength:16,default:''}) cardNumber!:string;
+ @Prop({trim:true,maxlength:160,default:''}) accountHolder!:string;
+ @Prop({trim:true,maxlength:26,default:''}) iban!:string;
+ @Prop({type:Boolean,default:false}) gatewayEnabled!:boolean;
+ @Prop({type:MongoSchema.Types.ObjectId,default:null}) updatedBy?:Types.ObjectId|null;
+}
+export const WalletPaymentSettingsSchema=SchemaFactory.createForClass(WalletPaymentSettingsRecord);
+
 WalletGatewayPaymentSchema.index({customerId:1,createdAt:-1});
 WalletGatewayPaymentSchema.index({status:1,createdAt:-1});

@@ -9,6 +9,7 @@ import { WalletTopUpService } from './wallet-topup.service';
 import { PanelWalletController, WalletIntegrationController } from './presentation/http/wallet.controller';
 import { CustomerWalletController } from './presentation/http/customer-wallet.controller';
 import { PanelWalletTopUpController } from './presentation/http/panel-wallet-topup.controller';
+import { PanelWalletSettingsController } from './presentation/http/panel-wallet-settings.controller';
 import {
   WalletAuditEventRecord, WalletAuditEventSchema,
   WalletCardTransferRequestRecord, WalletCardTransferRequestSchema,
@@ -22,6 +23,7 @@ import {
   WalletRecord, WalletSchema,
   WalletTransactionRecord, WalletTransactionSchema,
   WalletWithdrawalRequestRecord, WalletWithdrawalRequestSchema,
+  WalletPaymentSettingsRecord, WalletPaymentSettingsSchema,
 } from './infrastructure/persistence/wallet.schema';
 
 @Module({
@@ -39,11 +41,12 @@ import {
       { name: WalletWithdrawalRequestRecord.name, schema: WalletWithdrawalRequestSchema },
       { name: WalletCardTransferRequestRecord.name, schema: WalletCardTransferRequestSchema },
       { name: WalletGatewayPaymentRecord.name, schema: WalletGatewayPaymentSchema },
+      { name: WalletPaymentSettingsRecord.name, schema: WalletPaymentSettingsSchema },
       { name: WalletAuditEventRecord.name, schema: WalletAuditEventSchema },
       { name: WalletDocumentCounterRecord.name, schema: WalletDocumentCounterSchema },
     ]),
   ],
-  controllers: [PanelWalletController, WalletIntegrationController, CustomerWalletController, PanelWalletTopUpController],
+  controllers: [PanelWalletController, WalletIntegrationController, CustomerWalletController, PanelWalletTopUpController, PanelWalletSettingsController],
   providers: [WalletService, WalletTopUpService, PanelAccessGuard, CoreIntegrationGuard],
   exports: [WalletService, WalletTopUpService],
 })

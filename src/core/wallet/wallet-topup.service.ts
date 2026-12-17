@@ -8,6 +8,7 @@ import {
   WalletAuditEventRecord,
   WalletCardTransferRequestRecord,
   WalletGatewayPaymentRecord,
+  WalletPaymentSettingsRecord,
 } from './infrastructure/persistence/wallet.schema';
 import { WalletService } from './wallet.service';
 
@@ -34,6 +35,7 @@ export class WalletTopUpService {
     @InjectModel(WalletCardTransferRequestRecord.name) private readonly cardRequests: Model<WalletCardTransferRequestRecord>,
     @InjectModel(WalletGatewayPaymentRecord.name) private readonly gatewayPayments: Model<WalletGatewayPaymentRecord>,
     @InjectModel(WalletAuditEventRecord.name) private readonly audit: Model<WalletAuditEventRecord>,
+    @InjectModel(WalletPaymentSettingsRecord.name) private readonly paymentSettings: Model<WalletPaymentSettingsRecord>,
   ) {}
 
   private objectId(value?: string | null) {
@@ -72,9 +74,47 @@ export class WalletTopUpService {
     return url.toString();
   }
 
-  getPublicConfig() {
-    const cardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '').replace(/\D/g, '');
-    const accountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
+  private readonly bankOptions = [
+    { code: 'melli', name: 'بانک ملی ایران' },
+    { code: 'sepah', name: 'بانک سپه' },
+    { code: 'saderat', name: 'بانک صادرات ایران' },
+    { code: 'tejarat', name: 'بانک تجارت' },
+    { code: 'mellat', name: 'بانک ملت' },
+    { code: 'refah', name: 'بانک رفاه کارگران' },
+    { code: 'maskan', name: 'بانک مسکن' },
+    { code: 'keshavarzi', name: 'بانک کشاورزی' },
+    { code: 'sanat-madan', name: 'بانک صنعت و معدن' },
+    { code: 'tose-saderat', name: 'بانک توسعه صادرات ایران' },
+    { code: 'post-bank', name: 'پست بانک ایران' },
+    { code: 'tose-taavon', name: 'بانک توسعه تعاون' },
+    { code: 'parsian', name: 'بانک پارسیان' },
+    { code: 'pasargad', name: 'بانک پاسارگاد' },
+    { code: 'saman', name: 'بانک سامان' },
+    { code: 'eghtesad-novin', name: 'بانک اقتصاد نوین' },
+    { code: 'karafarin', name: 'بانک کارآفرین' },
+    { code: 'sina', name: 'بانک سینا' },
+    { code: 'shahr', name: 'بانک شهر' },
+    { code: 'day', name: 'بانک دی' },
+    { code: 'gardeshgari', name: 'بانک گردشگری' },
+    { code: 'iran-zamin', name: 'بانک ایران زمین' },
+    { code: 'mehr-iran', name: 'بانک قرض‌الحسنه مهر ایران' },
+    { code: 'resalat', name: 'بانک قرض‌الحسنه رسالت' },
+    { code: 'khavarmiane', name: 'بانک خاورمیانه' },
+    { code: 'sarmaye', name: 'بانک سرمایه' },
+  ] as const;
+
+  private async paymentSettingsState() {
+    const stored: any = await this.paymentSettings.findOne({ key: 'primary' }).lean().exec();
+    const envCardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '').replace(/\D/g, '');
+    const envAccountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
+    const envBankName = this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim();
+    const envBank = this.bankOptions.find(bank => bank.name === envBankName || bank.code === envBankName.toLowerCase());
+    const cardNumber = stored ? String(stored.cardNumber || '') : envCardNumber;
+    const accountHolder = stored ? String(stored.accountHolder || '') : envAccountHolder;
+    const bankCode = stored ? String(stored.cardTransferBankCode || '') : (envBank?.code || '');
+    const bankName = stored ? String(stored.cardTransferBankName || '') : (envBank?.name || envBankName);
+    const iban = stored ? String(stored.iban || '') : this.config.get<string>('WALLET_CARD_TO_CARD_IBAN', '').trim();
+    const cardConfigured = /^\d{16}$/.test(cardNumber) && Boolean(accountHolder) && Boolean(bankCode) && this.bankOptions.some(bank => bank.code === bankCode);
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
     const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
@@ -85,29 +125,127 @@ export class WalletTopUpService {
       const publiclyReachable = !['localhost', '127.0.0.1', '0.0.0.0', '::1'].includes(host);
       callbackIsValid = publiclyReachable && (callback.protocol === 'https:' || (sandbox && callback.protocol === 'http:'));
     } catch { callbackIsValid = false; }
+    const gatewayConfigured = Boolean(merchantId && callbackIsValid);
     return {
-      currencyCode: 'IRR',
+      stored,
       minimumAmountMinor: Math.max(1000, Number(this.config.get<string>('WALLET_TOPUP_MIN_IRR', '10000')) || 10000),
       maximumAmountMinor: Math.min(2_000_000_000_000, Number(this.config.get<string>('WALLET_TOPUP_MAX_IRR', '5000000000')) || 5000000000),
       cardTransfer: {
-        enabled: /^\d{16}$/.test(cardNumber) && Boolean(accountHolder),
-        bankName: this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim(),
+        enabled: stored ? Boolean(stored.cardTransferEnabled) : cardConfigured,
+        configured: cardConfigured,
+        bankCode,
+        bankName: bankName || this.bankOptions.find(bank => bank.code === bankCode)?.name || '',
         cardNumber,
         accountHolder,
-        iban: this.config.get<string>('WALLET_CARD_TO_CARD_IBAN', '').trim(),
+        iban,
       },
       gateway: {
         provider: 'zarinpal',
-        enabled: Boolean(merchantId && callbackIsValid),
+        enabled: stored ? Boolean(stored.gatewayEnabled) : gatewayConfigured,
+        configured: gatewayConfigured,
         sandbox,
       },
     };
   }
 
+  async getPublicConfig() {
+    const state = await this.paymentSettingsState();
+    return {
+      currencyCode: 'IRR',
+      minimumAmountMinor: state.minimumAmountMinor,
+      maximumAmountMinor: state.maximumAmountMinor,
+      banks: this.bankOptions,
+      cardTransfer: {
+        enabled: state.cardTransfer.enabled && state.cardTransfer.configured,
+        bankName: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.bankName : '',
+        cardNumber: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.cardNumber : '',
+        accountHolder: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.accountHolder : '',
+        iban: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.iban : '',
+      },
+      gateway: {
+        provider: state.gateway.provider,
+        enabled: state.gateway.enabled && state.gateway.configured,
+        sandbox: state.gateway.sandbox,
+      },
+    };
+  }
+
+  async getAdminConfig() {
+    const state = await this.paymentSettingsState();
+    return {
+      currencyCode: 'IRR',
+      minimumAmountMinor: state.minimumAmountMinor,
+      maximumAmountMinor: state.maximumAmountMinor,
+      banks: this.bankOptions,
+      cardTransfer: { ...state.cardTransfer },
+      gateway: { ...state.gateway },
+    };
+  }
+
+  async savePaymentSettings(input: {
+    cardTransferEnabled: boolean;
+    cardTransferBankCode?: string;
+    cardNumber?: string;
+    accountHolder?: string;
+    iban?: string;
+    gatewayEnabled: boolean;
+  }, actor: TopUpActor) {
+    const bankCode = String(input.cardTransferBankCode || '').trim();
+    const bank = this.bankOptions.find(item => item.code === bankCode);
+    const cardNumber = String(input.cardNumber || '').replace(/\s+/g, '').replace(/\D/g, '');
+    const accountHolder = String(input.accountHolder || '').trim();
+    const iban = String(input.iban || '').replace(/\s+/g, '').toUpperCase();
+    if (cardNumber && !/^\d{16}$/.test(cardNumber)) throw new BadRequestException('شماره کارت مقصد باید دقیقاً ۱۶ رقم باشد.');
+    if (iban && !/^IR\d{24}$/.test(iban)) throw new BadRequestException('شماره شبای مقصد باید با IR و ۲۴ رقم وارد شود.');
+    if (input.cardTransferEnabled && (!bank || !/^\d{16}$/.test(cardNumber) || !accountHolder)) {
+      throw new BadRequestException('برای فعال‌سازی کارت‌به‌کارت، بانک مقصد، شماره کارت ۱۶ رقمی و نام صاحب حساب الزامی است.');
+    }
+    const current = await this.paymentSettingsState();
+    if (input.gatewayEnabled && !current.gateway.configured) {
+      throw new ServiceUnavailableException('برای فعال‌سازی درگاه، شناسه پذیرنده و نشانی بازگشت معتبر باید ابتدا در تنظیمات سرور تعریف شوند.');
+    }
+    const before = {
+      cardTransferEnabled: current.cardTransfer.enabled,
+      cardTransferBankCode: current.cardTransfer.bankCode,
+      cardLast4: current.cardTransfer.cardNumber.slice(-4),
+      gatewayEnabled: current.gateway.enabled,
+    };
+    await this.paymentSettings.findOneAndUpdate(
+      { key: 'primary' },
+      { $set: {
+        cardTransferEnabled: Boolean(input.cardTransferEnabled),
+        cardTransferBankCode: bank?.code || '',
+        cardTransferBankName: bank?.name || '',
+        cardNumber,
+        accountHolder,
+        iban,
+        gatewayEnabled: Boolean(input.gatewayEnabled),
+        updatedBy: this.objectId(actor.actorId),
+      } },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    ).exec();
+    await this.audit.create({
+      action: 'wallet.payment_settings.updated',
+      resourceType: 'wallet_payment_settings',
+      resourceId: 'primary',
+      actorType: actor.actorType,
+      actorId: this.objectId(actor.actorId),
+      before,
+      after: {
+        cardTransferEnabled: Boolean(input.cardTransferEnabled),
+        cardTransferBankCode: bank?.code || '',
+        cardLast4: cardNumber.slice(-4),
+        gatewayEnabled: Boolean(input.gatewayEnabled),
+      },
+      occurredAt: new Date(),
+    });
+    return this.getAdminConfig();
+  }
+
   async submitCardTransfer(walletId: string, customerId: string, input: CardTransferInput, actor: TopUpActor) {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(input.amountMinor);
-    const limits = this.getPublicConfig();
+    const limits = await this.getPublicConfig();
     if (!limits.cardTransfer.enabled) throw new ServiceUnavailableException('روش کارت‌به‌کارت در تنظیمات سامانه فعال نشده است.');
     if (input.amountMinor < limits.minimumAmountMinor || input.amountMinor > limits.maximumAmountMinor) {
       throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
@@ -115,7 +253,9 @@ export class WalletTopUpService {
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
-    const bankName = String(input.bankName || '').trim().toUpperCase();
+    const selectedBank = this.bankOptions.find(bank => bank.name === String(input.bankName || '').trim() || bank.code === String(input.bankName || '').trim());
+    if (!selectedBank) throw new BadRequestException('بانک مبدأ را از فهرست بانک‌ها انتخاب کنید.');
+    const bankName = selectedBank.name;
     const senderCardLast4 = String(input.senderCardLast4 || '').trim();
     const referenceNumber = String(input.referenceNumber || '').trim();
     const transferredAt = new Date(input.transferredAt);
@@ -263,7 +403,7 @@ export class WalletTopUpService {
   async createGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, customer: { mobile?: string; email?: string | null }, actor: TopUpActor) {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(amountMinor);
-    const config = this.getPublicConfig();
+    const config = await this.getPublicConfig();
     if (!config.gateway.enabled) throw new ServiceUnavailableException('درگاه اینترنتی در تنظیمات سامانه فعال نشده است.');
     if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
