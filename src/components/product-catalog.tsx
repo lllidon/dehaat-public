@@ -10,7 +10,7 @@ import {
 import { useStoreCart } from '@/components/store-cart-provider';
 import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
 import {
-  CatalogBrand, CatalogCategory, CatalogList, CatalogProduct, catalogId,
+  CatalogCategory, CatalogList, CatalogProduct, catalogId,
   catalogName, catalogProductHref, catalogProductImage, catalogUnitName,
 } from '@/lib/catalog';
 
@@ -133,23 +133,20 @@ function ProductCard({ product, categories }: { product: CatalogProduct; categor
 }
 
 export default function ProductCatalog({
-  categories, brands, initialProducts, initialTotal, initialUnavailable = false, initialSearch = '', initialCategory = '', initialBrand = '',
+  categories, initialProducts, initialTotal, initialUnavailable = false, initialSearch = '', initialCategory = '',
 }: {
   categories: CatalogCategory[];
-  brands: CatalogBrand[];
   initialProducts: CatalogProduct[];
   initialTotal: number;
   initialUnavailable?: boolean;
   initialSearch?: string;
   initialCategory?: string;
-  initialBrand?: string;
 }) {
   const tree = useMemo(() => makeCategoryTree(categories), [categories]);
   const [products, setProducts] = useState(initialProducts);
   const [total, setTotal] = useState(initialTotal);
   const [query, setQuery] = useState(initialSearch);
   const [category, setCategory] = useState(initialCategory);
-  const [brand, setBrand] = useState(initialBrand);
   const [unit, setUnit] = useState('');
   const [sort, setSort] = useState<'newest' | 'name'>('newest');
   const [page, setPage] = useState(1);
@@ -179,7 +176,6 @@ export default function ProductCatalog({
       });
       if (query.trim()) params.set('search', query.trim());
       if (category) params.set('categoryIds', descendantIds(tree, category).join(','));
-      if (brand) params.set('brandId', brand);
       if (unit) params.set('unitCode', unit);
       try {
         const response = await fetch('/api/catalog?' + params.toString(), { signal: controller.signal, cache: 'no-store' });
@@ -202,7 +198,7 @@ export default function ProductCatalog({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [page, query, category, brand, unit, sort, tree]);
+  }, [page, query, category, unit, sort, tree]);
 
   function updateFilter<T>(setter: (value: T) => void, value: T) {
     setter(value);
@@ -221,7 +217,6 @@ export default function ProductCatalog({
   function resetFilters() {
     setQuery('');
     setCategory('');
-    setBrand('');
     setUnit('');
     setSort('newest');
     setPage(1);
@@ -256,13 +251,6 @@ export default function ProductCatalog({
             </button>
             <div className={filtersOpen ? 'store-filter-content open' : 'store-filter-content'}>
               <div className="store-filter-heading"><h2><SlidersHorizontal size={17}/> فیلترها</h2><button type="button" onClick={resetFilters}>پاک کردن</button></div>
-              <div className="store-filter-group">
-                <label htmlFor="store-brand">برند</label>
-                <select id="store-brand" value={brand} onChange={event => updateFilter(setBrand, event.target.value)}>
-                  <option value="">همه برندها</option>
-                  {brands.map(item => <option key={item._id} value={item._id}>{item.name}</option>)}
-                </select>
-              </div>
               <div className="store-filter-group">
                 <h3>دسته‌بندی</h3>
                 <div className={category === '' ? 'store-category-row selected' : 'store-category-row'}>
