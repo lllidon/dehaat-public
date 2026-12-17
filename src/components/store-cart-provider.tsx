@@ -8,6 +8,16 @@ import { coreRequest } from '@/lib/core-api';
 
 export type CartDeliveryMethod = 'platform_express' | 'platform_shared' | 'seller_delivery' | 'customer_pickup';
 export type CartPaymentMethod = 'wallet' | 'online' | 'pay_on_delivery';
+export type CustomerDeliveryAddress = {
+  id: string;
+  title: string;
+  province: string;
+  city: string;
+  fullAddress: string;
+  location: { type: 'Point'; coordinates: [number, number] };
+  isDefault: boolean;
+  updatedAt?: string | null;
+};
 export type StoreCartSellerSelection = {
   sellerType: 'producer' | 'business';
   sellerId: string;
@@ -99,6 +109,12 @@ type StoreCartContextValue = StoreCartState & {
   authenticated: boolean;
   syncError: string;
   count: number;
+  deliveryAddresses: CustomerDeliveryAddress[];
+  deliveryAddressesLoading: boolean;
+  selectedDeliveryAddressId: string;
+  selectedDeliveryAddress: CustomerDeliveryAddress | null;
+  setSelectedDeliveryAddressId: (addressId: string) => void;
+  refreshDeliveryAddresses: () => Promise<void>;
   addItem: (product: CatalogProduct, unitCode?: string, quantity?: number, qualityCode?: string, seller?: StoreCartSellerSelection) => void;
   setQuantity: (itemId: string, quantity: number) => void;
   setUnit: (itemId: string, unitCode: string, currentFactorToBase?: number, nextFactorToBase?: number) => void;
@@ -113,6 +129,7 @@ type StoreCartContextValue = StoreCartState & {
 };
 
 const STORAGE_KEY = 'dehaat.store-cart.v1';
+const DELIVERY_ADDRESS_STORAGE_KEY = 'dehaat.delivery-address.v1';
 const unclassifiedQuality = { code: '0', label: 'طبقه‌بندی‌نشده' };
 const CART_QUALITY_OPTIONS = [
   { code: '1', label: 'کیفیت عالی' },
@@ -303,6 +320,9 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [syncError, setSyncError] = useState('');
+  const [deliveryAddresses, setDeliveryAddresses] = useState<CustomerDeliveryAddress[]>([]);
+  const [deliveryAddressesLoading, setDeliveryAddressesLoading] = useState(false);
+  const [selectedDeliveryAddressId, setSelectedDeliveryAddressIdState] = useState('');
   const cartRef = useRef<StoreCartState>(initialState);
   const authenticatedRef = useRef(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
@@ -324,6 +344,59 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
         setSyncError(reason instanceof Error ? reason.message : 'ذخیره سبد در حساب مشتری انجام نشد.');
       });
   }, []);
+
+  const refreshDeliveryAddresses = useCallback(async () => {
+    if (!authenticatedRef.current) {
+      setDeliveryAddresses([]);
+      setSelectedDeliveryAddressIdState('');
+      return;
+    }
+    setDeliveryAddressesLoading(true);
+    try {
+      const result = await coreRequest<CustomerDeliveryAddress[]>('/customer/addresses');
+      const addresses = Array.isArray(result) ? result.filter(address =>
+        address && typeof address.id === 'string' &&
+        address.location?.type === 'Point' &&
+        Array.isArray(address.location.coordinates) &&
+        address.location.coordinates.length === 2 &&
+        address.location.coordinates.every(Number.isFinite),
+      ) : [];
+      let storedId = '';
+      try { storedId = window.localStorage.getItem(DELIVERY_ADDRESS_STORAGE_KEY) || ''; } catch { /* Storage is optional. */ }
+      const manualSelection = addresses.find(address => address.id === storedId) || null;
+      const selected = manualSelection || addresses.find(address => address.isDefault) || addresses[0] || null;
+      setDeliveryAddresses(addresses);
+      setSelectedDeliveryAddressIdState(selected?.id || '');
+      try {
+        // Persist only an explicit user choice. An automatically selected default
+        // is resolved again on refresh so later default-address changes take effect.
+        if (manualSelection) window.localStorage.setItem(DELIVERY_ADDRESS_STORAGE_KEY, manualSelection.id);
+        else window.localStorage.removeItem(DELIVERY_ADDRESS_STORAGE_KEY);
+      } catch { /* Storage is optional. */ }
+    } catch {
+      setDeliveryAddresses([]);
+      setSelectedDeliveryAddressIdState('');
+    } finally {
+      setDeliveryAddressesLoading(false);
+    }
+  }, []);
+
+  const setSelectedDeliveryAddressId = useCallback((addressId: string) => {
+    const normalizedId = String(addressId || '').trim();
+    if (!normalizedId) {
+      setSelectedDeliveryAddressIdState('');
+      try { window.localStorage.removeItem(DELIVERY_ADDRESS_STORAGE_KEY); } catch { /* Storage is optional. */ }
+      return;
+    }
+    if (!deliveryAddresses.some(address => address.id === normalizedId)) return;
+    setSelectedDeliveryAddressIdState(normalizedId);
+    try { window.localStorage.setItem(DELIVERY_ADDRESS_STORAGE_KEY, normalizedId); } catch { /* Storage is optional. */ }
+  }, [deliveryAddresses]);
+
+  const selectedDeliveryAddress = useMemo(
+    () => deliveryAddresses.find(address => address.id === selectedDeliveryAddressId) || null,
+    [deliveryAddresses, selectedDeliveryAddressId],
+  );
 
   const mergeGuestCart = useCallback(async (guest: StoreCartState) => {
     const result = await coreRequest<CartApiResponse>('/customer/cart/merge', {
@@ -348,16 +421,22 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
       const next = fromApiCart(current);
       cartRef.current = next;
       setCart(next);
+      await refreshDeliveryAddresses();
       return;
     }
     const guest = cartRef.current;
     await mergeGuestCart(guest);
-  }, [mergeGuestCart]);
+    await refreshDeliveryAddresses();
+  }, [mergeGuestCart, refreshDeliveryAddresses]);
 
   const resetSessionCart = useCallback(() => {
     authenticatedRef.current = false;
     setAuthenticated(false);
     setSyncError('');
+    setDeliveryAddresses([]);
+    setDeliveryAddressesLoading(false);
+    setSelectedDeliveryAddressIdState('');
+    try { window.localStorage.removeItem(DELIVERY_ADDRESS_STORAGE_KEY); } catch { /* Storage is optional. */ }
     saveQueue.current = Promise.resolve();
     const next = { ...initialState, guestCartId: createGuestCartId() };
     cartRef.current = next;
@@ -382,6 +461,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
       try {
         await coreRequest('/customer/auth/me');
         await mergeGuestCart(guest);
+        await refreshDeliveryAddresses();
       } catch {
         // Guests keep their cart locally; a later successful login triggers the same merge.
       } finally {
@@ -390,7 +470,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     }
     void initialize();
     return () => { alive = false; };
-  }, [mergeGuestCart]);
+  }, [mergeGuestCart, refreshDeliveryAddresses]);
 
   useEffect(() => {
     const syncOtherTab = (event: StorageEvent) => {
@@ -557,10 +637,18 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     authenticated,
     syncError,
     count: cart.items.length,
+    deliveryAddresses,
+    deliveryAddressesLoading,
+    selectedDeliveryAddressId,
+    selectedDeliveryAddress,
+    setSelectedDeliveryAddressId,
+    refreshDeliveryAddresses,
     addItem, setQuantity, setUnit, setQuality, removeItem, clearCart,
     setDeliveryMethod, setPaymentMethod, setNote,
     syncWithAccount, resetSessionCart,
-  }), [cart, ready, authenticated, syncError, addItem, setQuantity, setUnit, removeItem, clearCart,
+  }), [cart, ready, authenticated, syncError, deliveryAddresses, deliveryAddressesLoading,
+    selectedDeliveryAddressId, selectedDeliveryAddress, setSelectedDeliveryAddressId, refreshDeliveryAddresses,
+    addItem, setQuantity, setUnit, removeItem, clearCart,
     setDeliveryMethod, setPaymentMethod, setNote, syncWithAccount, resetSessionCart, setQuality]);
 
   return <StoreCartContext.Provider value={value}>{children}</StoreCartContext.Provider>;

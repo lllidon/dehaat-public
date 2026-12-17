@@ -29,6 +29,23 @@ type CartMarketplaceOffer = {
   availableQuantity: number;
   qualityStocks?: Array<{ qualityCode: string; priceAmount?: number; availableQuantity: number }>;
   availableByQuality?: Record<string, number>;
+  location?: {
+    warehouseName?: string;
+    address?: string;
+    city?: string;
+    province?: string;
+    latitude?: number;
+    longitude?: number;
+  };
+  locations?: Array<{
+    name?: string;
+    provinceCode?: string;
+    cityCode?: string;
+    city?: string;
+    warehouseName?: string;
+    latitude: number;
+    longitude: number;
+  }>;
 };
 
 type CartLinePricing = {
@@ -112,6 +129,23 @@ function quantityStep(unitCode: string) {
 function currencyLabel(code: string) {
   return code === 'IRR' ? 'ریال' : code;
 }
+
+function haversineDistanceKm(
+  fromLatitude: number,
+  fromLongitude: number,
+  toLatitude: number,
+  toLongitude: number,
+): number {
+  const radians = (value: number) => value * Math.PI / 180;
+  const latitudeDelta = radians(toLatitude - fromLatitude);
+  const longitudeDelta = radians(toLongitude - fromLongitude);
+  const value = Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(radians(fromLatitude)) * Math.cos(radians(toLatitude)) *
+    Math.sin(longitudeDelta / 2) ** 2;
+  return 6371.0088 * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(Math.max(0, 1 - value)));
+}
+
+const distanceNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
 
 function CartLine({
   item, pricing, setQuantity, setUnit, removeItem, offer,
@@ -300,6 +334,7 @@ const paymentOptions: Array<{ value: CartPaymentMethod; title: string; descripti
 export default function StoreCartPage() {
   const {
     items, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
+    selectedDeliveryAddress, selectedDeliveryAddressId, deliveryAddresses, deliveryAddressesLoading,
     setQuantity, setUnit, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
   } = useStoreCart();
@@ -331,6 +366,10 @@ export default function StoreCartPage() {
 
   const checkoutFingerprint = JSON.stringify({
     deliveryMethod,
+    deliveryAddress: deliveryMethod === 'customer_pickup' || !selectedDeliveryAddress ? null : {
+      id: selectedDeliveryAddress.id,
+      updatedAt: selectedDeliveryAddress.updatedAt || '',
+    },
     note,
     items: items.map(item => ({
       id:item.id,productId:item.productId,quantity:item.quantity,unitCode:item.unitCode,
@@ -404,6 +443,56 @@ export default function StoreCartPage() {
       pricing: resolveCartLinePricing(item, itemOffers, offersLoading),
     };
   });
+  const deliveryDistanceRows = useMemo(() => {
+    const coordinates = selectedDeliveryAddress?.location?.coordinates;
+    if (!coordinates || coordinates.length !== 2) return [];
+    const [customerLongitude, customerLatitude] = coordinates;
+    if (!Number.isFinite(customerLatitude) || !Number.isFinite(customerLongitude)) return [];
+    const sellers = new Map<string, {
+      name: string;
+      producerSites: Array<{
+        name?: string; city?: string; warehouseName?: string; latitude?: number; longitude?: number;
+      }>;
+      fallbackLocations: Array<{
+        name?: string; city?: string; warehouseName?: string; latitude?: number; longitude?: number;
+      }>;
+    }>();
+    for (const item of items) {
+      if (!item.sellerType || !item.sellerId) continue;
+      const key = item.sellerType + ':' + item.sellerId;
+      const offer = (offersByProduct[item.productId] || []).find(candidate =>
+        candidate.sellerType === item.sellerType &&
+        candidate.sellerId === item.sellerId &&
+        candidate.offerId === item.offerId,
+      );
+      const current = sellers.get(key) || {
+        name: (item.sellerName || 'فروشنده') + ' · ' + (item.sellerType === 'producer' ? 'تولیدکننده' : 'کسب‌وکار'),
+        producerSites: [],
+        fallbackLocations: [],
+      };
+      if (Array.isArray(offer?.locations)) current.producerSites.push(...offer.locations);
+      if (offer?.location) current.fallbackLocations.push(offer.location);
+      sellers.set(key, current);
+    }
+    return [...sellers.values()].map(seller => {
+      const sellerLocations = seller.producerSites.length ? seller.producerSites : seller.fallbackLocations;
+      const distances = sellerLocations.flatMap(location => {
+        const latitude = Number(location.latitude);
+        const longitude = Number(location.longitude);
+        if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+            !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return [];
+        return [{
+          distanceKm: haversineDistanceKm(customerLatitude, customerLongitude, latitude, longitude),
+          siteName: String(location.name || location.city || location.warehouseName || 'محل ثبت‌شده فروشنده'),
+        }];
+      }).sort((left, right) => left.distanceKm - right.distanceKm);
+      return {
+        name: seller.name,
+        distanceKm: distances[0]?.distanceKm ?? null,
+        siteName: distances[0]?.siteName ?? '',
+      };
+    });
+  }, [items, offersByProduct, selectedDeliveryAddress]);
   const pricedSubtotal = pricedItems.reduce((sum, row) => sum + (row.pricing.lineTotal ?? 0), 0);
   const pricedCount = pricedItems.filter(row => row.pricing.lineTotal !== null).length;
   const unpricedCount = items.length - pricedCount;
@@ -415,7 +504,10 @@ export default function StoreCartPage() {
     row.pricing.availableQuantity !== null &&
     row.item.quantity <= row.pricing.availableQuantity + 0.000001,
   );
+  const destinationRequired = deliveryMethod !== 'customer_pickup';
+  const hasSelectedDestination = Boolean(selectedDeliveryAddress && selectedDeliveryAddressId);
   const canWalletCheckout = authenticated && ready && allItemsPriced && stockEnough &&
+    (!destinationRequired || hasSelectedDestination) &&
     paymentMethod === 'wallet' && !offersLoading && !checkoutBusy;
 
   const submitWalletCheckout = async () => {
@@ -432,7 +524,10 @@ export default function StoreCartPage() {
         method:'POST',
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         cache:'no-store',
-        body:JSON.stringify({checkoutGroupId:nextGroupId,items,note,deliveryMethod}),
+        body:JSON.stringify({
+          checkoutGroupId:nextGroupId,items,note,deliveryMethod,
+          ...(destinationRequired && selectedDeliveryAddressId ? { deliveryAddressId: selectedDeliveryAddressId } : {}),
+        }),
       });
       const payload = await response.json().catch(()=>({}));
       if (!response.ok) throw new Error(payload?.message || 'پرداخت و ثبت سفارش ناموفق بود.');
@@ -530,7 +625,42 @@ export default function StoreCartPage() {
                     );
                   })}
                 </fieldset>
-                <p className="dehaat-cart-note"><MapPin size={15}/> برای ارسال سفارش، باید نشانی پیش‌فرض معتبر همراه با موقعیت نقشه داشته باشید. <Link href="/account?tab=addresses">مدیریت نشانی‌ها</Link> · دریافت حضوری به نشانی نیاز ندارد. کرایه حمل پس از تعیین نهایی به سفارش اضافه می‌شود.</p>
+                <div className="dehaat-cart-distance-panel">
+                  <div className="dehaat-cart-distance-heading">
+                    <MapPin size={16}/>
+                    <strong>فاصله تقریبی از موقعیت تحویل</strong>
+                    {selectedDeliveryAddress && <span>{selectedDeliveryAddress.city} · {selectedDeliveryAddress.title}</span>}
+                  </div>
+                  {!selectedDeliveryAddress ? (
+                    <p>
+                      {authenticated
+                        ? deliveryAddressesLoading
+                          ? 'در حال دریافت نشانی‌های شما...'
+                          : deliveryAddresses.length
+                            ? 'برای محاسبه فاصله، موقعیت تحویل را از دکمه بالای صفحه انتخاب کنید.'
+                            : deliveryMethod === 'customer_pickup'
+                              ? 'برای نمایش فاصله تا محل فروشنده، یک نشانی مرجع انتخاب کنید؛ دریافت حضوری به نشانی مقصد نیاز ندارد.'
+                              : 'برای محاسبه فاصله و ارسال سفارش، ابتدا یک نشانی همراه با موقعیت نقشه ثبت کنید.' 
+                        : 'برای محاسبه فاصله، ابتدا وارد حساب مشتری شوید و نشانی تحویل را انتخاب کنید.'}
+                      {' '}<Link href={authenticated ? '/account?tab=addresses' : '/login?returnTo=%2Fcart'}>{authenticated ? 'مدیریت نشانی‌ها' : 'ورود به حساب'}</Link>
+                    </p>
+                  ) : offersLoading ? (
+                    <p>در حال محاسبه فاصله تا محل فروشندگان...</p>
+                  ) : deliveryDistanceRows.length ? (
+                    <div className="dehaat-cart-distance-list">
+                      {deliveryDistanceRows.map((row, index) => (
+                        <div className="dehaat-cart-distance-row" key={row.name + ':' + index}>
+                          <span>{row.name}{row.siteName ? <small>{row.siteName}</small> : null}</span>
+                          <strong>{row.distanceKm === null ? 'موقعیت ثبت نشده' : 'حدود ' + distanceNumber.format(row.distanceKm) + ' کیلومتر'}</strong>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p>برای محاسبه فاصله، ابتدا فروشنده کالاهای سبد را انتخاب کنید.</p>
+                  )}
+                  <small className="dehaat-cart-distance-footnote">فاصله به‌صورت مستقیم و تقریبی از مختصات ثبت‌شده محاسبه می‌شود؛ مسافت جاده‌ای و زمان سفر ممکن است متفاوت باشد.</small>
+                </div>
+                <p className="dehaat-cart-note"><MapPin size={15}/> مقصد تحویل از نشانی انتخاب‌شده در هدر گرفته می‌شود. <Link href="/account?tab=addresses">مدیریت نشانی‌ها</Link> · دریافت حضوری به نشانی مقصد نیاز ندارد. کرایه حمل پس از بررسی مسیر به سفارش اضافه می‌شود.</p>
               </section>
 
               <section className="dehaat-cart-panel">
@@ -578,6 +708,7 @@ export default function StoreCartPage() {
                   </button>
                 )}
                 {!allItemsPriced && <p className="dehaat-cart-submit-hint">برای پرداخت، فروشنده و قیمت معتبر همه اقلام را انتخاب کنید.</p>}
+                {destinationRequired && !selectedDeliveryAddress && <p className="dehaat-cart-submit-hint">برای ثبت سفارش، ابتدا موقعیت تحویل را از هدر انتخاب کنید.</p>}
                 {allItemsPriced && !stockEnough && <p className="dehaat-cart-submit-hint">موجودی آزاد یکی از اقلام برای مقدار انتخابی کافی نیست.</p>}
                 {paymentMethod !== 'wallet' && <p className="dehaat-cart-submit-hint">در حال حاضر پرداخت سفارش فقط از طریق کیف پول ریالی انجام می‌شود.</p>}
                 {checkoutError && <p className="dehaat-cart-submit-hint" role="alert">{checkoutError}</p>}

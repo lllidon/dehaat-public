@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity, Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
+  Activity, Apple, ArrowLeft, BadgePercent, CheckCircle2, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
   Store, UserRound, Utensils, X, Coffee, Headphones, Package, Truck, ListChecks, Minus, Plus, Trash2,
   Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, Wallet, Wheat,
@@ -62,12 +62,17 @@ const navItems = [
 export default function SiteHeader() {
   const router = useRouter();
   const pathname = usePathname();
-  const { count, items, ready: cartReady, setQuantity, removeItem, authenticated, resetSessionCart } = useStoreCart();
+  const {
+    count, items, ready: cartReady, setQuantity, removeItem, authenticated, resetSessionCart,
+    deliveryAddresses, deliveryAddressesLoading, selectedDeliveryAddress, selectedDeliveryAddressId,
+    setSelectedDeliveryAddressId, refreshDeliveryAddresses,
+  } = useStoreCart();
   const weekly = useWeeklyBasket();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
+  const [locationOpen, setLocationOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountSession, setAccountSession] = useState<HeaderCustomerSession | null>(null);
@@ -76,6 +81,7 @@ export default function SiteHeader() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [accountError, setAccountError] = useState('');
   const cartMenuRef = useRef<HTMLDivElement>(null);
+  const locationMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const close = () => { setMenuOpen(false); setMobileOpen(false); };
   useEffect(() => {
@@ -116,6 +122,30 @@ export default function SiteHeader() {
     return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
   }, [accountOpen]);
 
+  useEffect(() => {
+    if (!locationOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!locationMenuRef.current?.contains(event.target as Node)) setLocationOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') setLocationOpen(false); };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [locationOpen]);
+
+  const openLocationPicker = () => {
+    const nextOpen = !locationOpen;
+    setLocationOpen(nextOpen);
+    if (nextOpen) {
+      setAccountOpen(false);
+      setCartOpen(false);
+      if (authenticated) void refreshDeliveryAddresses();
+    }
+  };
+
   const logout = async () => {
     setLoggingOut(true);
     setAccountError('');
@@ -128,6 +158,7 @@ export default function SiteHeader() {
       setAccountWallet(null);
       setAccountOpen(false);
       setCartOpen(false);
+      setLocationOpen(false);
       router.refresh();
     } catch (reason) {
       setAccountError(reason instanceof Error ? reason.message : 'خروج از حساب انجام نشد.');
@@ -164,9 +195,63 @@ export default function SiteHeader() {
             <span className="brand-copy"><strong>دهات</strong><small>بازار آنلاین محصولات کشاورزی</small></span>
           </a>
 
-          <button className="location-button" type="button" aria-label="انتخاب موقعیت مکانی">
-            <MapPin size={18}/><span>انتخاب موقعیت تحویل</span><ChevronDown size={15}/>
-          </button>
+          <div className="location-popover-wrap" ref={locationMenuRef}>
+            <button
+              className="location-button"
+              type="button"
+              aria-label="انتخاب موقعیت تحویل"
+              aria-haspopup="dialog"
+              aria-expanded={locationOpen}
+              aria-controls="header-delivery-location-popover"
+              onClick={openLocationPicker}
+            >
+              <MapPin size={18}/>
+              <span>{selectedDeliveryAddress ? selectedDeliveryAddress.city + '، ' + selectedDeliveryAddress.title : 'انتخاب موقعیت تحویل'}</span>
+              <ChevronDown size={15}/>
+            </button>
+            {locationOpen && (
+              <section className="header-location-popover" id="header-delivery-location-popover" role="dialog" aria-label="انتخاب نشانی تحویل" dir="rtl">
+                <header className="header-location-popover-head">
+                  <span><MapPin size={17}/></span>
+                  <div><strong>موقعیت تحویل سفارش</strong><small>نشانی مقصد را برای محاسبه فاصله و تحویل انتخاب کنید.</small></div>
+                  <button type="button" aria-label="بستن انتخاب نشانی" onClick={() => setLocationOpen(false)}><X size={16}/></button>
+                </header>
+                {!authenticated ? (
+                  <div className="header-location-empty">
+                    <p>برای مشاهده نشانی‌های ذخیره‌شده، ابتدا وارد حساب مشتری شوید.</p>
+                    <a href="/login?returnTo=%2Fcart" onClick={() => setLocationOpen(false)}>ورود به حساب مشتری <ArrowLeft size={14}/></a>
+                  </div>
+                ) : deliveryAddressesLoading ? (
+                  <div className="header-location-loading">در حال دریافت نشانی‌ها...</div>
+                ) : deliveryAddresses.length ? (
+                  <div className="header-location-list">
+                    {deliveryAddresses.map(address => (
+                      <button
+                        type="button"
+                        className={'header-location-option' + (selectedDeliveryAddressId === address.id ? ' is-selected' : '')}
+                        key={address.id}
+                        onClick={() => { setSelectedDeliveryAddressId(address.id); setLocationOpen(false); }}
+                      >
+                        <span className="header-location-option-icon"><MapPin size={16}/></span>
+                        <span className="header-location-option-copy">
+                          <strong>{address.title}</strong>
+                          <small>{[address.province, address.city].filter(Boolean).join('، ')} · {address.fullAddress}</small>
+                        </span>
+                        {address.isDefault && <small className="header-location-default">پیش‌فرض</small>}
+                        {selectedDeliveryAddressId === address.id && <CheckCircle2 size={17} className="header-location-selected-icon"/>}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="header-location-empty">
+                    <p>هنوز نشانی تحویل ثبت نکرده‌اید. برای محاسبه فاصله، یک نشانی همراه با نقطه نقشه ثبت کنید.</p>
+                    <a href="/account?tab=addresses" onClick={() => setLocationOpen(false)}>ثبت نشانی جدید <ArrowLeft size={14}/></a>
+                  </div>
+                )}
+                {authenticated && <a className="header-location-manage" href="/account?tab=addresses" onClick={() => setLocationOpen(false)}>مدیریت دفترچه نشانی‌ها <ArrowLeft size={14}/></a>}
+              </section>
+            )}
+          </div>
 
           <form className="search-box" action="/products">
             <input type="search" name="q" placeholder="جستجوی کالا، برند یا فروشگاه ..." aria-label="جستجوی کالا، برند یا فروشگاه"/>
@@ -175,7 +260,7 @@ export default function SiteHeader() {
 
           <div className="top-actions">
             <div className="account-popover-wrap" ref={accountMenuRef}>
-              <button className="account-button" type="button" aria-expanded={accountOpen} aria-controls="header-account-popover" onClick={() => { setAccountOpen(value => !value); setCartOpen(false); }}>
+              <button className="account-button" type="button" aria-expanded={accountOpen} aria-controls="header-account-popover" onClick={() => { setAccountOpen(value => !value); setCartOpen(false); setLocationOpen(false); }}>
                 <CircleUserRound size={19}/><span>{accountSession ? 'حساب کاربری' : 'ورود / ثبت‌نام'}</span><ChevronDown size={13}/>
               </button>
               {accountOpen && <section className="header-account-popover" id="header-account-popover" dir="rtl" aria-label="منوی حساب کاربری">
@@ -230,7 +315,7 @@ export default function SiteHeader() {
               </section>}
             </div>
             <div className="cart-popover-wrap" ref={cartMenuRef}>
-              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => { setCartOpen(value => !value); setAccountOpen(false); }}>
+              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => { setCartOpen(value => !value); setAccountOpen(false); setLocationOpen(false); }}>
                 <ShoppingCart size={23}/><i>{formatCount(count)}</i>
               </button>
               {cartOpen && <section className="header-cart-popover" id="header-cart-popover" dir="rtl" aria-label="خلاصه سبد خرید">

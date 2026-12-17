@@ -73,13 +73,18 @@ export async function POST(request:NextRequest) {
     if(!profileResponse.ok||!customer?.id)return fail('نشست مشتری معتبر نیست؛ دوباره وارد حساب شوید.',401);
     let deliveryAddress:any=null;
     if(deliveryMethod!=='customer_pickup'){
+      const requestedAddressId=String(body?.deliveryAddressId||'').trim();
+      if(requestedAddressId&&!/^[a-f\d]{24}$/i.test(requestedAddressId))return fail('شناسه نشانی انتخاب‌شده معتبر نیست.');
       const addressResponse=await fetch(coreBase+'/customer/addresses',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
       const addressPayload:any=await readJson(addressResponse);
       if(!addressResponse.ok)return fail('دریافت نشانی مشتری ناموفق بود؛ دوباره تلاش کنید.',503);
       const addresses=Array.isArray(addressPayload)?addressPayload:[];
-      deliveryAddress=addresses.find((address:any)=>address.isDefault===true)||addresses[0]||null;
-      if(!deliveryAddress)return fail('برای ارسال سفارش، ابتدا یک نشانی معتبر در حساب کاربری ثبت و پیش‌فرض کنید.',409);
-      if(!deliveryAddress.location?.coordinates||!deliveryAddress.provinceCode)return fail('نشانی پیش‌فرض باید دارای موقعیت نقشه و استان معتبر باشد؛ ابتدا آن را اصلاح کنید.',409);
+      deliveryAddress=requestedAddressId
+        ? addresses.find((address:any)=>String(address.id||address._id)===requestedAddressId)||null
+        : addresses.find((address:any)=>address.isDefault===true)||addresses[0]||null;
+      if(requestedAddressId&&!deliveryAddress)return fail('نشانی انتخاب‌شده در دفترچه نشانی‌های این حساب وجود ندارد؛ موقعیت تحویل را دوباره انتخاب کنید.',409);
+      if(!deliveryAddress)return fail('برای ارسال سفارش، ابتدا یک نشانی معتبر در حساب کاربری ثبت کنید.',409);
+      if(!deliveryAddress.location?.coordinates||!deliveryAddress.provinceCode)return fail('نشانی انتخاب‌شده باید دارای موقعیت نقشه و استان معتبر باشد؛ ابتدا آن را اصلاح کنید.',409);
     }
 
     const uniqueProductIds=[...new Set(items.map(item=>String(item?.productId||'')))];

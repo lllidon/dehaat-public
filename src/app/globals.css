@@ -2022,3 +2022,57 @@
  .dehaat-delivery-guide-header h2{font-size:14px}
  .dehaat-cart-help-button{padding:7px 8px;font-size:9px}
 }
+
+
+/* Customer delivery location picker in the global header. */
+.location-popover-wrap{position:relative;flex:0 0 auto;min-width:0}
+.location-button[aria-expanded=true]{border-color:#718d39;color:#edf4e5;background:#182019}
+.header-location-popover{position:absolute;top:calc(100% + 10px);right:0;z-index:125;width:min(370px,calc(100vw - 30px));padding:14px;border:1px solid #384332;border-radius:15px;background:#171d1b;color:#e9eee7;box-shadow:0 22px 55px #0009;direction:rtl}
+.header-location-popover-head{display:flex;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid #2c352d}
+.header-location-popover-head>span{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:11px;background:#29351d;color:#a4e82b}
+.header-location-popover-head>div{display:grid;gap:3px;min-width:0}
+.header-location-popover-head strong{font-size:11px;color:#f0f3ed}
+.header-location-popover-head small{font-size:8px;color:#89958b;line-height:1.7}
+.header-location-popover-head>button{display:grid;place-items:center;flex:none;width:29px;height:29px;margin-right:auto;border:1px solid #343d35;border-radius:8px;background:#202722;color:#9da99c;cursor:pointer}
+.header-location-list{display:grid;gap:6px;max-height:300px;overflow:auto;padding:10px 0}
+.header-location-option{display:flex;align-items:center;gap:9px;width:100%;min-width:0;padding:9px;border:1px solid #303a31;border-radius:10px;background:#1c231e;color:#dfe6dc;text-align:right;cursor:pointer}
+.header-location-option:hover,.header-location-option.is-selected{border-color:#779b3e;background:#232e20}
+.header-location-option-icon{display:grid;place-items:center;flex:none;width:31px;height:31px;border-radius:9px;background:#2b3821;color:#a4e82b}
+.header-location-option-copy{display:grid;gap:3px;flex:1;min-width:0}
+.header-location-option-copy strong{font-size:10px;color:#f0f4eb}
+.header-location-option-copy small{overflow:hidden;color:#929e91;font-size:8px;line-height:1.7;text-overflow:ellipsis;white-space:nowrap}
+.header-location-default{flex:none;padding:3px 6px;border-radius:6px;background:#2c3b21;color:#b5d77b;font-size:7px}
+.header-location-selected-icon{flex:none;color:#a4e82b}
+.header-location-empty,.header-location-loading{padding:15px 3px;color:#aab4a7;font-size:9px;line-height:2}
+.header-location-empty p{margin:0 0 10px}
+.header-location-empty a,.header-location-manage{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid #526b34;border-radius:9px;background:#24311d;color:#b8e76d;font-size:9px;font-weight:800}
+.header-location-manage{margin-top:5px;border-color:#303a31;background:#1d251f;color:#a9c77d}
+.header-location-manage svg{flex:none}
+.header-location-list::-webkit-scrollbar{width:5px}
+.header-location-list::-webkit-scrollbar-thumb{border-radius:8px;background:#53624d}
+
+/* Approximate straight-line distance from the selected customer address to seller sites. */
+.dehaat-cart-distance-panel{display:grid;gap:8px;margin:12px 0;padding:12px 13px;border:1px solid #dfe9dc;border-radius:12px;background:#f7faf5;color:#3d5140}
+.dehaat-cart-distance-heading{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.dehaat-cart-distance-heading>svg{flex:none;color:#4e8654}
+.dehaat-cart-distance-heading strong{font-size:10px;color:#38533c}
+.dehaat-cart-distance-heading>span{margin-right:auto;padding:3px 7px;border-radius:7px;background:#eaf1e5;color:#6b7c68;font-size:8px}
+.dehaat-cart-distance-panel>p{margin:0;color:#6e7c6f;font-size:9px;line-height:1.9}
+.dehaat-cart-distance-panel>p a{color:#347846;font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.dehaat-cart-distance-list{display:grid;gap:6px}
+.dehaat-cart-distance-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 9px;border:1px solid #e6eee2;border-radius:8px;background:#fff}
+.dehaat-cart-distance-row>span{display:grid;gap:2px;min-width:0;color:#536653;font-size:9px;font-weight:700}
+.dehaat-cart-distance-row>span small{color:#8a9688;font-size:8px;font-weight:400}
+.dehaat-cart-distance-row>strong{flex:none;color:#367348;font-size:9px;font-weight:900;white-space:nowrap}
+.dehaat-cart-distance-footnote{color:#899487;font-size:8px;line-height:1.8}
+@media(max-width:760px){
+ .site-header>.topbar .topbar-inner{height:auto!important;min-height:66px!important;flex-wrap:wrap!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;padding:8px 0!important}
+ .site-header>.topbar .brand{order:1!important}
+ .site-header>.topbar .top-actions{order:2!important}
+ .site-header>.topbar .location-popover-wrap{display:block!important;order:3!important;flex:1 1 100%!important;width:100%!important;min-width:0!important}
+ .site-header>.topbar .location-button{display:flex!important;width:100%!important;height:38px!important;justify-content:space-between!important;padding:0 12px!important;border:1px solid #34412f!important;border-radius:11px!important;background:#101611!important;color:#d9e3d3!important;font-size:9px!important}
+ .site-header>.topbar .location-button svg:first-child,.site-header>.topbar .location-button svg:last-child{color:#a4e82b!important}
+ .site-header>.topbar .location-button span{display:block!important;max-width:none!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}
+ .site-header>.topbar .search-box{display:none!important}
+ .header-location-popover{top:calc(100% + 7px);width:100%;max-height:62vh;overflow:auto}
+}

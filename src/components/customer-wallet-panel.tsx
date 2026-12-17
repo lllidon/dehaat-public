@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Clock3, Copy, CreditCard, ExternalLink, History, LoaderCircle, RefreshCw, ShieldCheck, Wallet, XCircle } from 'lucide-react';
 import { coreRequest } from '@/lib/core-api';
 
@@ -12,7 +12,7 @@ type WalletConfig = {
   currencyCode: string; minimumAmountMinor: number; maximumAmountMinor: number;
   banks: { code: string; name: string }[];
   cardTransfer: { enabled: boolean; bankName: string; cardNumber: string; accountHolder: string; iban: string };
-  gateway: { provider: string; enabled: boolean; sandbox: boolean };
+  gateway: { provider: string; enabled: boolean; sandbox: boolean; testMode?: boolean };
 };
 type WalletTransaction = {
   _id: string; transactionType: string; direction: 'credit'|'debit'|'move'; amountMinor: number;
@@ -25,7 +25,7 @@ type CardTransfer = {
   reviewNote?: string; createdAt: string;
 };
 type GatewayPayment = {
-  _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed'; reviewNote?: string;
+  _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed'|'cancelled'|'expired'; reviewNote?: string;
   provider: string; gatewayReference?: string; maskedCardPan?: string; createdAt: string; failureMessage?: string;
 };
 const money = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(value || 0);
@@ -37,7 +37,7 @@ const tomanMoney = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFr
 const dateTime = (value?: string) => value ? new Date(value).toLocaleString('fa-IR') : '—';
 const statusLabel: Record<string,string> = {
   pending:'در انتظار بررسی', approved:'تأیید و شارژ شد', rejected:'رد شد',
-  initiating:'در حال ایجاد پرداخت', paid:'پرداخت موفق', failed:'ناموفق',
+  initiating:'در حال ایجاد پرداخت', paid:'پرداخت موفق', failed:'ناموفق', cancelled:'لغو شده', expired:'منقضی شده',
 };
 const transactionLabel: Record<string,string> = {
   deposit:'افزایش موجودی', reserve:'رزرو مبلغ سفارش', capture:'پرداخت سفارش',
@@ -55,6 +55,8 @@ export default function CustomerWalletPanel() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [method, setMethod] = useState<'gateway'|'card'>('gateway');
+  const gatewaySubmitting = useRef(false);
+  const gatewayRequestKey = useRef<string | null>(null);
   const [amount, setAmount] = useState('');
   const [bankCode, setBankCode] = useState('');
   const [senderCardLast4, setSenderCardLast4] = useState('');
@@ -90,10 +92,10 @@ export default function CustomerWalletPanel() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const result = params.get('walletPayment');
+    void load();
     if (result === 'success') setNotice('پرداخت درگاه تأیید شد و موجودی کیف پول افزایش یافت.');
     else if (result === 'failed') setError('پرداخت اینترنتی تکمیل نشد. در صورت کسر وجه، وضعیت را از تاریخچه پیگیری کنید.');
     else if (result === 'processing') setNotice('نتیجه پرداخت در حال بررسی است؛ چند لحظه بعد تاریخچه را تازه‌سازی کنید.');
-    void load();
   }, [load]);
 
   const parsedAmount = Number(amount);
@@ -105,18 +107,27 @@ export default function CustomerWalletPanel() {
   ].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [cardTransfers,gatewayPayments]);
 
   const submitGateway = async () => {
+    if (gatewaySubmitting.current) return;
     if (!amountValid) { setError('مبلغ شارژ را در محدوده مجاز وارد کنید.'); return; }
+    gatewaySubmitting.current = true;
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await coreRequest<{redirectUrl?:string;status:string}>('/customer/wallet/gateway', {
-        method:'POST',
-        body:JSON.stringify({ amountMinor:parsedAmount, requestKey:'gateway:'+crypto.randomUUID() }),
-      });
+      const testMode = Boolean(config?.gateway.testMode);
+      const requestKey = gatewayRequestKey.current
+        || ((gatewayRequestKey.current = (testMode ? 'test-gateway:' : 'gateway:') + crypto.randomUUID()));
+      const result = await coreRequest<{redirectUrl?:string;status:string}>(
+        testMode ? '/customer/wallet/test-gateway' : '/customer/wallet/gateway',
+        {
+          method:'POST',
+          body:JSON.stringify({ amountMinor:parsedAmount, requestKey }),
+        },
+      );
       if (!result.redirectUrl) throw new Error('نشانی درگاه دریافت نشد.');
       window.location.assign(result.redirectUrl);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ایجاد پرداخت اینترنتی ناموفق بود.');
       setBusy(false);
+      gatewaySubmitting.current = false;
     }
   };
 
@@ -176,7 +187,7 @@ export default function CustomerWalletPanel() {
         <header><div><b>افزایش موجودی</b><small>روش شارژ کیف پول را انتخاب کنید.</small></div><CreditCard size={20}/></header>
         <div className="customer-wallet-methods">
           <button type="button" className={method==='gateway'?'active':''} onClick={()=>setMethod('gateway')} disabled={!config?.gateway.enabled}>
-            <CreditCard size={16}/> درگاه اینترنتی
+            <CreditCard size={16}/> {config?.gateway.testMode ? 'درگاه آزمایشی' : 'درگاه اینترنتی'}
             {!config?.gateway.enabled && <small>غیرفعال</small>}
           </button>
           <button type="button" className={method==='card'?'active':''} onClick={()=>setMethod('card')} disabled={!config?.cardTransfer.enabled}>
@@ -186,15 +197,15 @@ export default function CustomerWalletPanel() {
         </div>
         <label className="customer-wallet-field">
           <span>مبلغ شارژ (ریال)</span>
-          <input type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={amount ? money(Number(amount)) : ''} onChange={event=>setAmount(normalizeDigits(event.target.value))} placeholder="مثلاً ۵٬۰۰۰٬۰۰۰"/>
+          <input type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={amount ? money(Number(amount)) : ''} onChange={event=>{gatewayRequestKey.current=null;setAmount(normalizeDigits(event.target.value));}} placeholder="مثلاً ۵٬۰۰۰٬۰۰۰"/>
           <small>{config ? `حداقل ${money(config.minimumAmountMinor)} و حداکثر ${money(config.maximumAmountMinor)} ریال` : 'مبلغ را به ریال وارد کنید.'}</small>
           {parsedAmount > 0 && <small className="customer-wallet-toman-equivalent">معادل <b>{tomanMoney(parsedAmount / 10)}</b> تومان</small>}
         </label>
         {method==='gateway' ? (
           <div className="customer-wallet-fund-actions">
-            <p>پس از پرداخت موفق در درگاه، تأییدیه از سمت سرور دریافت و موجودی به‌صورت خودکار شارژ می‌شود.</p>
+            <p>{config?.gateway.testMode ? 'این درگاه شبیه‌سازی‌شده است؛ پس از تأیید آزمایشی، شارژ کیف پول از سمت سرور ثبت می‌شود و هیچ وجه واقعی جابه‌جا نخواهد شد.' : 'پس از پرداخت موفق در درگاه، تأییدیه از سمت سرور دریافت و موجودی به‌صورت خودکار شارژ می‌شود.'}</p>
             <button type="button" onClick={submitGateway} disabled={busy || !config?.gateway.enabled || !amountValid}>
-              {busy ? <LoaderCircle className="spin" size={16}/> : <ExternalLink size={16}/>} انتقال به درگاه پرداخت
+              {busy ? <LoaderCircle className="spin" size={16}/> : <ExternalLink size={16}/>} {config?.gateway.testMode ? 'ورود به درگاه آزمایشی' : 'انتقال به درگاه پرداخت'}
             </button>
           </div>
         ) : (
@@ -231,7 +242,7 @@ export default function CustomerWalletPanel() {
             <span className={item.status==='paid'||item.status==='approved'?'success':item.status==='rejected'||item.status==='failed'?'danger':'pending'}>
               {item.status==='paid'||item.status==='approved'?<CheckCircle2 size={17}/>:item.status==='rejected'||item.status==='failed'?<XCircle size={17}/>:<Clock3 size={17}/>}
             </span>
-            <div><b>{item.source==='card'?'کارت‌به‌کارت':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {statusLabel[item.status] || item.status}</small>
+            <div><b>{item.source==='card'?'کارت‌به‌کارت':item.provider==='dehaat-test'?'درگاه آزمایشی دهات':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {item.source==='gateway' && item.status==='pending' ? 'در انتظار پرداخت' : statusLabel[item.status] || item.status}</small>
               {item.source==='card' && <small>پیگیری: {item.referenceNumber} · کارت **** {item.senderCardLast4}</small>}
               {item.source==='gateway' && item.gatewayReference && <small>کد رهگیری درگاه: {item.gatewayReference}</small>}
               {item.source==='gateway' && item.failureMessage && <small>{item.failureMessage}</small>}

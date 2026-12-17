@@ -45,6 +45,13 @@ type MarketplaceOffer = {
     latitude?: number;
     longitude?: number;
   };
+  locations?: Array<{
+    name?: string;
+    provinceCode?: string;
+    cityCode?: string;
+    latitude: number;
+    longitude: number;
+  }>;
 };
 
 type OfferResponse = { items?: MarketplaceOffer[]; total?: number; warnings?: string[] };
