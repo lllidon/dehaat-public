@@ -1647,8 +1647,9 @@ export class OrderService implements OnModuleInit {
       }
       outstandingMinor += order.grandTotalMinor;
     }
-    if (gatewayAmountMinor < outstandingMinor) {
-      throw new ConflictException('مبلغ تأییدشده درگاه برای تسویه همه سفارش‌های این سبد کافی نیست.');
+    const walletBeforePayment: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
+    if (!Number.isSafeInteger(walletBeforePayment.availableMinor) || walletBeforePayment.availableMinor < outstandingMinor) {
+      throw new ConflictException('موجودی کیف پول پس از تأیید درگاه برای تسویه سفارش‌های باقی‌مانده کافی نیست.');
     }
 
     const results: Array<Record<string, unknown>> = [];
