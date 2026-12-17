@@ -68,7 +68,7 @@ async function calculatePriceRange(): Promise<PriceRange> {
     readAllCatalogProducts(),
     readMarketplaceCatalogOffers(),
   ]);
-  const productsById = new Map(products.map(product => [product._id, product]));
+  const productsById = new Map(products.map(product => [product._id, product] as [string, CatalogProduct]));
   let minPriceRial = Number.POSITIVE_INFINITY;
   let maxPriceRial = 0;
 

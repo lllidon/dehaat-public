@@ -172,7 +172,7 @@ export default function ProductCatalog({
   }, [products]);
 
   const minPrice = priceMinToman > 0 ? String(priceMinToman * 10) : '';
-  const maxPrice = priceBounds.max > 0 && priceMaxToman < priceBounds.max
+  const maxPrice = priceBounds.max > 0 && priceMaxToman > 0 && priceMaxToman < priceBounds.max
     ? String(priceMaxToman * 10)
     : '';
   const priceRangeStartPercent = priceBounds.max > 0 ? (priceMinToman / priceBounds.max) * 100 : 0;
