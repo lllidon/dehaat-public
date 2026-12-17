@@ -78,3 +78,9 @@ flowchart TB
 ## حوزه ارائه خدمات
 
 پروفایل خدمات‌دهنده، مهارت/گواهی، محدوده خدمت، ظرفیت، listing، درخواست، matching، assignment، اجرای کار، مدرک انجام و review در Service باقی می‌مانند. این حوزه با Producer Offer یکی نیست؛ یک شخص یا سازمان می‌تواند هر دو قابلیت را داشته باشد، ولی مجوز و داده‌های آن‌ها مستقل‌اند.
+
+## Producer catalog workflow — phase 1 (2026-12-17)
+- Producer Workspace > Products and offers now includes category creation, product request form, root-inherited master attributes, upload of JPG/PNG/WebP images to Core, review history and manual catalog refresh.
+- The panel calls Core member catalog endpoints with the existing service-audience token. Core uses the same account upgrade authorization as Service offer registration; existing products still use the original offer/pricing/inventory API. No unapproved proposal is an offer.
+- The producer prepaid order acceptance button and Service stock-reservation path reject unpaid orders. Preparing and ready-for-dispatch remain existing lifecycle states; driver workflow is deferred to phase 2.
+- CI has not executed test steps; runtime verification and concurrency/partial reservation recovery are outstanding.
