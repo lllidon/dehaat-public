@@ -65,7 +65,7 @@ export default async function SellerStorePage({
   const name = clean(firstValue(query.name)) || fallbackName;
   const code = clean(firstValue(query.code), 32) || route.slug.slice(-8).toUpperCase();
   const rawSellerId = clean(firstValue(query.sellerId), 24);
-  const sellerId = /^[a-f\\d]{24}$/i.test(rawSellerId) ? rawSellerId : '';
+  const sellerId = /^[a-f\d]{24}$/i.test(rawSellerId) ? rawSellerId : '';
 
   const jsonLd = {
     '@context': 'https://schema.org',

@@ -87,7 +87,6 @@ export default function MockSellerStorefront({
     : 'تأمین و توزیع محصولات کشاورزی و غذایی برای فروشگاه‌ها، مجموعه‌های پخش و خریداران عمده با امکان سفارش در حجم‌های متنوع.';
   const mapHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
   const stats = [
-    { value: '۴.۸ از ۵', label: 'امتیاز مشتریان', icon: Star },
     { value: '۱٬۲۸۰', label: 'سفارش ماهانه', icon: ShoppingBasket },
     { value: '۱۲٬۴۵۰', label: 'سفارش سالانه', icon: Package },
     { value: isProducer ? '۸ سال' : '۵ سال', label: 'سابقه فعالیت', icon: Clock3 },

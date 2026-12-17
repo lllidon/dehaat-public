@@ -42,7 +42,7 @@ function Stars({ rating, size = 15 }: { rating: number; size?: number }) {
   </span>;
 }
 function sellerHref(review: Review) {
-  const namePart = review.sellerName.trim().replace(/\\s+/g, '-').replace(/[/?#%]/g, '').slice(0, 48) || 'seller';
+  const namePart = review.sellerName.trim().replace(/\s+/g, '-').replace(/[/?#%]/g, '').slice(0, 48) || 'seller';
   const idPart = review.sellerId.slice(-10) || 'seller';
   const params = new URLSearchParams({ name: review.sellerName, type: review.sellerType, sellerId: review.sellerId });
   if (review.sellerCode) params.set('code', review.sellerCode);
