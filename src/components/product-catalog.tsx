@@ -149,8 +149,11 @@ export default function ProductCatalog({
   const [category, setCategory] = useState(initialCategory);
   const [unit, setUnit] = useState('');
   const [qualityCode, setQualityCode] = useState('');
-  const [minPrice, setMinPrice] = useState('');
-  const [maxPrice, setMaxPrice] = useState('');
+  const [priceBounds, setPriceBounds] = useState({ min: 0, max: 0 });
+  const [priceMinToman, setPriceMinToman] = useState(0);
+  const [priceMaxToman, setPriceMaxToman] = useState(0);
+  const [priceBoundsLoading, setPriceBoundsLoading] = useState(true);
+  const [priceBoundsError, setPriceBoundsError] = useState(false);
   const [marketplaceWarnings, setMarketplaceWarnings] = useState<string[]>([]);
   const [sort, setSort] = useState<'newest' | 'name'>('newest');
   const [page, setPage] = useState(1);
@@ -168,9 +171,43 @@ export default function ProductCatalog({
     return [...codes].sort((a, b) => catalogUnitName(a).localeCompare(catalogUnitName(b), 'fa'));
   }, [products]);
 
+  const minPrice = priceMinToman > 0 ? String(priceMinToman * 10) : '';
+  const maxPrice = priceBounds.max > 0 && priceMaxToman > 0 && priceMaxToman < priceBounds.max
+    ? String(priceMaxToman * 10)
+    : '';
+  const priceRangeStartPercent = priceBounds.max > 0 ? (priceMinToman / priceBounds.max) * 100 : 0;
+  const priceRangeEndPercent = priceBounds.max > 0 ? (priceMaxToman / priceBounds.max) * 100 : 100;
+
   useEffect(() => {
     const controller = new AbortController();
-    const delay = query.trim() ? 280 : (qualityCode || minPrice.trim() || maxPrice.trim()) ? 350 : 0;
+    fetch('/api/catalog/price-range', { signal: controller.signal, cache: 'no-store' })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload?.message || 'دریافت محدوده قیمت ناموفق بود.');
+        return payload as { maxPriceRial?: number };
+      })
+      .then(payload => {
+        const maxPriceRial = Number(payload.maxPriceRial);
+        if (!Number.isSafeInteger(maxPriceRial) || maxPriceRial <= 0) {
+          throw new Error('قیمت عرضه فعالی برای ساخت محدوده فیلتر وجود ندارد.');
+        }
+        const maxToman = Math.max(1, Math.ceil(maxPriceRial / 10));
+        setPriceBounds({ min: 0, max: maxToman });
+        setPriceMinToman(0);
+        setPriceMaxToman(maxToman);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPriceBoundsError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPriceBoundsLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const delay = query.trim() ? 280 : (qualityCode || minPrice || maxPrice) ? 350 : 0;
     const timer = window.setTimeout(async () => {
       setLoading(true);
       setError('');
@@ -183,8 +220,8 @@ export default function ProductCatalog({
       if (category) params.set('categoryIds', descendantIds(tree, category).join(','));
       if (unit) params.set('unitCode', unit);
       if (qualityCode) params.set('qualityCode', qualityCode);
-      if (minPrice.trim()) params.set('minPrice', minPrice.trim());
-      if (maxPrice.trim()) params.set('maxPrice', maxPrice.trim());
+      if (minPrice) params.set('minPrice', minPrice);
+      if (maxPrice) params.set('maxPrice', maxPrice);
       try {
         const response = await fetch('/api/catalog?' + params.toString(), { signal: controller.signal, cache: 'no-store' });
         const payload = await response.json();
@@ -215,6 +252,18 @@ export default function ProductCatalog({
     setPage(1);
   }
 
+  function updatePriceMin(value: number) {
+    const next = Math.max(0, Math.min(value, Math.max(0, priceMaxToman - 1)));
+    setPriceMinToman(next);
+    setPage(1);
+  }
+
+  function updatePriceMax(value: number) {
+    const next = Math.min(priceBounds.max, Math.max(value, priceMinToman + 1));
+    setPriceMaxToman(next);
+    setPage(1);
+  }
+
   function toggleCategory(id: string) {
     setExpanded(current => {
       const next = new Set(current);
@@ -229,8 +278,8 @@ export default function ProductCatalog({
     setCategory('');
     setUnit('');
     setQualityCode('');
-    setMinPrice('');
-    setMaxPrice('');
+    setPriceMinToman(0);
+    setPriceMaxToman(priceBounds.max);
     setMarketplaceWarnings([]);
     setSort('newest');
     setPage(1);
@@ -293,21 +342,55 @@ export default function ProductCatalog({
                 </select>
                 <p className="store-filter-help">فقط محصولاتی نمایش داده می‌شوند که برای کیفیت انتخاب‌شده موجودی قابل سفارش داشته باشند.</p>
               </div>
-              <div className="store-filter-group">
+              <div className="store-filter-group store-filter-price-group">
                 <h3>محدوده قیمت</h3>
-                <div className="store-filter-price-grid">
-                  <label className="store-filter-price-field">
-                    <span>از (ریال)</span>
-                    <input type="number" min="0" step="1" inputMode="numeric" value={minPrice}
-                      onChange={event => updateFilter(setMinPrice, event.target.value)} placeholder="حداقل"/>
-                  </label>
-                  <label className="store-filter-price-field">
-                    <span>تا (ریال)</span>
-                    <input type="number" min="0" step="1" inputMode="numeric" value={maxPrice}
-                      onChange={event => updateFilter(setMaxPrice, event.target.value)} placeholder="حداکثر"/>
-                  </label>
-                </div>
-                <p className="store-filter-help">قیمت واقعی عرضه، به‌ازای واحد اصلی محصول محاسبه می‌شود.</p>
+                {priceBoundsLoading ? (
+                  <p className="store-filter-help" role="status">در حال دریافت محدوده قیمت...</p>
+                ) : priceBoundsError ? (
+                  <p className="store-filter-help" role="status">محدوده قیمت در حال حاضر در دسترس نیست.</p>
+                ) : (
+                  <>
+                    <div className="store-price-range-values" dir="rtl">
+                      <div className="store-price-range-value"><span>از</span><strong>{number.format(priceMinToman)}</strong><small>تومان</small></div>
+                      <div className="store-price-range-value"><span>تا</span><strong>{number.format(priceMaxToman)}</strong><small>تومان</small></div>
+                    </div>
+                    <div
+                      className={'store-price-range-control' + (priceMinToman > priceBounds.max * 0.9 ? ' is-min-near-max' : '')}
+                      dir="rtl"
+                      style={{
+                        '--price-range-start': priceRangeStartPercent + '%',
+                        '--price-range-end': priceRangeEndPercent + '%',
+                      } as React.CSSProperties}
+                    >
+                      <span className="store-price-range-track"/>
+                      <span className="store-price-range-fill"/>
+                      <input
+                        className="store-price-range-input store-price-range-min"
+                        type="range"
+                        min={0}
+                        max={priceBounds.max}
+                        step={1}
+                        value={priceMinToman}
+                        aria-label="حداقل قیمت به تومان"
+                        aria-valuetext={number.format(priceMinToman) + ' تومان'}
+                        onChange={event => updatePriceMin(Number(event.target.value))}
+                      />
+                      <input
+                        className="store-price-range-input store-price-range-max"
+                        type="range"
+                        min={0}
+                        max={priceBounds.max}
+                        step={1}
+                        value={priceMaxToman}
+                        aria-label="حداکثر قیمت به تومان"
+                        aria-valuetext={number.format(priceMaxToman) + ' تومان'}
+                        onChange={event => updatePriceMax(Number(event.target.value))}
+                      />
+                    </div>
+                    <div className="store-price-range-labels" dir="rtl"><span>ارزان‌ترین</span><span>گران‌ترین</span></div>
+                  </>
+                )}
+                <p className="store-filter-help">قیمت واقعی عرضه به‌ازای واحد اصلی محصول محاسبه می‌شود.</p>
               </div>
               <button type="button" className="store-filter-reset" onClick={resetFilters}>حذف همه فیلترها</button>
             </div>
@@ -324,8 +407,8 @@ export default function ProductCatalog({
             </div>
             {error && <div className="store-catalog-alert" role="alert">{error}{error.includes('کاتالوگ هسته') && <small>برای اتصال، CORE_API_URL و CORE_INTEGRATION_API_KEY را در محیط وب‌سایت تنظیم کنید.</small>}</div>}
             {marketplaceWarnings.length > 0 && <div className="store-catalog-alert is-warning" role="status">{marketplaceWarnings.map((warning, index) => <span key={index}>{warning}</span>)}</div>}
-            {loading && <div className="store-catalog-loading" role="status">{qualityCode || minPrice.trim() || maxPrice.trim() ? 'در حال بررسی قیمت و موجودی واقعی فروشندگان...' : 'در حال دریافت محصولات...'}</div>}
-            {!loading && !error && products.length === 0 && <div className="store-catalog-empty"><Package size={35}/><h3>{qualityCode || minPrice.trim() || maxPrice.trim() ? 'محصولی با این کیفیت و محدوده قیمت پیدا نشد' : 'محصولی برای نمایش پیدا نشد'}</h3><p>فیلترها را تغییر دهید یا دوباره جستجو کنید.</p><button type="button" onClick={resetFilters}>نمایش همه محصولات</button></div>}
+            {loading && <div className="store-catalog-loading" role="status">{qualityCode || minPrice || maxPrice ? 'در حال بررسی قیمت و موجودی واقعی فروشندگان...' : 'در حال دریافت محصولات...'}</div>}
+            {!loading && !error && products.length === 0 && <div className="store-catalog-empty"><Package size={35}/><h3>{qualityCode || minPrice || maxPrice ? 'محصولی با این کیفیت و محدوده قیمت پیدا نشد' : 'محصولی برای نمایش پیدا نشد'}</h3><p>فیلترها را تغییر دهید یا دوباره جستجو کنید.</p><button type="button" onClick={resetFilters}>نمایش همه محصولات</button></div>}
             {products.length > 0 && (
               <div className={loading ? 'store-product-grid is-loading' : 'store-product-grid'}>
                 {products.map(product => <ProductCard key={product._id} product={product} categories={categories}/>)}
