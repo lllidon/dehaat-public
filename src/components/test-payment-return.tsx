@@ -113,7 +113,7 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
 
   const isCheckout = payment?.purpose === 'cart_checkout';
   const finalStatus = Boolean(payment && ['paid', 'cancelled', 'expired', 'failed'].includes(payment.status));
-  const settlementPending = Boolean(isCheckout && payment?.status === 'paid' && settlement !== 'success' && settlement !== 'failed');
+  const settlementPending = Boolean(isCheckout && payment?.status === 'paid' && payment.checkoutGroupId && settlement !== 'success' && settlement !== 'failed');
   const final = finalStatus && !settlementPending;
   const paymentResult = payment?.status === 'paid' ? 'success'
     : payment?.status === 'pending' || payment?.status === 'initiating' ? 'processing' : 'failed';
