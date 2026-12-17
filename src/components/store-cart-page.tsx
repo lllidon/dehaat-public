@@ -417,7 +417,7 @@ export default function StoreCartPage() {
         localStorage.removeItem('dehaat.checkout.last-result');
       } catch { /* The receipt summary is optional; the server remains authoritative. */ }
     } else if (result === 'cancelled') {
-      setCheckoutError('پرداخت لغو شد؛ سفارش‌ها ثبت نشده‌اند یا در وضعیت پرداخت‌نشده باقی مانده‌اند.');
+      setCheckoutError('پرداخت لغو شد؛ سفارش‌ها در وضعیت پرداخت‌نشده باقی مانده‌اند و می‌توانید روش دیگری انتخاب کنید.');
     } else if (result === 'failed') {
       setCheckoutError('پرداخت درگاه تکمیل نشد. می‌توانید دوباره از کیف پول یا درگاه اقدام کنید.');
     } else if (result === 'processing') {
