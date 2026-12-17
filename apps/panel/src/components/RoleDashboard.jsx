@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
-  ArrowLeft, ArrowUpRight, BadgeCheck, Boxes, ClipboardCheck, ClipboardList,
-  LayoutDashboard, Package, RefreshCw, ShieldCheck, Truck, Wrench, Warehouse,
+  ArrowLeft, ArrowUpRight, BadgeCheck, Bell, Boxes, BriefcaseBusiness,
+  CalendarDays, CheckCircle2, ChevronLeft, ClipboardCheck, ClipboardList,
+  LayoutDashboard, LogOut, Menu, Package, RefreshCw, Search, ShieldCheck,
+  Truck, UserRound, Wrench, X,
 } from 'lucide-react';
 
 const roleMeta = {
@@ -42,6 +44,16 @@ function assignmentsForProfiles(assignments, profileRows) {
   return assignments.filter(item => ids.has(String(item.providerProfileId?._id ?? item.providerProfileId)));
 }
 
+function roleForAssignment(item, profiles) {
+  const profileId = String(item.providerProfileId?._id ?? item.providerProfileId ?? '');
+  const profile = profiles.find(row => String(row._id) === profileId);
+  if (profile?.providerCategory === 'transport') return 'driver';
+  if (profile?.providerCategory === 'inspector') return 'inspector';
+  if (profile?.providerCategory === 'warehouse') return 'warehouse';
+  if (profile?.providerCategory === 'producer') return 'producer';
+  return 'serviceProvider';
+}
+
 function profileStatusText(profileRows) {
   if (!profileRows.length) return 'نیازمند تکمیل پرونده';
   if (profileRows.some(item => item.status === 'approved')) return 'پرونده تأییدشده';
@@ -56,6 +68,10 @@ export default function RoleDashboard({
   onRespond, onSubmitQuote, onUpdateJob, busy,
 }) {
   const [quoteDrafts, setQuoteDrafts] = useState({});
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const availableRoles = Object.keys(roleMeta).filter(key => roles?.[key]);
   const selectedRole = availableRoles.includes(activeRole) ? activeRole : 'overview';
   const openAssignments = assignments.filter(item => ['offered', 'accepted', 'quoted', 'in_progress'].includes(item.status));
@@ -64,6 +80,39 @@ export default function RoleDashboard({
     authorization?.approved === true && (authorization.productCategoryCodes ?? []).length > 0,
   );
   const isMultiRole = availableRoles.includes('producer') && availableRoles.includes('driver');
+  const profileRole = selectedRole === 'overview' ? availableRoles[0] : selectedRole;
+  const activeTitle = selectedRole === 'overview' ? 'نمای کلی' : (roleMeta[selectedRole]?.title || 'فضای کاری');
+  const searchItems = [
+    { key: 'overview', label: 'نمای کلی', description: 'خلاصه همه فعالیت‌ها و وضعیت آن‌ها', icon: LayoutDashboard },
+    ...availableRoles.map(key => ({ key, label: roleMeta[key].title, description: roleMeta[key].subtitle, icon: roleMeta[key].icon })),
+    { key: 'profile', label: 'پرونده و مدارک', description: 'تکمیل مشخصات، صلاحیت و محدوده فعالیت', icon: ClipboardCheck },
+    ...(approvedProducerOrganizations.length ? [{ key: 'producerOperations', label: 'مرکز عملیات تولید', description: 'مدیریت سفارش، انبار، قیمت و حساب', icon: Package }] : []),
+  ];
+  const filteredSearchItems = searchItems.filter(item =>
+    (item.label + ' ' + item.description).toLocaleLowerCase('fa').includes(searchQuery.trim().toLocaleLowerCase('fa')),
+  );
+  const todayLabel = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
+  const openRoleCount = role => {
+    const roleProfiles = profilesForRole(profiles, role);
+    return assignmentsForProfiles(assignments, roleProfiles).filter(item =>
+      ['offered', 'accepted', 'quoted', 'in_progress'].includes(item.status),
+    ).length;
+  };
+  function selectNavigation(key) {
+    setSidebarOpen(false);
+    setSearchOpen(false);
+    setSearchQuery('');
+    setNotificationsOpen(false);
+    if (key === 'profile') {
+      onOpenProfile(profileRole || availableRoles[0] || 'serviceProvider');
+      return;
+    }
+    if (key === 'producerOperations') {
+      if (approvedProducerOrganizations[0]) onOpenProducerWorkspace(approvedProducerOrganizations[0].organization);
+      return;
+    }
+    onSelectRole(key);
+  }
 
   function renderAssignments(role, title, description) {
     const roleProfiles = profilesForRole(profiles, role);
@@ -128,20 +177,151 @@ export default function RoleDashboard({
     );
   }
 
-  return (
-    <main className="workspace role-dashboard">
-      <header className="topbar">
-        <div className="brand"><span className="brand-icon"><ShieldCheck size={20}/></span><div><strong>دهات</strong><small>فضای کاری یکپارچه سرویس‌دهندگان</small></div></div>
-        <div className="top-actions">
-          <a className="portal-home" href="/workspace">بازگشت به پنل دهات</a>
-          <button className="ghost" onClick={onRefresh} title="بروزرسانی"><RefreshCw size={17}/></button>
-          <button className="ghost" onClick={onLogout} title="خروج">خروج</button>
-        </div>
-      </header>
+  const ActiveRoleIcon = selectedRole === 'overview' ? LayoutDashboard : (roleMeta[selectedRole]?.icon || LayoutDashboard);
 
-      <section className="welcome role-welcome">
-        <div><span className="eyebrow">DEHAAT SERVICE WORKSPACE</span><h1>فضای کاری یکپارچه سرویس‌دهندگان</h1><p>همه فعالیت‌های مجاز شما در یک حساب؛ هر حوزه با اطلاعات، عملیات و گردش‌کار مستقل.</p></div>
-        <div className="welcome-mark"><LayoutDashboard size={40}/></div>
+  return (
+    <main className="workspace role-dashboard service-workspace-shell">
+      {sidebarOpen && <button className="service-sidebar-backdrop" aria-label="بستن منوی کناری" onClick={() => setSidebarOpen(false)} />}
+      <div className="service-workspace-frame">
+        <aside className={'service-sidebar' + (sidebarOpen ? ' is-open' : '')} aria-label="منوی فضای کاری سرویس‌دهندگان">
+          <div className="service-sidebar-brand">
+            <span className="service-brand-mark"><ShieldCheck size={22}/></span>
+            <div><strong>دهات</strong><small>فضای کاری سرویس‌دهندگان</small></div>
+            <span className="service-brand-live"><i/> فعال</span>
+          </div>
+
+          <div className="service-sidebar-account">
+            <span><BriefcaseBusiness size={18}/></span>
+            <div><strong>حساب سرویس‌دهنده</strong><small>{formatCount(availableRoles.length)} حوزه فعالیت مجاز</small></div>
+            <ChevronLeft size={15}/>
+          </div>
+
+          <nav className="service-sidebar-nav">
+            <div className="service-sidebar-group">
+              <small className="service-sidebar-label">داشبورد</small>
+              <button type="button" className={'service-sidebar-link' + (selectedRole === 'overview' ? ' active' : '')} onClick={() => selectNavigation('overview')}>
+                <span className="service-sidebar-link-icon"><LayoutDashboard size={18}/></span><span>نمای کلی</span><ChevronLeft size={15}/>
+              </button>
+            </div>
+
+            <div className="service-sidebar-group">
+              <small className="service-sidebar-label">حوزه‌های فعالیت</small>
+              {availableRoles.map(key => {
+                const Meta = roleMeta[key];
+                const Icon = Meta.icon;
+                const count = key === 'producer' ? approvedProducerOrganizations.length : openRoleCount(key);
+                return (
+                  <button type="button" key={key} className={'service-sidebar-link' + (selectedRole === key ? ' active' : '')} onClick={() => selectNavigation(key)}>
+                    <span className="service-sidebar-link-icon"><Icon size={18}/></span>
+                    <span>{Meta.title}</span>
+                    {count > 0 && <small className="service-sidebar-count">{formatCount(count)}</small>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="service-sidebar-group">
+              <small className="service-sidebar-label">مدیریت و عملیات</small>
+              <button type="button" className="service-sidebar-link" onClick={() => selectNavigation('profile')}>
+                <span className="service-sidebar-link-icon"><ClipboardCheck size={18}/></span><span>پرونده و مدارک</span><ChevronLeft size={15}/>
+              </button>
+              {approvedProducerOrganizations.length > 0 && (
+                <button type="button" className="service-sidebar-link" onClick={() => selectNavigation('producerOperations')}>
+                  <span className="service-sidebar-link-icon"><Package size={18}/></span><span>مرکز عملیات تولید</span><ChevronLeft size={15}/>
+                </button>
+              )}
+              <a className="service-sidebar-link" href="#service-workflow" onClick={() => setSidebarOpen(false)}>
+                <span className="service-sidebar-link-icon"><ClipboardList size={18}/></span><span>راهنمای گردش‌کار</span><ChevronLeft size={15}/>
+              </a>
+            </div>
+          </nav>
+
+          <div className="service-sidebar-bottom">
+            <a className="service-sidebar-portal" href="/workspace"><ArrowLeft size={16}/> بازگشت به فضای کاری دهات</a>
+            <div className="service-sidebar-security"><span><ShieldCheck size={17}/></span><div><strong>اتصال امن به هسته دهات</strong><small>مجوزها در حساب مرکزی کنترل می‌شوند.</small></div><i/></div>
+          </div>
+        </aside>
+
+        <div className="service-main">
+          <header className="service-topbar">
+            <button type="button" className="service-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="باز کردن منوی کناری"><Menu size={20}/></button>
+            <div className="service-topbar-context">
+              <small>DEHAAT SERVICE WORKSPACE</small>
+              <strong>{activeTitle}</strong>
+            </div>
+
+            <div className="service-topbar-search-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}>
+              <div className="service-topbar-search">
+                <Search size={17}/>
+                <input
+                  value={searchQuery}
+                  onChange={event => { setSearchQuery(event.target.value); setSearchOpen(true); }}
+                  onFocus={() => setSearchOpen(true)}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') setSearchOpen(false);
+                    if (event.key === 'Enter' && filteredSearchItems[0]) selectNavigation(filteredSearchItems[0].key);
+                  }}
+                  placeholder="جستجو در بخش‌ها و فعالیت‌ها..."
+                  aria-label="جستجو در بخش‌های فضای کاری"
+                  aria-expanded={searchOpen}
+                />
+                <kbd>جستجو</kbd>
+              </div>
+              {searchOpen && (
+                <div className="service-search-results">
+                  <small>{searchQuery.trim() ? 'نتایج جستجو' : 'دسترسی سریع'}</small>
+                  {filteredSearchItems.length ? filteredSearchItems.map(item => {
+                    const Icon = item.icon;
+                    return <button type="button" key={item.key} onClick={() => selectNavigation(item.key)}>
+                      <span><Icon size={17}/></span><div><strong>{item.label}</strong><small>{item.description}</small></div><ChevronLeft size={15}/>
+                    </button>;
+                  }) : <p>بخشی با این عنوان پیدا نشد.</p>}
+                </div>
+              )}
+            </div>
+
+            <div className="service-topbar-actions">
+              <button type="button" className="service-topbar-icon" onClick={onRefresh} title="بروزرسانی اطلاعات" aria-label="بروزرسانی اطلاعات"><RefreshCw size={17}/></button>
+              <div className="service-notification-wrap">
+                <button type="button" className={'service-topbar-icon' + (notificationsOpen ? ' active' : '')} onClick={() => setNotificationsOpen(value => !value)} title="درخواست‌ها و مأموریت‌های باز" aria-label="اعلان‌های مأموریت">
+                  <Bell size={18}/>{openAssignments.length > 0 && <i>{formatCount(openAssignments.length)}</i>}
+                </button>
+                {notificationsOpen && (
+                  <div className="service-notification-panel">
+                    <header><div><strong>درخواست‌ها و مأموریت‌ها</strong><small>{formatCount(openAssignments.length)} مورد نیازمند پیگیری</small></div><button type="button" onClick={() => setNotificationsOpen(false)} aria-label="بستن اعلان‌ها"><X size={15}/></button></header>
+                    {openAssignments.length ? (
+                      <div className="service-notification-list">
+                        {openAssignments.slice(0, 5).map(item => (
+                          <button type="button" key={item._id} onClick={() => { onSelectRole(roleForAssignment(item, profiles)); setNotificationsOpen(false); }}>
+                            <span><ClipboardList size={16}/></span>
+                            <div><strong>{item.requestId?.title || 'درخواست خدمت'}</strong><small>{item.requestId?.location?.label || item.requestId?.serviceCode || 'درخواست ثبت‌شده'}</small></div>
+                            <em>{statusLabels[item.status] || item.status}</em>
+                          </button>
+                        ))}
+                      </div>
+                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>درخواست بازی برای پیگیری ندارید</strong><small>با ثبت درخواست جدید، وضعیت آن در این قسمت نمایش داده می‌شود.</small></div>}
+                    {openAssignments.length > 5 && <button className="service-notification-more" type="button" onClick={() => { onSelectRole(roleForAssignment(openAssignments[0], profiles)); setNotificationsOpen(false); }}>مشاهده درخواست‌ها <ArrowLeft size={14}/></button>}
+                  </div>
+                )}
+              </div>
+              <a className="service-topbar-portal" href="/workspace">فضای کاری دهات <ArrowLeft size={14}/></a>
+              <div className="service-topbar-account"><span><UserRound size={17}/></span><div><strong>حساب مرکزی</strong><small>نشست فعال</small></div></div>
+              <button type="button" className="service-topbar-icon service-logout" onClick={onLogout} title="خروج از حساب" aria-label="خروج از حساب"><LogOut size={17}/></button>
+            </div>
+          </header>
+
+          <div className="service-main-content">
+      <section className="welcome role-welcome service-page-hero">
+        <div>
+          <span className="eyebrow">DEHAAT SERVICE WORKSPACE</span>
+          <h1>{selectedRole === 'overview' ? 'فضای کاری یکپارچه سرویس‌دهندگان' : activeTitle}</h1>
+          <p>{selectedRole === 'overview' ? 'همه فعالیت‌های مجاز شما در یک حساب؛ هر حوزه با اطلاعات، عملیات و گردش‌کار مستقل.' : roleMeta[selectedRole]?.subtitle}</p>
+          <div className="service-hero-meta"><span><ShieldCheck size={14}/> دسترسی بر اساس مجوزهای تأییدشده</span><span><CalendarDays size={14}/>{todayLabel}</span></div>
+        </div>
+        <div className="service-hero-side">
+          {selectedRole !== 'overview' && <button type="button" className="service-hero-back" onClick={() => onSelectRole('overview')}><ArrowLeft size={15}/> بازگشت به نمای کلی</button>}
+          <div className="welcome-mark"><ActiveRoleIcon size={36}/></div>
+        </div>
       </section>
 
       {isMultiRole && <div className="multi-role-banner">
@@ -156,36 +336,9 @@ export default function RoleDashboard({
         <article><span className="overview-stat-icon"><Package size={18}/></span><div><small>خدمات فعال</small><strong>{formatCount(listings.length)}</strong></div></article>
       </section>
 
-      <div className="workspace-section-heading">
-        <div><h2>محیط‌های کاری شما</h2><p>هر کارت، یک حوزه مستقل از فعالیت شما را باز می‌کند.</p></div>
-        {selectedRole !== 'overview' && <button className="secondary small" onClick={() => onSelectRole('overview')}><LayoutDashboard size={15}/> نمایش همه فعالیت‌ها</button>}
-      </div>
-
-      <nav className="role-switcher" aria-label="محیط‌های کاری مجاز">
-        <button className={'role-switch-card role-overview-card ' + (selectedRole === 'overview' ? 'active' : '')} onClick={() => onSelectRole('overview')}>
-          <LayoutDashboard size={22}/><span><strong>نمای کلی</strong><small>خلاصه همه فعالیت‌ها و وضعیت آن‌ها</small></span><ArrowLeft size={16}/>
-        </button>
-        {availableRoles.map(key => {
-          const Meta = roleMeta[key];
-          const RoleIcon = Meta.icon;
-          const roleProfiles = profilesForRole(profiles, key);
-          const roleAssignments = assignmentsForProfiles(assignments, roleProfiles);
-          const approvedOrganizations = key === 'producer' ? approvedProducerOrganizations.length : 0;
-          const profileStatus = key === 'producer'
-            ? (approvedOrganizations ? 'مجوز تولید فعال' : producerOrganizations.length ? 'در انتظار تأیید مجوز' : 'نیازمند اتصال سازمان')
-            : profileStatusText(roleProfiles);
-          const mainCount = key === 'producer' ? producerOrganizations.length : roleProfiles.length;
-          const subCount = key === 'producer'
-            ? approvedOrganizations
-            : roleAssignments.filter(item => ['offered', 'accepted', 'quoted', 'in_progress'].includes(item.status)).length;
-          return <button key={key} className={'role-switch-card ' + (selectedRole === key ? 'active' : '')} onClick={() => onSelectRole(key)}>
-            <RoleIcon size={22}/>
-            <span><strong>{Meta.title}</strong><small>{profileStatus}</small></span>
-            <span className="role-card-counts"><b>{formatCount(mainCount)}</b><small>{key === 'producer' ? 'سازمان' : 'پرونده'}</small><b>{formatCount(subCount)}</b><small>{key === 'producer' ? 'مجوز فعال' : 'مأموریت باز'}</small></span>
-            <ArrowLeft size={16}/>
-          </button>;
-        })}
-      </nav>
+      {selectedRole === 'overview' && <div className="workspace-section-heading">
+        <div><h2>حوزه‌های فعالیت شما</h2><p>هر کارت، یک حوزه مستقل از فعالیت شما را باز می‌کند.</p></div>
+      </div>}
 
       {selectedRole === 'overview' && <>
         <section className="workspace-overview-grid">
@@ -217,7 +370,7 @@ export default function RoleDashboard({
           })}
         </section>
 
-        <section className="panel workflow-panel">
+        <section className="panel workflow-panel" id="service-workflow">
           <div className="workflow-heading"><div><h2>مسیر فعالیت در دهات</h2><p>از ثبت اطلاعات تا ارائه خدمت و تکمیل مأموریت، مراحل هر حوزه قابل پیگیری است.</p></div><ShieldCheck size={20}/></div>
           <div className="workflow-steps">
             <div><i>۱</i><strong>تکمیل پرونده</strong><small>مشخصات و صلاحیت</small></div>
@@ -295,6 +448,9 @@ export default function RoleDashboard({
       </>}
 
       <footer>سامانه خدمات دهات · نمایش فعالیت‌ها بر اساس مجوزهای فعال حساب مرکزی</footer>
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
