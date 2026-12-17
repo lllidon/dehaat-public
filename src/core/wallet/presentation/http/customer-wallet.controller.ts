@@ -75,6 +75,16 @@ export class CustomerWalletController {
     return this.topUps.listCustomerTopUps(String(wallet._id), String(customer._id));
   }
 
+  @Get('checkout-groups/:checkoutGroupId/paid-gateway')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Check whether an online gateway payment for this customer checkout group has already been verified.' })
+  async paidCheckoutGatewayPayment(@Req() request: Request, @Param('checkoutGroupId') checkoutGroupId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return {
+      payment: await this.topUps.getPaidCheckoutGatewayPayment(String(customer._id), checkoutGroupId),
+    };
+  }
+
   @Post('card-transfers')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Submit a card-to-card wallet top-up for separate finance review.' })
