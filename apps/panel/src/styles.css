@@ -932,3 +932,18 @@
   .workspace-overview-stats article{align-items:flex-start;flex-direction:column}
   .workspace-overview-stats article>div{gap:2px}
 }
+
+
+/* Keyboard and loading-state affordances for the service workspace. */
+.service-sidebar-link:focus-visible,
+.service-sidebar-close:focus-visible,
+.service-topbar-icon:focus-visible,
+.service-mobile-menu:focus-visible,
+.service-topbar-search input:focus-visible,
+.service-hero-back:focus-visible,
+.service-search-results button:focus-visible,
+.service-notification-panel button:focus-visible{
+  outline:2px solid #77a77a;outline-offset:2px;
+}
+.service-topbar-icon:disabled{opacity:.5;cursor:wait}
+#service-workflow{scroll-margin-top:92px}
