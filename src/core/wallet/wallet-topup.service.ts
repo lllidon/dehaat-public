@@ -519,6 +519,24 @@ export class WalletTopUpService {
       ).lean().exec() ?? payment;
     }
 
+    if (payment.status === WalletGatewayPaymentStatus.INITIATING && payment.walletDepositAttemptKey) {
+      const operationStatus = await this.wallets.getOperationStatus(String(payment.walletDepositAttemptKey)).catch(() => null);
+      if (operationStatus === 'posted') {
+        payment = await this.gatewayPayments.findOneAndUpdate(
+          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+          { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
+          { new: true },
+        ).lean().exec() ?? payment;
+      } else if (operationStatus === 'failed') {
+        payment = await this.gatewayPayments.findOneAndUpdate(
+          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+          { $set: { status: WalletGatewayPaymentStatus.PENDING, failureCode: 'DEPOSIT_FAILED', failureMessage: 'ثبت شارژ ناموفق بود؛ دوباره تلاش کنید.' },
+            $unset: { walletDepositAttemptKey: 1 } },
+          { new: true },
+        ).lean().exec() ?? payment;
+      }
+    }
+
     return {
       id: String(payment._id),
       status: payment.status,
@@ -679,8 +697,11 @@ export class WalletTopUpService {
   async createGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, customer: { mobile?: string; email?: string | null }, actor: TopUpActor) {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(amountMinor);
+    const gatewaySettings = await this.paymentSettingsState();
+    if (!gatewaySettings.gateway.enabled || !gatewaySettings.gateway.configured) {
+      throw new ServiceUnavailableException('درگاه اینترنتی در تنظیمات سامانه فعال نشده است.');
+    }
     const config = await this.getPublicConfig();
-    if (!config.gateway.enabled) throw new ServiceUnavailableException('درگاه اینترنتی در تنظیمات سامانه فعال نشده است.');
     if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
     const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'zarinpal' };
