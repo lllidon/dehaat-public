@@ -87,7 +87,8 @@ export class DocumentListQueryDto {
 export class CreateWalletCardTransferDto {
  @ApiProperty({example:2500000,description:'Amount in integer IRR.'}) @IsInt() @Min(1000) amountMinor!:number;
  @ApiProperty({example:'card-transfer:550e8400-e29b-41d4-a716-446655440000'}) @IsString() @Matches(keyPattern) requestKey!:string;
- @ApiProperty({example:'MELLAT'}) @IsString() @MaxLength(100) bankName!:string;
+ @ApiPropertyOptional({example:'mellat',description:'Selected source bank code from the public wallet bank list.'}) @IsOptional() @IsString() @MaxLength(40) bankCode?:string;
+ @ApiPropertyOptional({example:'بانک ملت',description:'Legacy source bank name accepted for backward compatibility.'}) @IsOptional() @IsString() @MaxLength(100) bankName?:string;
  @ApiProperty({example:'1234'}) @IsString() @Matches(/^\d{4}$/) senderCardLast4!:string;
  @ApiProperty({example:'123456789012'}) @IsString() @MaxLength(120) referenceNumber!:string;
  @ApiProperty({example:'2026-12-16T10:30:00.000Z'}) @IsDateString() transferredAt!:string;
