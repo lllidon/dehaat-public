@@ -145,7 +145,7 @@ export class CoreIdentityClient {
     const result: Record<string, Array<{
       name: string; provinceCode?: string; cityCode?: string; latitude: number; longitude: number;
     }>> = {};
-    const validIds = [...new Set(organizationIds.filter(id => /^[a-f\\d]{24}$/i.test(id)))];
+    const validIds = [...new Set(organizationIds.filter(id => /^[a-f\d]{24}$/i.test(id)))];
     for (let index = 0; index < validIds.length; index += 100) {
       const batch = validIds.slice(index, index + 100);
       const url = this.baseUrl + '/integration/producer-profiles/public-locations?organizationIds=' +
