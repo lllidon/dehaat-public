@@ -59,6 +59,16 @@ export class WalletTopUpService {
     }
   }
 
+  private testGatewayEnabled() {
+    const nodeEnv = this.config.get<string>('NODE_ENV', 'development').toLowerCase();
+    const configured = this.config.get<string>('WALLET_TEST_GATEWAY_ENABLED');
+    return nodeEnv !== 'production' && (configured === undefined || configured.trim().toLowerCase() === 'true');
+  }
+
+  private testGatewayTokenHash(token: string) {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
   private async ownedWallet(walletId: string, customerId: string) {
     const wallet: any = await this.wallets.getWallet(walletId);
     if (wallet.ownerType !== WalletOwnerType.CUSTOMER || String(wallet.ownerId) !== customerId) {
@@ -161,6 +171,7 @@ export class WalletTopUpService {
 
   async getPublicConfig() {
     const state = await this.paymentSettingsState();
+    const testMode = this.testGatewayEnabled();
     return {
       currencyCode: 'IRR',
       minimumAmountMinor: state.minimumAmountMinor,
@@ -174,9 +185,10 @@ export class WalletTopUpService {
         iban: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.iban : '',
       },
       gateway: {
-        provider: state.gateway.provider,
-        enabled: state.gateway.enabled && state.gateway.configured,
-        sandbox: state.gateway.sandbox,
+        provider: testMode ? 'dehaat-test' : state.gateway.provider,
+        enabled: (state.gateway.enabled && state.gateway.configured) || testMode,
+        sandbox: state.gateway.sandbox || testMode,
+        testMode,
       },
     };
   }
@@ -416,6 +428,254 @@ export class WalletTopUpService {
     }
   }
 
+  async createTestGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, actor: TopUpActor) {
+    if (!this.testGatewayEnabled()) throw new ServiceUnavailableException('درگاه آزمایشی در این محیط فعال نیست.');
+    const wallet = await this.ownedWallet(walletId, customerId);
+    this.positiveAmount(amountMinor);
+    const config = await this.getPublicConfig();
+    if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) {
+      throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
+    }
+    if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) {
+      throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
+    }
+
+    const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'dehaat-test' };
+    const requestFingerprint = fingerprint(data);
+    const existing: any = await this.gatewayPayments.findOne({ requestKey }).exec();
+    if (existing) {
+      if (existing.provider !== 'dehaat-test' || existing.requestFingerprint !== requestFingerprint) {
+        throw new ConflictException('شناسه درخواست قبلاً با مبلغ یا اطلاعات متفاوت استفاده شده است.');
+      }
+      if (existing.status === WalletGatewayPaymentStatus.PENDING && existing.redirectUrl
+        && (!existing.expiresAt || new Date(existing.expiresAt).getTime() > Date.now())) {
+        return { id: String(existing._id), status: existing.status, redirectUrl: existing.redirectUrl };
+      }
+      if (existing.status === WalletGatewayPaymentStatus.PAID) {
+        return { id: String(existing._id), status: existing.status, redirectUrl: null, duplicate: true };
+      }
+      throw new ConflictException('درخواست آزمایشی قبلی دیگر قابل استفاده نیست؛ درخواست تازه‌ای ایجاد کنید.');
+    }
+
+    const pendingCount = await this.gatewayPayments.countDocuments({
+      walletId: new Types.ObjectId(walletId),
+      status: { $in: [WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.PENDING] },
+    }).exec();
+    if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
+
+    const token = (await import('node:crypto')).randomBytes(32).toString('hex');
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
+    const redirectUrl = '/payment/test-gateway/' + token;
+    try {
+      const payment: any = await this.gatewayPayments.create({
+        ...data,
+        requestKey,
+        requestFingerprint,
+        provider: 'dehaat-test',
+        testTokenHash: this.testGatewayTokenHash(token),
+        expiresAt,
+        redirectUrl,
+        status: WalletGatewayPaymentStatus.PENDING,
+        initiatedAt: now,
+      });
+      await this.audit.create({
+        action: 'wallet.test_gateway.created',
+        resourceType: 'wallet_gateway_payment',
+        resourceId: String(payment._id),
+        actorType: actor.actorType,
+        actorId: this.objectId(actor.actorId),
+        before: null,
+        after: { amountMinor, currencyCode: wallet.currencyCode, expiresAt, testMode: true },
+        occurredAt: now,
+      });
+      return { id: String(payment._id), status: payment.status, redirectUrl };
+    } catch (error: any) {
+      if (error?.code !== 11000) throw error;
+      const duplicate: any = await this.gatewayPayments.findOne({ requestKey }).exec();
+      if (duplicate?.provider === 'dehaat-test' && duplicate.requestFingerprint === requestFingerprint
+        && duplicate.status === WalletGatewayPaymentStatus.PENDING && duplicate.redirectUrl) {
+        return { id: String(duplicate._id), status: duplicate.status, redirectUrl: duplicate.redirectUrl };
+      }
+      throw new ConflictException('درخواست شارژ تکراری یا ناسازگار است.');
+    }
+  }
+
+  async getTestGatewayPayment(token: string) {
+    if (!this.testGatewayEnabled()) throw new ServiceUnavailableException('درگاه آزمایشی در این محیط فعال نیست.');
+    if (!/^[a-f0-9]{64}$/i.test(token)) throw new NotFoundException('نشانی پرداخت معتبر نیست.');
+    let payment: any = await this.gatewayPayments.findOne({
+      provider: 'dehaat-test',
+      testTokenHash: this.testGatewayTokenHash(token),
+    }).lean().exec();
+    if (!payment) throw new NotFoundException('درخواست پرداخت پیدا نشد.');
+
+    if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.expiresAt
+      && new Date(payment.expiresAt).getTime() <= Date.now()) {
+      payment = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
+        { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
+        { new: true },
+      ).lean().exec() ?? payment;
+    }
+
+    return {
+      id: String(payment._id),
+      status: payment.status,
+      amountMinor: payment.amountMinor,
+      currencyCode: payment.currencyCode,
+      createdAt: payment.createdAt,
+      expiresAt: payment.expiresAt ?? null,
+      verifiedAt: payment.verifiedAt ?? null,
+      gatewayReference: payment.gatewayReference ?? null,
+      failureMessage: payment.failureMessage ?? null,
+      merchant: 'دهات | کیف پول مشتری',
+      description: 'افزایش موجودی کیف پول ریالی',
+      testMode: true,
+    };
+  }
+
+  async resolveTestGatewayPayment(token: string, action: 'confirm' | 'cancel') {
+    if (!this.testGatewayEnabled()) throw new ServiceUnavailableException('درگاه آزمایشی در این محیط فعال نیست.');
+    if (!/^[a-f0-9]{64}$/i.test(token)) throw new NotFoundException('نشانی پرداخت معتبر نیست.');
+    const tokenHash = this.testGatewayTokenHash(token);
+    let payment: any = await this.gatewayPayments.findOne({ provider: 'dehaat-test', testTokenHash: tokenHash }).exec();
+    if (!payment) throw new NotFoundException('درخواست پرداخت پیدا نشد.');
+
+    if (payment.status === WalletGatewayPaymentStatus.PAID) {
+      return { status: WalletGatewayPaymentStatus.PAID, duplicate: true, paymentId: String(payment._id) };
+    }
+    if ([WalletGatewayPaymentStatus.CANCELLED, WalletGatewayPaymentStatus.EXPIRED, WalletGatewayPaymentStatus.FAILED].includes(payment.status)) {
+      return { status: payment.status, duplicate: true, paymentId: String(payment._id) };
+    }
+
+    if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.expiresAt
+      && new Date(payment.expiresAt).getTime() <= Date.now()) {
+      const expired = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
+        { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
+        { new: true },
+      ).exec();
+      return { status: expired?.status ?? WalletGatewayPaymentStatus.EXPIRED, duplicate: false, paymentId: String(payment._id) };
+    }
+
+    if (action === 'cancel') {
+      const cancelled = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
+        { $set: { status: WalletGatewayPaymentStatus.CANCELLED, failureCode: 'CUSTOMER_CANCELLED', failureMessage: 'پرداخت توسط کاربر لغو شد.' } },
+        { new: true },
+      ).exec();
+      if (cancelled) {
+        await this.audit.create({
+          action: 'wallet.test_gateway.cancelled',
+          resourceType: 'wallet_gateway_payment',
+          resourceId: String(payment._id),
+          actorType: 'system',
+          actorId: null,
+          before: { status: WalletGatewayPaymentStatus.PENDING },
+          after: { status: WalletGatewayPaymentStatus.CANCELLED, testMode: true },
+          occurredAt: new Date(),
+        });
+        return { status: WalletGatewayPaymentStatus.CANCELLED, duplicate: false, paymentId: String(payment._id) };
+      }
+      const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
+      return { status: latest?.status ?? WalletGatewayPaymentStatus.FAILED, duplicate: true, paymentId: String(payment._id) };
+    }
+
+    let depositKey = String(payment.walletDepositAttemptKey || '');
+    if (payment.status === WalletGatewayPaymentStatus.PENDING) {
+      depositKey = 'wallet:test-gateway:' + String(payment._id) + ':deposit:v1';
+      const locked = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING, expiresAt: { $gt: new Date() } },
+        { $set: { status: WalletGatewayPaymentStatus.INITIATING, initiatedAt: new Date(), walletDepositAttemptKey: depositKey } },
+        { new: true },
+      ).exec();
+      if (!locked) {
+        const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
+        return { status: latest?.status ?? WalletGatewayPaymentStatus.EXPIRED, duplicate: true, paymentId: String(payment._id) };
+      }
+      payment = locked;
+    }
+
+    if (payment.status !== WalletGatewayPaymentStatus.INITIATING) {
+      return { status: payment.status, duplicate: true, paymentId: String(payment._id) };
+    }
+
+    depositKey = String(payment.walletDepositAttemptKey || depositKey);
+    if (!depositKey) throw new ServiceUnavailableException('شناسه ثبت شارژ آزمایشی موجود نیست.');
+    const operationStatus = await this.wallets.getOperationStatus(depositKey).catch(() => null);
+    if (operationStatus === 'failed') {
+      depositKey = 'wallet:test-gateway:' + String(payment._id) + ':deposit:' + new Types.ObjectId().toString();
+      await this.gatewayPayments.updateOne(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+        { $set: { walletDepositAttemptKey: depositKey } },
+      ).exec();
+    }
+
+    try {
+      const document: any = await this.wallets.deposit(
+        String(payment.walletId),
+        payment.amountMinor,
+        depositKey,
+        {
+          description: 'شارژ آزمایشی کیف پول مشتری',
+          referenceType: 'wallet_test_gateway_payment',
+          referenceId: String(payment._id),
+          metadata: { provider: 'dehaat-test', testMode: true },
+        },
+        { actorType: 'service' },
+      );
+      const updated: any = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+        { $set: {
+          status: WalletGatewayPaymentStatus.PAID,
+          verifiedAt: new Date(),
+          walletOperationId: this.objectId(document?.operationId),
+          failureCode: null,
+          failureMessage: null,
+        } },
+        { new: true },
+      ).lean().exec();
+      if (!updated) {
+        const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
+        if (latest?.status === WalletGatewayPaymentStatus.PAID) {
+          return { status: WalletGatewayPaymentStatus.PAID, duplicate: true, paymentId: String(payment._id) };
+        }
+        throw new ServiceUnavailableException('ثبت نهایی وضعیت شارژ در حال بازیابی است.');
+      }
+      await this.audit.create({
+        action: 'wallet.test_gateway.confirmed',
+        resourceType: 'wallet_gateway_payment',
+        resourceId: String(payment._id),
+        actorType: 'system',
+        actorId: null,
+        before: { status: WalletGatewayPaymentStatus.PENDING },
+        after: { status: WalletGatewayPaymentStatus.PAID, amountMinor: payment.amountMinor, walletOperationId: String(document?.operationId ?? ''), testMode: true },
+        occurredAt: new Date(),
+      });
+      return { status: WalletGatewayPaymentStatus.PAID, duplicate: false, paymentId: String(payment._id) };
+    } catch (error) {
+      const latestOperationStatus = await this.wallets.getOperationStatus(depositKey).catch(() => null);
+      if (latestOperationStatus === 'posted') {
+        const updated: any = await this.gatewayPayments.findOneAndUpdate(
+          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+          { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
+          { new: true },
+        ).lean().exec();
+        if (updated) return { status: WalletGatewayPaymentStatus.PAID, duplicate: true, paymentId: String(payment._id) };
+      }
+      if (latestOperationStatus === 'failed') {
+        await this.gatewayPayments.updateOne(
+          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+          { $set: { status: WalletGatewayPaymentStatus.PENDING, failureCode: 'DEPOSIT_FAILED', failureMessage: 'ثبت شارژ ناموفق بود؛ دوباره تلاش کنید.' },
+            $unset: { walletDepositAttemptKey: 1 } },
+        ).exec();
+        throw new ServiceUnavailableException('ثبت شارژ آزمایشی انجام نشد؛ دوباره تلاش کنید.');
+      }
+      return { status: WalletGatewayPaymentStatus.INITIATING, duplicate: false, processing: true };
+    }
+  }
+
   async createGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, customer: { mobile?: string; email?: string | null }, actor: TopUpActor) {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(amountMinor);
@@ -495,7 +755,7 @@ export class WalletTopUpService {
       .sort({ createdAt: -1, _id: -1 }).limit(Math.min(100, Math.max(1, Number(limit) || 50))).lean().exec();
     return rows.map((row: any) => {
       const { requestFingerprint: _fingerprint, requestKey: _key, walletOperationId: _operationId,
-        walletDepositAttemptKey: _depositKey, ...safe } = row;
+        walletDepositAttemptKey: _depositKey, redirectUrl: _redirectUrl, ...safe } = row;
       return safe;
     });
   }
