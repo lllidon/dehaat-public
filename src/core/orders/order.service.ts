@@ -1570,8 +1570,14 @@ export class OrderService implements OnModuleInit {
       const state: any = await this.meta.findOne({
         orderCode,
         recordType: OrderMetaRecordType.STATE,
-      }).select('paymentStatus').lean().exec();
+      }).select('paymentStatus orderStatus').lean().exec();
       const paymentStatus = state?.paymentStatus ?? OrderPaymentStatus.PENDING;
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state?.orderStatus as OrderStatus)) {
+        throw new ConflictException('یکی از سفارش‌های این سبد لغو یا بسته شده است و قابل پرداخت نیست.');
+      }
+      if (paymentStatus !== OrderPaymentStatus.PENDING && paymentStatus !== OrderPaymentStatus.PAID) {
+        throw new ConflictException('وضعیت پرداخت یکی از سفارش‌های این سبد قابل تسویه نیست.');
+      }
       results.push({
         orderCode,
         grandTotalMinor: created?.order?.grandTotalMinor ?? null,
