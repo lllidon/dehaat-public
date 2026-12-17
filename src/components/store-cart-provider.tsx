@@ -415,7 +415,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     setAuthenticated(true);
     setSyncError('');
     setSyncNotice(result.skippedUnavailableCount
-      ? `${result.skippedUnavailableCount.toLocaleString('fa-IR')} قلم ناموجود از سبد مهمان منتقل نشد و از سبد حساب کنار گذاشته شد.`
+      ? `${result.skippedUnavailableCount.toLocaleString('fa-IR')} قلم ناموجود یا غیرفعال از سبد خرید حذف شد.`
       : '');
     cartRef.current = next;
     setCart(next);
@@ -443,7 +443,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
       authenticatedRef.current = true;
       setAuthenticated(true);
       setSyncError('');
-      setSyncNotice('سبد خرید حساب شما بارگذاری شد؛ انتقال اقلام سبد مهمان در تلاش بعدی انجام می‌شود.');
+      setSyncNotice('سبد خرید حساب شما بارگذاری شد؛ برای تلاش دوباره جهت انتقال اقلام مهمان، صفحه را بارگذاری مجدد کنید.');
       cartRef.current = next;
       setCart(next);
       // Keep the guest snapshot in local storage so a later page load can retry
