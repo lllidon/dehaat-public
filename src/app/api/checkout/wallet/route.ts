@@ -201,19 +201,70 @@ export async function POST(request:NextRequest) {
       return NextResponse.json(result,{headers:{'Cache-Control':'no-store'}});
     }
 
-    const pendingOrders=Array.isArray(result?.orders)
-      ? result.orders.filter((order:any)=>order?.paymentStatus!=='paid')
-      : [];
-    const pendingAmount=pendingOrders.reduce((sum:number,order:any)=>{
-      const amount=Number(order?.grandTotalMinor);
-      return Number.isSafeInteger(amount)&&amount>0?sum+amount:sum;
-    },0);
-    if(!Number.isSafeInteger(pendingAmount)||pendingAmount<=0){
+    let checkoutResult=result;
+    let amountToFund=0;
+    const topupsResponse=await fetch(coreBase+'/customer/wallet/topups',{
+      headers:{Accept:'application/json',Cookie:cookie},
+      cache:'no-store',
+      signal:AbortSignal.timeout(15000),
+    });
+    const topups:any=await readJson(topupsResponse);
+    const previousPaidCheckout=topupsResponse.ok&&Array.isArray(topups?.gatewayPayments)
+      ? topups.gatewayPayments.some((payment:any)=>
+          payment?.purpose==='cart_checkout'&&payment?.checkoutGroupId===checkoutGroupId&&payment?.status==='paid')
+      : false;
+
+    if(previousPaidCheckout){
+      const walletCheckoutResponse=await fetch(coreBase+'/integration/customer-wallet-checkouts',{
+        method:'POST',
+        headers:{Accept:'application/json','Content-Type':'application/json','x-core-integration-key':integrationKey,Cookie:cookie},
+        body:JSON.stringify({checkoutGroupId,orders}),
+        cache:'no-store',
+        signal:AbortSignal.timeout(60000),
+      });
+      checkoutResult=await readJson(walletCheckoutResponse);
+      if(!walletCheckoutResponse.ok){
+        return NextResponse.json({message:checkoutResult?.message||'تسویه سفارش‌های دارای پرداخت قبلی ناموفق بود.',details:checkoutResult},{status:walletCheckoutResponse.status,headers:{'Cache-Control':'no-store'}});
+      }
+      if(checkoutResult?.allPaid===true){
+        return NextResponse.json(checkoutResult,{headers:{'Cache-Control':'no-store'}});
+      }
+      const walletResponse=await fetch(coreBase+'/customer/wallet',{
+        headers:{Accept:'application/json',Cookie:cookie},
+        cache:'no-store',
+        signal:AbortSignal.timeout(15000),
+      });
+      const walletPayload:any=await readJson(walletResponse);
+      if(!walletResponse.ok)return fail('وضعیت موجودی کیف پول برای تکمیل پرداخت قابل بررسی نیست؛ دوباره تلاش کنید.',503);
+      const walletItems=Array.isArray(walletPayload?.items)?walletPayload.items:[];
+      const availableMinor=Math.max(0,Number(walletItems.find((wallet:any)=>wallet.currencyCode==='IRR')?.availableMinor)||0);
+      const remainingOrders=Array.isArray(checkoutResult?.orders)
+        ? checkoutResult.orders.filter((order:any)=>order?.paymentStatus!=='paid')
+        : [];
+      const remainingTotal=remainingOrders.reduce((sum:number,order:any)=>{
+        const amount=Number(order?.grandTotalMinor);
+        return Number.isSafeInteger(amount)&&amount>0?sum+amount:sum;
+      },0);
+      amountToFund=remainingTotal-availableMinor;
+      if(amountToFund<=0){
+        return fail('موجودی کیف پول کافی است، اما تسویه سفارش کامل نشد؛ وضعیت سفارش‌ها را دوباره بررسی کنید.',409);
+      }
+    } else {
+      const pendingOrders=Array.isArray(result?.orders)
+        ? result.orders.filter((order:any)=>order?.paymentStatus!=='paid')
+        : [];
+      amountToFund=pendingOrders.reduce((sum:number,order:any)=>{
+        const amount=Number(order?.grandTotalMinor);
+        return Number.isSafeInteger(amount)&&amount>0?sum+amount:sum;
+      },0);
+    }
+
+    if(!Number.isSafeInteger(amountToFund)||amountToFund<=0){
       return fail('مبلغ باقی‌مانده سفارش‌ها برای ایجاد پرداخت درگاه معتبر نیست.',409);
     }
     const minimumAmount=Number(gatewayConfig?.minimumAmountMinor)||1000;
     const maximumAmount=Number(gatewayConfig?.maximumAmountMinor)||Number.MAX_SAFE_INTEGER;
-    const gatewayAmount=Math.max(pendingAmount,minimumAmount);
+    const gatewayAmount=Math.max(amountToFund,minimumAmount);
     if(!Number.isSafeInteger(gatewayAmount)||gatewayAmount>maximumAmount){
       return fail('مبلغ سبد از سقف مجاز هر تراکنش درگاه بیشتر است؛ سفارش را به چند پرداخت تقسیم کنید یا از کیف پول استفاده کنید.',400);
     }
@@ -239,7 +290,7 @@ export async function POST(request:NextRequest) {
       },{status:gatewayResponse.status||503,headers:{'Cache-Control':'no-store'}});
     }
     return NextResponse.json({
-      ...result,
+      ...checkoutResult,
       redirectUrl:gatewayResult.redirectUrl,
       gatewayPaymentId:gatewayResult.id,
       gatewayMode:testMode?'test':'online',
