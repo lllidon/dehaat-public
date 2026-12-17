@@ -41,7 +41,6 @@ export class CustomerWalletCheckoutController {
     private readonly identity: MemberIdentityService,
     @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     private readonly orders: OrderService,
-    private readonly topUps: WalletTopUpService,
   ) {}
 
   @Post()
@@ -68,6 +67,7 @@ export class CustomerOrderWalletPaymentController {
     private readonly identity: MemberIdentityService,
     @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     private readonly orders: OrderService,
+    private readonly topUps: WalletTopUpService,
   ) {}
 
   @Post(':orderCode/pay-wallet')
