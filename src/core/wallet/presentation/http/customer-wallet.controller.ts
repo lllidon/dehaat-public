@@ -85,6 +85,16 @@ export class CustomerWalletController {
     };
   }
 
+  @Get('checkout-groups/:checkoutGroupId/pending-gateway')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Reuse an existing pending gateway session for this customer checkout group.' })
+  async pendingCheckoutGatewayPayment(@Req() request: Request, @Param('checkoutGroupId') checkoutGroupId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return {
+      payment: await this.topUps.getReusableCheckoutGatewayPayment(String(customer._id), checkoutGroupId),
+    };
+  }
+
   @Post('card-transfers')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Submit a card-to-card wallet top-up for separate finance review.' })
