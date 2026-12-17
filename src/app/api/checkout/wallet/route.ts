@@ -59,11 +59,13 @@ export async function POST(request:NextRequest) {
   try{body=await request.json();}catch{return fail('اطلاعات سبد خرید معتبر نیست.');}
   const checkoutGroupId=String(body?.checkoutGroupId||'');
   const items=Array.isArray(body?.items)?body.items as CartItem[]:[];
-  const deliveryMethod=String(body?.deliveryMethod||'platform_logistics');
+  const requestedDeliveryMethod=String(body?.deliveryMethod||'platform_shared');
+  // Keep old carts compatible while storing the new explicit shared-delivery method.
+  const deliveryMethod=requestedDeliveryMethod==='platform_logistics'?'platform_shared':requestedDeliveryMethod;
   const note=String(body?.note||'').slice(0,1000);
   if(!/^[a-f0-9-]{36}$/i.test(checkoutGroupId))return fail('شناسه یکتای خرید معتبر نیست.');
   if(!items.length||items.length>100)return fail('تعداد اقلام سبد خرید معتبر نیست.');
-  if(!['platform_logistics','seller_delivery','customer_pickup'].includes(deliveryMethod))return fail('روش تحویل معتبر نیست.');
+  if(!['platform_express','platform_shared','seller_delivery','customer_pickup'].includes(deliveryMethod))return fail('روش تحویل معتبر نیست.');
 
   try{
     const profileResponse=await fetch(coreBase+'/customer/profile',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
