@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Activity, Apple, ArrowLeft, BadgePercent, ChevronDown, Grid2X2, HeartPulse, House,
+  Activity, Apple, ArrowLeft, BadgePercent, CheckCircle2, ChevronDown, Grid2X2, HeartPulse, House,
   Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
   Store, UserRound, Utensils, X, Coffee, Headphones, Package, Truck, ListChecks, Minus, Plus, Trash2,
   Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, Wallet, Wheat,
