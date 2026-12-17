@@ -4,7 +4,7 @@ import { FilterQuery, Model, Types } from 'mongoose';
 import { CustomerDocument } from '../customer/infrastructure/persistence/customer.schema';
 import { ProductKind } from '../catalog/domain/catalog.enums';
 import { ProductRecord } from '../catalog/infrastructure/persistence/catalog.schema';
-import { OrderBuyerType, OrderCreationStatus, OrderMetaRecordType, OrderStatus } from '../orders/domain/order.enums';
+import { OrderBuyerType, OrderChannel, OrderCreationStatus, OrderItemStatus, OrderMetaRecordType, OrderStatus } from '../orders/domain/order.enums';
 import { OrderItemRecord, OrderMetaRecord, OrderRecord } from '../orders/infrastructure/persistence/order.schema';
 import { ProductReviewRecord, ProductReviewSellerType, ProductReviewStatus } from './infrastructure/persistence/product-review.schema';
 import { CreateProductReviewDto, EditProductReviewDto } from './presentation/http/dto/product-review.dto';
@@ -17,7 +17,7 @@ export function isReviewableOrderLine(orderStatus: string, line: ReviewableLine)
   const returned = Number(line.returnedQuantityMilli ?? 0);
   const delivered = Number(line.deliveredQuantityMilli ?? 0);
   if (!Number.isFinite(quantity) || quantity <= 0 || returned >= quantity) return false;
-  if (line.lineStatus === 'cancelled' || line.lineStatus === 'returned') return false;
+  if (line.lineStatus === OrderItemStatus.CANCELLED || line.lineStatus === OrderItemStatus.RETURNED) return false;
   if (orderStatus === OrderStatus.DELIVERED || orderStatus === OrderStatus.CLOSED) return true;
   return orderStatus === OrderStatus.PARTIALLY_DELIVERED && delivered > returned;
 }
@@ -100,7 +100,7 @@ export class ProductReviewService {
       const seller = resolveReviewSellerSnapshot(
         order.sellerSnapshot,
         line.sellerOrganizationId ?? order.sellerOrganizationId,
-        order.channel === 'business' ? 'business' : undefined,
+        order.channel === OrderChannel.BUSINESS ? 'business' : undefined,
       );
       const sellerOrganizationId = line.sellerOrganizationId ?? order.sellerOrganizationId;
       return Boolean(seller && sellerOrganizationId && isReviewableOrderLine(statusByCode.get(line.orderCode) ?? '', line));
@@ -129,7 +129,7 @@ export class ProductReviewService {
         const seller = resolveReviewSellerSnapshot(
           order.sellerSnapshot,
           line.sellerOrganizationId ?? order.sellerOrganizationId,
-          order.channel === 'business' ? 'business' : undefined,
+          order.channel === OrderChannel.BUSINESS ? 'business' : undefined,
         )!;
         const purchasedProduct = productById.get(String(line.productId));
         const catalogProduct = purchasedProduct?.kind === ProductKind.VARIANT && purchasedProduct.masterProductId
@@ -188,7 +188,7 @@ export class ProductReviewService {
     const seller = resolveReviewSellerSnapshot(
       order.sellerSnapshot,
       sellerOrganizationId,
-      order.channel === 'business' ? 'business' : undefined,
+      order.channel === OrderChannel.BUSINESS ? 'business' : undefined,
     );
     if (!seller || !sellerOrganizationId) {
       throw new ConflictException('اطلاعات فروشنده در سابقه این سفارش برای ثبت نظر کافی نیست.');
