@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 
 const API_BASE = (process.env.NEXT_PUBLIC_CORE_API_URL || 'http://localhost:3124/api').replace(/\/+$/, '');
+const REMEMBERED_PHONE_KEY = 'dehaat-customer-phone';
 
 type Mode = 'login' | 'register';
 type LoginMethod = 'password' | 'otp';
@@ -49,6 +50,7 @@ export default function CustomerAuth() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [phone, setPhone] = useState('');
+  const [rememberPhone, setRememberPhone] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -61,6 +63,18 @@ export default function CustomerAuth() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    try {
+      const rememberedPhone = window.localStorage.getItem(REMEMBERED_PHONE_KEY);
+      if (rememberedPhone) {
+        setPhone(rememberedPhone);
+        setRememberPhone(true);
+      }
+    } catch {
+      // The login form remains usable when browser storage is unavailable.
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -216,6 +230,14 @@ export default function CustomerAuth() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(data, 'ورود یا ثبت‌نام انجام نشد.'));
+      if (mode === 'login') {
+        try {
+          if (rememberPhone) window.localStorage.setItem(REMEMBERED_PHONE_KEY, mobile);
+          else window.localStorage.removeItem(REMEMBERED_PHONE_KEY);
+        } catch {
+          // Remembering the phone is optional and must not block login.
+        }
+      }
       // A valid authentication response establishes the customer session.
       // Cart migration and the weekly basket are secondary; neither may turn a
       // successful login into a visible authentication error.
@@ -291,6 +313,13 @@ export default function CustomerAuth() {
               <div><Phone size={16}/><input type="tel" inputMode="numeric" dir="ltr" value={phone} onChange={event => changePhone(event.target.value)} placeholder="09123456789" autoComplete="tel" required/></div>
             </label>
 
+            {mode === 'login' && (
+              <label className="auth-remember-phone">
+                <input type="checkbox" checked={rememberPhone} onChange={event => setRememberPhone(event.target.checked)} />
+                <span>مرا به خاطر بسپار</span>
+              </label>
+            )}
+
             {mode === 'register' && (
               <>
                 <label className="auth-field">
@@ -352,10 +381,9 @@ export default function CustomerAuth() {
           </form>
 
           <div className="auth-card-footer">
-            {mode === 'login' ? <>حساب کاربری ندارید؟ <button type="button" onClick={() => changeMode('register')}>ثبت‌نام آزاد</button></> :
+            {mode === 'login' ? <>حساب کاربری ندارید؟ <button type="button" onClick={() => changeMode('register')}>ایجاد حساب کاربری</button></> :
               <>قبلاً ثبت‌نام کرده‌اید؟ <button type="button" onClick={() => changeMode('login')}>وارد شوید</button></>}
           </div>
-          <div className="auth-security"><ShieldCheck size={14}/> نشست کاربری به‌صورت امن و در هسته مرکزی دهات نگهداری می‌شود.</div>
         </div>
       </section>
       <div className="auth-copyright">© دهات · بازار آنلاین محصولات کشاورزی و سوپرمارکتی</div>
