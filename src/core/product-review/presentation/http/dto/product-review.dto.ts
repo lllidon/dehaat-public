@@ -5,7 +5,7 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsOptional, IsString, Le
 export class CreateProductReviewDto {
   @ApiProperty({ example: 'D0612000001', description: 'A delivered order owned by the authenticated customer.' })
   @IsString()
-  @Matches(/^D\\d{10}$/)
+  @Matches(/^D\d{10}$/)
   orderCode!: string;
 
   @ApiProperty({ minimum: 1, maximum: 500 })

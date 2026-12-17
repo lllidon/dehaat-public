@@ -12,7 +12,7 @@ export class ProductReviewRecord {
   customerId!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, immutable: true })
   orderId!: Types.ObjectId;
-  @Prop({ required: true, trim: true, immutable: true, match: /^D\\d{10}$/ })
+  @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
   orderCode!: string;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, immutable: true })
   orderItemId!: Types.ObjectId;
