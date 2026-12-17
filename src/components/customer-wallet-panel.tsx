@@ -183,7 +183,7 @@ export default function CustomerWalletPanel() {
         <header><div><b>افزایش موجودی</b><small>روش شارژ کیف پول را انتخاب کنید.</small></div><CreditCard size={20}/></header>
         <div className="customer-wallet-methods">
           <button type="button" className={method==='gateway'?'active':''} onClick={()=>setMethod('gateway')} disabled={!config?.gateway.enabled}>
-            <CreditCard size={16}/> درگاه اینترنتی
+            <CreditCard size={16}/> {config?.gateway.testMode ? 'درگاه آزمایشی' : 'درگاه اینترنتی'}
             {!config?.gateway.enabled && <small>غیرفعال</small>}
           </button>
           <button type="button" className={method==='card'?'active':''} onClick={()=>setMethod('card')} disabled={!config?.cardTransfer.enabled}>
