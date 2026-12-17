@@ -105,7 +105,7 @@ export class WalletTopUpService {
 
   private async paymentSettingsState() {
     const stored: any = await this.paymentSettings.findOne({ key: 'primary' }).lean().exec();
-    const envCardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\\s+/g, '').replace(/\\D/g, '');
+    const envCardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '').replace(/\D/g, '');
     const envAccountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
     const envBankName = this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim();
     const cardNumber = stored ? String(stored.cardNumber || '') : envCardNumber;
@@ -113,7 +113,7 @@ export class WalletTopUpService {
     const bankCode = stored ? String(stored.cardTransferBankCode || '') : (this.bankOptions.find(bank => bank.name === envBankName)?.code || '');
     const bankName = stored ? String(stored.cardTransferBankName || '') : envBankName;
     const iban = stored ? String(stored.iban || '') : this.config.get<string>('WALLET_CARD_TO_CARD_IBAN', '').trim();
-    const cardConfigured = /^\\d{16}$/.test(cardNumber) && Boolean(accountHolder) && (!stored || this.bankOptions.some(bank => bank.code === bankCode));
+    const cardConfigured = /^\d{16}$/.test(cardNumber) && Boolean(accountHolder) && (!stored || this.bankOptions.some(bank => bank.code === bankCode));
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
     const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
@@ -191,12 +191,12 @@ export class WalletTopUpService {
   }, actor: TopUpActor) {
     const bankCode = String(input.cardTransferBankCode || '').trim();
     const bank = this.bankOptions.find(item => item.code === bankCode);
-    const cardNumber = String(input.cardNumber || '').replace(/\\s+/g, '').replace(/\\D/g, '');
+    const cardNumber = String(input.cardNumber || '').replace(/\s+/g, '').replace(/\D/g, '');
     const accountHolder = String(input.accountHolder || '').trim();
-    const iban = String(input.iban || '').replace(/\\s+/g, '').toUpperCase();
-    if (cardNumber && !/^\\d{16}$/.test(cardNumber)) throw new BadRequestException('شماره کارت مقصد باید دقیقاً ۱۶ رقم باشد.');
-    if (iban && !/^IR\\d{24}$/.test(iban)) throw new BadRequestException('شماره شبای مقصد باید با IR و ۲۴ رقم وارد شود.');
-    if (input.cardTransferEnabled && (!bank || !/^\\d{16}$/.test(cardNumber) || !accountHolder)) {
+    const iban = String(input.iban || '').replace(/\s+/g, '').toUpperCase();
+    if (cardNumber && !/^\d{16}$/.test(cardNumber)) throw new BadRequestException('شماره کارت مقصد باید دقیقاً ۱۶ رقم باشد.');
+    if (iban && !/^IR\d{24}$/.test(iban)) throw new BadRequestException('شماره شبای مقصد باید با IR و ۲۴ رقم وارد شود.');
+    if (input.cardTransferEnabled && (!bank || !/^\d{16}$/.test(cardNumber) || !accountHolder)) {
       throw new BadRequestException('برای فعال‌سازی کارت‌به‌کارت، بانک مقصد، شماره کارت ۱۶ رقمی و نام صاحب حساب الزامی است.');
     }
     const current = await this.paymentSettingsState();
@@ -252,7 +252,9 @@ export class WalletTopUpService {
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
-    const bankName = String(input.bankName || '').trim().toUpperCase();
+    const selectedBank = this.bankOptions.find(bank => bank.name === String(input.bankName || '').trim() || bank.code === String(input.bankName || '').trim());
+    if (!selectedBank) throw new BadRequestException('بانک مبدأ را از فهرست بانک‌ها انتخاب کنید.');
+    const bankName = selectedBank.name;
     const senderCardLast4 = String(input.senderCardLast4 || '').trim();
     const referenceNumber = String(input.referenceNumber || '').trim();
     const transferredAt = new Date(input.transferredAt);
