@@ -57,6 +57,7 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
   const [data, setData] = useState<ReviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [moreLoading, setMoreLoading] = useState(false);
+  const [moreError, setMoreError] = useState('');
   const [error, setError] = useState('');
   const isProduct = Boolean(productId);
   useEffect(() => {
@@ -94,11 +95,12 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
         : '';
     if (!path) return;
     setMoreLoading(true);
+    setMoreError('');
     try {
       const next = await coreRequest<ReviewResponse>(path + '?page=' + (data.page + 1) + '&limit=' + data.limit);
       setData(current => current ? { ...next, items: [...current.items, ...next.items] } : next);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت نظرات بیشتر ناموفق بود.');
+      setMoreError(reason instanceof Error ? reason.message : 'دریافت نظرات بیشتر ناموفق بود.');
     } finally {
       setMoreLoading(false);
     }
@@ -163,6 +165,7 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
           ))}
         </div>
       )}
+      {!loading && !error && moreError && <div className="review-feed-state error">{moreError}</div>}
       {!loading && !error && data && data.total > data.items.length && (
         <button type="button" className="review-feed-load-more" onClick={() => void loadMore()} disabled={moreLoading}>
           {moreLoading ? <LoaderCircle className="spin" size={14}/> : null}
