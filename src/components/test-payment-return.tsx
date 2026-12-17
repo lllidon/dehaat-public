@@ -38,6 +38,7 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
   const [settlement, setSettlement] = useState<'idle' | 'processing' | 'success' | 'failed'>('idle');
   const [settlementError, setSettlementError] = useState('');
   const settlementStarted = useRef(false);
+  const gatewayReconcileStarted = useRef(false);
 
   const load = useCallback(async () => {
     try {
@@ -65,6 +66,15 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
   }, [token, paymentId]);
 
   useEffect(() => { void load(); }, [load]);
+
+  useEffect(() => {
+    if (!paymentId || !payment || !['pending', 'initiating'].includes(payment.status) || gatewayReconcileStarted.current) return;
+    gatewayReconcileStarted.current = true;
+    void coreRequest<TestGatewayPayment>(
+      '/customer/wallet/gateway-payments/' + encodeURIComponent(payment.id) + '/reconcile',
+      { method: 'POST', body: '{}' },
+    ).then(setPayment).catch(() => undefined);
+  }, [payment?.status, paymentId]);
 
   useEffect(() => {
     if (!payment || !['pending', 'initiating'].includes(payment.status)) return;
