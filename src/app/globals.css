@@ -1976,5 +1976,7 @@
 @media(max-width:620px){.account-order-wallet-action{align-items:flex-start;flex-direction:column}.account-order-wallet-action button{width:100%;justify-content:center}}
 
 
-.customer-wallet-transfer-form select{width:100%;min-width:0;height:39px;padding:0 10px;border:1px solid #3b4850;border-radius:8px;outline:0;background:#11171c;color:#edf2ed;font:inherit;font-size:10px}
-.customer-wallet-transfer-form select:focus{border-color:#7ea65a;box-shadow:0 0 0 2px #7ea65a24}
+.customer-wallet-transfer-form select{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:42px;padding:0 11px 0 34px;border:1px solid #53634f;border-radius:9px;outline:0;background-color:#111a17;background-image:linear-gradient(45deg,transparent 50%,#a9c39b 50%),linear-gradient(135deg,#a9c39b 50%,transparent 50%);background-position:left 14px center,left 9px center;background-size:6px 6px;background-repeat:no-repeat;color:#edf5e9;font:inherit;font-size:10px;cursor:pointer;color-scheme:dark}
+.customer-wallet-transfer-form select:hover{border-color:#78996d;background-color:#17221b}
+.customer-wallet-transfer-form select:focus{border-color:#91bb79;box-shadow:0 0 0 3px #7ea65a24}
+.customer-wallet-transfer-form select option{background:#151f1a;color:#edf5e9}
