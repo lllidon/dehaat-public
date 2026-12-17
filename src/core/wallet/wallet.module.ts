@@ -46,7 +46,7 @@ import {
       { name: WalletDocumentCounterRecord.name, schema: WalletDocumentCounterSchema },
     ]),
   ],
-  controllers: [PanelWalletController, WalletIntegrationController, CustomerWalletController, PanelWalletTopUpController, PanelWalletSettingsController],
+  controllers: [PanelWalletSettingsController, PanelWalletTopUpController, PanelWalletController, WalletIntegrationController, CustomerWalletController],
   providers: [WalletService, WalletTopUpService, PanelAccessGuard, CoreIntegrationGuard],
   exports: [WalletService, WalletTopUpService],
 })
