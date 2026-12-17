@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Request, Response } from 'express';
@@ -94,6 +94,42 @@ export class CustomerWalletController {
       mobile: customer.mobile,
       email: customer.email,
     }, { actorType: 'user', actorId: member.id });
+  }
+
+  @Post('test-gateway')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Create a development-only mock gateway payment for the authenticated customer wallet.' })
+  async createTestGatewayPayment(@Req() request: Request, @Body() input: CreateWalletGatewayPaymentDto) {
+    const { member, customer } = await this.resolveCustomer(request);
+    const wallet: any = await this.walletFor(String(customer._id));
+    return this.topUps.createTestGatewayPayment(
+      String(wallet._id), String(customer._id), input.amountMinor, input.requestKey,
+      { actorType: 'user', actorId: member.id },
+    );
+  }
+
+  @Get('test-gateway/:token')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @ApiOperation({ summary: 'Read public payment details for a one-time mock gateway token.' })
+  getTestGatewayPayment(@Param('token') token: string) {
+    return this.topUps.getTestGatewayPayment(token);
+  }
+
+  @Post('test-gateway/:token/confirm')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @ApiOperation({ summary: 'Confirm a development-only mock payment and post an idempotent wallet deposit.' })
+  confirmTestGatewayPayment(@Param('token') token: string) {
+    return this.topUps.resolveTestGatewayPayment(token, 'confirm');
+  }
+
+  @Post('test-gateway/:token/cancel')
+  @Header('Cache-Control', 'no-store')
+  @Header('Referrer-Policy', 'no-referrer')
+  @ApiOperation({ summary: 'Cancel a pending development-only mock gateway payment.' })
+  cancelTestGatewayPayment(@Param('token') token: string) {
+    return this.topUps.resolveTestGatewayPayment(token, 'cancel');
   }
 
   @Get('gateway/callback')
