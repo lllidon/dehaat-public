@@ -99,6 +99,15 @@ export class CreateWalletGatewayPaymentDto {
  @ApiProperty({example:'gateway:550e8400-e29b-41d4-a716-446655440000'}) @IsString() @Matches(keyPattern) requestKey!:string;
 }
 
+export class UpdateWalletPaymentSettingsDto {
+ @ApiProperty({description:'Enable card-to-card wallet funding.'}) @IsBoolean() cardTransferEnabled!:boolean;
+ @ApiPropertyOptional({example:'mellat'}) @IsOptional() @IsString() @MaxLength(40) cardTransferBankCode?:string;
+ @ApiPropertyOptional({example:'1234567890123456'}) @IsOptional() @IsString() @MaxLength(32) cardNumber?:string;
+ @ApiPropertyOptional({example:'شرکت دهات'}) @IsOptional() @IsString() @MaxLength(160) accountHolder?:string;
+ @ApiPropertyOptional({example:'IR123456789012345678901234'}) @IsOptional() @IsString() @MaxLength(32) iban?:string;
+ @ApiProperty({description:'Enable online gateway wallet funding when server credentials are configured.'}) @IsBoolean() gatewayEnabled!:boolean;
+}
+
 export class ReviewWalletCardTransferDto {
  @ApiProperty({enum:['approved','rejected']}) @IsIn(['approved','rejected']) decision!: 'approved'|'rejected';
  @ApiProperty({example:'تطبیق شماره پیگیری با گردش حساب انجام شد.'}) @IsString() @MaxLength(1000) reviewNote!:string;
