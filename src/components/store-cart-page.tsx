@@ -427,7 +427,7 @@ export default function StoreCartPage() {
     } else if (result === 'failed') {
       setCheckoutError('پرداخت درگاه تکمیل نشد. می‌توانید دوباره از کیف پول یا درگاه اقدام کنید.');
     } else if (result === 'processing') {
-      setCheckoutNotice('پرداخت ثبت شده و وضعیت تسویه سفارش‌ها در حال بررسی است. تاریخچه سفارش‌ها را بررسی کنید.');
+      setCheckoutNotice('پرداخت درگاه تأیید شده، اما تسویه سفارش‌ها کامل نشده است؛ برای تکمیل سفارش‌های باقی‌مانده دوباره روش پرداخت را انتخاب کنید.');
     }
     params.delete('checkoutPayment');
     const query = params.toString();
