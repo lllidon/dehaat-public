@@ -467,7 +467,7 @@ export default function StoreCartPage() {
         candidate.offerId === item.offerId,
       );
       const current = sellers.get(key) || {
-        name: item.sellerName || 'فروشنده',
+        name: (item.sellerName || 'فروشنده') + ' · ' + (item.sellerType === 'producer' ? 'تولیدکننده' : 'کسب‌وکار'),
         producerSites: [],
         fallbackLocations: [],
       };
