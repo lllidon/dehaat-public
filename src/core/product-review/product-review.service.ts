@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { FilterQuery, Model, Types } from 'mongoose';
 import { CustomerRecord } from '../customer/infrastructure/persistence/customer.schema';
 import { ProductKind } from '../catalog/domain/catalog.enums';
 import { ProductRecord } from '../catalog/infrastructure/persistence/catalog.schema';
@@ -92,8 +92,8 @@ export class ProductReviewService {
         .select('orderCode orderStatus').lean().exec(),
       this.orderItems.find({ orderCode: { $in: orderCodes } }).sort({ createdAt: -1, lineNo: 1 }).lean().exec(),
     ]);
-    const orderByCode = new Map(orders.map(order => [order.orderCode, order]));
-    const statusByCode = new Map(states.map(state => [state.orderCode, String(state.orderStatus ?? '')]));
+    const orderByCode = new Map<string, (typeof orders)[number]>(orders.map(order => [order.orderCode, order] as const));
+    const statusByCode = new Map<string, string>(states.map(state => [state.orderCode, String(state.orderStatus ?? '')] as const));
     const eligibleLines = lines.filter(line => {
       const order = orderByCode.get(line.orderCode);
       if (!order || !line.productId) return false;
@@ -114,7 +114,7 @@ export class ProductReviewService {
         .select('_id orderItemId status rating title moderationNote createdAt').lean().exec(),
       this.products.find({ _id: { $in: productIds } }).select('_id kind masterProductId slug name').lean().exec(),
     ]);
-    const productById = new Map(catalogProducts.map(product => [String(product._id), product]));
+    const productById = new Map<string, (typeof catalogProducts)[number]>(catalogProducts.map(product => [String(product._id), product] as const));
     const masterIds = catalogProducts
       .filter(product => product.kind === ProductKind.VARIANT && product.masterProductId)
       .map(product => product.masterProductId as Types.ObjectId);
@@ -122,7 +122,7 @@ export class ProductReviewService {
       ? await this.products.find({ _id: { $in: masterIds } }).select('_id slug name').lean().exec()
       : [];
     for (const master of masterProducts) productById.set(String(master._id), master as typeof catalogProducts[number]);
-    const reviewsByLine = new Map(existingReviews.map(review => [String(review.orderItemId), review]));
+    const reviewsByLine = new Map<string, (typeof existingReviews)[number]>(existingReviews.map(review => [String(review.orderItemId), review] as const));
     return {
       items: eligibleLines.map(line => {
         const order = orderByCode.get(line.orderCode)!;
@@ -236,7 +236,7 @@ export class ProductReviewService {
     }
   }
 
-  private async listPublic(match: Record<string, unknown>, pageInput = 1, limitInput = 10) {
+  private async listPublic(match: FilterQuery<ProductReviewRecord>, pageInput = 1, limitInput = 10) {
     const page = Math.max(1, Math.floor(Number(pageInput) || 1));
     const limit = Math.min(50, Math.max(1, Math.floor(Number(limitInput) || 10)));
     const [summaryRows, distributionRows, total, reviews] = await Promise.all([
@@ -298,7 +298,7 @@ export class ProductReviewService {
   }
 
   async listForAdmin(input: { status?: string; search?: string; page?: number; limit?: number }) {
-    const filter: Record<string, unknown> = {};
+    const filter: FilterQuery<ProductReviewRecord> = {};
     if (input.status && input.status !== 'all') {
       if (!['pending_review', 'approved', 'rejected', 'hidden'].includes(input.status)) {
         throw new BadRequestException('وضعیت فیلتر نظرات معتبر نیست.');
