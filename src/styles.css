@@ -1093,3 +1093,49 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
  .wallet-admin-request-foot>div{width:100%}
  .wallet-admin-request-foot>div button{flex:1;justify-content:center}
 }
+
+
+/* Wallet payment-method configuration. */
+.wallet-admin-settings{display:grid;gap:14px;min-width:0;padding:17px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:0 4px 18px #22375a08}
+.wallet-admin-settings>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.wallet-admin-settings>header small{display:block;color:#7e94b6;font-size:9px;font-weight:800;letter-spacing:.4px}
+.wallet-admin-settings>header h3{margin:4px 0;color:#34465d;font-size:14px}
+.wallet-admin-settings>header p{margin:0;color:#8996a8;font-size:9px}
+.wallet-admin-settings-lock{display:inline-flex;align-items:center;gap:6px;padding:7px 9px;border-radius:8px;background:#edf6ef;color:#39734b;font-size:9px;font-weight:800;white-space:nowrap}
+.wallet-admin-payment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.wallet-admin-payment-method{display:grid;align-content:start;gap:13px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:11px;background:#fbfcfe}
+.wallet-admin-payment-method-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wallet-admin-payment-method-head>div{display:grid;gap:4px}
+.wallet-admin-payment-method-head b{color:#34465d;font-size:11px}
+.wallet-admin-payment-method-head small{color:#8996a8;font-size:8px}
+.wallet-admin-toggle{position:relative;display:inline-flex;flex:none;width:39px;height:22px;cursor:pointer}
+.wallet-admin-toggle input{position:absolute;width:1px;height:1px;opacity:0}
+.wallet-admin-toggle i{width:39px;height:22px;border-radius:20px;background:#d9e0e8;transition:.18s}
+.wallet-admin-toggle i:after{content:"";display:block;width:16px;height:16px;margin:3px;border-radius:50%;background:#fff;box-shadow:0 1px 3px #0002;transition:.18s}
+.wallet-admin-toggle input:checked+i{background:#438353}
+.wallet-admin-toggle input:checked+i:after{transform:translateX(17px)}
+.wallet-admin-toggle.disabled{opacity:.45;cursor:not-allowed}
+.wallet-admin-settings-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wallet-admin-settings-fields label{display:grid;gap:5px;min-width:0}
+.wallet-admin-settings-fields label>span{color:#75859a;font-size:8px;font-weight:800}
+.wallet-admin-settings-fields input,.wallet-admin-settings-fields select{width:100%;min-width:0;height:37px;padding:0 9px;border:1px solid #dfe6ee;border-radius:7px;outline:0;background:#fff;color:#34465d;font:inherit;font-size:9px}
+.wallet-admin-settings-fields input:focus,.wallet-admin-settings-fields select:focus{border-color:#80a88a;box-shadow:0 0 0 2px #80a88a20}
+.wallet-admin-settings-hint{display:block;color:#8492a2;font-size:8px;line-height:1.9}
+.wallet-admin-gateway-status{display:flex;align-items:flex-start;gap:8px;padding:11px;border:1px solid;border-radius:8px;font-size:9px;line-height:1.9}
+.wallet-admin-gateway-status svg{flex:none;margin-top:2px}
+.wallet-admin-gateway-status.ready{border-color:#cfe6d4;background:#f1f8f2;color:#39734b}
+.wallet-admin-gateway-status.missing{border-color:#eadbb8;background:#fff9ed;color:#96733b}
+.wallet-admin-settings-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;border-top:1px solid var(--line)}
+.wallet-admin-settings-footer>span{color:#8492a2;font-size:8px}
+.wallet-admin-settings-footer>button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:0 13px;border:1px solid #39784a;border-radius:8px;background:#34794a;color:#fff;font:inherit;font-size:9px;font-weight:800}
+.wallet-admin-settings-footer>button:disabled{opacity:.55;cursor:wait}
+.dark .wallet-admin-settings,.dark .wallet-admin-payment-method{background:#1d293b;border-color:#344257}
+.dark .wallet-admin-settings>header h3,.dark .wallet-admin-payment-method-head b{color:#e3eaf5}
+.dark .wallet-admin-settings>header,.dark .wallet-admin-settings-footer{border-color:#344257}
+.dark .wallet-admin-settings-fields label>span,.dark .wallet-admin-settings-hint,.dark .wallet-admin-settings-footer>span{color:#a0aec0}
+.dark .wallet-admin-settings-fields input,.dark .wallet-admin-settings-fields select{background:#152235;border-color:#40516a;color:#e3eaf5}
+.dark .wallet-admin-payment-method-head small{color:#9baac0}
+.dark .wallet-admin-gateway-status.ready{background:#1d382b;border-color:#315f43;color:#a8d7b4}
+.dark .wallet-admin-gateway-status.missing{background:#3a3020;border-color:#66502c;color:#e0c58c}
+@media(max-width:760px){.wallet-admin-payment-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.wallet-admin-settings{padding:12px}.wallet-admin-settings>header{align-items:flex-start;flex-direction:column}.wallet-admin-settings-lock{align-self:flex-start}.wallet-admin-settings-fields{grid-template-columns:1fr}.wallet-admin-settings-footer{align-items:stretch;flex-direction:column}.wallet-admin-settings-footer>button{width:100%}}
