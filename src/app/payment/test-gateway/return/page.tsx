@@ -4,6 +4,7 @@ import TestPaymentReturn from '@/components/test-payment-return';
 export const metadata: Metadata = {
   title: 'نتیجه پرداخت آزمایشی | دهات',
   robots: { index: false, follow: false },
+  referrer: 'no-referrer',
 };
 
 export default async function TestGatewayReturnPage({
