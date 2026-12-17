@@ -114,7 +114,7 @@ export class WalletTopUpService {
     const bankCode = stored ? String(stored.cardTransferBankCode || '') : (envBank?.code || '');
     const bankName = stored ? String(stored.cardTransferBankName || '') : (envBank?.name || envBankName);
     const iban = stored ? String(stored.iban || '') : this.config.get<string>('WALLET_CARD_TO_CARD_IBAN', '').trim();
-    const cardConfigured = /^\d{16}$/.test(cardNumber) && Boolean(accountHolder) && Boolean(bankName) && (!stored || this.bankOptions.some(bank => bank.code === bankCode));
+    const cardConfigured = /^\d{16}$/.test(cardNumber) && Boolean(accountHolder) && Boolean(bankCode) && this.bankOptions.some(bank => bank.code === bankCode);
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
     const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
