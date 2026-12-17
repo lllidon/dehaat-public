@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Check, CheckCircle2, Clock3, Eye, EyeOff, Pencil, RefreshCw, Search, ShieldAlert, Star, ThumbsDown, ThumbsUp, X,
+  Check, CheckCircle2, Clock3, Eye, EyeOff, MessageSquare, Pencil, RefreshCw, Search, ShieldAlert, Star, ThumbsDown, ThumbsUp, X,
 } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
@@ -34,7 +34,7 @@ type PageResult = { items: ReviewRow[]; total: number; page: number; limit: numb
 type Draft = { rating: number; title: string; body: string; pros: string; cons: string; recommended: boolean | null; anonymous: boolean; note: string };
 type ModerationTarget = { row: ReviewRow; status: 'approved' | 'rejected' | 'hidden' | 'pending_review' } | null;
 
-const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\\/+$/, '');
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
 const statusLabels: Record<string, [string, string]> = {
   pending_review: ['در انتظار بررسی', 'Pending review'],
   approved: ['تأیید و منتشر شده', 'Approved'],
@@ -43,7 +43,7 @@ const statusLabels: Record<string, [string, string]> = {
 };
 const date = (value?: string, language: Language = 'fa') => value ? new Date(value).toLocaleString(language === 'fa' ? 'fa-IR' : 'en-US') : '—';
 const tr = (language: Language, fa: string, en: string) => language === 'fa' ? fa : en;
-const splitList = (value: string) => value.split(/[،,\\n]/).map(item => item.trim()).filter(Boolean).slice(0, 5);
+const splitList = (value: string) => value.split(/[،,\n]/).map(item => item.trim()).filter(Boolean).slice(0, 5);
 
 async function request(path: string, token: string, init: RequestInit = {}) {
   const response = await fetch(API_BASE + path, {
