@@ -188,6 +188,7 @@ export default function RoleDashboard({
             <span className="service-brand-mark"><ShieldCheck size={22}/></span>
             <div><strong>دهات</strong><small>فضای کاری سرویس‌دهندگان</small></div>
             <span className="service-brand-live"><i/> فعال</span>
+            <button type="button" className="service-sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="بستن منوی کناری"><X size={18}/></button>
           </div>
 
           <div className="service-sidebar-account">
@@ -230,9 +231,13 @@ export default function RoleDashboard({
                   <span className="service-sidebar-link-icon"><Package size={18}/></span><span>مرکز عملیات تولید</span><ChevronLeft size={15}/>
                 </button>
               )}
-              <a className="service-sidebar-link" href="#service-workflow" onClick={() => setSidebarOpen(false)}>
+              <button type="button" className="service-sidebar-link" onClick={() => {
+                setSidebarOpen(false);
+                onSelectRole('overview');
+                window.setTimeout(() => document.getElementById('service-workflow')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+              }}>
                 <span className="service-sidebar-link-icon"><ClipboardList size={18}/></span><span>راهنمای گردش‌کار</span><ChevronLeft size={15}/>
-              </a>
+              </button>
             </div>
           </nav>
 
@@ -244,7 +249,7 @@ export default function RoleDashboard({
 
         <div className="service-main">
           <header className="service-topbar">
-            <button type="button" className="service-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="باز کردن منوی کناری"><Menu size={20}/></button>
+            <button type="button" className="service-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="باز کردن منوی کناری" aria-expanded={sidebarOpen}><Menu size={20}/></button>
             <div className="service-topbar-context">
               <small>DEHAAT SERVICE WORKSPACE</small>
               <strong>{activeTitle}</strong>
@@ -283,7 +288,7 @@ export default function RoleDashboard({
             <div className="service-topbar-actions">
               <button type="button" className="service-topbar-icon" onClick={onRefresh} title="بروزرسانی اطلاعات" aria-label="بروزرسانی اطلاعات"><RefreshCw size={17}/></button>
               <div className="service-notification-wrap">
-                <button type="button" className={'service-topbar-icon' + (notificationsOpen ? ' active' : '')} onClick={() => setNotificationsOpen(value => !value)} title="درخواست‌ها و مأموریت‌های باز" aria-label="اعلان‌های مأموریت">
+                <button type="button" className={'service-topbar-icon' + (notificationsOpen ? ' active' : '')} onClick={() => setNotificationsOpen(value => !value)} title="درخواست‌ها و مأموریت‌های باز" aria-label="اعلان‌های مأموریت" aria-expanded={notificationsOpen}>
                   <Bell size={18}/>{openAssignments.length > 0 && <i>{formatCount(openAssignments.length)}</i>}
                 </button>
                 {notificationsOpen && (
