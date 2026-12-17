@@ -21,7 +21,7 @@ import { MemberIdentityService } from '../../../identity/application/member-iden
 import { PanelAccessGuard, PanelRequest } from '../../../identity/presentation/http/guards/panel-access.guard';
 import { RequireRoles } from '../../../identity/presentation/http/decorators/require-roles.decorator';
 import { PlatformRole } from '../../../identity/domain/platform-role';
-import { ProductReviewService } from '../product-review.service';
+import { ProductReviewService } from '../../product-review.service';
 import { CreateProductReviewDto, EditProductReviewDto, ModerateProductReviewDto } from './dto/product-review.dto';
 
 const CUSTOMER_COOKIE = 'dehaat_customer_session';
