@@ -445,37 +445,42 @@ export default function StoreCartPage() {
     if (!coordinates || coordinates.length !== 2) return [];
     const [customerLongitude, customerLatitude] = coordinates;
     if (!Number.isFinite(customerLatitude) || !Number.isFinite(customerLongitude)) return [];
-    const sellers = new Map<string, { name: string; distanceKm: number | null; siteName: string }>();
+    const sellers = new Map<string, {
+      name: string;
+      locations: Array<{
+        name?: string; city?: string; warehouseName?: string; latitude?: number; longitude?: number;
+      }>;
+    }>();
     for (const item of items) {
       if (!item.sellerType || !item.sellerId) continue;
       const key = item.sellerType + ':' + item.sellerId;
-      if (sellers.has(key)) continue;
       const offer = (offersByProduct[item.productId] || []).find(candidate =>
         candidate.sellerType === item.sellerType &&
         candidate.sellerId === item.sellerId &&
         candidate.offerId === item.offerId,
       );
-      const locations = [
-        ...(Array.isArray(offer?.locations) ? offer.locations : []),
-        ...(offer?.location ? [offer.location] : []),
-      ];
-      const distances = locations.flatMap(location => {
+      const current = sellers.get(key) || { name: item.sellerName || 'فروشنده', locations: [] };
+      if (Array.isArray(offer?.locations)) current.locations.push(...offer.locations);
+      if (offer?.location) current.locations.push(offer.location);
+      sellers.set(key, current);
+    }
+    return [...sellers.values()].map(seller => {
+      const distances = seller.locations.flatMap(location => {
         const latitude = Number(location.latitude);
         const longitude = Number(location.longitude);
         if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
             !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return [];
         return [{
           distanceKm: haversineDistanceKm(customerLatitude, customerLongitude, latitude, longitude),
-          siteName: String(('name' in location ? location.name : undefined) || location.city || location.warehouseName || 'محل ثبت‌شده فروشنده'),
+          siteName: String(location.name || location.city || location.warehouseName || 'محل ثبت‌شده فروشنده'),
         }];
       }).sort((left, right) => left.distanceKm - right.distanceKm);
-      sellers.set(key, {
-        name: item.sellerName || 'فروشنده',
+      return {
+        name: seller.name,
         distanceKm: distances[0]?.distanceKm ?? null,
         siteName: distances[0]?.siteName ?? '',
-      });
-    }
-    return [...sellers.values()];
+      };
+    });
   }, [items, offersByProduct, selectedDeliveryAddress]);
   const pricedSubtotal = pricedItems.reduce((sum, row) => sum + (row.pricing.lineTotal ?? 0), 0);
   const pricedCount = pricedItems.filter(row => row.pricing.lineTotal !== null).length;
