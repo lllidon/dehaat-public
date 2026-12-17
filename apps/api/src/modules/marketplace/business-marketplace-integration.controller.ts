@@ -10,6 +10,12 @@ import { BusinessMarketplaceIntegrationGuard } from './business-marketplace-inte
 export class BusinessMarketplaceIntegrationController {
   constructor(private readonly offers: BusinessMarketplaceOffersService) {}
 
+  @Get()
+  @ApiOperation({ summary: 'Search live business prices and available inventory across all active tenant databases.' })
+  listAll() {
+    return this.offers.listForCatalog();
+  }
+
   @Get(':coreProductId')
   @ApiOperation({ summary: 'Search live business product prices and available inventory across active tenant databases.' })
   list(@Param('coreProductId') coreProductId: string) {
