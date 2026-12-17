@@ -60,8 +60,12 @@ export class WalletTopUpService {
   }
 
   private testGatewaySecret() {
-    const secret = this.config.get<string>('WALLET_TEST_GATEWAY_SECRET')
+    const nodeEnv = this.config.get<string>('NODE_ENV', 'development').toLowerCase();
+    const configured = this.config.get<string>('WALLET_TEST_GATEWAY_SECRET')
       || this.config.get<string>('JWT_SECRET', '');
+    const secret = Buffer.byteLength(configured, 'utf8') >= 32
+      ? configured
+      : nodeEnv !== 'production' ? 'dehaat-development-only-mock-gateway-secret-2026' : '';
     return Buffer.byteLength(secret, 'utf8') >= 32 ? secret : '';
   }
 
@@ -472,6 +476,15 @@ export class WalletTopUpService {
       throw new ConflictException('درخواست آزمایشی قبلی دیگر قابل استفاده نیست؛ درخواست تازه‌ای ایجاد کنید.');
     }
 
+    await this.gatewayPayments.updateMany(
+      {
+        walletId: new Types.ObjectId(walletId),
+        provider: 'dehaat-test',
+        status: WalletGatewayPaymentStatus.PENDING,
+        expiresAt: { $lte: new Date() },
+      },
+      { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
+    ).exec();
     const pendingCount = await this.gatewayPayments.countDocuments({
       walletId: new Types.ObjectId(walletId),
       status: { $in: [WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.PENDING] },
