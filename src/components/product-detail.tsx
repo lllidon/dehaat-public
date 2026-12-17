@@ -5,10 +5,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, BadgeCheck, Box, ChevronLeft, ChevronRight, ClipboardList, MapPin, Minus, Plus,
-  Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2, Sprout, RefreshCw, Search,
+  Image as ImageIcon, Info, Package, ShieldCheck, Store, Truck, ShoppingCart, CheckCircle2, Sprout, RefreshCw, Search, Star,
 } from 'lucide-react';
 import { useStoreCart, unitConversionFactor, type StoreCartSellerSelection } from '@/components/store-cart-provider';
 import WeeklyBasketToggle from '@/components/weekly-basket-toggle';
+import ReviewFeed from '@/components/review-feed';
 import {
   CatalogCategory, CatalogProduct, catalogId, catalogName,
   catalogMediaUrl, catalogProductHref, catalogProductImage, catalogUnitName,
@@ -178,6 +179,7 @@ function sellerProfileHref(offer: MarketplaceOffer): string {
   const params = new URLSearchParams();
   params.set('name', offer.sellerName);
   params.set('type', offer.sellerType);
+  params.set('sellerId', offer.sellerId);
   if (offer.sellerCode) params.set('code', offer.sellerCode);
   return '/store/' + encodeURIComponent(offer.sellerType + '-' + namePart + '-' + idPart) + '?' + params.toString();
 }
@@ -518,7 +520,7 @@ export default function ProductDetailView({
   const [offerWarnings, setOfferWarnings] = useState<string[]>([]);
   const [selectedOfferId, setSelectedOfferId] = useState('');
   const { addItem, ready, items } = useStoreCart();
-  const [tab, setTab] = useState<'description' | 'sellers' | 'specifications'>('description');
+  const [tab, setTab] = useState<'description' | 'sellers' | 'specifications' | 'reviews'>('description');
   const selected = variants.find(item => item._id === variantId) || product;
   const productQualityOptions = useMemo(() => qualityOptionsForProduct(product), [product]);
   useEffect(() => {
@@ -685,6 +687,7 @@ export default function ProductDetailView({
         <nav className="store-detail-tabs" aria-label="بخش‌های صفحه محصول">
           <button type="button" aria-pressed={tab === 'description'} onClick={() => setTab('description')}><Info size={16}/> معرفی محصول</button>
           <button type="button" aria-pressed={tab === 'sellers'} onClick={() => setTab('sellers')}><Store size={16}/> فروشندگان و عرضه</button>
+          <button type="button" aria-pressed={tab === 'reviews'} onClick={() => setTab('reviews')}><Star size={16}/> نظرات خریداران</button>
           <button type="button" aria-pressed={tab === 'specifications'} onClick={() => setTab('specifications')}><ClipboardList size={16}/> مشخصات فنی</button>
         </nav>
 
@@ -709,6 +712,8 @@ export default function ProductDetailView({
           qualityLabel={selectedQualityLabel}
           productBaseUnitCode={selected.baseUnitCode}
         />}
+
+        {tab === 'reviews' && <ReviewFeed productId={product._id} />}
 
         {tab === 'specifications' && (
           <section className="store-detail-panel">

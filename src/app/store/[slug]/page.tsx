@@ -64,6 +64,8 @@ export default async function SellerStorePage({
   const fallbackName = type === 'producer' ? 'باغ مرکبات بهارستان' : 'بازرگانی محصولات تازه آریا';
   const name = clean(firstValue(query.name)) || fallbackName;
   const code = clean(firstValue(query.code), 32) || route.slug.slice(-8).toUpperCase();
+  const rawSellerId = clean(firstValue(query.sellerId), 24);
+  const sellerId = /^[a-f\\d]{24}$/i.test(rawSellerId) ? rawSellerId : '';
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -80,7 +82,7 @@ export default async function SellerStorePage({
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }} />
-      <MockSellerStorefront name={name} type={type} code={code} />
+      <MockSellerStorefront name={name} type={type} code={code} sellerId={sellerId} />
     </>
   );
 }

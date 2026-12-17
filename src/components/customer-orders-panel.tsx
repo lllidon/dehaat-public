@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CalendarDays, CheckCircle2, LoaderCircle, Package, RefreshCw, ShoppingBag, Wallet } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, CalendarDays, CheckCircle2, LoaderCircle, Package, RefreshCw, ShoppingBag, Star, Wallet } from 'lucide-react';
 import { coreRequest } from '@/lib/core-api';
 
 type CustomerOrder = {
@@ -23,6 +24,31 @@ type CustomerOrder = {
   } | null;
 };
 
+type ReviewPurchase = {
+  orderCode: string;
+  lineNo: number;
+  orderPlacedAt: string;
+  productId: string;
+  productSlug?: string;
+  productName: string;
+  productSku?: string | null;
+  imageUrl?: string | null;
+  qualityLabel?: string;
+  quantityMilli: number;
+  unitName: string;
+  sellerType: 'producer' | 'business';
+  sellerId: string;
+  sellerName: string;
+  review?: {
+    id: string;
+    status: 'pending_review' | 'approved' | 'rejected' | 'hidden';
+    rating: number;
+    title: string;
+    moderationNote?: string | null;
+    createdAt: string;
+  } | null;
+};
+
 const ORDER_STATUS: Record<string, string> = {
   pending_acceptance: 'در انتظار تأیید فروشنده', accepted: 'تأیید شده', rejected: 'رد شده',
   preparing: 'در حال آماده‌سازی', ready_for_dispatch: 'آماده ارسال', in_fulfillment: 'در مسیر تحویل',
@@ -34,6 +60,12 @@ const PAYMENT_STATUS: Record<string, string> = {
   paid: 'پرداخت شده', failed: 'پرداخت ناموفق', cancelled: 'لغو پرداخت',
   partially_refunded: 'بازپرداخت بخشی', refunded: 'بازپرداخت شده',
 };
+const REVIEW_STATUS: Record<string, string> = {
+  pending_review: 'در انتظار تأیید مدیریت',
+  approved: 'نظر منتشر شده',
+  rejected: 'نیازمند اصلاح یا بررسی مجدد',
+  hidden: 'نظر از نمایش عمومی خارج شده',
+};
 const formatNumber = (value: number) => new Intl.NumberFormat('fa-IR').format(value || 0);
 const formatMinor = (value: number, decimals = 0) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: Math.max(0, Math.min(6, decimals)) }).format((value || 0) / Math.pow(10, Math.max(0, Math.min(6, decimals))));
 const formatDate = (value: string) => {
@@ -41,17 +73,116 @@ const formatDate = (value: string) => {
   return Number.isNaN(date.getTime()) ? '—' : new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 };
 
+function ReviewPurchaseCard({ purchase, onSubmitted }: { purchase: ReviewPurchase; onSubmitted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [rating, setRating] = useState(5);
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [pros, setPros] = useState('');
+  const [cons, setCons] = useState('');
+  const [recommended, setRecommended] = useState(true);
+  const [anonymous, setAnonymous] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit() {
+    if (title.trim().length < 3 || body.trim().length < 20) {
+      setError('عنوان باید حداقل ۳ و متن نظر حداقل ۲۰ نویسه داشته باشد.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      await coreRequest('/customer/reviews', {
+        method: 'POST',
+        body: JSON.stringify({
+          orderCode: purchase.orderCode,
+          lineNo: purchase.lineNo,
+          rating,
+          title: title.trim(),
+          body: body.trim(),
+          pros: pros.split(/[،,\n]/).map(value => value.trim()).filter(Boolean).slice(0, 5),
+          cons: cons.split(/[،,\n]/).map(value => value.trim()).filter(Boolean).slice(0, 5),
+          recommended,
+          anonymous,
+        }),
+      });
+      setOpen(false);
+      onSubmitted();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'ثبت نظر ناموفق بود.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="account-review-purchase">
+      <div className="account-review-purchase-head">
+        <div>
+          <b>{purchase.productName}</b>
+          <small>{purchase.sellerType === 'producer' ? 'تولیدکننده' : 'کسب‌وکار'}: {purchase.sellerName}{purchase.qualityLabel ? ' · ' + purchase.qualityLabel : ''}</small>
+        </div>
+        {purchase.productSlug && <Link href={'/products/' + encodeURIComponent(purchase.productSlug)}>مشاهده محصول <ArrowLeft size={12}/></Link>}
+      </div>
+      {purchase.review ? (
+        <div className="account-review-status">
+          <span className={'account-review-status-pill ' + purchase.review.status}><CheckCircle2 size={12}/>{REVIEW_STATUS[purchase.review.status] || purchase.review.status}</span>
+          <span>{'★'.repeat(Math.max(0, Math.min(5, purchase.review.rating)))} · {purchase.review.title}</span>
+          {purchase.review.moderationNote && <small>{purchase.review.moderationNote}</small>}
+        </div>
+      ) : (
+        <>
+          {!open && <button type="button" className="account-review-open" onClick={() => setOpen(true)}><Star size={14}/> ثبت نظر و امتیاز برای این خرید</button>}
+          {open && (
+            <div className="account-review-editor">
+              <div className="account-review-rating" aria-label="امتیاز از یک تا پنج">
+                <span>امتیاز شما</span>
+                <div>{[1, 2, 3, 4, 5].map(value => <button type="button" key={value} aria-label={value + ' ستاره'} aria-pressed={rating === value} onClick={() => setRating(value)}><Star size={21} fill={value <= rating ? 'currentColor' : 'none'}/></button>)}</div>
+              </div>
+              <label>عنوان نظر<input value={title} onChange={event => setTitle(event.target.value)} maxLength={120} placeholder="مثلاً کیفیت و تازگی محصول"/></label>
+              <label>توضیحات<textarea value={body} onChange={event => setBody(event.target.value)} maxLength={3000} rows={4} placeholder="تجربه واقعی خود از محصول خریداری‌شده را بنویسید."/></label>
+              <label>نقاط قوت، با جداکننده ویرگول یا خط جدید<input value={pros} onChange={event => setPros(event.target.value)} maxLength={600} placeholder="کیفیت خوب، بسته‌بندی مناسب"/></label>
+              <label>نقاط قابل بهبود<input value={cons} onChange={event => setCons(event.target.value)} maxLength={600} placeholder="ارسال دیرتر از زمان اعلام‌شده"/></label>
+              <div className="account-review-options">
+                <label><input type="checkbox" checked={recommended} onChange={event => setRecommended(event.target.checked)}/> این محصول را پیشنهاد می‌کنم</label>
+                <label><input type="checkbox" checked={anonymous} onChange={event => setAnonymous(event.target.checked)}/> نظر من ناشناس نمایش داده شود</label>
+              </div>
+              {error && <div className="account-panel-alert error">{error}</div>}
+              <div className="account-review-editor-actions">
+                <button type="button" className="account-review-submit" onClick={() => void submit()} disabled={busy}>{busy ? <LoaderCircle className="spin" size={14}/> : <CheckCircle2 size={14}/>} ارسال برای تأیید مدیریت</button>
+                <button type="button" className="account-review-cancel" onClick={() => { setOpen(false); setError(''); }}>انصراف</button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </article>
+  );
+}
+
 export default function CustomerOrdersPanel() {
   const [items, setItems] = useState<CustomerOrder[]>([]);
+  const [purchases, setPurchases] = useState<ReviewPurchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [reviewError, setReviewError] = useState('');
   const [paymentNotice, setPaymentNotice] = useState('');
+  const [reviewNotice, setReviewNotice] = useState('');
   const [busyOrder, setBusyOrder] = useState('');
+
   const load = async () => {
-    setLoading(true); setError('');
+    setLoading(true); setError(''); setReviewError('');
     try {
-      const result = await coreRequest<{ items: CustomerOrder[] }>('/customer/orders');
+      const [result, purchaseResult] = await Promise.all([
+        coreRequest<{ items: CustomerOrder[] }>('/customer/orders'),
+        coreRequest<{ items: ReviewPurchase[] }>('/customer/reviews/purchases').catch(reason => {
+          setReviewError(reason instanceof Error ? reason.message : 'دریافت سوابق نظرات ناموفق بود.');
+          return { items: [] as ReviewPurchase[] };
+        }),
+      ]);
       setItems(result.items || []);
+      setPurchases(purchaseResult.items || []);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'دریافت سفارش‌ها انجام نشد.');
     } finally { setLoading(false); }
@@ -71,16 +202,19 @@ export default function CustomerOrdersPanel() {
 
   return <section className="account-content-section">
     <header className="account-content-heading">
-      <div><small>خریدهای شما</small><h2>سفارشات من</h2><p>وضعیت سفارش‌ها و پرداخت‌های خود را مشاهده کنید.</p></div>
+      <div><small>خریدهای شما</small><h2>سفارشات من</h2><p>وضعیت سفارش‌ها، پرداخت‌ها و نظرات ثبت‌شده برای خریدهای تحویل‌شده را مشاهده کنید.</p></div>
       <button type="button" className="account-refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/> به‌روزرسانی</button>
     </header>
     {error && <div className="account-panel-alert error">{error}</div>}
+    {reviewError && <div className="account-panel-alert error">{reviewError}</div>}
     {paymentNotice && <div className="account-panel-alert success">{paymentNotice}</div>}
+    {reviewNotice && <div className="account-panel-alert success">{reviewNotice}</div>}
     {loading ? <div className="account-panel-loading"><LoaderCircle className="spin" size={22}/> در حال دریافت سفارش‌ها...</div> : items.length === 0 ? (
       <div className="account-panel-empty"><ShoppingBag size={30}/><b>هنوز سفارشی ثبت نکرده‌اید</b><span>پس از ثبت خرید، جزئیات و مراحل آن در این قسمت نمایش داده می‌شود.</span><a href="/products">مشاهده محصولات <ArrowLeft size={14}/></a></div>
     ) : <div className="account-order-list">
       {items.map(order => {
         const status = order.meta?.orderStatus || 'pending_acceptance';
+        const orderPurchases = purchases.filter(item => item.orderCode === order.orderCode);
         return <article className="account-order-card" key={order.orderCode}>
           <div className="account-order-top">
             <div className="account-order-code"><span><Package size={17}/></span><div><b>{order.orderCode}</b><small><CalendarDays size={12}/> {formatDate(order.placedAt)}</small></div></div>
@@ -91,6 +225,12 @@ export default function CustomerOrdersPanel() {
             <div><small>مبلغ سفارش</small><b>{formatMinor(order.grandTotalMinor, order.currency?.decimals)} {order.currency?.symbol || order.currencyCode}</b></div>
             <div><small>وضعیت پرداخت</small><b>{PAYMENT_STATUS[order.meta?.paymentStatus || 'pending'] || 'نامشخص'}</b></div>
           </div>
+          {orderPurchases.length > 0 && (
+            <div className="account-order-review-items">
+              <div className="account-order-review-heading"><b>نظرات خریدهای تحویل‌شده</b><small>هر نظر فقط به فروشنده همان سفارش متصل می‌شود.</small></div>
+              {orderPurchases.map(purchase => <ReviewPurchaseCard key={purchase.orderCode + ':' + purchase.lineNo} purchase={purchase} onSubmitted={() => { setReviewNotice('نظر شما ثبت شد و پس از تأیید مدیریت منتشر می‌شود.'); void load(); }}/>)}
+            </div>
+          )}
           {order.paymentMethod === 'wallet' && order.meta?.paymentStatus === 'pending' &&
             !['cancelled','rejected','closed'].includes(status) && (
               <div className="account-order-wallet-action">
