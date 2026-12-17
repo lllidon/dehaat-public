@@ -148,6 +148,10 @@ export default function ProductCatalog({
   const [query, setQuery] = useState(initialSearch);
   const [category, setCategory] = useState(initialCategory);
   const [unit, setUnit] = useState('');
+  const [qualityCode, setQualityCode] = useState('');
+  const [minPrice, setMinPrice] = useState('');
+  const [maxPrice, setMaxPrice] = useState('');
+  const [marketplaceWarnings, setMarketplaceWarnings] = useState<string[]>([]);
   const [sort, setSort] = useState<'newest' | 'name'>('newest');
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(categoryPath(tree, initialCategory).slice(0, -1)));
@@ -177,6 +181,9 @@ export default function ProductCatalog({
       if (query.trim()) params.set('search', query.trim());
       if (category) params.set('categoryIds', descendantIds(tree, category).join(','));
       if (unit) params.set('unitCode', unit);
+      if (qualityCode) params.set('qualityCode', qualityCode);
+      if (minPrice.trim()) params.set('minPrice', minPrice.trim());
+      if (maxPrice.trim()) params.set('maxPrice', maxPrice.trim());
       try {
         const response = await fetch('/api/catalog?' + params.toString(), { signal: controller.signal, cache: 'no-store' });
         const payload = await response.json();
@@ -184,11 +191,13 @@ export default function ProductCatalog({
         const result = payload as CatalogList<CatalogProduct>;
         setProducts(result.items || []);
         setTotal(result.total || 0);
+        setMarketplaceWarnings(Array.isArray(result.warnings) ? result.warnings : []);
       } catch (reason) {
         if (!controller.signal.aborted) {
           setError(reason instanceof Error ? reason.message : 'ارتباط با کاتالوگ برقرار نشد.');
           setProducts([]);
           setTotal(0);
+          setMarketplaceWarnings([]);
         }
       } finally {
         if (!controller.signal.aborted) setLoading(false);
@@ -198,7 +207,7 @@ export default function ProductCatalog({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [page, query, category, unit, sort, tree]);
+  }, [page, query, category, unit, qualityCode, minPrice, maxPrice, sort, tree]);
 
   function updateFilter<T>(setter: (value: T) => void, value: T) {
     setter(value);
@@ -218,6 +227,10 @@ export default function ProductCatalog({
     setQuery('');
     setCategory('');
     setUnit('');
+    setQualityCode('');
+    setMinPrice('');
+    setMaxPrice('');
+    setMarketplaceWarnings([]);
     setSort('newest');
     setPage(1);
   }
@@ -268,6 +281,33 @@ export default function ProductCatalog({
                   {unitOptions.map(code => <option key={code} value={code}>{catalogUnitName(code)}</option>)}
                 </select>
               </div>
+              <div className="store-filter-group">
+                <label htmlFor="store-quality">کیفیت محصول</label>
+                <select id="store-quality" value={qualityCode} onChange={event => updateFilter(setQualityCode, event.target.value)}>
+                  <option value="">همه کیفیت‌ها</option>
+                  <option value="1">کیفیت عالی</option>
+                  <option value="2">کیفیت خوب</option>
+                  <option value="3">کیفیت متوسط</option>
+                  <option value="4">مخصوص آبگیری</option>
+                </select>
+                <p className="store-filter-help">فقط محصولاتی نمایش داده می‌شوند که برای کیفیت انتخاب‌شده موجودی قابل سفارش داشته باشند.</p>
+              </div>
+              <div className="store-filter-group">
+                <h3>محدوده قیمت</h3>
+                <div className="store-filter-price-grid">
+                  <label className="store-filter-price-field">
+                    <span>از (ریال)</span>
+                    <input type="number" min="0" step="1" inputMode="numeric" value={minPrice}
+                      onChange={event => updateFilter(setMinPrice, event.target.value)} placeholder="حداقل"/>
+                  </label>
+                  <label className="store-filter-price-field">
+                    <span>تا (ریال)</span>
+                    <input type="number" min="0" step="1" inputMode="numeric" value={maxPrice}
+                      onChange={event => updateFilter(setMaxPrice, event.target.value)} placeholder="حداکثر"/>
+                  </label>
+                </div>
+                <p className="store-filter-help">قیمت واقعی عرضه، به‌ازای واحد اصلی محصول محاسبه می‌شود.</p>
+              </div>
               <button type="button" className="store-filter-reset" onClick={resetFilters}>حذف همه فیلترها</button>
             </div>
           </aside>
@@ -281,9 +321,10 @@ export default function ProductCatalog({
               <div><small>کاتالوگ مرکزی دهات</small><h2>{selectedCategory?.name || 'همه محصولات'}</h2></div>
               <span>{number.format(total)} محصول</span>
             </div>
-            {error && <div className="store-catalog-alert" role="alert">{error}<small>برای اتصال، CORE_API_URL و CORE_INTEGRATION_API_KEY را در محیط وب‌سایت تنظیم کنید.</small></div>}
-            {loading && <div className="store-catalog-loading" role="status">در حال دریافت محصولات...</div>}
-            {!loading && !error && products.length === 0 && <div className="store-catalog-empty"><Package size={35}/><h3>محصولی برای نمایش پیدا نشد</h3><p>فیلترها را تغییر دهید یا دوباره جستجو کنید.</p><button type="button" onClick={resetFilters}>نمایش همه محصولات</button></div>}
+            {error && <div className="store-catalog-alert" role="alert">{error}{error.includes('کاتالوگ هسته') && <small>برای اتصال، CORE_API_URL و CORE_INTEGRATION_API_KEY را در محیط وب‌سایت تنظیم کنید.</small>}</div>}
+            {marketplaceWarnings.length > 0 && <div className="store-catalog-alert is-warning" role="status">{marketplaceWarnings.map((warning, index) => <span key={index}>{warning}</span>)}</div>}
+            {loading && <div className="store-catalog-loading" role="status">{qualityCode || minPrice.trim() || maxPrice.trim() ? 'در حال بررسی قیمت و موجودی واقعی فروشندگان...' : 'در حال دریافت محصولات...'}</div>}
+            {!loading && !error && products.length === 0 && <div className="store-catalog-empty"><Package size={35}/><h3>{qualityCode || minPrice.trim() || maxPrice.trim() ? 'محصولی با این کیفیت و محدوده قیمت پیدا نشد' : 'محصولی برای نمایش پیدا نشد'}</h3><p>فیلترها را تغییر دهید یا دوباره جستجو کنید.</p><button type="button" onClick={resetFilters}>نمایش همه محصولات</button></div>}
             {products.length > 0 && (
               <div className={loading ? 'store-product-grid is-loading' : 'store-product-grid'}>
                 {products.map(product => <ProductCard key={product._id} product={product} categories={categories}/>)}

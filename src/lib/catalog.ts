@@ -81,6 +81,8 @@ export type CatalogList<T> = {
   page: number;
   limit: number;
   pages: number;
+  warnings?: string[];
+  sources?: { producers: boolean; businesses: boolean };
 };
 
 const CORE_API_BASE = (
