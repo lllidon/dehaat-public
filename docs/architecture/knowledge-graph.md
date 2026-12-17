@@ -1,173 +1,100 @@
 # Core Knowledge Graph
 
-> این گراف دو سطح را از هم جدا می‌کند: مدل هدف دامنه و وضعیت واقعی پیاده‌سازی. حضور یک موجودیت در نمودار به‌تنهایی به معنی وجود API یا سرویس عملیاتی نیست؛ ماتریس وضعیت در انتهای سند مرجع تشخیص است.
+> آخرین بازبینی: 2026-12-17 — مبنا: سورس شاخه main. نمودار مدل هدف و قابلیت‌های واقعاً موجود را جدا می‌کند؛ وجود یک مفهوم در مدل به معنی کامل بودن گردش عملیاتی آن نیست.
 
-## دامنه مفهومی
+## گراف دامنه و ارتباط سرویس‌ها
 
 ~~~mermaid
 flowchart TD
-  PLATFORM[Dehaat Platform]
-  PLATFORM --> ID[Identity]
-  ID --> USER[User / Principal]
-  USER --> MEM[Membership]
-  MEM --> ORG[Organization]
-  ORG --> BIZ[Business Approval]
-  BIZ --> TEN[Tenant Registry]
-
-  PLATFORM --> CAT[Reference Catalog]
-  CAT --> PROD[Product]
-  CAT --> BRAND[Brand]
-  CAT --> CATEGORY[Category]
-  PROD --> ATTR[Product Attributes]
-  PROD --> OFFER[Marketplace Offer Reference]
-
-  PLATFORM --> MARKET[Marketplace]
-  MARKET --> OFFERPROJ[Marketplace Offer Projection]
-  OFFERPROJ --> PROD
-  OFFERPROJ --> SOURCE[Business Offer Sync Reference]
-  MARKET --> ORDER[Marketplace Order]
-  ORDER --> LINE[order_items + line fulfillment counters]
-  ORDER --> META[orderMeta state + events]
-  META --> PAY[Payment Status]
-  META --> FUL[Fulfillment Status]
-  META --> SHIPSTATUS[Shipment Status]
-  META --> REFUND[Refund Status]
-  ORDER --> PAYDOC[Wallet Documents + Transactions by orderCode]
-  ORDER --> FUL[Fulfillment]
-  FUL --> SHIP[Shipment]
-  SHIP --> VEH[Vehicle / Driver]
-  SHIP --> POD[Proof of Delivery]
-
-  PLATFORM --> LOC[Location Services]
-  PLATFORM --> DIR[Public Directory]
-  PLATFORM --> INS[Inspection]
-  PLATFORM --> VIS[Visitor Tracking]
-  PLATFORM --> INT[Internal Integrations]
-  INT --> BT[Business Tenant Resolve]
-  INT --> BC[Business Catalog Read]
+  CORE[Core Platform]
+  CORE --> ID[Member Identity]
+  ID --> PRINCIPAL[Member Principal]
+  ID --> SESSION[Browser Session and PKCE Code]
+  PRINCIPAL --> ORG[Organization]
+  ORG --> MEMBERSHIP[Membership and Roles]
+  ORG --> TENANT[Tenant Registry]
+  PRINCIPAL --> GRANTS[Capability Grants]
+  GRANTS --> SCOPE[Global / Organization / Resource]
+  CORE --> CATALOG[Reference Catalog]
+  CATALOG --> PRODUCT[Product / Category / Brand]
+  CORE --> CUSTOMER[Household Customer]
+  CUSTOMER --> PROFILE[Profile and Addresses]
+  CUSTOMER --> CART[Persistent Customer Cart]
+  CORE --> MARKET[Marketplace Orders]
+  MARKET --> ORDER[Canonical Seller-specific Order]
+  ORDER --> ITEMS[Immutable Order Items]
+  ORDER --> META[Order / Payment / Fulfillment / Shipment / Refund State]
+  CUSTOMER --> CHECKOUT[B2C Wallet Checkout]
+  CHECKOUT --> ORDER
+  ORDER --> WALLET[Core Wallet and Platform Ledger]
+  ORDER --> LOGISTICS[Core Logistics]
+  SERVICE[Service Producer Catalog] -->|seller offers and inventory| MARKET
+  BUSINESS[Business ERP] -->|business offers and seller orders| MARKET
+  WEBSITE[Website Storefront] -->|catalog, cart, checkout| CUSTOMER
+  WEBSITE --> MARKET
 ~~~
 
 ## موجودیت‌ها و مالکیت
 
 | موجودیت | تعریف | مالک |
 |---|---|---|
-| User / Principal | هویت ورود مرکزی | Core |
-| Membership | عضویت شخص در سازمان | Core |
-| Organization | سازمان/کسب‌وکار ثبت‌شده | Core |
-| Tenant Registry | نگاشت سازمان تأییدشده به tenant descriptor | Core |
-| Product / Category / Brand | کاتالوگ مرجع عمومی | Core |
-| Marketplace Offer Projection | نمایش/عرضه منتشرشده در بازار مرکزی با ارجاع به محصول و منبع فروشنده | Core؛ داده منبع قیمت/موجودی در Business یا عرضه‌دهنده |
-| Marketplace Order | سفارش ثبت‌شده در بازار مرکزی با orderCode سراسری و ردیف‌های مستقل | Core |
-| Order Item | snapshot مستقل هر قلم سفارش، قیمت/واحد و پیشرفت آماده‌سازی/تحویل؛ اتصال با orderCode و orderId | Core |
-| Order Meta | وضعیت جاری و رویدادهای تغییرناپذیر سفارش/پرداخت/آماده‌سازی/حمل/بازپرداخت | Core |
-| Business Order Code | شماره داخلی سفارش در tenant؛ همراه با orderCode دهات نگهداری می‌شود | Business (شماره محلی) + Core (نگاشت) |
-| Shipment / Dispatch | اجرای لجستیک مشترک | Core Logistics |
-| Visitor Session / Event | رویداد بازدید و تعامل | Core Tracking |
-| B2C Cart | سبد پایدار مصرف‌کننده | خارج از Core؛ B2C (استخراج از web_carts) |
-| Business Invoice / Ledger | فاکتور و دفتر کل داخلی کسب‌وکار | خارج از Core؛ Business |
-| Trade Opportunity / Commission | فرصت و کمیسیون شبکه تجاری | خارج از Core؛ Trade |
+| Member Principal | هویت مرکزی و اعتبارنامه عضو | Core |
+| Browser Session / Authorization Code | نشست مرکزی و کد یک‌بارمصرف PKCE | Core |
+| Organization / Membership | سازمان، عضویت فعال و نقش پایه | Core |
+| Tenant Registry | نگاشت سازمان تأییدشده به مشخصات Tenant | Core |
+| Capability Grant | مجوز پلتفرمی با نوع Scope و بازه اعتبار | Core |
+| Customer / Address | پروفایل خانوار و دفترچه نشانی | Core |
+| Customer Cart | سبد پایدار مشتری واردشده | Core؛ UI و سبد مهمان در Website |
+| Reference Catalog | محصول، دسته‌بندی، برند و واحد مرجع | Core |
+| Producer Offer / Inventory | قیمت، کیفیت، موجودی و رزرو تولیدکننده | Service |
+| Business Product / Inventory | محصول محلی، قیمت و موجودی کسب‌وکار | Business |
+| Marketplace Order / Order Item | سفارش رسمی، snapshot معامله و ردیف‌ها | Core |
+| Business Invoice / General Ledger | فاکتور و دفتر مالی داخلی فروشگاه | Business |
+| Wallet / Platform Journal | کیف پول و اسناد مالی پلتفرم | Core |
+| Shipment / Proof of Delivery | اجرای حمل مشترک | Core Logistics |
 
-## گراف وابستگی درون Core
+## جریان‌های عملیاتی موجود
 
-- Identity و Organization هیچ وابستگی به کاتالوگ یا کانال‌های فرانت‌اند ندارند.
-- Tenant Registry از وضعیت تأیید سازمان استفاده می‌کند و فقط descriptor معتبر ارائه می‌دهد.
-- Catalog مالک مشخصات مرجع است؛ قیمت/موجودی محلی فروشنده به‌صورت منبع مستقل نگهداری می‌شود.
-- Order از ارجاع‌های کاتالوگ، طرفین معامله و snapshot قیمت/تحویل استفاده می‌کند.
-- Logistics سفارش/محموله را مصرف می‌کند؛ منطق انتخاب ماشین و dispatch نباید به UI وابسته باشد.
-- Visitor Tracking فقط رویدادهای مجاز را می‌پذیرد و به‌تنهایی اثبات هویت شخص نیست.
+### هویت و دسترسی
+- ورود عضو با authorization code و PKCE S256، redirect URI مجاز و token با audience مشخص برای Business یا Service وجود دارد.
+- نشست مرورگری مرکزی با cookie و امکان revoke از طریق tokenVersion وجود دارد.
+- APIهای introspection، عضویت سازمان و Tenant resolve پیاده‌سازی شده‌اند.
+- Capability Grant دارای scopeType و scopeId است؛ اما endpoint بررسی Capability فعلی scopeId را دریافت یا تطبیق نمی‌دهد. Resource-level enforcement کامل نیست.
 
-## قواعد هویت و ارجاع
+### خرید خانوار
+- Customer profile، address book، customer cart و order history در Core وجود دارند.
+- Checkout چندفروشنده‌ای به سفارش‌های seller-specific تقسیم می‌شود و checkoutGroupId آن‌ها را به هم مرتبط می‌کند.
+- پرداخت کیف پول و پرداخت درگاه از مسیر شارژ کیف پول و سپس تسویه سفارش وجود دارد.
+- سفارش، ردیف‌ها و رویدادهای lifecycle به‌صورت snapshot و idempotent ثبت می‌شوند.
 
-شناسه‌های Core در API به‌عنوان reference منتشر می‌شوند. سرویس مصرف‌کننده نباید مدل Mongoose یا جزئیات persistence را import کند. برای snapshot سفارش، داده‌های ضروری معامله در زمان ثبت نگهداری می‌شوند تا تغییر کاتالوگ بعدی سابقه سفارش را تغییر ندهد.
+### فروشنده تولیدکننده
+- Service از APIهای seller order در Core برای مشاهده سفارش، تغییر وضعیت و دریافت رویدادها استفاده می‌کند.
+- Core وضعیت سفارش و لجستیک را مالک است؛ Service رزرو موجودی تولیدکننده و کسر فیزیکی هنگام تأیید handover را مدیریت می‌کند.
 
-## Marketplace Order — موجودیت‌ها و روابط
+### فروشنده Business
+- Business در main فعلی مسیرهای مصرف‌کننده \`/internal/business-orders\` و \`/internal/business-catalog/business-offers/sync\` را فراخوانی می‌کند.
+- این مسیرها در Controllerهای Core main مشاهده نشدند؛ API موجود Core برای seller orders در حال حاضر \`/integration/orders/seller/:organizationId\` است.
+- بنابراین همگام‌سازی سفارش Business را نباید عملیاتی و تکمیل‌شده فرض کرد.
 
-~~~mermaid
-flowchart TD
-  SOURCE[B2C / Business / Trade] -->|idempotent create| ORDER[orders]
-  COUNTER[order_counters: Jalali year + month] -->|atomic increment| ORDER
-  ORDER -->|orderCode + orderId| ITEM[order_items]
-  ORDER -->|one state record + many event records| META[orderMeta]
-  META --> ORDERSTATE[Order lifecycle]
-  META --> PAYMENT[Payment lifecycle]
-  META --> FULFILL[Fulfillment lifecycle]
-  META --> SHIPMENT[Shipment lifecycle]
-  META --> REFUND[Refund lifecycle]
-  ORDER -->|referenceId = orderCode| WALLET[Wallet financial documents and transactions]
-  BUSINESS[Business tenant] -->|businessOrderCode / businessSourceOrderId| ORDER
-  CHECKOUT[Multi-seller checkoutGroupId] -. groups seller-specific orders .-> ORDER
-~~~
+## وضعیت پیاده‌سازی در main — 2026-12-17
 
-- `orderCode` نمونه: `D0509000001`؛ D + سال دو رقمی شمسی + ماه دو رقمی شمسی + شمارنده شش رقمی ماهانه.
-- شماره‌گذاری با ساعت تهران و شمارنده اتمیک MongoDB انجام می‌شود؛ شماره تخصیص‌یافته هرگز بازیافت نمی‌شود.
-- `orderMeta` هم snapshot وضعیت جاری و هم eventهای مستقل append-only را در همان collection نگهداری می‌کند؛ آرایه تاریخچه نامحدود داخل سند سفارش وجود ندارد.
-- برای کار با MongoDB standalone، ایجاد چندسندی با job پایدار و idempotent قابل بازیابی است و به replica set/transaction وابسته نیست.
-
-## Wallet & Finance — موجودیت‌ها و روابط
-
-~~~mermaid
-flowchart TD
-  PLATFORM[Dehaat Platform] --> WALLET[Wallet & Finance]
-  WALLET --> OWNER[Wallet Owner]
-  OWNER --> CUSTOMER[Customer]
-  OWNER --> ORG[Organization]
-  OWNER --> DRIVER[Driver]
-  OWNER --> PLATFORMACCOUNT[Platform Account]
-  WALLET --> CURRENCY[Financial Unit]
-  WALLET --> SNAPSHOT[Wallet Snapshot]
-  SNAPSHOT --> AVAILABLE[Available Balance]
-  SNAPSHOT --> RESERVED[Reserved Balance]
-  SNAPSHOT --> CREDIT[Credit Limit]
-  WALLET --> OP[Idempotent Wallet Operation]
-  OP --> TX[Wallet Transaction]
-  OP --> DOC[Immutable Financial Document]
-  DOC --> JOURNAL[Double-entry Journal Lines]
-  JOURNAL --> ACCOUNT[Ledger Account]
-  WALLET --> FX[Exchange Rate]
-  WALLET --> WITHDRAWAL[Withdrawal Request]
-  ORDER[Marketplace Order] -. referenceType=marketplace_order; referenceId=orderCode .-> WALLET
-  LOGISTICS[Logistics Trip] -. carrier settlement fact .-> WALLET
-  PAYMENT[External Payment/Payout Provider] -. verified confirmation .-> WALLET
-~~~
-
-### مالکیت و مرز مالی
-
-- Core Wallet مالک مانده‌های اعتباری/مالی پلتفرم و اسناد تسویه پلتفرمی است.
-- Business همچنان مالک فاکتور، حساب مشتریان خصوصی، دریافت/پرداخت داخلی و دفتر کل کسب‌وکار خودش است.
-- B2C مالک سبد خرید پایدار است؛ Core فقط قرارداد سفارش و orchestration بازار مرکزی را مالک می‌شود.
-- Wallet deposit فقط پس از تأیید پرداخت بیرونی مجاز است؛ withdrawal فقط پس از تأیید پرداخت بیرونی نهایی می‌شود.
-- رزرو، آزادسازی و capture باید به شناسه سفارش/تعهد دامنه‌ای ارجاع داده شوند.
-- هر سند مالی به تفکیک واحد مالی باید تراز باشد؛ انتقال بین واحدها نرخ، مقدار مبدا و مقدار مقصد را ثبت می‌کند.
-
-## وضعیت واقعی پیاده‌سازی در Core — 2026-12-12
-
-| حوزه | وضعیت در سورس main | جمع‌بندی |
+| حوزه | وضعیت | نکته |
 |---|---|---|
-| Identity / Panel IAM | پیاده‌سازی اولیه | ورود پنل، JWT، کاربران و جداول نقش/مجوز موجود؛ محاسبه permission از role_permissions و ABAC کامل نیست. |
-| Customer | پیاده‌سازی عملیاتی پنل | CRUD، بایگانی نرم و مدیریت آدرس پنلی موجود است. |
-| Organization | پیاده‌سازی ناقص | درخواست و بررسی سازمان موجود؛ چرخه کامل Tenant Registry و resolve API هنوز موجود نیست. |
-| Catalog | پیاده‌سازی مدیریت پنل | CRUD مدیریت کاتالوگ موجود؛ API عمومی و trusted read/sync کامل نیست. |
-| Logistics | پیاده‌سازی نسخه اول | درخواست آماده حمل، ناوگان، تجمیع، تخصیص کرایه و کد تحویل موجود؛ هویت راننده، GPS و بازیابی کامل نیازمند توسعه است. |
-| Sales Analytics | پیاده‌سازی نسخه اول | ورود رویداد و گزارش فروش موجود؛ کنترل کیفیت و reconciliation کامل‌تر لازم است. |
-| Wallet & Finance | پیاده‌سازی نسخه اول | کیف پول چندواحدی، دفتر کل دوطرفه، سند مالی، رزرو/تسویه، برداشت، انتقال، FX و تطبیق موجود؛ درگاه پرداخت و تسویه بانکی بیرونی موجود نیست. |
-| Health | پایه عملیاتی | liveness و readiness اتصال MongoDB موجود است. |
-| Audit | فقط persistence | schema و index موجود؛ writer/interceptor سراسری وجود ندارد. |
-| Visitor Tracking | فقط persistence | schema نشست و رویداد و TTL موجود؛ ingestion API و consent enforcement وجود ندارد. |
-| Directory | فقط persistence | schema فهرست عمومی موجود؛ API و moderation وجود ندارد. |
-| Geography | فقط persistence و seed | داده استان/شهر موجود؛ API خواندن عمومی/داخلی وجود ندارد. |
-| Marketplace Order | نسخه اول عملیاتی | ماژول orders، header و line جدا، شماره‌گذاری شمسی، orderMeta state/event، API ایجاد و پیگیری و recovery job موجود؛ اتصال سه کانال، Logistics و settlement کامل‌تر لازم است. |
-| Inspection | پیاده‌سازی نشده در Core | تعدادی permission seed شده؛ ماژول عملیاتی بازرسی وجود ندارد. |
-| Payment Provider | پیاده‌سازی نشده | Wallet به تأیید بیرونی نیاز دارد؛ adapter و webhook provider وجود ندارد. |
+| Member Identity / PKCE | پیاده‌سازی پایه موجود | جریان اختصاصی PKCE؛ معادل OIDC کامل با discovery و ID token نیست |
+| Browser Session / Revocation | موجود | tokenVersion نشست‌های مرکزی را باطل می‌کند |
+| Organization / Membership | موجود | ایجاد، ارسال برای بررسی و فهرست عضویت‌ها |
+| Tenant Registry / Resolve | موجود | resolve و resolve-for-member |
+| Capability | ناقص | Resource scope در check endpoint اعمال نمی‌شود |
+| Customer / Cart / Address | موجود | پروفایل، نشانی، سبد پایدار و سفارش‌های مشتری |
+| B2C Checkout / Wallet | موجود | کیف پول و درگاه؛ نیازمند تست end-to-end |
+| Canonical Order | موجود | شماره‌گذاری، order items، رویدادها و seller-scoped API |
+| Refund / Return | ناقص | وضعیت‌ها تعریف شده‌اند؛ گردش کامل بازپرداخت کیف پول و API مشتری تأیید نشده |
+| Business Order Bridge | ناقص | مسیرهای مورد انتظار Business در Core main وجود ندارند |
+| Producer Settlement v1 | Draft PR | در PR شماره 1 است و هنوز جزو main نیست |
 
-### گراف وابستگی و اولویت تکمیل
+## قواعد ایمنی
 
-1. Security foundation: service principal مستقل، permission resolution، scope enforcement، rate limiting و محدودسازی Swagger داخلی.
-2. Audit و observability سراسری.
-3. Tenant Registry lifecycle و APIهای خواندن/همگام‌سازی کاتالوگ.
-4. Marketplace Order و event/outbox contract.
-5. اتصال سفارش به Wallet با posting idempotent و تراز.
-6. تکمیل امنیت و بازیابی Logistics.
-7. عملیاتی‌کردن Visitor Tracking، Directory، Geography و Inspection.
-8. Payment provider، notification، settlement و analytics پیشرفته.
-
-برای جزئیات، معیارهای پذیرش و تفکیک P0/P1/P2 به docs/architecture/core-gap-analysis-v1.md مراجعه شود.
+- Core مرجع سفارش رسمی، هویت پلتفرمی و دفتر مالی پلتفرم است؛ مالک حسابداری داخلی Business نیست.
+- قیمت و موجودی باید در زمان Checkout دوباره از مرجع فروشنده اعتبارسنجی شوند.
+- سفارش چندفروشنده‌ای نباید به یک سفارش چندفروشنده‌ای در سطح فروشنده تبدیل شود؛ برای هر فروشنده یک سفارش مستقل ثبت می‌شود.
+- پرداخت موفق پیش از پذیرش فروشنده، نیازمند مسیر صریح رد سفارش، لغو و بازپرداخت است؛ وضعیت Refund به‌تنهایی جایگزین عملیات مالی نیست.
