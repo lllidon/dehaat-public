@@ -26,7 +26,7 @@ type CardTransfer = {
 };
 type GatewayPayment = {
   _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed'|'cancelled'|'expired'; reviewNote?: string;
-  provider: string; gatewayReference?: string; maskedCardPan?: string; createdAt: string; failureMessage?: string;
+  provider: string; purpose?: 'wallet_topup'|'cart_checkout'; checkoutGroupId?: string; gatewayReference?: string; maskedCardPan?: string; createdAt: string; failureMessage?: string;
 };
 const money = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(value || 0);
 const normalizeDigits = (value: string) => value
@@ -242,7 +242,7 @@ export default function CustomerWalletPanel() {
             <span className={item.status==='paid'||item.status==='approved'?'success':item.status==='rejected'||item.status==='failed'?'danger':'pending'}>
               {item.status==='paid'||item.status==='approved'?<CheckCircle2 size={17}/>:item.status==='rejected'||item.status==='failed'?<XCircle size={17}/>:<Clock3 size={17}/>}
             </span>
-            <div><b>{item.source==='card'?'کارت‌به‌کارت':item.provider==='dehaat-test'?'درگاه آزمایشی دهات':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {item.source==='gateway' && item.status==='pending' ? 'در انتظار پرداخت' : statusLabel[item.status] || item.status}</small>
+            <div><b>{item.source==='card'?'کارت‌به‌کارت':item.purpose==='cart_checkout'?'پرداخت سبد از درگاه':item.provider==='dehaat-test'?'درگاه آزمایشی دهات':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {item.source==='gateway' && item.status==='pending' ? 'در انتظار پرداخت' : statusLabel[item.status] || item.status}</small>
               {item.source==='card' && <small>پیگیری: {item.referenceNumber} · کارت **** {item.senderCardLast4}</small>}
               {item.source==='gateway' && item.gatewayReference && <small>کد رهگیری درگاه: {item.gatewayReference}</small>}
               {item.source==='gateway' && item.failureMessage && <small>{item.failureMessage}</small>}
