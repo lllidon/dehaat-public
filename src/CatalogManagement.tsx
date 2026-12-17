@@ -5,6 +5,7 @@ import {
   ClipboardList, Filter, Layers3, Package, Pencil, Plus, RefreshCw, Search,
   Settings2, ShieldCheck, Star, Tag, Trash2, Truck, X, ImagePlus,
 } from 'lucide-react';
+import ProducerCatalogReview from './ProducerCatalogReview';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 
@@ -32,7 +33,7 @@ type Product = {
   createdAt?: string; updatedAt?: string;
 };
 type Page<T> = { items: T[]; total: number; page: number; limit: number; pages: number };
-type Tab = 'categories'|'products'|'brands'|'units';
+type Tab = 'categories'|'products'|'brands'|'units'|'requests';
 type Editor = { type: 'category'|'product'|'brand'|'unit'; mode: 'create'|'edit'; item?: any } | null;
 type AttributeEditor = { mode: 'create'|'edit'; item?: AttributeDef } | null;
 type Physical = {
@@ -487,12 +488,13 @@ export default function CatalogManagement({session,language}:{session:AuthSessio
       <article className="metric"><div className="metric-head"><span className="metric-icon blue"><ClipboardList size={18}/></span><b>{tx('واحدهای اندازه‌گیری','Units')}</b></div><div className="metric-foot"><div><strong>{stats.units.toLocaleString('fa-IR')}</strong><small>{tx('واحدهای استاندارد','Standard units')}</small></div></div></article>
     </div>
     <div className="iam-tabs catalog-tabs">
-      {([['categories',Layers3,'دسته‌بندی‌ها','Categories'],['products',Package,'محصولات','Products'],['brands',Tag,'برندها','Brands'],['units',ClipboardList,'واحدها','Units']] as const).map(([key,Icon,fa,en])=><button key={key} className={tab===key?'active':''} onClick={()=>{TabState(key);ErrorText('');Notice('');}}><Icon size={16}/>{tx(fa,en)}</button>)}
+      {([['categories',Layers3,'دسته‌بندی‌ها','Categories'],['products',Package,'محصولات','Products'],['brands',Tag,'برندها','Brands'],['units',ClipboardList,'واحدها','Units'],['requests',ClipboardList,'درخواست تولیدکنندگان','Producer requests']] as const).map(([key,Icon,fa,en])=><button key={key} className={tab===key?'active':''} onClick={()=>{TabState(key);ErrorText('');Notice('');}}><Icon size={16}/>{tx(fa,en)}</button>)}
     </div>
 
     {error&&<div className="iam-alert error catalog-alert"><AlertCircle size={16}/><span>{error}</span><button onClick={()=>Reload(x=>x+1)}><RefreshCw size={14}/>{tx('تلاش مجدد','Retry')}</button></div>}
     {notice&&<div className="iam-alert success catalog-alert">{notice}</div>}
 
+    {tab==='requests'&&<ProducerCatalogReview token={session.accessToken} api={api} mediaUrl={mediaUrl} onChanged={()=>Reload(x=>x+1)} />}
     {tab==='categories'&&<section className="card iam-panel">
       <div className="iam-toolbar"><div><b>{tx('درخت دسته‌بندی کالاها','Product category tree')}</b><small>{tx('حداکثر دو سطح؛ فقط دسته‌بندی ریشه والد دسته‌بندی فرزند است. مشخصات و فیلترها نیز فقط در ریشه تعریف می‌شوند.','At most two levels. Only root categories can be parents; attributes and filters are defined only on roots.')}</small></div><div className="iam-toolbar-actions"><button className="primary" onClick={()=>openCategory('create')}><Plus size={16}/>{tx('افزودن دسته‌بندی','Add category')}</button><button className="iam-icon-button" onClick={()=>Reload(x=>x+1)}><RefreshCw size={16}/></button></div></div>
       <div className="iam-table-wrap"><table className="iam-table catalog-table"><thead><tr><th>{tx('عنوان دسته‌بندی','Category')}</th><th>{tx('کد','Code')}</th><th>{tx('سطح','Level')}</th><th>{tx('والد','Parent')}</th><th>{tx('مشخصات / فیلترها','Attributes / filters')}</th><th>{tx('وضعیت','Status')}</th><th>{tx('عملیات','Actions')}</th></tr></thead><tbody>
