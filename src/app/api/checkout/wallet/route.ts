@@ -119,6 +119,7 @@ export async function POST(request:NextRequest) {
     const offersByProduct=new Map(offerResponses);
 
     const groups=new Map<string,{seller:Offer;items:any[]}>();
+    const producerDemand=new Map<string,number>();
     for(const raw of items){
       const item=raw;
       if(!item||typeof item!=='object'||!['producer','business'].includes(item.sellerType)||
@@ -148,6 +149,16 @@ export async function POST(request:NextRequest) {
       const unitPrice=Math.ceil(basePrice*ratio.factor);
       const availableQuantity=availableInOfferUnit/ratio.factor;
       if(!Number.isSafeInteger(unitPrice)||unitPrice<=0||item.quantity>availableQuantity+0.000001)return fail('موجودی آزاد برای مقدار درخواستی کافی نیست.',409);
+      // Producer stock is shared by every cart line for the same offer and quality,
+      // including lines using different sales units. Check aggregate base-unit demand.
+      if(item.sellerType==='producer'){
+        const offerBase=String(offer.unitCode||'').trim().toLowerCase();
+        if(!offerBase||String(item.baseUnitCode).trim().toLowerCase()!==offerBase)return fail('واحد پایه عرضه تغییر کرده است؛ سبد خرید را تازه‌سازی کنید.',409);
+        const key=[item.sellerId,item.offerId,item.qualityCode].join(':');
+        const demand=(producerDemand.get(key)||0)+item.quantity*ratio.factor;
+        if(!Number.isFinite(demand)||demand>availableInOfferUnit+0.000001)return fail('مجموع مقدار انتخاب‌شده از موجودی آزاد این کیفیت بیشتر است.',409);
+        producerDemand.set(key,demand);
+      }
       const sellerOrganizationId=/^[a-f\d]{24}$/i.test(String((offer as any).sellerOrganizationId||offer.sellerId))?String((offer as any).sellerOrganizationId||offer.sellerId):undefined;
       const sellerTenantId=/^[a-f\d]{24}$/i.test(String((offer as any).sellerTenantId||''))?String((offer as any).sellerTenantId):undefined;
       const sellerKey=String(item.sellerType)+':'+String(item.sellerId);

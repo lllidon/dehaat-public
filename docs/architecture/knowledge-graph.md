@@ -71,3 +71,8 @@ flowchart TD
 - سفارش‌های تولیدکننده به Core و Service متصل‌اند؛ مسیر fulfillment فروشنده Business در main با endpointهای مورد انتظار Core هم‌تراز نیست.
 - در صورت پرداخت موفق و رد سفارش یا مرجوعی، وضعیت Refund در UI قابل نمایش است؛ اما گردش کامل و خودکار بازپرداخت باید جداگانه تکمیل و تست شود.
 - Website مرجع نهایی قیمت و موجودی نیست؛ Checkout باید همیشه از API فروشنده اعتبارسنجی مجدد بگیرد.
+
+## Producer purchase phase 1 (2026-12-17)
+- Existing marketplace offer discovery and seller-specific household checkout remain. Producer product proposals become visible through the published master catalog and an active offer; the Website does not publish proposals directly.
+- Checkout now sums requested producer base-unit quantities per seller/offer/quality across cart lines and rejects combined demand exceeding live available stock; it rejects mismatched base units. This is a checkout validation, not a reservation across customers.
+- Business purchase behavior is unchanged. Shipping quotes, driver assignment and final financial settlement remain deferred; prepaid rejection/refund and concurrent checkout/reservation need end-to-end verification. CI runner has not executed build or tests.
