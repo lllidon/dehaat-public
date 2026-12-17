@@ -1985,3 +1985,40 @@
 .customer-wallet-field input[dir="ltr"]{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:.2px}
 .customer-wallet-field>.customer-wallet-toman-equivalent{display:block;margin-top:1px;color:#a8c98f!important;font-size:9px!important;line-height:1.9}
 .customer-wallet-field>.customer-wallet-toman-equivalent b{color:#d8edc8;font-weight:800}
+
+
+/* Delivery choices and accessible shipping guide dialog. */
+.dehaat-cart-section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.dehaat-cart-section-heading .dehaat-cart-section-title{margin:0}
+.dehaat-cart-help-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;padding:7px 10px;border:1px solid #dce8dc;border-radius:9px;background:#f7faf5;color:#376d43;font-size:10px;font-weight:800;cursor:pointer;transition:background .18s ease,border-color .18s ease}
+.dehaat-cart-help-button:hover{border-color:#9bbd9e;background:#edf5eb}
+.dehaat-cart-help-button:focus-visible,.dehaat-delivery-guide-dialog button:focus-visible{outline:2px solid #4f8d59;outline-offset:2px}
+.dehaat-delivery-guide-backdrop{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px;background:rgba(17,35,25,.56);backdrop-filter:blur(4px)}
+.dehaat-delivery-guide-dialog{width:min(720px,100%);max-height:min(88vh,780px);overflow:auto;padding:21px;border:1px solid #dfe9dd;border-radius:19px;background:#fff;color:#24372a;box-shadow:0 24px 80px rgba(13,34,20,.24);direction:rtl}
+.dehaat-delivery-guide-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
+.dehaat-delivery-guide-header>div{display:flex;align-items:flex-start;gap:11px;min-width:0}
+.dehaat-delivery-guide-mark{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:12px;background:#edf5eb;color:#397748}
+.dehaat-delivery-guide-header h2{margin:0;color:#294a32;font-size:16px;font-weight:900}
+.dehaat-delivery-guide-header p{margin:5px 0 0;color:#7a887c;font-size:10px;line-height:1.9}
+.dehaat-delivery-guide-close{display:grid;place-items:center;flex:none;width:34px;height:34px;border:1px solid #e6ece4;border-radius:9px;background:#fff;color:#66766a;cursor:pointer}
+.dehaat-delivery-guide-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dehaat-delivery-guide-card{min-width:0;padding:13px;border:1px solid #e7eee5;border-radius:12px;background:#fbfcfa}
+.dehaat-delivery-guide-card-heading{display:flex;align-items:flex-start;gap:9px}
+.dehaat-delivery-guide-card-heading>span{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:9px;background:#edf4eb;color:#3c7747}
+.dehaat-delivery-guide-card-heading>div{display:grid;gap:4px;min-width:0}
+.dehaat-delivery-guide-card-heading strong{color:#2e4934;font-size:11px}
+.dehaat-delivery-guide-card-heading small{color:#78877b;font-size:9px;line-height:1.8}
+.dehaat-delivery-guide-card ul{display:grid;gap:6px;margin:10px 0 0;padding:0 17px 0 0;color:#68776b;font-size:9px;line-height:1.9}
+.dehaat-delivery-guide-card li::marker{color:#6b9b6e}
+.dehaat-delivery-guide-note{display:flex;align-items:flex-start;gap:8px;margin-top:13px;padding:10px 11px;border:1px solid #e8eee5;border-radius:10px;background:#f5f8f2;color:#647365}
+.dehaat-delivery-guide-note>svg{flex:none;margin-top:2px;color:#4d8052}
+.dehaat-delivery-guide-note p{margin:0;font-size:9px;line-height:1.9}
+.dehaat-delivery-guide-footer{display:flex;justify-content:flex-end;margin-top:14px}
+.dehaat-delivery-guide-footer button{min-width:105px;padding:9px 14px;border:0;border-radius:9px;background:#327345;color:#fff;font-size:10px;font-weight:800;cursor:pointer}
+@media(max-width:600px){
+ .dehaat-delivery-guide-backdrop{align-items:end;padding:8px}
+ .dehaat-delivery-guide-dialog{max-height:88vh;padding:16px;border-radius:17px 17px 12px 12px}
+ .dehaat-delivery-guide-grid{grid-template-columns:1fr}
+ .dehaat-delivery-guide-header h2{font-size:14px}
+ .dehaat-cart-help-button{padding:7px 8px;font-size:9px}
+}
