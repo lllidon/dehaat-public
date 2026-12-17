@@ -563,7 +563,7 @@ export class WalletTopUpService {
     if (payment.status === WalletGatewayPaymentStatus.PAID) {
       return { status: WalletGatewayPaymentStatus.PAID, duplicate: true, paymentId: String(payment._id) };
     }
-    if ([WalletGatewayPaymentStatus.CANCELLED, WalletGatewayPaymentStatus.EXPIRED, WalletGatewayPaymentStatus.FAILED].includes(payment.status)) {
+    if (payment.status === WalletGatewayPaymentStatus.CANCELLED || payment.status === WalletGatewayPaymentStatus.EXPIRED || payment.status === WalletGatewayPaymentStatus.FAILED) {
       return { status: payment.status, duplicate: true, paymentId: String(payment._id) };
     }
 
