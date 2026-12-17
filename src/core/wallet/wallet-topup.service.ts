@@ -108,12 +108,13 @@ export class WalletTopUpService {
     const envCardNumber = this.config.get<string>('WALLET_CARD_TO_CARD_NUMBER', '').replace(/\s+/g, '').replace(/\D/g, '');
     const envAccountHolder = this.config.get<string>('WALLET_CARD_TO_CARD_ACCOUNT_HOLDER', '').trim();
     const envBankName = this.config.get<string>('WALLET_CARD_TO_CARD_BANK_NAME', '').trim();
+    const envBank = this.bankOptions.find(bank => bank.name === envBankName || bank.code === envBankName.toLowerCase());
     const cardNumber = stored ? String(stored.cardNumber || '') : envCardNumber;
     const accountHolder = stored ? String(stored.accountHolder || '') : envAccountHolder;
-    const bankCode = stored ? String(stored.cardTransferBankCode || '') : (this.bankOptions.find(bank => bank.name === envBankName)?.code || '');
-    const bankName = stored ? String(stored.cardTransferBankName || '') : envBankName;
+    const bankCode = stored ? String(stored.cardTransferBankCode || '') : (envBank?.code || '');
+    const bankName = stored ? String(stored.cardTransferBankName || '') : (envBank?.name || envBankName);
     const iban = stored ? String(stored.iban || '') : this.config.get<string>('WALLET_CARD_TO_CARD_IBAN', '').trim();
-    const cardConfigured = /^\d{16}$/.test(cardNumber) && Boolean(accountHolder) && (!stored || this.bankOptions.some(bank => bank.code === bankCode));
+    const cardConfigured = /^\d{16}$/.test(cardNumber) && Boolean(accountHolder) && Boolean(bankName) && (!stored || this.bankOptions.some(bank => bank.code === bankCode));
     const merchantId = this.config.get<string>('ZARINPAL_MERCHANT_ID', '').trim();
     const callbackUrl = this.config.get<string>('WALLET_GATEWAY_CALLBACK_URL', '').trim();
     const sandbox = this.config.get<string>('ZARINPAL_SANDBOX', 'true').toLowerCase() !== 'false';
