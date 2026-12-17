@@ -29,6 +29,11 @@ type GatewayPayment = {
   provider: string; gatewayReference?: string; maskedCardPan?: string; createdAt: string; failureMessage?: string;
 };
 const money = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(value || 0);
+const normalizeDigits = (value: string) => value
+  .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
+  .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+  .replace(/\D/g, '');
+const tomanMoney = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 }).format(value);
 const dateTime = (value?: string) => value ? new Date(value).toLocaleString('fa-IR') : '—';
 const statusLabel: Record<string,string> = {
   pending:'در انتظار بررسی', approved:'تأیید و شارژ شد', rejected:'رد شد',
@@ -181,8 +186,9 @@ export default function CustomerWalletPanel() {
         </div>
         <label className="customer-wallet-field">
           <span>مبلغ شارژ (ریال)</span>
-          <input type="number" inputMode="numeric" min={config?.minimumAmountMinor || 1000} max={config?.maximumAmountMinor || 5000000000} step="1000" value={amount} onChange={event=>setAmount(event.target.value)} placeholder="مثلاً ۵۰۰۰۰۰۰"/>
+          <input type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={amount ? money(Number(amount)) : ''} onChange={event=>setAmount(normalizeDigits(event.target.value))} placeholder="مثلاً ۵٬۰۰۰٬۰۰۰"/>
           <small>{config ? `حداقل ${money(config.minimumAmountMinor)} و حداکثر ${money(config.maximumAmountMinor)} ریال` : 'مبلغ را به ریال وارد کنید.'}</small>
+          {parsedAmount > 0 && <small className="customer-wallet-toman-equivalent">معادل <b>{tomanMoney(parsedAmount / 10)}</b> تومان</small>}
         </label>
         {method==='gateway' ? (
           <div className="customer-wallet-fund-actions">
