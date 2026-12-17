@@ -53,6 +53,33 @@ export class ProducerProfileService {
     };
   }
 
+  async listPublicLocations(organizationIds: string[]) {
+    const ids = [...new Set(organizationIds.filter(id => Types.ObjectId.isValid(id)))].slice(0, 100);
+    if (!ids.length) return { items: [] };
+    const profiles = await this.profiles.find({
+      organizationId: { $in: ids.map(id => new Types.ObjectId(id)) },
+      status: 'approved',
+    }).select('organizationId sites').lean().exec();
+    return {
+      items: profiles.map(profile => ({
+        organizationId: String(profile.organizationId),
+        sites: (Array.isArray(profile.sites) ? profile.sites : []).flatMap(site => {
+          const latitude = Number(site.latitude);
+          const longitude = Number(site.longitude);
+          if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+              !Number.isFinite(longitude) || longitude < -180 || longitude > 180) return [];
+          return [{
+            name: String(site.name ?? 'محل تولید'),
+            provinceCode: site.provinceCode ? String(site.provinceCode) : undefined,
+            cityCode: site.cityCode ? String(site.cityCode) : undefined,
+            latitude,
+            longitude,
+          }];
+        }),
+      })),
+    };
+  }
+
   async saveForIntegration(organizationId: string, subjectId: string, input: UpdateProducerProfileDto) {
     return this.save(organizationId, input, { sub: subjectId } as MemberPrincipal);
   }
