@@ -990,7 +990,7 @@ export class WalletTopUpService {
 
   async handleGatewayCallback(authority: string, status: string) {
     if (!authority || authority.length > 80) throw new BadRequestException('شناسه درگاه معتبر نیست.');
-    const payment = await this.gatewayPayments.findOne({ authority }).exec();
+    let payment: any = await this.gatewayPayments.findOne({ authority }).exec();
     if (!payment) throw new NotFoundException('درخواست پرداخت پیدا نشد.');
     if (payment.status === WalletGatewayPaymentStatus.PAID) return { success: true, duplicate: true, payment: payment.toObject() };
     if (status.toUpperCase() !== 'OK') {
@@ -1019,11 +1019,58 @@ export class WalletTopUpService {
       await this.gatewayPayments.updateOne({ _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID } }, { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode, failureMessage } }).exec();
       return { success: false, duplicate: false, payment: await this.gatewayPayments.findById(payment._id).lean().exec() };
     }
-    let depositKey = payment.walletDepositAttemptKey || `wallet:zarinpal:${payment._id}:deposit:v1`;
-    if (payment.walletDepositAttemptKey && await this.wallets.getOperationStatus(depositKey) === 'failed') {
-      depositKey = `wallet:zarinpal:${payment._id}:deposit:${new Types.ObjectId()}`;
+    let depositKey = String(payment.walletDepositAttemptKey || `wallet:zarinpal:${payment._id}:deposit:v1`);
+    const operationStatus = payment.walletDepositAttemptKey
+      ? await this.wallets.getOperationStatus(depositKey).catch(() => null)
+      : null;
+
+    if (payment.walletDepositAttemptKey && operationStatus === 'failed') {
+      const previousKey = depositKey;
+      const nextKey = `wallet:zarinpal:${payment._id}:deposit:${new Types.ObjectId()}`;
+      const rotated: any = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID }, walletDepositAttemptKey: previousKey },
+        { $set: { walletDepositAttemptKey: nextKey, status: WalletGatewayPaymentStatus.INITIATING } },
+        { new: true },
+      ).exec();
+      if (rotated) {
+        payment = rotated;
+        depositKey = nextKey;
+      } else {
+        const latest: any = await this.gatewayPayments.findById(payment._id).exec();
+        if (latest?.status === WalletGatewayPaymentStatus.PAID) {
+          return { success: true, duplicate: true, payment: latest.toObject() };
+        }
+        if (!latest) throw new ServiceUnavailableException('وضعیت درخواست پرداخت قابل بازیابی نیست.');
+        payment = latest;
+        depositKey = String(latest.walletDepositAttemptKey || previousKey);
+      }
+    } else {
+      const claimed: any = await this.gatewayPayments.findOneAndUpdate(
+        {
+          _id: payment._id,
+          status: { $ne: WalletGatewayPaymentStatus.PAID },
+          $or: [
+            { walletDepositAttemptKey: { $exists: false } },
+            { walletDepositAttemptKey: null },
+            { walletDepositAttemptKey: depositKey },
+          ],
+        },
+        { $set: { walletDepositAttemptKey: depositKey, status: WalletGatewayPaymentStatus.INITIATING } },
+        { new: true },
+      ).exec();
+      if (!claimed) {
+        const latest: any = await this.gatewayPayments.findById(payment._id).exec();
+        if (latest?.status === WalletGatewayPaymentStatus.PAID) {
+          return { success: true, duplicate: true, payment: latest.toObject() };
+        }
+        if (!latest) throw new ServiceUnavailableException('وضعیت درخواست پرداخت قابل بازیابی نیست.');
+        payment = latest;
+        depositKey = String(latest.walletDepositAttemptKey || depositKey);
+      } else {
+        payment = claimed;
+        depositKey = String(claimed.walletDepositAttemptKey || depositKey);
+      }
     }
-    await this.gatewayPayments.updateOne({ _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID } }, { $set: { walletDepositAttemptKey: depositKey } }).exec();
     const document: any = await this.wallets.deposit(
       String(payment.walletId), payment.amountMinor, depositKey,
       {
