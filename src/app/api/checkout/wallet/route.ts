@@ -86,7 +86,8 @@ export async function POST(request:NextRequest) {
     if(paymentMethod==='online'){
       const configResponse=await fetch(coreBase+'/customer/wallet/config',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
       gatewayConfig=await readJson(configResponse);
-      if(!configResponse.ok||gatewayConfig?.gateway?.enabled!==true)return fail('درگاه اینترنتی در حال حاضر برای پرداخت سفارش فعال نیست.',503);
+      if(!configResponse.ok)return fail(gatewayConfig?.message||'دریافت تنظیمات درگاه ناموفق بود؛ دوباره وارد حساب شوید.',configResponse.status===401?401:503);
+      if(gatewayConfig?.gateway?.enabled!==true)return fail('درگاه اینترنتی در حال حاضر برای پرداخت سفارش فعال نیست.',503);
     }
     const profileResponse=await fetch(coreBase+'/customer/profile',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
     const customer:any=await readJson(profileResponse);
