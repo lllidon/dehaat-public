@@ -203,16 +203,13 @@ export async function POST(request:NextRequest) {
 
     let checkoutResult=result;
     let amountToFund=0;
-    const topupsResponse=await fetch(coreBase+'/customer/wallet/topups',{
-      headers:{Accept:'application/json',Cookie:cookie},
-      cache:'no-store',
-      signal:AbortSignal.timeout(15000),
-    });
-    const topups:any=await readJson(topupsResponse);
-    const previousPaidCheckout=topupsResponse.ok&&Array.isArray(topups?.gatewayPayments)
-      ? topups.gatewayPayments.some((payment:any)=>
-          payment?.purpose==='cart_checkout'&&payment?.checkoutGroupId===checkoutGroupId&&payment?.status==='paid')
-      : false;
+    const paidGatewayResponse=await fetch(
+      coreBase+'/customer/wallet/checkout-groups/'+encodeURIComponent(checkoutGroupId)+'/paid-gateway',
+      {headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)},
+    );
+    const paidGatewayPayload:any=await readJson(paidGatewayResponse);
+    if(!paidGatewayResponse.ok)return fail('وضعیت پرداخت قبلی این سبد قابل بررسی نیست؛ برای جلوگیری از شارژ تکراری دوباره تلاش کنید.',503);
+    const previousPaidCheckout=Boolean(paidGatewayPayload?.payment?.id);
 
     if(previousPaidCheckout){
       const walletCheckoutResponse=await fetch(coreBase+'/integration/customer-wallet-checkouts',{
