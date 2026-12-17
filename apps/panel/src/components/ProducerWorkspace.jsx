@@ -2,8 +2,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, ArrowDownToLine, ArrowRight, ArrowUpFromLine, BadgeCheck, Banknote, BarChart3,
   Boxes, Check, ChevronDown, ChevronLeft, CircleDollarSign, ClipboardList, Clock3, Eye, History,
-  Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal, HelpCircle,
-  Truck, Wallet, Warehouse, X,
+  LayoutDashboard, LogOut, Menu, Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck,
+  SlidersHorizontal, HelpCircle, Truck, UserRound, Wallet, Warehouse, X,
 } from 'lucide-react';
 import { api } from '../lib/api';
 import HelpDialog from './HelpDialog';
@@ -201,6 +201,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1', secondaryUnitCode: '', secondaryToBaseRatio: '', bulkDiscount100Percent: '10', bulkDiscount1000Percent: '20' });
   const [productSearch, setProductSearch] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [showOfferHelp, setShowOfferHelp] = useState(false);
@@ -744,51 +747,142 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   }
 
   const tabs = [
-    { id: 'overview', label: 'نمای کلی', icon: BadgeCheck },
-    { id: 'orders', label: 'سفارش‌ها', icon: ClipboardList, count: orders.length },
-    { id: 'sales', label: 'گزارش فروش', icon: BarChart3 },
-    { id: 'inventory', label: 'انبار', icon: Warehouse, count: zeroStockCount },
-    { id: 'pricing', label: 'قیمت‌گذاری', icon: SlidersHorizontal },
-    { id: 'finance', label: 'اعتبار و حساب', icon: Wallet },
-    { id: 'products', label: 'محصولات و عرضه', icon: Package, count: offers.length },
+    { id: 'overview', label: 'نمای کلی', description: 'خلاصه عملکرد، سفارش‌های باز و وضعیت انبار', icon: LayoutDashboard },
+    { id: 'orders', label: 'سفارش‌ها', description: 'تأیید سفارش، رزرو موجودی و پیگیری تحویل', icon: ClipboardList, count: orders.length },
+    { id: 'sales', label: 'گزارش فروش', description: 'گزارش فروش تحویل‌شده به تفکیک کیفیت', icon: BarChart3 },
+    { id: 'inventory', label: 'مدیریت انبار', description: 'موجودی فیزیکی، رزروها و گردش انبار', icon: Warehouse, count: zeroStockCount },
+    { id: 'pricing', label: 'قیمت‌گذاری', description: 'بازنگری قیمت و اعمال ضریب گروهی', icon: SlidersHorizontal },
+    { id: 'finance', label: 'اعتبار و حساب', description: 'موجودی کیف پول، تراکنش‌ها و برداشت', icon: Wallet },
+    { id: 'products', label: 'محصولات و عرضه', description: 'ثبت محصول، کیفیت، قیمت و موجودی عرضه', icon: Package, count: offers.length },
   ];
+  const activeTabInfo = tabs.find(tab => tab.id === activeTab) || tabs[0];
+  const filteredTabs = tabs.filter(tab =>
+    (tab.label + ' ' + tab.description).toLocaleLowerCase('fa').includes(searchQuery.trim().toLocaleLowerCase('fa')),
+  );
+  const navigationGroups = [
+    { title: 'داشبورد', items: tabs.filter(tab => tab.id === 'overview') },
+    { title: 'سفارش و گزارش', items: tabs.filter(tab => ['orders', 'sales'].includes(tab.id)) },
+    { title: 'مدیریت عرضه', items: tabs.filter(tab => ['products', 'inventory', 'pricing'].includes(tab.id)) },
+    { title: 'امور مالی', items: tabs.filter(tab => tab.id === 'finance') },
+  ];
+  function selectTab(tabId) {
+    setActiveTab(tabId);
+    setSidebarOpen(false);
+    setSearchOpen(false);
+    setSearchQuery('');
+  }
 
   return (
-    <main className="workspace producer-workspace">
-      <header className="topbar">
-        <div className="brand"><span className="brand-icon"><Package size={20}/></span><div><strong>دهات</strong><small>مرکز عملیات تولیدکنندگان</small></div></div>
-        <div className="top-actions">
-          <button className="portal-home" onClick={onBack}><ArrowRight size={16}/> محیط‌های کاری مجاز</button>
-          <button className="ghost" onClick={load} disabled={catalogLoading || saving || movementSaving} title="بروزرسانی"><RefreshCw size={17}/></button>
-          <button className="ghost" onClick={onLogout} title="خروج">خروج</button>
-        </div>
-      </header>
+    <main className="workspace producer-workspace service-workspace-shell">
+      {sidebarOpen && <button className="service-sidebar-backdrop" aria-label="بستن منوی کناری" onClick={() => setSidebarOpen(false)} />}
+      <div className="service-workspace-frame">
+        <aside className={'service-sidebar' + (sidebarOpen ? ' is-open' : '')} aria-label="منوی مرکز عملیات تولیدکننده">
+          <div className="service-sidebar-brand">
+            <span className="service-brand-mark"><Package size={22}/></span>
+            <div><strong>دهات</strong><small>مرکز عملیات تولیدکنندگان</small></div>
+            <span className="service-brand-live"><i/> فعال</span>
+            <button type="button" className="service-sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="بستن منوی کناری"><X size={18}/></button>
+          </div>
 
-      <section className="producer-workspace-hero producer-operations-hero">
-        <div>
-          <span className="eyebrow">DEHAAT · PRODUCER OPERATIONS</span>
-          <h1>مرکز عملیات تولیدکننده</h1>
-          <p>{organization?.name || 'سازمان تولیدکننده'} · کد سازمان: {organization?.code || '—'} · سفارش، انبار، قیمت و امور مالی در یک محیط</p>
-        </div>
-        <div className="producer-workspace-icon"><Boxes size={34}/></div>
-      </section>
+          <div className="service-sidebar-account">
+            <span><Boxes size={18}/></span>
+            <div><strong>{organization?.name || 'سازمان تولیدکننده'}</strong><small>کد سازمان: {organization?.code || '—'}</small></div>
+            <BadgeCheck size={15}/>
+          </div>
 
-      <div className="producer-overview-stats producer-operations-stats">
-        <article><span className="producer-stat-icon"><ClipboardList size={18}/></span><div><strong>{formatNumber(orders.length)}</strong><small>کل سفارش‌های بازارگاه</small></div></article>
-        <article><span className="producer-stat-icon"><Clock3 size={18}/></span><div><strong>{formatNumber(pendingOrders.length)}</strong><small>در انتظار تأیید</small></div></article>
-        <article><span className="producer-stat-icon"><Warehouse size={18}/></span><div><strong>{formatNumber(stockedOfferCount)}</strong><small>محصول دارای موجودی آزاد</small></div></article>
-        <article><span className="producer-stat-icon"><Wallet size={18}/></span><div><strong>{formatNumber(availableBalance)}</strong><small>اعتبار آزاد · KARSA</small></div></article>
+          <nav className="service-sidebar-nav">
+            {navigationGroups.map(group => (
+              <div className="service-sidebar-group" key={group.title}>
+                <small className="service-sidebar-label">{group.title}</small>
+                {group.items.map(tab => {
+                  const Icon = tab.icon;
+                  return (
+                    <button type="button" key={tab.id} className={'service-sidebar-link' + (activeTab === tab.id ? ' active' : '')} onClick={() => selectTab(tab.id)}>
+                      <span className="service-sidebar-link-icon"><Icon size={18}/></span>
+                      <span>{tab.label}</span>
+                      {tab.count !== undefined && tab.count > 0
+                        ? <small className="service-sidebar-count">{formatNumber(tab.count)}</small>
+                        : <ChevronLeft size={15}/>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+
+          <div className="service-sidebar-bottom">
+            <button type="button" className="service-sidebar-portal" onClick={onBack}><ArrowRight size={16}/> بازگشت به محیط‌های کاری مجاز</button>
+            <div className="service-sidebar-security"><span><ShieldCheck size={17}/></span><div><strong>اتصال امن به هسته دهات</strong><small>اطلاعات عرضه، سفارش و حساب با مجوز سازمان مدیریت می‌شود.</small></div><i/></div>
+          </div>
+        </aside>
+
+        <div className="service-main">
+          <header className="service-topbar">
+            <button type="button" className="service-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="باز کردن منوی کناری" aria-expanded={sidebarOpen}><Menu size={20}/></button>
+            <div className="service-topbar-context">
+              <small>DEHAAT PRODUCER OPERATIONS</small>
+              <strong>{activeTabInfo.label}</strong>
+            </div>
+
+            <div className="service-topbar-search-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setSearchOpen(false); }}>
+              <div className="service-topbar-search">
+                <Search size={17}/>
+                <input
+                  value={searchQuery}
+                  onChange={event => { setSearchQuery(event.target.value); setSearchOpen(true); }}
+                  onFocus={() => setSearchOpen(true)}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') setSearchOpen(false);
+                    if (event.key === 'Enter' && filteredTabs[0]) selectTab(filteredTabs[0].id);
+                  }}
+                  placeholder="جستجو در بخش‌های مرکز عملیات..."
+                  aria-label="جستجو در بخش‌های مرکز عملیات تولیدکننده"
+                  aria-expanded={searchOpen}
+                  aria-controls="producer-search-results"
+                />
+                <kbd>جستجو</kbd>
+              </div>
+              {searchOpen && (
+                <div className="service-search-results" id="producer-search-results">
+                  <small>{searchQuery.trim() ? 'نتایج جستجو' : 'دسترسی سریع'}</small>
+                  {filteredTabs.length ? filteredTabs.map(tab => {
+                    const Icon = tab.icon;
+                    return <button type="button" key={tab.id} onClick={() => selectTab(tab.id)}>
+                      <span><Icon size={17}/></span><div><strong>{tab.label}</strong><small>{tab.description}</small></div><ChevronLeft size={15}/>
+                    </button>;
+                  }) : <p>بخشی با این عنوان پیدا نشد.</p>}
+                </div>
+              )}
+            </div>
+
+            <div className="service-topbar-actions">
+              <button type="button" className="service-topbar-icon" onClick={load} disabled={catalogLoading || saving || movementSaving} title="بروزرسانی اطلاعات" aria-label="بروزرسانی اطلاعات"><RefreshCw size={17}/></button>
+              <button type="button" className="service-topbar-portal" onClick={onBack}>محیط‌های کاری مجاز <ArrowRight size={14}/></button>
+              <div className="service-topbar-account"><span><UserRound size={17}/></span><div><strong>سازمان فعال</strong><small>{organization?.code || 'تولیدکننده'}</small></div></div>
+              <button type="button" className="service-topbar-icon service-logout" onClick={onLogout} title="خروج از حساب" aria-label="خروج از حساب"><LogOut size={17}/></button>
+            </div>
+          </header>
+
+          <div className="service-main-content producer-service-content">
+            <section className="producer-workspace-hero producer-operations-hero service-page-hero">
+              <div>
+                <span className="eyebrow">DEHAAT · PRODUCER OPERATIONS</span>
+                <h1>مرکز عملیات تولیدکننده</h1>
+                <p>مدیریت یکپارچه عرضه، سفارش، موجودی، قیمت‌گذاری و امور مالی سازمان</p>
+                <div className="service-hero-meta">
+                  <span><BadgeCheck size={14}/> {organization?.name || 'سازمان تولیدکننده'}</span>
+                  <span><ShieldCheck size={14}/> کد سازمان: {organization?.code || '—'}</span>
+                </div>
+              </div>
+              <div className="producer-workspace-icon"><Boxes size={34}/></div>
+            </section>
+
+      <div className="producer-overview-stats producer-operations-stats workspace-overview-stats">
+        <article><span className="producer-stat-icon overview-stat-icon"><ClipboardList size={18}/></span><div><strong>{formatNumber(orders.length)}</strong><small>کل سفارش‌های بازارگاه</small></div></article>
+        <article><span className="producer-stat-icon overview-stat-icon"><Clock3 size={18}/></span><div><strong>{formatNumber(pendingOrders.length)}</strong><small>در انتظار تأیید</small></div></article>
+        <article><span className="producer-stat-icon overview-stat-icon"><Warehouse size={18}/></span><div><strong>{formatNumber(stockedOfferCount)}</strong><small>محصول دارای موجودی آزاد</small></div></article>
+        <article><span className="producer-stat-icon overview-stat-icon"><Wallet size={18}/></span><div><strong>{formatNumber(availableBalance)}</strong><small>اعتبار آزاد · KARSA</small></div></article>
       </div>
-
-      <nav className="producer-operations-tabs" aria-label="بخش‌های مدیریت تولیدکننده">
-        {tabs.map(tab => {
-          const Icon = tab.icon;
-          return <button key={tab.id} className={activeTab === tab.id ? 'active' : ''} onClick={() => setActiveTab(tab.id)}>
-            <Icon size={17}/><span>{tab.label}</span>
-            {tab.count !== undefined && <b>{formatNumber(tab.count)}</b>}
-          </button>;
-        })}
-      </nav>
 
       {error && <div className="alert producer-feedback"><span>{error}</span><button type="button" onClick={() => setError('')}>بستن</button></div>}
       {message && <div className="notice producer-feedback"><span>{message}</span><button type="button" onClick={() => setMessage('')}>بستن</button></div>}
@@ -1390,6 +1484,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       </>}
 
       <footer>سامانه سرویس‌دهندگان دهات · سفارش و کیف پول از هسته مرکزی · قیمت و موجودی عرضه در زیرسیستم سرویس‌دهندگان · گردش انبار و قیمت‌گذاری گروهی دارای سابقه حسابرسی هستند.</footer>
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
