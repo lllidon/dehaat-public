@@ -447,7 +447,10 @@ export default function StoreCartPage() {
     if (!Number.isFinite(customerLatitude) || !Number.isFinite(customerLongitude)) return [];
     const sellers = new Map<string, {
       name: string;
-      locations: Array<{
+      producerSites: Array<{
+        name?: string; city?: string; warehouseName?: string; latitude?: number; longitude?: number;
+      }>;
+      fallbackLocations: Array<{
         name?: string; city?: string; warehouseName?: string; latitude?: number; longitude?: number;
       }>;
     }>();
@@ -459,13 +462,18 @@ export default function StoreCartPage() {
         candidate.sellerId === item.sellerId &&
         candidate.offerId === item.offerId,
       );
-      const current = sellers.get(key) || { name: item.sellerName || 'فروشنده', locations: [] };
-      if (Array.isArray(offer?.locations)) current.locations.push(...offer.locations);
-      if (offer?.location) current.locations.push(offer.location);
+      const current = sellers.get(key) || {
+        name: item.sellerName || 'فروشنده',
+        producerSites: [],
+        fallbackLocations: [],
+      };
+      if (Array.isArray(offer?.locations)) current.producerSites.push(...offer.locations);
+      if (offer?.location) current.fallbackLocations.push(offer.location);
       sellers.set(key, current);
     }
     return [...sellers.values()].map(seller => {
-      const distances = seller.locations.flatMap(location => {
+      const sellerLocations = seller.producerSites.length ? seller.producerSites : seller.fallbackLocations;
+      const distances = sellerLocations.flatMap(location => {
         const latitude = Number(location.latitude);
         const longitude = Number(location.longitude);
         if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
