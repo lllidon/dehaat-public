@@ -1974,3 +1974,7 @@
 .account-order-wallet-action button:disabled{opacity:.5}
 .account-order-wallet-action a{color:#a7d778;font-size:8px;font-weight:800;text-decoration:underline;text-underline-offset:3px}
 @media(max-width:620px){.account-order-wallet-action{align-items:flex-start;flex-direction:column}.account-order-wallet-action button{width:100%;justify-content:center}}
+
+
+.customer-wallet-transfer-form select{width:100%;min-width:0;height:39px;padding:0 10px;border:1px solid #3b4850;border-radius:8px;outline:0;background:#11171c;color:#edf2ed;font:inherit;font-size:10px}
+.customer-wallet-transfer-form select:focus{border-color:#7ea65a;box-shadow:0 0 0 2px #7ea65a24}
