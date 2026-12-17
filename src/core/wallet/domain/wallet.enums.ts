@@ -6,4 +6,4 @@ export enum WalletDocumentType { DEPOSIT='deposit', WITHDRAWAL='withdrawal', TRA
 export enum WalletAccountType { ASSET='asset', LIABILITY='liability', EQUITY='equity', INCOME='income', EXPENSE='expense' }
 export enum WalletWithdrawalStatus { PENDING='pending', PAID='paid', REJECTED='rejected' }
 export enum WalletDepositRequestStatus { PENDING='pending', APPROVED='approved', REJECTED='rejected' }
-export enum WalletGatewayPaymentStatus { INITIATING='initiating', PENDING='pending', PAID='paid', FAILED='failed' }
+export enum WalletGatewayPaymentStatus { INITIATING='initiating', PENDING='pending', PAID='paid', FAILED='failed', CANCELLED='cancelled', EXPIRED='expired' }
