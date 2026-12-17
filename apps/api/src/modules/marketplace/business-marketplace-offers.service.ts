@@ -76,7 +76,7 @@ export class BusinessMarketplaceOffersService {
     const coreProductById = new Map<string, any>(
       coreProducts
         .filter(product => /^[a-f\d]{24}$/i.test(String(product?._id ?? '')))
-        .map(product => [String(product._id), product]),
+        .map(product => [String(product._id), product] as [string, any]),
     );
     if (!coreProductById.size) {
       const empty = { items: [], checkedBusinessCount: 0, failedBusinessCount: 0, warnings: [] as string[] };
