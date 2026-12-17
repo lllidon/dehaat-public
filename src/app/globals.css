@@ -1980,3 +1980,8 @@
 .customer-wallet-transfer-form select:hover{border-color:#78996d;background-color:#17221b}
 .customer-wallet-transfer-form select:focus{border-color:#91bb79;box-shadow:0 0 0 3px #7ea65a24}
 .customer-wallet-transfer-form select option{background:#151f1a;color:#edf5e9}
+
+
+.customer-wallet-field input[dir="ltr"]{direction:ltr;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:.2px}
+.customer-wallet-field>.customer-wallet-toman-equivalent{display:block;margin-top:1px;color:#a8c98f!important;font-size:9px!important;line-height:1.9}
+.customer-wallet-field>.customer-wallet-toman-equivalent b{color:#d8edc8;font-weight:800}
