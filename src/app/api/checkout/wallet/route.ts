@@ -273,7 +273,7 @@ export async function POST(request:NextRequest) {
     if(!pendingGatewayResponse.ok)return fail('وضعیت درخواست پرداخت قبلی قابل بررسی نیست؛ برای جلوگیری از پرداخت تکراری دوباره تلاش کنید.',503);
     const reusablePayment=pendingGatewayPayload?.payment;
     if(reusablePayment){
-      if(Number(reusablePayment.amountMinor)!==gatewayAmount){
+      if(Number(reusablePayment.amountMinor)<gatewayAmount){
         return fail('برای این سبد یک درخواست درگاه با مبلغ دیگری در انتظار است؛ ابتدا همان پرداخت را تعیین تکلیف کنید.',409);
       }
       return NextResponse.json({
@@ -305,7 +305,7 @@ export async function POST(request:NextRequest) {
       ).catch(()=>null);
       const recovery:any=recoveryResponse?await readJson(recoveryResponse):{};
       const recoveredPayment=recovery?.payment;
-      if(recoveryResponse?.ok&&recoveredPayment&&Number(recoveredPayment.amountMinor)===gatewayAmount){
+      if(recoveryResponse?.ok&&recoveredPayment&&Number(recoveredPayment.amountMinor)>=gatewayAmount){
         return NextResponse.json({
           ...checkoutResult,
           redirectUrl:recoveredPayment.redirectUrl,
