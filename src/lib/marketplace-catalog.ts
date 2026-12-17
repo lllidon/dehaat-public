@@ -36,8 +36,8 @@ type OfferResponse = {
 function apiBase(value: string | undefined, fallback: string) {
   const raw = (value || fallback).trim();
   if (!raw) return '';
-  const base = raw.replace(/\\/+$/, '');
-  return /\\/api$/i.test(base) ? base : base + '/api';
+  const base = raw.replace(/\/+$/, '');
+  return /\/api$/i.test(base) ? base : base + '/api';
 }
 
 async function readOffers(url: string, key: string): Promise<OfferResponse> {
