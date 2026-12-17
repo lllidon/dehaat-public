@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, Apple, ArrowLeft, BadgePercent, CheckCircle2, ChevronDown, Grid2X2, HeartPulse, House,
@@ -34,17 +34,27 @@ const roleLabels: Record<string, string> = {
   driver: 'راننده', inspector: 'بازرس',
 };
 
-const categoryItems = [
-  { title: 'میوه و سبزیجات', detail: 'تازه و روزانه از تولیدکنندگان', icon: Apple, href: '/products' },
-  { title: 'محصولات کشاورزی', detail: 'محصولات باغی و زراعی', icon: Leaf, href: '/products' },
-  { title: 'مواد غذایی', detail: 'کالاهای مصرفی و سوپرمارکتی', icon: ShoppingBasket, href: '/products' },
-  { title: 'نوشیدنی‌ها', detail: 'انواع نوشیدنی و آبمیوه', icon: Coffee, href: '/products' },
-  { title: 'لبنیات', detail: 'شیر و فرآورده‌های لبنی', icon: Milk, href: '/products' },
-  { title: 'تنقلات', detail: 'خوراکی‌های روزمره', icon: Package, href: '/products' },
-  { title: 'خانه و آشپزخانه', detail: 'ملزومات خانه', icon: House, href: '/products' },
-  { title: 'بهداشت و سلامت', detail: 'مراقبت و بهداشت خانواده', icon: HeartPulse, href: '/products' },
-];
+type MenuCategory = {
+  _id: string;
+  name: string;
+  level: number;
+  parentId?: string | null;
+  shortDescription?: string;
+  imageUrl?: string;
+  thumbnailUrl?: string;
+  sortOrder?: number;
+};
 
+type MenuCategoryPayload = {
+  items?: MenuCategory[];
+  message?: string;
+};
+
+function sortMenuCategories(items: MenuCategory[]) {
+  return [...items].sort((a, b) =>
+    (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name, 'fa'),
+  );
+}
 const navItems = [
   { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '/products', menu: true },
   { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '/products', accent: true },
@@ -69,6 +79,12 @@ export default function SiteHeader() {
   } = useStoreCart();
   const weekly = useWeeklyBasket();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [menuCategories, setMenuCategories] = useState<MenuCategory[]>([]);
+  const [menuCategoriesLoading, setMenuCategoriesLoading] = useState(false);
+  const [menuCategoriesError, setMenuCategoriesError] = useState('');
+  const [menuCategoriesReload, setMenuCategoriesReload] = useState(0);
+  const [activeMenuCategoryId, setActiveMenuCategoryId] = useState('');
+  const menuCategoriesLoaded = useRef(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -84,6 +100,37 @@ export default function SiteHeader() {
   const locationMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const close = () => { setMenuOpen(false); setMobileOpen(false); };
+
+  useEffect(() => {
+    if (!menuOpen && !mobileOpen) return;
+    if (menuCategoriesLoaded.current) return;
+
+    const controller = new AbortController();
+    setMenuCategoriesLoading(true);
+    setMenuCategoriesError('');
+
+    fetch('/api/catalog/categories', { cache: 'no-store', signal: controller.signal })
+      .then(async response => {
+        const payload = await response.json().catch(() => ({})) as MenuCategoryPayload;
+        if (!response.ok) throw new Error(payload.message || 'دریافت دسته‌بندی‌های دهات ناموفق بود.');
+        return payload;
+      })
+      .then(payload => {
+        if (controller.signal.aborted) return;
+        setMenuCategories(Array.isArray(payload.items) ? payload.items : []);
+        menuCategoriesLoaded.current = true;
+      })
+      .catch(reason => {
+        if (!controller.signal.aborted) {
+          setMenuCategoriesError(reason instanceof Error ? reason.message : 'ارتباط با دسته‌بندی‌های دهات برقرار نشد.');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMenuCategoriesLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [menuOpen, mobileOpen, menuCategoriesReload]);
   useEffect(() => {
     let alive = true;
     setAccountLoading(true);
@@ -184,6 +231,22 @@ export default function SiteHeader() {
     return () => { document.removeEventListener('pointerdown', onPointerDown); document.removeEventListener('keydown', onKeyDown); };
   }, [cartOpen]);
   const formatCount = (value: number) => new Intl.NumberFormat('fa-IR').format(value);
+  const rootMenuCategories = useMemo(
+    () => sortMenuCategories(menuCategories.filter(category => Number(category.level) === 1 && !category.parentId)),
+    [menuCategories],
+  );
+  const selectedMenuCategory = rootMenuCategories.find(category => category._id === activeMenuCategoryId) || null;
+  const childMenuCategories = useMemo(
+    () => sortMenuCategories(menuCategories.filter(category =>
+      Number(category.level) === 2 && category.parentId === activeMenuCategoryId,
+    )),
+    [menuCategories, activeMenuCategoryId],
+  );
+  const retryMenuCategories = () => {
+    menuCategoriesLoaded.current = false;
+    setMenuCategoriesReload(value => value + 1);
+  };
+  const menuCategoryHref = (category: MenuCategory) => '/products?category=' + encodeURIComponent(category._id);
 
   return (
     <>
@@ -355,12 +418,55 @@ export default function SiteHeader() {
               </div>
             ))}
           </nav>
-          {menuOpen && <div className="mega-menu">
-            <div className="mega-heading"><span className="mega-heading-icon"><Grid2X2 size={22}/></span><div><b>همه دسته‌بندی‌ها</b><small>دسته موردنظر خود را انتخاب کنید</small></div><button type="button" onClick={() => setMenuOpen(false)} aria-label="بستن"><X size={18}/></button></div>
-            <div className="mega-grid">
-              {categoryItems.map(({title,detail,icon:Icon,href}) => <a href={href} className="mega-item" key={title} onClick={close}>
-                <span><Icon size={21}/></span><div><b>{title}</b><small>{detail}</small></div><ArrowLeft size={15} className="mega-arrow"/>
-              </a>)}
+          {menuOpen && <div className="mega-menu" dir="rtl">
+            <div className="mega-heading"><span className="mega-heading-icon"><Grid2X2 size={22}/></span><div><b>همه دسته‌بندی‌ها</b><small>برای مشاهده زیرمجموعه‌ها، یک دسته اصلی را انتخاب کنید</small></div><button type="button" onClick={() => setMenuOpen(false)} aria-label="بستن"><X size={18}/></button></div>
+            <div className="mega-content">
+              <section className="mega-panel mega-panel-root" aria-label="دسته‌های اصلی">
+                <div className="mega-panel-title"><b>دسته‌های اصلی</b><small>{rootMenuCategories.length} گروه</small></div>
+                {menuCategoriesLoading ? (
+                  <div className="mega-state" role="status">در حال دریافت دسته‌بندی‌ها...</div>
+                ) : menuCategoriesError ? (
+                  <div className="mega-state" role="alert">{menuCategoriesError}<button type="button" onClick={retryMenuCategories}>تلاش مجدد</button></div>
+                ) : rootMenuCategories.length ? (
+                  <div className="mega-category-list">
+                    {rootMenuCategories.map(category => {
+                      const image = category.thumbnailUrl || category.imageUrl;
+                      return <button
+                        type="button"
+                        className={'mega-category-option' + (activeMenuCategoryId === category._id ? ' is-active' : '')}
+                        key={category._id}
+                        aria-pressed={activeMenuCategoryId === category._id}
+                        onClick={() => setActiveMenuCategoryId(category._id)}
+                      >
+                        <span className="mega-category-image">{image ? <Image src={image} alt="" width={38} height={38} unoptimized/> : <Package size={19}/>}</span>
+                        <span className="mega-category-copy"><b>{category.name}</b>{category.shortDescription && <small>{category.shortDescription}</small>}</span>
+                        <ArrowLeft size={15} className="mega-category-arrow"/>
+                      </button>;
+                    })}
+                  </div>
+                ) : (
+                  <div className="mega-state">دسته‌بندی فعالی برای نمایش وجود ندارد.</div>
+                )}
+              </section>
+              <section className="mega-panel mega-panel-children" aria-label="زیر دسته‌ها">
+                <div className="mega-panel-title"><b>{selectedMenuCategory ? 'زیرمجموعه‌های ' + selectedMenuCategory.name : 'زیر دسته‌ها'}</b><small>لایه دوم</small></div>
+                {!selectedMenuCategory ? (
+                  <div className="mega-state">برای باز شدن لایه دوم، یک دسته را از ستون سمت چپ انتخاب کنید.</div>
+                ) : childMenuCategories.length ? (
+                  <div className="mega-subcategory-list">
+                    {childMenuCategories.map(category => {
+                      const image = category.thumbnailUrl || category.imageUrl;
+                      return <a href={menuCategoryHref(category)} className="mega-subcategory-item" key={category._id} onClick={close}>
+                        <span className="mega-category-image">{image ? <Image src={image} alt="" width={38} height={38} unoptimized/> : <Package size={19}/>}</span>
+                        <span className="mega-category-copy"><b>{category.name}</b>{category.shortDescription && <small>{category.shortDescription}</small>}</span>
+                        <ArrowLeft size={15} className="mega-category-arrow"/>
+                      </a>;
+                    })}
+                  </div>
+                ) : (
+                  <div className="mega-state">برای این دسته، زیرمجموعه فعالی ثبت نشده است.</div>
+                )}
+              </section>
             </div>
             <a className="mega-bottom" href="/products" onClick={close}>مشاهده همه گروه‌ها <ArrowLeft size={15}/></a>
           </div>}
@@ -368,8 +474,30 @@ export default function SiteHeader() {
         </div>
       </div>
 
-      {mobileOpen && <div className="mobile-nav">
-        {categoryItems.map(({title,icon:Icon,href}) => <a href={href} key={title} onClick={close}><Icon size={18}/>{title}<ArrowLeft size={15}/></a>)}
+      {mobileOpen && <div className="mobile-nav" dir="rtl">
+        <div className="mobile-category-layout">
+          <section className="mobile-category-panel" aria-label="دسته‌های اصلی">
+            <strong>دسته‌های اصلی</strong>
+            {menuCategoriesLoading ? <p>در حال دریافت دسته‌بندی‌ها...</p> : menuCategoriesError ? <p role="alert">{menuCategoriesError} <button type="button" onClick={retryMenuCategories}>تلاش مجدد</button></p> : rootMenuCategories.map(category => {
+              const image = category.thumbnailUrl || category.imageUrl;
+              return <button type="button" className={'mobile-category-option' + (activeMenuCategoryId === category._id ? ' is-active' : '')} key={category._id} aria-pressed={activeMenuCategoryId === category._id} onClick={() => setActiveMenuCategoryId(category._id)}>
+                <span className="mobile-category-image">{image ? <Image src={image} alt="" width={28} height={28} unoptimized/> : <Package size={15}/>}</span>
+                <span>{category.name}</span><ChevronDown size={13}/>
+              </button>;
+            })}
+            {!menuCategoriesLoading && !menuCategoriesError && rootMenuCategories.length === 0 && <p>دسته‌بندی فعالی برای نمایش وجود ندارد.</p>}
+          </section>
+          <section className="mobile-category-panel" aria-label="زیر دسته‌ها">
+            <strong>{selectedMenuCategory?.name || 'زیر دسته‌ها'}</strong>
+            {!selectedMenuCategory ? <p>برای مشاهده زیرمجموعه‌ها، یک دسته اصلی را انتخاب کنید.</p> : childMenuCategories.length ? childMenuCategories.map(category => {
+              const image = category.thumbnailUrl || category.imageUrl;
+              return <a href={menuCategoryHref(category)} className="mobile-subcategory-item" key={category._id} onClick={close}>
+                <span className="mobile-category-image">{image ? <Image src={image} alt="" width={28} height={28} unoptimized/> : <Package size={15}/>}</span>
+                <span>{category.name}</span><ArrowLeft size={13}/>
+              </a>;
+            }) : <p>برای این دسته، زیرمجموعه فعالی ثبت نشده است.</p>}
+          </section>
+        </div>
         <a href="/services" onClick={close}><Truck size={18}/>مشاهده خدمات دهات<ArrowLeft size={15}/></a>
         <a href="/account" onClick={close}><Store size={18}/>ورود کسب‌وکارها و سرویس‌دهندگان<ArrowLeft size={15}/></a>
       </div>}
