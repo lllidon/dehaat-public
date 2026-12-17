@@ -12,7 +12,7 @@ type WalletConfig = {
   currencyCode: string; minimumAmountMinor: number; maximumAmountMinor: number;
   banks: { code: string; name: string }[];
   cardTransfer: { enabled: boolean; bankName: string; cardNumber: string; accountHolder: string; iban: string };
-  gateway: { provider: string; enabled: boolean; sandbox: boolean };
+  gateway: { provider: string; enabled: boolean; sandbox: boolean; testMode?: boolean };
 };
 type WalletTransaction = {
   _id: string; transactionType: string; direction: 'credit'|'debit'|'move'; amountMinor: number;
@@ -25,7 +25,7 @@ type CardTransfer = {
   reviewNote?: string; createdAt: string;
 };
 type GatewayPayment = {
-  _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed'; reviewNote?: string;
+  _id: string; amountMinor: number; currencyCode: string; status: 'initiating'|'pending'|'paid'|'failed'|'cancelled'|'expired'; reviewNote?: string;
   provider: string; gatewayReference?: string; maskedCardPan?: string; createdAt: string; failureMessage?: string;
 };
 const money = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 }).format(value || 0);
@@ -37,7 +37,7 @@ const tomanMoney = (value: number) => new Intl.NumberFormat('fa-IR', { maximumFr
 const dateTime = (value?: string) => value ? new Date(value).toLocaleString('fa-IR') : '—';
 const statusLabel: Record<string,string> = {
   pending:'در انتظار بررسی', approved:'تأیید و شارژ شد', rejected:'رد شد',
-  initiating:'در حال ایجاد پرداخت', paid:'پرداخت موفق', failed:'ناموفق',
+  initiating:'در حال ایجاد پرداخت', paid:'پرداخت موفق', failed:'ناموفق', cancelled:'لغو شده', expired:'منقضی شده',
 };
 const transactionLabel: Record<string,string> = {
   deposit:'افزایش موجودی', reserve:'رزرو مبلغ سفارش', capture:'پرداخت سفارش',
@@ -108,10 +108,17 @@ export default function CustomerWalletPanel() {
     if (!amountValid) { setError('مبلغ شارژ را در محدوده مجاز وارد کنید.'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await coreRequest<{redirectUrl?:string;status:string}>('/customer/wallet/gateway', {
-        method:'POST',
-        body:JSON.stringify({ amountMinor:parsedAmount, requestKey:'gateway:'+crypto.randomUUID() }),
-      });
+      const testMode = Boolean(config?.gateway.testMode);
+      const result = await coreRequest<{redirectUrl?:string;status:string}>(
+        testMode ? '/customer/wallet/test-gateway' : '/customer/wallet/gateway',
+        {
+          method:'POST',
+          body:JSON.stringify({
+            amountMinor:parsedAmount,
+            requestKey:(testMode ? 'test-gateway:' : 'gateway:')+crypto.randomUUID(),
+          }),
+        },
+      );
       if (!result.redirectUrl) throw new Error('نشانی درگاه دریافت نشد.');
       window.location.assign(result.redirectUrl);
     } catch (reason) {
@@ -192,9 +199,9 @@ export default function CustomerWalletPanel() {
         </label>
         {method==='gateway' ? (
           <div className="customer-wallet-fund-actions">
-            <p>پس از پرداخت موفق در درگاه، تأییدیه از سمت سرور دریافت و موجودی به‌صورت خودکار شارژ می‌شود.</p>
+            <p>{config?.gateway.testMode ? 'این درگاه شبیه‌سازی‌شده است؛ پس از تأیید آزمایشی، شارژ کیف پول از سمت سرور ثبت می‌شود و هیچ وجه واقعی جابه‌جا نخواهد شد.' : 'پس از پرداخت موفق در درگاه، تأییدیه از سمت سرور دریافت و موجودی به‌صورت خودکار شارژ می‌شود.'}</p>
             <button type="button" onClick={submitGateway} disabled={busy || !config?.gateway.enabled || !amountValid}>
-              {busy ? <LoaderCircle className="spin" size={16}/> : <ExternalLink size={16}/>} انتقال به درگاه پرداخت
+              {busy ? <LoaderCircle className="spin" size={16}/> : <ExternalLink size={16}/>} {config?.gateway.testMode ? 'ورود به درگاه آزمایشی' : 'انتقال به درگاه پرداخت'}
             </button>
           </div>
         ) : (
@@ -231,7 +238,7 @@ export default function CustomerWalletPanel() {
             <span className={item.status==='paid'||item.status==='approved'?'success':item.status==='rejected'||item.status==='failed'?'danger':'pending'}>
               {item.status==='paid'||item.status==='approved'?<CheckCircle2 size={17}/>:item.status==='rejected'||item.status==='failed'?<XCircle size={17}/>:<Clock3 size={17}/>}
             </span>
-            <div><b>{item.source==='card'?'کارت‌به‌کارت':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {statusLabel[item.status] || item.status}</small>
+            <div><b>{item.source==='card'?'کارت‌به‌کارت':item.provider==='dehaat-test'?'درگاه آزمایشی دهات':'درگاه اینترنتی زرین‌پال'}</b><small>{dateTime(item.createdAt)} · {statusLabel[item.status] || item.status}</small>
               {item.source==='card' && <small>پیگیری: {item.referenceNumber} · کارت **** {item.senderCardLast4}</small>}
               {item.source==='gateway' && item.gatewayReference && <small>کد رهگیری درگاه: {item.gatewayReference}</small>}
               {item.source==='gateway' && item.failureMessage && <small>{item.failureMessage}</small>}
