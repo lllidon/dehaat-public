@@ -832,6 +832,27 @@ export class WalletTopUpService {
     }
   }
 
+  async getPaidCheckoutGatewayPayment(customerId: string, checkoutGroupId: string) {
+    if (!Types.ObjectId.isValid(customerId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
+      throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
+    }
+    const payment: any = await this.gatewayPayments.findOne({
+      customerId: new Types.ObjectId(customerId),
+      purpose: 'cart_checkout',
+      checkoutGroupId,
+      currencyCode: 'IRR',
+      status: WalletGatewayPaymentStatus.PAID,
+    }).sort({ verifiedAt: -1, createdAt: -1 }).select('_id amountMinor currencyCode provider status verifiedAt').lean().exec();
+    return payment ? {
+      id: String(payment._id),
+      amountMinor: payment.amountMinor,
+      currencyCode: payment.currencyCode,
+      provider: payment.provider,
+      status: payment.status,
+      verifiedAt: payment.verifiedAt ?? null,
+    } : null;
+  }
+
   async getConfirmedCheckoutPayment(paymentId: string, customerId: string, checkoutGroupId: string) {
     if (!Types.ObjectId.isValid(paymentId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
       throw new NotFoundException('تراکنش پرداخت سبد خرید پیدا نشد.');
