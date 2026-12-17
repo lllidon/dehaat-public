@@ -853,6 +853,36 @@ export class WalletTopUpService {
     } : null;
   }
 
+  async getReusableCheckoutGatewayPayment(customerId: string, checkoutGroupId: string) {
+    if (!Types.ObjectId.isValid(customerId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
+      throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
+    }
+    let payment: any = await this.gatewayPayments.findOne({
+      customerId: new Types.ObjectId(customerId),
+      purpose: 'cart_checkout',
+      checkoutGroupId,
+      status: WalletGatewayPaymentStatus.PENDING,
+    }).sort({ createdAt: -1 }).lean().exec();
+    if (!payment) return null;
+    if (payment.expiresAt && new Date(payment.expiresAt).getTime() <= Date.now()) {
+      await this.gatewayPayments.updateOne(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
+        { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
+      ).exec();
+      return null;
+    }
+    const redirectUrl = payment.provider === 'dehaat-test'
+      ? '/payment/test-gateway/' + this.testGatewayToken(String(payment._id), String(payment.requestKey))
+      : String(payment.redirectUrl || '');
+    if (!redirectUrl) throw new ServiceUnavailableException('نشانی پرداخت قبلی قابل بازیابی نیست.');
+    return {
+      id: String(payment._id),
+      amountMinor: payment.amountMinor,
+      provider: payment.provider,
+      redirectUrl,
+    };
+  }
+
   async getConfirmedCheckoutPayment(paymentId: string, customerId: string, checkoutGroupId: string) {
     if (!Types.ObjectId.isValid(paymentId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
       throw new NotFoundException('تراکنش پرداخت سبد خرید پیدا نشد.');
