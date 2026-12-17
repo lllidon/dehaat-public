@@ -1,22 +1,15 @@
 import Image from 'next/image';
 import {
   ArrowLeft, BadgeCheck, BadgePercent, Building2, CheckCircle2, ChevronLeft,
-  Clock3, Headphones, Leaf, MapPin, PackageCheck, ShieldCheck,
-  ShoppingBasket, Sprout, Store, Truck, Users, WalletCards, Wheat, Zap,
+  Clock3, Headphones, Leaf, MapPin, Package, PackageCheck, ShieldCheck,
+  ShoppingBasket, Sprout, Store, Truck, Users, WalletCards, Zap,
 } from 'lucide-react';
 import SiteHeader from '@/components/site-header';
 import HomepageHeroSlider from '@/components/homepage-hero-slider';
 import { readHomepageSlides } from '@/lib/homepage-content';
-import { catalogProductHref, catalogProductImage, readCatalogProducts } from '@/lib/catalog';
+import { catalogProductHref, catalogProductImage, readCatalogProducts, readCatalogRootCategories } from '@/lib/catalog';
 
-const categories = [
-  { title: 'میوه و سبزیجات', detail: 'تازه و روزانه', icon: Leaf, tone: 'green' },
-  { title: 'محصولات کشاورزی', detail: 'باغی و زراعی', icon: Sprout, tone: 'olive' },
-  { title: 'مواد غذایی', detail: 'کالاهای سوپرمارکتی', icon: ShoppingBasket, tone: 'orange' },
-  { title: 'لبنیات', detail: 'شیر و فرآورده‌ها', icon: PackageCheck, tone: 'blue' },
-  { title: 'حبوبات و غلات', detail: 'محصولات دانه‌ای', icon: Wheat, tone: 'gold' },
-  { title: 'خانه و آشپزخانه', detail: 'ملزومات روزمره', icon: Store, tone: 'purple' },
-];
+const categoryTones = ['green', 'olive', 'orange', 'blue', 'gold', 'purple'] as const;
 
 const sideDeals = [
   { title: 'روغن آفتابگردان', detail: 'محصولات غذایی', icon: '🫒', discount: 'پیشنهاد ویژه' },
@@ -54,7 +47,10 @@ function PortalCard({ title, description, href, icon: Icon, tone, action, audien
 }
 
 export default async function HomePage() {
-  const slides = await readHomepageSlides();
+  const [slides, categories] = await Promise.all([
+    readHomepageSlides(),
+    readCatalogRootCategories().catch(() => []),
+  ]);
   const customerUrl = '/login';
   let featuredProducts: Awaited<ReturnType<typeof readCatalogProducts>>['items'] = [];
   try { featuredProducts = (await readCatalogProducts({ page: 1, limit: 5, sort: 'newest' })).items; } catch { featuredProducts = []; }
@@ -99,9 +95,17 @@ export default async function HomePage() {
 
       <section className="container section-block" id="categories">
         <div className="section-title"><div><small>دسته‌بندی کالاها</small><h2>از هر آنچه نیاز دارید، یک مسیر ساده‌تر</h2><p>گروه‌های اصلی بازار دهات را مرور کنید.</p></div><a href="/products">مشاهده همه <ArrowLeft size={16}/></a></div>
-        <div className="category-grid">{categories.map(({title,detail,icon:Icon,tone}) => <a className="category-card" href="/products" key={title}>
-          <span className={'category-icon ' + tone}><Icon size={25}/></span><div><b>{title}</b><small>{detail}</small></div><ChevronLeft size={17} className="category-arrow"/>
-        </a>)}</div>
+        <div className="category-grid">{categories.map((category, index) => {
+          const image = category.thumbnailUrl || category.imageUrl;
+          const tone = categoryTones[index % categoryTones.length];
+          return <a className="category-card" href={'/products?category=' + encodeURIComponent(category._id)} key={category._id}>
+            <span className={'category-icon ' + tone} aria-hidden="true">
+              {image ? <Image src={image} alt="" width={43} height={43} unoptimized/> : <Package size={25} strokeWidth={1.8}/>}
+            </span>
+            <div><b>{category.name}</b>{category.shortDescription && <small>{category.shortDescription}</small>}</div>
+            <ChevronLeft size={17} className="category-arrow"/>
+          </a>;
+        })}{categories.length === 0 && <p className="homepage-catalog-empty">دسته‌بندی فعالی برای نمایش وجود ندارد.</p>}</div>
       </section>
 
       <section className="section-dark">

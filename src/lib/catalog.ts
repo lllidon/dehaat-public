@@ -144,6 +144,39 @@ export async function readCatalogProducts(params: {
   });
 }
 
+export async function readCatalogRootCategories(): Promise<CatalogCategory[]> {
+  const firstPage = await readCatalogCollection<CatalogCategory>('categories', {
+    page: 1,
+    limit: 100,
+    sort: 'name',
+  });
+  const pageCount = Math.max(1, Number(firstPage.pages) || 1);
+  if (pageCount > 50) throw new Error('تعداد صفحات دسته‌بندی‌های کاتالوگ بیش از حد مجاز است.');
+
+  const remainingPages = await Promise.all(
+    Array.from({ length: pageCount - 1 }, (_, index) =>
+      readCatalogCollection<CatalogCategory>('categories', {
+        page: index + 2,
+        limit: 100,
+        sort: 'name',
+      }),
+    ),
+  );
+
+  return [firstPage, ...remainingPages]
+    .flatMap(page => page.items)
+    .filter(category => Number(category.level) === 1 && category.parentId == null)
+    .sort((left, right) =>
+      Number(left.sortOrder ?? 0) - Number(right.sortOrder ?? 0) ||
+      left.name.localeCompare(right.name, 'fa'),
+    )
+    .map(category => ({
+      ...category,
+      imageUrl: catalogMediaUrl(category.imageUrl) || undefined,
+      thumbnailUrl: catalogMediaUrl(category.thumbnailUrl) || undefined,
+    }));
+}
+
 export async function readCatalogBootstrap() {
   const [categoriesResult, productsResult] = await Promise.allSettled([
     readCatalogCollection<CatalogCategory>('categories', { page: 1, limit: 100, sort: 'name' }),
