@@ -16,6 +16,7 @@ export type CustomerDeliveryAddress = {
   fullAddress: string;
   location: { type: 'Point'; coordinates: [number, number] };
   isDefault: boolean;
+  updatedAt?: string | null;
 };
 export type StoreCartSellerSelection = {
   sellerType: 'producer' | 'business';
