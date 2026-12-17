@@ -368,8 +368,7 @@ export default function StoreCartPage() {
     deliveryMethod,
     deliveryAddress: deliveryMethod === 'customer_pickup' || !selectedDeliveryAddress ? null : {
       id: selectedDeliveryAddress.id,
-      coordinates: selectedDeliveryAddress.location.coordinates,
-      fullAddress: selectedDeliveryAddress.fullAddress,
+      updatedAt: selectedDeliveryAddress.updatedAt || '',
     },
     note,
     items: items.map(item => ({
