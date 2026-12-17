@@ -98,6 +98,7 @@ export class CreateWalletCardTransferDto {
 export class CreateWalletGatewayPaymentDto {
  @ApiProperty({example:2500000,description:'Amount in integer IRR.'}) @IsInt() @Min(1000) amountMinor!:number;
  @ApiProperty({example:'gateway:550e8400-e29b-41d4-a716-446655440000'}) @IsString() @Matches(keyPattern) requestKey!:string;
+ @ApiPropertyOptional({description:'Checkout group that this gateway top-up is intended to settle.'}) @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]{12,120}$/) checkoutGroupId?:string;
 }
 
 export class UpdateWalletPaymentSettingsDto {
