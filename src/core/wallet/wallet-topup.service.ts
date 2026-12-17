@@ -939,6 +939,10 @@ export class WalletTopUpService {
     if (payment.status !== WalletGatewayPaymentStatus.PAID) {
       throw new ConflictException('پرداخت درگاه هنوز به‌صورت قطعی تأیید نشده است.');
     }
+    await this.ownedWallet(String(payment.walletId), customerId);
+    if (!Number.isSafeInteger(payment.amountMinor) || payment.amountMinor <= 0) {
+      throw new ConflictException('مبلغ تراکنش درگاه معتبر نیست.');
+    }
     return {
       id: String(payment._id),
       amountMinor: payment.amountMinor,
