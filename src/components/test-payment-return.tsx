@@ -68,7 +68,7 @@ export default function TestPaymentReturn({ token }: { token: string }) {
 
   const result = payment?.status === 'paid' ? 'success'
     : payment?.status === 'pending' || payment?.status === 'initiating' ? 'processing' : 'failed';
-  const walletUrl = '/account?tab=wallet&walletPayment=' + result;
+  const walletUrl = payment ? '/account?tab=wallet&walletPayment=' + result : '/account?tab=wallet';
   const final = Boolean(payment && ['paid', 'cancelled', 'expired', 'failed'].includes(payment.status));
 
   useEffect(() => {
