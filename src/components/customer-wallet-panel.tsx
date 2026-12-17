@@ -198,7 +198,7 @@ export default function CustomerWalletPanel() {
         </div>
         <label className="customer-wallet-field">
           <span>مبلغ شارژ (ریال)</span>
-          <input type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={amount ? money(Number(amount)) : ''} onChange={event=>setAmount(normalizeDigits(event.target.value))} placeholder="مثلاً ۵٬۰۰۰٬۰۰۰"/>
+          <input type="text" dir="ltr" inputMode="numeric" autoComplete="off" value={amount ? money(Number(amount)) : ''} onChange={event=>{gatewayRequestKey.current=null;setAmount(normalizeDigits(event.target.value));}} placeholder="مثلاً ۵٬۰۰۰٬۰۰۰"/>
           <small>{config ? `حداقل ${money(config.minimumAmountMinor)} و حداکثر ${money(config.maximumAmountMinor)} ریال` : 'مبلغ را به ریال وارد کنید.'}</small>
           {parsedAmount > 0 && <small className="customer-wallet-toman-equivalent">معادل <b>{tomanMoney(parsedAmount / 10)}</b> تومان</small>}
         </label>
