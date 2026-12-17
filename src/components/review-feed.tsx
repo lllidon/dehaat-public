@@ -56,6 +56,7 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
 }) {
   const [data, setData] = useState<ReviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [moreLoading, setMoreLoading] = useState(false);
   const [error, setError] = useState('');
   const isProduct = Boolean(productId);
   useEffect(() => {
@@ -72,8 +73,9 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
       return () => { active = false; };
     }
     setLoading(true);
+    setData(null);
     setError('');
-    coreRequest<ReviewResponse>(path).then(result => {
+    coreRequest<ReviewResponse>(path + '?page=1&limit=10').then(result => {
       if (active) setData(result);
     }).catch(reason => {
       if (active) setError(reason instanceof Error ? reason.message : 'دریافت نظرات ناموفق بود.');
@@ -82,6 +84,25 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
     });
     return () => { active = false; };
   }, [productId, sellerType, sellerId]);
+
+  async function loadMore() {
+    if (!data || moreLoading) return;
+    const path = productId
+      ? '/public/reviews/products/' + encodeURIComponent(productId)
+      : sellerType && sellerId
+        ? '/public/reviews/sellers/' + sellerType + '/' + encodeURIComponent(sellerId)
+        : '';
+    if (!path) return;
+    setMoreLoading(true);
+    try {
+      const next = await coreRequest<ReviewResponse>(path + '?page=' + (data.page + 1) + '&limit=' + data.limit);
+      setData(current => current ? { ...next, items: [...current.items, ...next.items] } : next);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'دریافت نظرات بیشتر ناموفق بود.');
+    } finally {
+      setMoreLoading(false);
+    }
+  }
 
   const summary = data?.summary;
   return (
@@ -141,6 +162,12 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
             </article>
           ))}
         </div>
+      )}
+      {!loading && !error && data && data.total > data.items.length && (
+        <button type="button" className="review-feed-load-more" onClick={() => void loadMore()} disabled={moreLoading}>
+          {moreLoading ? <LoaderCircle className="spin" size={14}/> : null}
+          {moreLoading ? 'در حال دریافت...' : 'نمایش نظرات بیشتر'}
+        </button>
       )}
     </section>
   );
