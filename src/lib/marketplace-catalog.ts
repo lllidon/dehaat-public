@@ -33,6 +33,14 @@ type OfferResponse = {
   warnings?: string[];
 };
 
+type MarketplaceCatalogResult = {
+  items: MarketplaceCatalogOffer[];
+  warnings: string[];
+  sources: { producers: boolean; businesses: boolean };
+};
+
+let marketplaceCatalogCache: { expiresAt: number; value: MarketplaceCatalogResult } | null = null;
+
 function apiBase(value: string | undefined, fallback: string) {
   const raw = (value || fallback).trim();
   if (!raw) return '';
@@ -53,7 +61,10 @@ async function readOffers(url: string, key: string): Promise<OfferResponse> {
   return payload as OfferResponse;
 }
 
-export async function readMarketplaceCatalogOffers() {
+export async function readMarketplaceCatalogOffers(): Promise<MarketplaceCatalogResult> {
+  if (marketplaceCatalogCache && marketplaceCatalogCache.expiresAt > Date.now()) {
+    return marketplaceCatalogCache.value;
+  }
   const localKeyBase = ['a5aec66ec134b9d0537b454a34321531', 'b554442f37d45d8bc198f2ddb318'].join('');
   const integrationKey = process.env.SERVICE_INTEGRATION_API_KEY?.trim() ||
     (process.env.NODE_ENV !== 'production' ? localKeyBase + '5030' : '');
@@ -108,9 +119,11 @@ export async function readMarketplaceCatalogOffers() {
     Number(left.priceAmount) - Number(right.priceAmount) ||
     String(left.sellerName).localeCompare(String(right.sellerName), 'fa'),
   );
-  return {
+  const value = {
     items,
     warnings,
     sources: { producers: producerOk, businesses: businessOk },
   };
+  marketplaceCatalogCache = { expiresAt: Date.now() + 5000, value };
+  return value;
 }

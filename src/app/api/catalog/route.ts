@@ -13,7 +13,13 @@ type ProductFilters = {
   sort?: 'name' | 'newest';
 };
 
+const catalogProductCache = new Map<string, { expiresAt: number; items: CatalogProduct[] }>();
+
 async function readAllCatalogProducts(filters: ProductFilters): Promise<CatalogProduct[]> {
+  const cacheKey = JSON.stringify(filters);
+  const cached = catalogProductCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.items;
+
   const first = await readCatalogProducts({ ...filters, page: 1, limit: 100 });
   const pages = Math.max(1, Number(first.pages) || 1);
   if (pages > 50) {
@@ -32,6 +38,11 @@ async function readAllCatalogProducts(filters: ProductFilters): Promise<CatalogP
     ));
     for (const result of results) items.push(...result.items);
   }
+  if (catalogProductCache.size >= 30) {
+    const oldestKey = catalogProductCache.keys().next().value;
+    if (oldestKey) catalogProductCache.delete(oldestKey);
+  }
+  catalogProductCache.set(cacheKey, { expiresAt: Date.now() + 15000, items });
   return items;
 }
 

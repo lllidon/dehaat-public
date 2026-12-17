@@ -170,6 +170,7 @@ export default function ProductCatalog({
 
   useEffect(() => {
     const controller = new AbortController();
+    const delay = query.trim() ? 280 : (qualityCode || minPrice.trim() || maxPrice.trim()) ? 350 : 0;
     const timer = window.setTimeout(async () => {
       setLoading(true);
       setError('');
@@ -202,7 +203,7 @@ export default function ProductCatalog({
       } finally {
         if (!controller.signal.aborted) setLoading(false);
       }
-    }, query.trim() ? 280 : 0);
+    }, delay);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
