@@ -902,14 +902,14 @@ export class WalletTopUpService {
       purpose: 'cart_checkout',
       checkoutGroupId,
       currencyCode: 'IRR',
-      status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] },
+      status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.FAILED] },
       walletDepositAttemptKey: { $exists: true, $ne: null },
     }).lean().exec();
     if (pending?.walletDepositAttemptKey) {
       const operationStatus = await this.wallets.getOperationStatus(String(pending.walletDepositAttemptKey)).catch(() => null);
       if (operationStatus === 'posted') {
         await this.gatewayPayments.updateOne(
-          { _id: pending._id, status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] } },
+          { _id: pending._id, status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.FAILED] } },
           { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
         ).exec();
       }
