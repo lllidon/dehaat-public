@@ -158,6 +158,7 @@ export default function SiteHeader() {
       setAccountWallet(null);
       setAccountOpen(false);
       setCartOpen(false);
+      setLocationOpen(false);
       router.refresh();
     } catch (reason) {
       setAccountError(reason instanceof Error ? reason.message : 'خروج از حساب انجام نشد.');
@@ -259,7 +260,7 @@ export default function SiteHeader() {
 
           <div className="top-actions">
             <div className="account-popover-wrap" ref={accountMenuRef}>
-              <button className="account-button" type="button" aria-expanded={accountOpen} aria-controls="header-account-popover" onClick={() => { setAccountOpen(value => !value); setCartOpen(false); }}>
+              <button className="account-button" type="button" aria-expanded={accountOpen} aria-controls="header-account-popover" onClick={() => { setAccountOpen(value => !value); setCartOpen(false); setLocationOpen(false); }}>
                 <CircleUserRound size={19}/><span>{accountSession ? 'حساب کاربری' : 'ورود / ثبت‌نام'}</span><ChevronDown size={13}/>
               </button>
               {accountOpen && <section className="header-account-popover" id="header-account-popover" dir="rtl" aria-label="منوی حساب کاربری">
@@ -314,7 +315,7 @@ export default function SiteHeader() {
               </section>}
             </div>
             <div className="cart-popover-wrap" ref={cartMenuRef}>
-              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => { setCartOpen(value => !value); setAccountOpen(false); }}>
+              <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => { setCartOpen(value => !value); setAccountOpen(false); setLocationOpen(false); }}>
                 <ShoppingCart size={23}/><i>{formatCount(count)}</i>
               </button>
               {cartOpen && <section className="header-cart-popover" id="header-cart-popover" dir="rtl" aria-label="خلاصه سبد خرید">
