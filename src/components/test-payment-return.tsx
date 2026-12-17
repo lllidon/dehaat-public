@@ -23,6 +23,7 @@ type TestGatewayPayment = {
 };
 
 const money = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
+const tomanMoney = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 1 });
 const dateTime = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Tehran' });
 const formatDate = (value?: string | null) => value ? dateTime.format(new Date(value)) : '—';
 
@@ -160,7 +161,7 @@ export default function TestPaymentReturn({ token }: { token: string }) {
               <div className="test-payment-amount">
                 <span>مبلغ درخواست</span>
                 <strong><bdi>{money.format(payment.amountMinor)}</bdi> <small>ریال</small></strong>
-                <div>معادل <bdi>{money.format(payment.amountMinor / 10)}</bdi> تومان</div>
+                <div>معادل <bdi>{tomanMoney.format(payment.amountMinor / 10)}</bdi> تومان</div>
               </div>
 
               <dl className="test-payment-details">
