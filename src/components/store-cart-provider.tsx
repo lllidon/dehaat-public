@@ -362,14 +362,14 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
       ) : [];
       let storedId = '';
       try { storedId = window.localStorage.getItem(DELIVERY_ADDRESS_STORAGE_KEY) || ''; } catch { /* Storage is optional. */ }
-      const selected = addresses.find(address => address.id === storedId)
-        || addresses.find(address => address.isDefault)
-        || addresses[0]
-        || null;
+      const manualSelection = addresses.find(address => address.id === storedId) || null;
+      const selected = manualSelection || addresses.find(address => address.isDefault) || addresses[0] || null;
       setDeliveryAddresses(addresses);
       setSelectedDeliveryAddressIdState(selected?.id || '');
       try {
-        if (selected) window.localStorage.setItem(DELIVERY_ADDRESS_STORAGE_KEY, selected.id);
+        // Persist only an explicit user choice. An automatically selected default
+        // is resolved again on refresh so later default-address changes take effect.
+        if (manualSelection) window.localStorage.setItem(DELIVERY_ADDRESS_STORAGE_KEY, manualSelection.id);
         else window.localStorage.removeItem(DELIVERY_ADDRESS_STORAGE_KEY);
       } catch { /* Storage is optional. */ }
     } catch {
