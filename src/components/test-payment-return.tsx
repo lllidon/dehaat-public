@@ -54,9 +54,17 @@ export default function TestPaymentReturn({ token }: { token: string }) {
 
   useEffect(() => {
     if (!payment || !['pending', 'initiating'].includes(payment.status)) return;
-    const timer = window.setInterval(() => { void load(); }, 1800);
+    const timer = window.setInterval(() => {
+      if (payment.status === 'initiating') {
+        void coreRequest(
+          '/customer/wallet/test-gateway/' + encodeURIComponent(token) + '/confirm',
+          { method: 'POST', body: '{}' },
+        ).catch(() => undefined);
+      }
+      void load();
+    }, 1800);
     return () => window.clearInterval(timer);
-  }, [payment?.status, load]);
+  }, [payment?.status, load, token]);
 
   const result = payment?.status === 'paid' ? 'success'
     : payment?.status === 'pending' || payment?.status === 'initiating' ? 'processing' : 'failed';
