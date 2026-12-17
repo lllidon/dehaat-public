@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  Check, CheckCircle2, Clock3, Eye, EyeOff, MessageSquare, Pencil, RefreshCw, Search, ShieldAlert, Star, ThumbsDown, ThumbsUp, X,
+  Check, CheckCircle2, EyeOff, MessageSquare, Pencil, RefreshCw, Search, ShieldAlert, Star, ThumbsDown, ThumbsUp, X,
 } from 'lucide-react';
 import type { AuthSession } from './auth';
 import type { Language } from './i18n';
@@ -46,10 +46,11 @@ const tr = (language: Language, fa: string, en: string) => language === 'fa' ? f
 const splitList = (value: string) => value.split(/[،,\n]/).map(item => item.trim()).filter(Boolean).slice(0, 5);
 
 async function request(path: string, token: string, init: RequestInit = {}) {
-  const response = await fetch(API_BASE + path, {
-    ...init,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...init.headers },
-  });
+  const headers = new Headers(init.headers);
+  headers.set('Accept', 'application/json');
+  headers.set('Content-Type', 'application/json');
+  headers.set('Authorization', 'Bearer ' + token);
+  const response = await fetch(API_BASE + path, { ...init, headers });
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const message = Array.isArray(payload?.message) ? payload.message.join('، ') : payload?.message || payload?.error || ('HTTP ' + response.status);
