@@ -846,6 +846,33 @@ export class WalletTopUpService {
     }
   }
 
+  async getCustomerGatewayPayment(paymentId: string, customerId: string) {
+    if (!Types.ObjectId.isValid(paymentId) || !Types.ObjectId.isValid(customerId)) {
+      throw new NotFoundException('تراکنش پرداخت پیدا نشد.');
+    }
+    const payment: any = await this.gatewayPayments.findOne({
+      _id: new Types.ObjectId(paymentId),
+      customerId: new Types.ObjectId(customerId),
+    }).lean().exec();
+    if (!payment) throw new NotFoundException('تراکنش پرداخت برای حساب شما پیدا نشد.');
+    return {
+      id: String(payment._id),
+      status: payment.status,
+      amountMinor: payment.amountMinor,
+      currencyCode: payment.currencyCode,
+      createdAt: payment.createdAt,
+      expiresAt: payment.expiresAt ?? null,
+      verifiedAt: payment.verifiedAt ?? null,
+      gatewayReference: payment.gatewayReference ?? null,
+      failureMessage: payment.failureMessage ?? null,
+      purpose: payment.purpose || 'wallet_topup',
+      checkoutGroupId: payment.checkoutGroupId ?? null,
+      merchant: payment.purpose === 'cart_checkout' ? 'دهات | پرداخت سفارش' : 'دهات | کیف پول مشتری',
+      description: payment.purpose === 'cart_checkout' ? 'پرداخت سبد خرید و تسویه سفارش‌ها' : 'افزایش موجودی کیف پول ریالی',
+      testMode: payment.provider === 'dehaat-test',
+    };
+  }
+
   async getPaidCheckoutGatewayPayment(customerId: string, checkoutGroupId: string) {
     if (!Types.ObjectId.isValid(customerId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
       throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
