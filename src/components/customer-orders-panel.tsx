@@ -63,7 +63,7 @@ const PAYMENT_STATUS: Record<string, string> = {
 const REVIEW_STATUS: Record<string, string> = {
   pending_review: 'در انتظار تأیید مدیریت',
   approved: 'نظر منتشر شده',
-  rejected: 'نیازمند اصلاح یا بررسی مجدد',
+  rejected: 'نظر توسط مدیریت تأیید نشد',
   hidden: 'نظر از نمایش عمومی خارج شده',
 };
 const formatNumber = (value: number) => new Intl.NumberFormat('fa-IR').format(value || 0);
