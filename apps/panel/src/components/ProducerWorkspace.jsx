@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api } from '../lib/api';
 import HelpDialog from './HelpDialog';
+import ProducerCatalogRequests from './ProducerCatalogRequests';
 
 const PRODUCER_QUALITY_OPTIONS = Object.freeze([
   { code: '1', label: 'کیفیت عالی', sortOrder: 1, isActive: true },
@@ -1183,6 +1184,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       </>}
 
       {activeTab === 'products' && <>
+        <ProducerCatalogRequests key={organizationId} token={token} organizationId={organizationId} onChanged={load} />
         <section className="panel producer-categories-panel">
           <div className="section-title">
             <div><h2>دسته‌بندی‌های مجاز عرضه</h2><p>دسته‌بندی‌های تأییدشده شما</p></div>
