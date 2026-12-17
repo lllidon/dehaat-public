@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import { WalletDepositRequestStatus, WalletGatewayPaymentStatus, WalletOwnerType } from './domain/wallet.enums';
 import {
@@ -59,10 +59,24 @@ export class WalletTopUpService {
     }
   }
 
+  private testGatewaySecret() {
+    const secret = this.config.get<string>('WALLET_TEST_GATEWAY_SECRET')
+      || this.config.get<string>('JWT_SECRET', '');
+    return Buffer.byteLength(secret, 'utf8') >= 32 ? secret : '';
+  }
+
   private testGatewayEnabled() {
     const nodeEnv = this.config.get<string>('NODE_ENV', 'development').toLowerCase();
     const configured = this.config.get<string>('WALLET_TEST_GATEWAY_ENABLED');
-    return nodeEnv !== 'production' && (configured === undefined || configured.trim().toLowerCase() === 'true');
+    return nodeEnv !== 'production'
+      && Boolean(this.testGatewaySecret())
+      && (configured === undefined || configured.trim().toLowerCase() === 'true');
+  }
+
+  private testGatewayToken(paymentId: string, requestKey: string) {
+    const secret = this.testGatewaySecret();
+    if (!secret) throw new ServiceUnavailableException('کلید امن درگاه آزمایشی در تنظیمات سرور تعریف نشده است.');
+    return createHmac('sha256', secret).update(paymentId + ':' + requestKey).digest('hex');
   }
 
   private testGatewayTokenHash(token: string) {
@@ -447,9 +461,10 @@ export class WalletTopUpService {
       if (existing.provider !== 'dehaat-test' || existing.requestFingerprint !== requestFingerprint) {
         throw new ConflictException('شناسه درخواست قبلاً با مبلغ یا اطلاعات متفاوت استفاده شده است.');
       }
-      if (existing.status === WalletGatewayPaymentStatus.PENDING && existing.redirectUrl
+      if (existing.status === WalletGatewayPaymentStatus.PENDING
         && (!existing.expiresAt || new Date(existing.expiresAt).getTime() > Date.now())) {
-        return { id: String(existing._id), status: existing.status, redirectUrl: existing.redirectUrl };
+        const token = this.testGatewayToken(String(existing._id), String(existing.requestKey));
+        return { id: String(existing._id), status: existing.status, redirectUrl: '/payment/test-gateway/' + token };
       }
       if (existing.status === WalletGatewayPaymentStatus.PAID) {
         return { id: String(existing._id), status: existing.status, redirectUrl: null, duplicate: true };
@@ -463,19 +478,20 @@ export class WalletTopUpService {
     }).exec();
     if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
 
-    const token = randomBytes(32).toString('hex');
+    const id = new Types.ObjectId();
+    const token = this.testGatewayToken(id.toString(), requestKey);
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
     const redirectUrl = '/payment/test-gateway/' + token;
     try {
       const payment: any = await this.gatewayPayments.create({
         ...data,
+        _id: id,
         requestKey,
         requestFingerprint,
         provider: 'dehaat-test',
         testTokenHash: this.testGatewayTokenHash(token),
         expiresAt,
-        redirectUrl,
         status: WalletGatewayPaymentStatus.PENDING,
         initiatedAt: now,
       });
@@ -494,8 +510,9 @@ export class WalletTopUpService {
       if (error?.code !== 11000) throw error;
       const duplicate: any = await this.gatewayPayments.findOne({ requestKey }).exec();
       if (duplicate?.provider === 'dehaat-test' && duplicate.requestFingerprint === requestFingerprint
-        && duplicate.status === WalletGatewayPaymentStatus.PENDING && duplicate.redirectUrl) {
-        return { id: String(duplicate._id), status: duplicate.status, redirectUrl: duplicate.redirectUrl };
+        && duplicate.status === WalletGatewayPaymentStatus.PENDING) {
+        const duplicateToken = this.testGatewayToken(String(duplicate._id), String(duplicate.requestKey));
+        return { id: String(duplicate._id), status: duplicate.status, redirectUrl: '/payment/test-gateway/' + duplicateToken };
       }
       throw new ConflictException('درخواست شارژ تکراری یا ناسازگار است.');
     }
