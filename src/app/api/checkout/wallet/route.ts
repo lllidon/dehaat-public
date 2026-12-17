@@ -208,7 +208,7 @@ export async function POST(request:NextRequest) {
       {headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)},
     );
     const paidGatewayPayload:any=await readJson(paidGatewayResponse);
-    if(!paidGatewayResponse.ok)return fail('وضعیت پرداخت قبلی این سبد قابل بررسی نیست؛ برای جلوگیری از شارژ تکراری دوباره تلاش کنید.',503);
+    if(!paidGatewayResponse.ok)return fail(paidGatewayPayload?.message||'وضعیت پرداخت قبلی این سبد قابل بررسی نیست؛ برای جلوگیری از شارژ تکراری دوباره تلاش کنید.',paidGatewayResponse.status===401?401:503);
     const previousPaidCheckout=Boolean(paidGatewayPayload?.payment?.id);
 
     if(previousPaidCheckout){
@@ -270,7 +270,7 @@ export async function POST(request:NextRequest) {
       {headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)},
     );
     const pendingGatewayPayload:any=await readJson(pendingGatewayResponse);
-    if(!pendingGatewayResponse.ok)return fail('وضعیت درخواست پرداخت قبلی قابل بررسی نیست؛ برای جلوگیری از پرداخت تکراری دوباره تلاش کنید.',503);
+    if(!pendingGatewayResponse.ok)return fail(pendingGatewayPayload?.message||'وضعیت درخواست پرداخت قبلی قابل بررسی نیست؛ برای جلوگیری از پرداخت تکراری دوباره تلاش کنید.',pendingGatewayResponse.status===401?401:pendingGatewayResponse.status);
     const reusablePayment=pendingGatewayPayload?.payment;
     if(reusablePayment){
       if(Number(reusablePayment.amountMinor)<gatewayAmount){
