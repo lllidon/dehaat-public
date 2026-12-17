@@ -1188,7 +1188,7 @@ export class ProducerOfferService {
     if (coreProductId && !Types.ObjectId.isValid(coreProductId)) {
       throw new BadRequestException('شناسه محصول مرجع برای جستجوی عرضه معتبر نیست.');
     }
-    const filter: Record<string, unknown> = { isActive: true };
+    const filter: Record<string, any> = { isActive: true };
     if (coreProductId) filter.coreProductId = coreProductId;
     const records = await this.offers.find(filter)
       .sort({ updatedAt: -1 })
