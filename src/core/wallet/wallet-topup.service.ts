@@ -156,10 +156,10 @@ export class WalletTopUpService {
       banks: this.bankOptions,
       cardTransfer: {
         enabled: state.cardTransfer.enabled && state.cardTransfer.configured,
-        bankName: state.cardTransfer.bankName,
-        cardNumber: state.cardTransfer.cardNumber,
-        accountHolder: state.cardTransfer.accountHolder,
-        iban: state.cardTransfer.iban,
+        bankName: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.bankName : '',
+        cardNumber: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.cardNumber : '',
+        accountHolder: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.accountHolder : '',
+        iban: state.cardTransfer.enabled && state.cardTransfer.configured ? state.cardTransfer.iban : '',
       },
       gateway: {
         provider: state.gateway.provider,
