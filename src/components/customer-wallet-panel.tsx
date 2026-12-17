@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, CheckCircle2, Clock3, Copy, CreditCard, ExternalLink, History, LoaderCircle, RefreshCw, ShieldCheck, Wallet, XCircle } from 'lucide-react';
 import { coreRequest } from '@/lib/core-api';
 
@@ -55,6 +55,7 @@ export default function CustomerWalletPanel() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [method, setMethod] = useState<'gateway'|'card'>('gateway');
+  const gatewaySubmitting = useRef(false);
   const [amount, setAmount] = useState('');
   const [bankCode, setBankCode] = useState('');
   const [senderCardLast4, setSenderCardLast4] = useState('');
@@ -105,7 +106,9 @@ export default function CustomerWalletPanel() {
   ].sort((a,b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()), [cardTransfers,gatewayPayments]);
 
   const submitGateway = async () => {
+    if (gatewaySubmitting.current) return;
     if (!amountValid) { setError('مبلغ شارژ را در محدوده مجاز وارد کنید.'); return; }
+    gatewaySubmitting.current = true;
     setBusy(true); setError(''); setNotice('');
     try {
       const testMode = Boolean(config?.gateway.testMode);
@@ -124,6 +127,7 @@ export default function CustomerWalletPanel() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ایجاد پرداخت اینترنتی ناموفق بود.');
       setBusy(false);
+      gatewaySubmitting.current = false;
     }
   };
 
