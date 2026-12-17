@@ -27,6 +27,16 @@ function fingerprint(value: unknown) {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
 }
 
+function normalizeBankLabel(value: unknown) {
+  return String(value ?? '')
+    .normalize('NFKC')
+    .toLocaleLowerCase()
+    .replace(/[يى]/g, 'ی')
+    .replace(/ك/g, 'ک')
+    .replace(/[\s\u200c\u200f\u202a-\u202e_-]+/g, '')
+    .replace(/^بانک/, '');
+}
+
 @Injectable()
 export class WalletTopUpService {
   constructor(
@@ -253,7 +263,12 @@ export class WalletTopUpService {
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
-    const selectedBank = this.bankOptions.find(bank => bank.name === String(input.bankName || '').trim() || bank.code === String(input.bankName || '').trim());
+    const submittedBank = String(input.bankName || '').trim();
+    const normalizedSubmittedBank = normalizeBankLabel(submittedBank);
+    const selectedBank = this.bankOptions.find(bank =>
+      bank.code.toLowerCase() === submittedBank.toLowerCase()
+      || normalizeBankLabel(bank.name) === normalizedSubmittedBank
+    );
     if (!selectedBank) throw new BadRequestException('بانک مبدأ را از فهرست بانک‌ها انتخاب کنید.');
     const bankName = selectedBank.name;
     const senderCardLast4 = String(input.senderCardLast4 || '').trim();
