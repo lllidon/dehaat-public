@@ -129,7 +129,7 @@ export class WalletTopUpService {
     const data = {
       walletId, customerId, currencyCode: wallet.currencyCode, amountMinor: input.amountMinor,
       bankName, senderCardLast4, referenceNumber, transferredAt: transferredAt.toISOString(),
-      receiptReference: input.receiptReference?.trim() || null,
+      receiptReference: input.receiptReference?.trim() || undefined,
     };
     const requestFingerprint = fingerprint(data);
     const existing = await this.cardRequests.findOne({ requestKey: input.requestKey }).lean().exec();
@@ -179,7 +179,7 @@ export class WalletTopUpService {
     if (status && !Object.values(WalletDepositRequestStatus).includes(status as WalletDepositRequestStatus)) {
       throw new BadRequestException('وضعیت درخواست شارژ معتبر نیست.');
     }
-    return this.cardRequests.find(status ? { status } : {})
+    return this.cardRequests.find(status ? { status: status as WalletDepositRequestStatus } : {})
       .sort({ createdAt: -1, _id: -1 }).limit(Math.min(300, Math.max(1, Number(limit) || 100))).lean().exec();
   }
 
