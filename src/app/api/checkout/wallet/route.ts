@@ -243,7 +243,8 @@ export async function POST(request:NextRequest) {
       const walletPayload:any=await readJson(walletResponse);
       if(!walletResponse.ok)return fail('وضعیت موجودی کیف پول برای تکمیل پرداخت قابل بررسی نیست؛ دوباره تلاش کنید.',503);
       const walletItems=Array.isArray(walletPayload?.items)?walletPayload.items:[];
-      const availableMinor=Math.max(0,Number(walletItems.find((wallet:any)=>wallet.currencyCode==='IRR')?.availableMinor)||0);
+      const availableMinor=Number(walletItems.find((wallet:any)=>wallet.currencyCode==='IRR')?.availableMinor);
+      if(!Number.isSafeInteger(availableMinor)||availableMinor<0)return fail('موجودی کیف پول برای محاسبه مبلغ پرداخت معتبر نیست.',503);
       const remainingOrders=Array.isArray(checkoutResult?.orders)
         ? checkoutResult.orders.filter((order:any)=>order?.paymentStatus!=='paid')
         : [];
