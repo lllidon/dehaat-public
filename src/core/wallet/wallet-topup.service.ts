@@ -778,15 +778,27 @@ export class WalletTopUpService {
     let payment: any = await this.gatewayPayments.findOne({ requestKey }).exec();
     if (payment) {
       if (payment.requestFingerprint !== requestFingerprint) throw new ConflictException('شناسه درخواست قبلاً با مبلغ یا اطلاعات متفاوت استفاده شده است.');
-      if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.redirectUrl) return { id: String(payment._id), status: payment.status, redirectUrl: payment.redirectUrl };
+      if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.redirectUrl
+        && (!payment.expiresAt || new Date(payment.expiresAt).getTime() > Date.now())) {
+        return { id: String(payment._id), status: payment.status, redirectUrl: payment.redirectUrl };
+      }
+      if (payment.status === WalletGatewayPaymentStatus.PENDING && payment.expiresAt
+        && new Date(payment.expiresAt).getTime() <= Date.now()) {
+        await this.gatewayPayments.updateOne(
+          { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
+          { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
+        ).exec();
+        throw new ConflictException('مهلت درخواست درگاه به پایان رسیده است؛ درخواست تازه‌ای ایجاد کنید.');
+      }
       if (payment.status === WalletGatewayPaymentStatus.PAID) return { id: String(payment._id), status: payment.status, redirectUrl: null, duplicate: true };
       throw new ConflictException('درخواست درگاه قبلاً ایجاد شده یا در حال بازیابی است. از تاریخچه کیف پول وضعیت را بررسی کنید.');
     }
     const pendingCount = await this.gatewayPayments.countDocuments({ walletId: new Types.ObjectId(walletId), status: { $in: [WalletGatewayPaymentStatus.INITIATING, WalletGatewayPaymentStatus.PENDING] } }).exec();
     if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
     try {
       payment = await this.gatewayPayments.create({
-        ...data, requestKey, requestFingerprint, status: WalletGatewayPaymentStatus.INITIATING,
+        ...data, requestKey, requestFingerprint, expiresAt, status: WalletGatewayPaymentStatus.INITIATING,
       });
     } catch (error: any) {
       if (error?.code !== 11000) throw error;
