@@ -75,7 +75,7 @@ export class BusinessMarketplaceOffersService {
 
     const coreProductById = new Map<string, any>(
       coreProducts
-        .filter(product => /^[a-f\\d]{24}$/i.test(String(product?._id ?? '')))
+        .filter(product => /^[a-f\d]{24}$/i.test(String(product?._id ?? '')))
         .map(product => [String(product._id), product]),
     );
     if (!coreProductById.size) {
