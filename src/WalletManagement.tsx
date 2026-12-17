@@ -67,7 +67,7 @@ export default function WalletManagement({session,language}:{session:AuthSession
       }
     }catch(e){ErrorText(e instanceof Error?e.message:tx('دریافت درخواست‌های شارژ ناموفق بود.','Could not load wallet funding requests.'));}
     finally{Loading(false);}
-  },[canRead,session.accessToken,status,language]);
+  },[canRead,canManage,session.accessToken,status,language]);
 
   useEffect(()=>{void load();},[load]);
   const filtered=useMemo(()=>rows,[rows]);
