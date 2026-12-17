@@ -762,7 +762,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const navigationGroups = [
     { title: 'داشبورد', items: tabs.filter(tab => tab.id === 'overview') },
     { title: 'سفارش و گزارش', items: tabs.filter(tab => ['orders', 'sales'].includes(tab.id)) },
-    { title: 'مدیریت عرضه', items: tabs.filter(tab => ['products', 'inventory', 'pricing'].includes(tab.id)) },
+    { title: 'مدیریت عرضه', items: tabs.filter(tab => ['products', 'pricing', 'inventory'].includes(tab.id)) },
     { title: 'امور مالی', items: tabs.filter(tab => tab.id === 'finance') },
   ];
   function selectTab(tabId) {
