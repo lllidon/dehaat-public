@@ -484,8 +484,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
 
       try {
         await coreRequest('/customer/auth/me');
-        await mergeGuestCart(guest);
-        await refreshDeliveryAddresses();
+        await syncWithAccount();
       } catch {
         // Guests keep their cart locally; a later successful login triggers the same merge.
       } finally {
@@ -494,7 +493,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     }
     void initialize();
     return () => { alive = false; };
-  }, [mergeGuestCart, refreshDeliveryAddresses]);
+  }, [syncWithAccount]);
 
   useEffect(() => {
     const syncOtherTab = (event: StorageEvent) => {
