@@ -304,7 +304,7 @@ export default function RoleDashboard({
                           </button>
                         ))}
                       </div>
-                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>درخواست بازی برای پیگیری ندارید</strong><small>با ثبت درخواست جدید، وضعیت آن در این قسمت نمایش داده می‌شود.</small></div>}
+                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>درخواست باز برای پیگیری ندارید</strong><small>با ثبت درخواست جدید، وضعیت آن در این قسمت نمایش داده می‌شود.</small></div>}
                     {openAssignments.length > 5 && <button className="service-notification-more" type="button" onClick={() => { onSelectRole(roleForAssignment(openAssignments[0], profiles)); setNotificationsOpen(false); }}>مشاهده درخواست‌ها <ArrowLeft size={14}/></button>}
                   </div>
                 )}
