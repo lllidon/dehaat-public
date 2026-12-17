@@ -896,8 +896,26 @@ export class WalletTopUpService {
     if (!Types.ObjectId.isValid(customerId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
       throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
     }
+    const ownerId = new Types.ObjectId(customerId);
+    const pending: any = await this.gatewayPayments.findOne({
+      customerId: ownerId,
+      purpose: 'cart_checkout',
+      checkoutGroupId,
+      currencyCode: 'IRR',
+      status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] },
+      walletDepositAttemptKey: { $exists: true, $ne: null },
+    }).lean().exec();
+    if (pending?.walletDepositAttemptKey) {
+      const operationStatus = await this.wallets.getOperationStatus(String(pending.walletDepositAttemptKey)).catch(() => null);
+      if (operationStatus === 'posted') {
+        await this.gatewayPayments.updateOne(
+          { _id: pending._id, status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] } },
+          { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
+        ).exec();
+      }
+    }
     const payment: any = await this.gatewayPayments.findOne({
-      customerId: new Types.ObjectId(customerId),
+      customerId: ownerId,
       purpose: 'cart_checkout',
       checkoutGroupId,
       currencyCode: 'IRR',
@@ -921,9 +939,12 @@ export class WalletTopUpService {
       customerId: new Types.ObjectId(customerId),
       purpose: 'cart_checkout',
       checkoutGroupId,
-      status: WalletGatewayPaymentStatus.PENDING,
+      status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] },
     }).sort({ createdAt: -1 }).lean().exec();
     if (!payment) return null;
+    if (payment.status === WalletGatewayPaymentStatus.INITIATING) {
+      throw new ConflictException('درخواست پرداخت این سبد در حال پردازش است؛ چند لحظه بعد دوباره تلاش کنید.');
+    }
     if (payment.expiresAt && new Date(payment.expiresAt).getTime() <= Date.now()) {
       await this.gatewayPayments.updateOne(
         { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
