@@ -51,7 +51,7 @@ export default function CustomerWalletPanel() {
   const [notice, setNotice] = useState('');
   const [method, setMethod] = useState<'gateway'|'card'>('gateway');
   const [amount, setAmount] = useState('');
-  const [bankName, setBankName] = useState('');
+  const [bankCode, setBankCode] = useState('');
   const [senderCardLast4, setSenderCardLast4] = useState('');
   const [referenceNumber, setReferenceNumber] = useState('');
   const [transferredAt, setTransferredAt] = useState(() => {
@@ -117,7 +117,7 @@ export default function CustomerWalletPanel() {
 
   const submitCardTransfer = async () => {
     if (!amountValid) { setError('مبلغ شارژ را در محدوده مجاز وارد کنید.'); return; }
-    if (!config?.banks?.some(bank=>bank.name===bankName) || !/^\d{4}$/.test(senderCardLast4) || referenceNumber.trim().length < 4) {
+    if (!config?.banks?.some(bank=>bank.code===bankCode || bank.name===bankCode) || !/^\d{4}$/.test(senderCardLast4) || referenceNumber.trim().length < 4) {
       setError('بانک مبدأ را انتخاب کنید و چهار رقم آخر کارت و شماره پیگیری را کامل وارد کنید.'); return;
     }
     setBusy(true); setError(''); setNotice('');
@@ -126,12 +126,12 @@ export default function CustomerWalletPanel() {
         method:'POST',
         body:JSON.stringify({
           amountMinor:parsedAmount, requestKey:'card-transfer:'+crypto.randomUUID(),
-          bankName:bankName.trim(), senderCardLast4, referenceNumber:referenceNumber.trim(),
+          bankName:bankCode, senderCardLast4, referenceNumber:referenceNumber.trim(),
           transferredAt:new Date(transferredAt).toISOString(), receiptReference:receiptReference.trim() || undefined,
         }),
       });
       setNotice('درخواست شارژ ثبت شد و پس از تطبیق توسط امور مالی به موجودی اضافه می‌شود.');
-      setAmount(''); setBankName(''); setSenderCardLast4(''); setReferenceNumber(''); setReceiptReference('');
+      setAmount(''); setBankCode(''); setSenderCardLast4(''); setReferenceNumber(''); setReceiptReference('');
       await load();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ثبت درخواست کارت‌به‌کارت ناموفق بود.');
@@ -195,7 +195,7 @@ export default function CustomerWalletPanel() {
               {config.cardTransfer.iban && <div><bdi>{config.cardTransfer.iban}</bdi><button type="button" onClick={()=>copy(config.cardTransfer.iban)}><Copy size={13}/> کپی شبا</button></div>}
             </div>}
             <div className="customer-wallet-transfer-form">
-              <label><span>بانک مبدأ</span><select value={bankName} onChange={e=>setBankName(e.target.value)}><option value="">انتخاب بانک مبدأ</option>{(config?.banks||[]).map(bank=><option key={bank.code} value={bank.name}>{bank.name}</option>)}</select></label>
+              <label><span>بانک مبدأ</span><select dir="rtl" value={bankCode} onChange={e=>setBankCode(e.target.value)}><option value="">انتخاب بانک مبدأ</option>{(config?.banks||[]).map(bank=><option key={bank.code} value={bank.code}>{bank.name}</option>)}</select></label>
               <label><span>چهار رقم آخر کارت مبدأ</span><input value={senderCardLast4} onChange={e=>setSenderCardLast4(e.target.value.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g,'').slice(0,4))} inputMode="numeric" maxLength={4} placeholder="۱۲۳۴"/></label>
               <label><span>شماره پیگیری انتقال</span><input value={referenceNumber} onChange={e=>setReferenceNumber(e.target.value)} placeholder="شماره مرجع بانکی"/></label>
               <label><span>زمان انتقال</span><input type="datetime-local" value={transferredAt} onChange={e=>setTransferredAt(e.target.value)}/></label>
