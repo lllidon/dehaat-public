@@ -90,10 +90,10 @@ export default function CustomerWalletPanel() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const result = params.get('walletPayment');
+    void load();
     if (result === 'success') setNotice('پرداخت درگاه تأیید شد و موجودی کیف پول افزایش یافت.');
     else if (result === 'failed') setError('پرداخت اینترنتی تکمیل نشد. در صورت کسر وجه، وضعیت را از تاریخچه پیگیری کنید.');
     else if (result === 'processing') setNotice('نتیجه پرداخت در حال بررسی است؛ چند لحظه بعد تاریخچه را تازه‌سازی کنید.');
-    void load();
   }, [load]);
 
   const parsedAmount = Number(amount);
