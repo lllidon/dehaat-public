@@ -18,6 +18,15 @@ class IntegrationProducerSubmitDto {
 export class IntegrationProducerProfileController {
   constructor(private readonly profiles: ProducerProfileService) {}
 
+  @Get('public-locations')
+  publicLocations(@Query('organizationIds') organizationIds: string) {
+    const ids = String(organizationIds ?? '').split(',').map(value => value.trim()).filter(Boolean);
+    if (!ids.length || ids.length > 100 || ids.some(id => !/^[a-f\\d]{24}$/i.test(id))) {
+      throw new BadRequestException('فهرست شناسه تولیدکنندگان برای دریافت موقعیت معتبر نیست.');
+    }
+    return this.profiles.listPublicLocations(ids);
+  }
+
   @Get(':organizationId/authorization')
   authorization(@Param('organizationId') organizationId: string, @Query('subjectId') subjectId: string) {
     if (!subjectId || !/^[a-f\d]{24}$/i.test(subjectId)) throw new BadRequestException('شناسه عضو معتبر نیست.');
