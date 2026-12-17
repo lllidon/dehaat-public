@@ -81,6 +81,8 @@ export type CatalogList<T> = {
   page: number;
   limit: number;
   pages: number;
+  warnings?: string[];
+  sources?: { producers: boolean; businesses: boolean };
 };
 
 const CORE_API_BASE = (
@@ -143,16 +145,14 @@ export async function readCatalogProducts(params: {
 }
 
 export async function readCatalogBootstrap() {
-  const [categoriesResult, brandsResult, productsResult] = await Promise.allSettled([
+  const [categoriesResult, productsResult] = await Promise.allSettled([
     readCatalogCollection<CatalogCategory>('categories', { page: 1, limit: 100, sort: 'name' }),
-    readCatalogCollection<CatalogBrand>('brands', { page: 1, limit: 100, sort: 'name' }),
     readCatalogProducts({ page: 1, limit: 12, sort: 'newest' }),
   ]);
   return {
     categories: categoriesResult.status === 'fulfilled' ? categoriesResult.value.items : [],
-    brands: brandsResult.status === 'fulfilled' ? brandsResult.value.items : [],
     products: productsResult.status === 'fulfilled' ? productsResult.value : { items: [], total: 0, page: 1, limit: 12, pages: 0 },
-    unavailable: [categoriesResult, brandsResult, productsResult].some(result => result.status === 'rejected'),
+    unavailable: [categoriesResult, productsResult].some(result => result.status === 'rejected'),
   };
 }
 

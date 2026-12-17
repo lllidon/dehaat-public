@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Activity, Apple, ArrowLeft, BadgePercent, CheckCircle2, ChevronDown, Grid2X2, HeartPulse, House,
-  Leaf, MapPin, Menu, Milk, Search, ShoppingBasket, ShoppingCart, Sparkles,
-  Store, UserRound, Utensils, X, Coffee, Headphones, Package, Truck, ListChecks, Minus, Plus, Trash2,
+  MapPin, Menu, Search, ShoppingCart, Sparkles,
+  Store, UserRound, X, Headphones, Package, Truck, ListChecks, Minus, Plus, Trash2,
   Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, Wallet, Wheat,
 } from 'lucide-react';
 import Image from 'next/image';
@@ -59,13 +59,7 @@ const navItems = [
   { title: 'همه دسته‌بندی‌ها', icon: Grid2X2, href: '/products', menu: true },
   { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '/products', accent: true },
   { title: 'سبد هفتگی', icon: ListChecks, href: '/weekly-basket' },
-  { title: 'محصولات کشاورزی', icon: Leaf, href: '/products' },
   { title: 'خدمات دهات', icon: Truck, href: '/services' },
-  { title: 'مواد غذایی', icon: ShoppingBasket, href: '/products' },
-  { title: 'نوشیدنی‌ها', icon: Coffee, href: '/products' },
-  { title: 'لبنیات', icon: Milk, href: '/products' },
-  { title: 'تنقلات', icon: Utensils, href: '/products' },
-  { title: 'خانه و آشپزخانه', icon: House, href: '/products' },
   { title: 'پشتیبانی', icon: Headphones, href: '/services' },
 ];
 

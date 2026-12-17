@@ -9,15 +9,15 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'فهرست محصولات',
-  description: 'جستجو و بررسی محصولات منتشرشده در کاتالوگ مرکزی دهات، همراه با دسته‌بندی، برند و مشخصات کالا.',
+  description: 'جستجو و بررسی محصولات منتشرشده در کاتالوگ مرکزی دهات، همراه با دسته‌بندی و مشخصات کالا.',
 };
 
 export default async function ProductsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; category?: string; brand?: string }>;
+  searchParams: Promise<{ q?: string; category?: string }>;
 }) {
-  const [{ categories, brands, products, unavailable }, query] = await Promise.all([
+  const [{ categories, products, unavailable }, query] = await Promise.all([
     readCatalogBootstrap(),
     searchParams,
   ]);
@@ -27,13 +27,11 @@ export default async function ProductsPage({
       <SiteHeader/>
       <ProductCatalog
         categories={categories}
-        brands={brands}
         initialProducts={products.items}
         initialTotal={products.total}
         initialUnavailable={unavailable}
         initialSearch={query.q || ''}
         initialCategory={query.category || ''}
-        initialBrand={query.brand || ''}
       />
       <footer className="storefront-footer">
         <div className="storefront-footer-inner">

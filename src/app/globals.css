@@ -273,6 +273,14 @@
 .store-filter-group{display:grid;gap:8px;padding:14px 0;border-bottom:1px solid var(--store-line)}
 .store-filter-group label,.store-filter-group h3{margin:0;font-size:12px;font-weight:800}
 .store-filter-group select{width:100%;min-height:39px;padding:7px 9px;border:1px solid var(--store-line);border-radius:8px;background:#fff;color:var(--store-ink);font-size:12px}
+.store-filter-price-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.store-filter-price-field{display:grid;gap:5px;min-width:0}
+.store-filter-price-field span{color:var(--store-muted);font-size:10px;font-weight:600}
+.store-filter-price-field input{width:100%;min-width:0;min-height:39px;padding:7px 8px;border:1px solid var(--store-line);border-radius:8px;background:#fff;color:var(--store-ink);font:inherit;font-size:12px}
+.store-filter-price-field input:focus{outline:2px solid #c7ddc4;outline-offset:1px}
+.store-filter-help{margin:0;color:var(--store-muted);font-size:10px;line-height:1.8}
+.store-catalog-alert.is-warning{border-color:#e8d7a5;background:#fffaf0;color:#725317}
+.store-catalog-alert.is-warning span{display:block}
 .store-category-tree,.store-category-children{display:grid;gap:3px;margin:0;padding:0;list-style:none}
 .store-category-children{padding-inline-start:13px}
 .store-category-row{display:flex;align-items:center;gap:5px;min-height:34px;padding:3px 6px;border-radius:7px}
