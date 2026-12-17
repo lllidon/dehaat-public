@@ -333,7 +333,7 @@ const paymentOptions: Array<{ value: CartPaymentMethod; title: string; descripti
 
 export default function StoreCartPage() {
   const {
-    items, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
+    items, ready, authenticated, syncError, syncNotice, deliveryMethod, paymentMethod, note,
     selectedDeliveryAddress, selectedDeliveryAddressId, deliveryAddresses, deliveryAddressesLoading,
     setQuantity, setUnit, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
@@ -793,6 +793,7 @@ export default function StoreCartPage() {
                   <span>{unpricedCount > 0 ? 'قیمت برخی اقلام به دلیل انتخاب‌نشدن فروشنده یا نبود قیمت برای کیفیت انتخابی، نیازمند بررسی است.' : 'قیمت کالاها بر اساس عرضه فعلی محاسبه شده است؛ مبلغ نهایی پس از تعیین کرایه ارسال مشخص می‌شود.'}</span>
                 </div>
                 {offersError && <p className="dehaat-cart-submit-hint" role="alert">{offersError}</p>}
+                {syncNotice && <div className="dehaat-cart-zero-notice" role="status"><Info size={17}/><span>{syncNotice}</span></div>}
                 {syncError && <p className="dehaat-cart-submit-hint" role="alert">خطا در همگام‌سازی سبد: {syncError}</p>}
                 {!authenticated ? (
                   <Link href="/login?returnTo=%2Fcart" className="dehaat-cart-login-link">ورود یا ثبت‌نام برای ادامه خرید <ArrowLeft size={16}/></Link>
