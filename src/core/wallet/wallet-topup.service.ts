@@ -539,7 +539,10 @@ export class WalletTopUpService {
         actorType: actor.actorType,
         actorId: this.objectId(actor.actorId),
         before: null,
-        after: { amountMinor, currencyCode: wallet.currencyCode, expiresAt, testMode: true },
+        after: {
+          amountMinor, currencyCode: wallet.currencyCode, expiresAt, testMode: true,
+          purpose: data.purpose, checkoutGroupId: data.checkoutGroupId ?? null,
+        },
         occurredAt: now,
       });
       return { id: String(payment._id), status: payment.status, redirectUrl };
@@ -693,10 +696,14 @@ export class WalletTopUpService {
         payment.amountMinor,
         depositKey,
         {
-          description: 'شارژ آزمایشی کیف پول مشتری',
+          description: payment.purpose === 'cart_checkout' ? 'تأمین وجه پرداخت سفارش از درگاه آزمایشی' : 'شارژ آزمایشی کیف پول مشتری',
           referenceType: 'wallet_test_gateway_payment',
           referenceId: String(payment._id),
-          metadata: { provider: 'dehaat-test', testMode: true },
+          metadata: {
+            provider: 'dehaat-test', testMode: true,
+            purpose: payment.purpose || 'wallet_topup',
+            checkoutGroupId: payment.checkoutGroupId ?? null,
+          },
         },
         { actorType: 'service' },
       );
@@ -804,8 +811,15 @@ export class WalletTopUpService {
           amount: amountMinor,
           currency: 'IRR',
           callback_url: callbackUrl,
-          description: `شارژ کیف پول دهات - ${String(payment._id)}`,
-          metadata: { mobile: customer.mobile || undefined, email: customer.email || undefined },
+          description: payment.purpose === 'cart_checkout'
+            ? `پرداخت سفارش دهات - ${String(payment.checkoutGroupId || payment._id)}`
+            : `شارژ کیف پول دهات - ${String(payment._id)}`,
+          metadata: {
+            mobile: customer.mobile || undefined,
+            email: customer.email || undefined,
+            purpose: payment.purpose || 'wallet_topup',
+            checkoutGroupId: payment.checkoutGroupId || undefined,
+          },
         }),
         signal: AbortSignal.timeout(15000),
       });
@@ -963,10 +977,14 @@ export class WalletTopUpService {
     const document: any = await this.wallets.deposit(
       String(payment.walletId), payment.amountMinor, depositKey,
       {
-        description: 'شارژ کیف پول از طریق درگاه اینترنتی زرین‌پال',
+        description: payment.purpose === 'cart_checkout' ? 'تأمین وجه سفارش از طریق درگاه اینترنتی زرین‌پال' : 'شارژ کیف پول از طریق درگاه اینترنتی زرین‌پال',
         referenceType: 'wallet_gateway_payment',
         referenceId: String(payment._id),
-        metadata: { provider: 'zarinpal', authority, gatewayReference: String(payload?.data?.ref_id ?? '') },
+        metadata: {
+          provider: 'zarinpal', authority, gatewayReference: String(payload?.data?.ref_id ?? ''),
+          purpose: payment.purpose || 'wallet_topup',
+          checkoutGroupId: payment.checkoutGroupId ?? null,
+        },
       },
       { actorType: 'service' },
     );
