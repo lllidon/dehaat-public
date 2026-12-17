@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Schema, Types } from 'mongoose';
 import { IsMongoId, IsIn, IsString, Length, Matches, IsOptional, MaxLength } from 'class-validator';
 import { CategoryRecord, ProductRecord, UnitRecord, CategoryAttributeDefinitionRecord } from '../../../catalog/infrastructure/persistence/catalog.schema';
+import { ProductKind } from '../../../catalog/domain/catalog.enums';
 import { validateCatalogProductAttributes } from '../../../catalog/domain/product-attribute-validation';
 import { CreateProductDto } from '../../../catalog/presentation/http/dto/catalog-admin.dto';
 import { MemberAccessGuard, MemberRequest } from '../../../identity/presentation/http/guards/member-access.guard';
@@ -177,7 +178,7 @@ export class PanelProducerCatalogRequestController {
       const category = await this.categories.findOne({ _id: row.categoryId, level: 2, isActive: true, archivedAt: null }).lean().exec();
       if (!auth.approved || !category || !categoryInProducerScope(category, allowed, new Set(roots.map(r => String(r._id))))) throw new ForbiddenException('مجوز دسته‌بندی دیگر معتبر نیست.');
       if (!input.productId) throw new BadRequestException('محصول مرجع تأییدشده را مشخص کنید.');
-      const product = await this.products.findOne({ _id: oid(input.productId), categoryId: row.categoryId, kind: 'master', isActive: true, archivedAt: null }).lean().exec();
+      const product = await this.products.findOne({ _id: oid(input.productId), categoryId: row.categoryId, kind: ProductKind.MASTER, isActive: true, archivedAt: null }).lean().exec();
       if (!product) throw new BadRequestException('محصول مرجع فعال در دسته مجاز یافت نشد.');
       productId = product._id;
     }
@@ -186,8 +187,10 @@ export class PanelProducerCatalogRequestController {
     const updated = retry ? row : await this.requests.findOneAndUpdate({ _id: row._id, status: 'pending_review' }, { $set: { status: input.decision, productId, publicationPending: input.decision === 'approved', reviewedBy: oid(req.user.userId), reviewedAt: new Date(), reviewNote: input.note.trim() } }, { new: true, runValidators: true }).lean().exec();
     if (!updated) throw new ConflictException('درخواست هم‌زمان بررسی شده است.');
     if (input.decision === 'approved') {
+      const approvedProductId = productId;
+      if (!approvedProductId) throw new ConflictException('شناسه محصول برای انتشار مشخص نشده است.');
       const product = await this.products.findOneAndUpdate(
-        { _id: productId, categoryId: row.categoryId, kind: 'master', isActive: true, archivedAt: null },
+        { _id: approvedProductId, categoryId: row.categoryId, kind: ProductKind.MASTER, isActive: true, archivedAt: null },
         { $set: { isPublished: true, publishedAt: new Date(), updatedBy: oid(req.user.userId) } },
         { new: true, runValidators: true },
       ).exec();
