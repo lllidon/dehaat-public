@@ -54,7 +54,6 @@ export class ProductReviewService {
     @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>,
     @InjectModel(OrderItemRecord.name) private readonly orderItems: Model<OrderItemRecord>,
     @InjectModel(OrderMetaRecord.name) private readonly orderMeta: Model<OrderMetaRecord>,
-    @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     @InjectModel(ProductRecord.name) private readonly products: Model<ProductRecord>,
   ) {}
 
@@ -308,7 +307,7 @@ export class ProductReviewService {
     }
     const search = input.search?.trim();
     if (search) {
-      const escaped = search.replace(/[.*+?^$(){}|[\\]\\\\]/g, '\\$&');
+      const escaped = search.split('').map(character => '.^$*+?()[]{}|\\'.includes(character) ? '\\' + character : character).join('');
       const expression = new RegExp(escaped, 'i');
       filter.$or = [
         { productName: expression },
