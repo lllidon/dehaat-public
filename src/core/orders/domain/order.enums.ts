@@ -38,7 +38,10 @@ export enum OrderFulfillmentMode {
 }
 
 export enum OrderShippingMethod {
+  // Legacy value retained for existing orders and integrations.
   PLATFORM_LOGISTICS = 'platform_logistics',
+  PLATFORM_EXPRESS = 'platform_express',
+  PLATFORM_SHARED = 'platform_shared',
   SELLER_DELIVERY = 'seller_delivery',
   CUSTOMER_PICKUP = 'customer_pickup',
   THIRD_PARTY = 'third_party',

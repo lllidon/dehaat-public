@@ -34,7 +34,7 @@ export class CustomerCartService {
       if (!cart) {
         cart = new this.carts({
           customerId: new Types.ObjectId(customerId), items: [],
-          deliveryMethod: 'platform_logistics', paymentMethod: 'wallet',
+          deliveryMethod: 'platform_shared', paymentMethod: 'wallet',
           note: '', processedMergeIds: [],
         });
       }
