@@ -117,8 +117,14 @@ export default function CustomerWalletPanel() {
 
   const submitCardTransfer = async () => {
     if (!amountValid) { setError('مبلغ شارژ را در محدوده مجاز وارد کنید.'); return; }
-    if (!config?.banks?.some(bank=>bank.code===bankCode || bank.name===bankCode) || !/^\d{4}$/.test(senderCardLast4) || referenceNumber.trim().length < 4) {
-      setError('بانک مبدأ را انتخاب کنید و چهار رقم آخر کارت و شماره پیگیری را کامل وارد کنید.'); return;
+    if (!config?.banks?.some(bank=>bank.code===bankCode)) {
+      setError('لطفاً بانک مبدأ را از فهرست انتخاب کنید.'); return;
+    }
+    if (!/^\d{4}$/.test(senderCardLast4)) {
+      setError('چهار رقم آخر کارت مبدأ را دقیقاً وارد کنید.'); return;
+    }
+    if (referenceNumber.trim().length < 4) {
+      setError('شماره پیگیری انتقال باید حداقل ۴ نویسه داشته باشد.'); return;
     }
     setBusy(true); setError(''); setNotice('');
     try {
@@ -126,7 +132,7 @@ export default function CustomerWalletPanel() {
         method:'POST',
         body:JSON.stringify({
           amountMinor:parsedAmount, requestKey:'card-transfer:'+crypto.randomUUID(),
-          bankName:bankCode, senderCardLast4, referenceNumber:referenceNumber.trim(),
+          bankCode, senderCardLast4, referenceNumber:referenceNumber.trim(),
           transferredAt:new Date(transferredAt).toISOString(), receiptReference:receiptReference.trim() || undefined,
         }),
       });
@@ -195,7 +201,7 @@ export default function CustomerWalletPanel() {
               {config.cardTransfer.iban && <div><bdi>{config.cardTransfer.iban}</bdi><button type="button" onClick={()=>copy(config.cardTransfer.iban)}><Copy size={13}/> کپی شبا</button></div>}
             </div>}
             <div className="customer-wallet-transfer-form">
-              <label><span>بانک مبدأ</span><select dir="rtl" value={bankCode} onChange={e=>setBankCode(e.target.value)}><option value="">انتخاب بانک مبدأ</option>{(config?.banks||[]).map(bank=><option key={bank.code} value={bank.code}>{bank.name}</option>)}</select></label>
+              <label><span>بانک مبدأ</span><select dir="rtl" aria-label="بانک مبدأ" value={bankCode} disabled={!config?.banks?.length} onChange={e=>setBankCode(e.target.value)}><option value="">{config?.banks?.length?'انتخاب بانک مبدأ':'فهرست بانک‌ها در دسترس نیست'}</option>{(config?.banks||[]).map(bank=><option key={bank.code} value={bank.code}>{bank.name}</option>)}</select></label>
               <label><span>چهار رقم آخر کارت مبدأ</span><input value={senderCardLast4} onChange={e=>setSenderCardLast4(e.target.value.replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٠-٩]/g,d=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/\D/g,'').slice(0,4))} inputMode="numeric" maxLength={4} placeholder="۱۲۳۴"/></label>
               <label><span>شماره پیگیری انتقال</span><input value={referenceNumber} onChange={e=>setReferenceNumber(e.target.value)} placeholder="شماره مرجع بانکی"/></label>
               <label><span>زمان انتقال</span><input type="datetime-local" value={transferredAt} onChange={e=>setTransferredAt(e.target.value)}/></label>
