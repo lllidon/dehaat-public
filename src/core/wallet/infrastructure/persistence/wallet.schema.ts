@@ -209,6 +209,8 @@ export class WalletGatewayPaymentRecord {
  @Prop({required:true,trim:true,maxlength:160}) requestFingerprint!:string;
  @Prop({required:true,trim:true,lowercase:true,default:'zarinpal'}) provider!:string;
  @Prop({trim:true,unique:true,sparse:true,maxlength:80}) authority?:string;
+ @Prop({trim:true,unique:true,sparse:true,select:false,maxlength:64}) testTokenHash?:string;
+ @Prop({type:Date,default:null}) expiresAt?:Date|null;
  @Prop({trim:true,maxlength:500}) redirectUrl?:string;
  @Prop({required:true,enum:Object.values(WalletGatewayPaymentStatus),default:WalletGatewayPaymentStatus.INITIATING}) status!:WalletGatewayPaymentStatus;
  @Prop({trim:true,maxlength:100}) gatewayReference?:string;
