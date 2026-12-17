@@ -52,9 +52,12 @@ export class CustomerCartService {
     throw new ConflictException('سبد خرید هم‌زمان در دستگاه دیگری تغییر کرده است؛ دوباره تلاش کنید.');
   }
 
-  private async normalizeItems(items: CustomerCartItemDto[]): Promise<NormalizedItem[]> {
+  private async normalizeItems(
+    items: CustomerCartItemDto[],
+    options: { skipUnavailable?: boolean } = {},
+  ): Promise<{ items: NormalizedItem[]; skippedUnavailableCount: number }> {
     if (!Array.isArray(items) || items.length > 100) throw new BadRequestException('سبد خرید حداکثر می‌تواند ۱۰۰ قلم کالا داشته باشد.');
-    if (!items.length) return [];
+    if (!items.length) return { items: [], skippedUnavailableCount: 0 };
     for (const item of items) {
       if (!Types.ObjectId.isValid(item.productId)) throw new BadRequestException('شناسه یکی از محصولات معتبر نیست.');
       if (!/^[a-z0-9\u0600-\u06FF][a-z0-9\u0600-\u06FF-]{0,29}$/i.test(item.unitCode)) throw new BadRequestException('واحد یکی از محصولات معتبر نیست.');
@@ -78,12 +81,20 @@ export class CustomerCartService {
       isActive: true, isPublished: true, archivedAt: null,
     }).lean().exec();
     const byId = new Map(products.map(product => [String(product._id), product]));
-    if (byId.size !== ids.length) throw new BadRequestException('یکی از محصولات سبد دیگر فعال یا قابل عرضه نیست؛ سبد را به‌روزرسانی کنید.');
+    const skippedUnavailableCount = items.filter(item => !byId.has(item.productId)).length;
+    if (skippedUnavailableCount > 0 && !options.skipUnavailable) {
+      throw new BadRequestException('یکی از محصولات سبد دیگر فعال یا قابل عرضه نیست؛ سبد را به‌روزرسانی کنید.');
+    }
 
     const combined = new Map<string, NormalizedItem>();
     for (const item of items) {
       const product = byId.get(item.productId);
-      if (!product) throw new NotFoundException('محصول سبد خرید پیدا نشد.');
+      if (!product) {
+        // A guest cart may outlive its catalog entries. Drop only the unavailable
+        // line during sign-in; explicit cart edits remain strict and report the issue.
+        if (options.skipUnavailable) continue;
+        throw new NotFoundException('محصول سبد خرید پیدا نشد.');
+      }
       const validUnits = [product.baseUnitCode, ...(product.alternativeUnitCodes ?? [])];
       const isProducerDefinedUnit = item.sellerType === 'producer' &&
         Boolean(item.sellerId && String(item.offerId ?? '').trim());
@@ -117,9 +128,8 @@ export class CustomerCartService {
         ...(sellerCode ? { sellerCode } : {}),
       });
     }
-    return [...combined.values()];
+    return { items: [...combined.values()], skippedUnavailableCount };
   }
-
   private async serialize(cart: CartDocument) {
     const productIds = cart.items.map(item => item.productId);
     const products = productIds.length
@@ -185,9 +195,9 @@ export class CustomerCartService {
   }
 
   async replace(customerId: string, input: CustomerCartDto) {
-    const items = await this.normalizeItems(input.items);
+    const normalized = await this.normalizeItems(input.items);
     const cart = await this.mutate(customerId, document => {
-      document.items = items as any;
+      document.items = normalized.items as any;
       if (input.deliveryMethod) document.deliveryMethod = input.deliveryMethod;
       if (input.paymentMethod) document.paymentMethod = input.paymentMethod;
       if (input.note !== undefined) document.note = input.note.slice(0, 1000);
@@ -197,6 +207,7 @@ export class CustomerCartService {
   }
 
   async merge(customerId: string, input: MergeCustomerCartDto) {
+    let skippedUnavailableCount = 0;
     const cart = await this.mutate(customerId, async document => {
       if ((document.processedMergeIds ?? []).includes(input.mergeId)) return false;
       const hadExistingItems = document.items.length > 0;
@@ -233,7 +244,9 @@ export class CustomerCartService {
           ...(line.sellerCode ? { sellerCode: line.sellerCode } : {}),
         });
       }
-      document.items = await this.normalizeItems([...merged.values()]) as any;
+      const normalized = await this.normalizeItems([...merged.values()], { skipUnavailable: true });
+      skippedUnavailableCount = normalized.skippedUnavailableCount;
+      document.items = normalized.items as any;
       if (!hadExistingItems) {
         if (input.deliveryMethod) document.deliveryMethod = input.deliveryMethod;
         if (input.paymentMethod) document.paymentMethod = input.paymentMethod;
@@ -242,7 +255,10 @@ export class CustomerCartService {
       document.processedMergeIds = [...(document.processedMergeIds ?? []).filter(id => id !== input.mergeId), input.mergeId].slice(-25);
       return true;
     });
-    return this.serialize(cart);
+    return {
+      ...await this.serialize(cart),
+      skippedUnavailableCount,
+    };
   }
 
   async clear(customerId: string) {
