@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { Model, Types } from 'mongoose';
 import { WalletDepositRequestStatus, WalletGatewayPaymentStatus, WalletOwnerType } from './domain/wallet.enums';
 import {
@@ -463,7 +463,7 @@ export class WalletTopUpService {
     }).exec();
     if (pendingCount >= 5) throw new ConflictException('حداکثر پنج درخواست پرداخت در انتظار برای هر کیف پول مجاز است.');
 
-    const token = (await import('node:crypto')).randomBytes(32).toString('hex');
+    const token = randomBytes(32).toString('hex');
     const now = new Date();
     const expiresAt = new Date(now.getTime() + 15 * 60 * 1000);
     const redirectUrl = '/payment/test-gateway/' + token;
