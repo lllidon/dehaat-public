@@ -7,7 +7,8 @@ import { CoreIntegrationGuard } from '../../../../platform/http/guards/core-inte
 import { MemberIdentityService } from '../../../identity/application/member-identity.service';
 import { CustomerRecord } from '../../../customer/infrastructure/persistence/customer.schema';
 import { OrderService } from '../../order.service';
-import { CreateWalletCheckoutDto } from './dto/order.dto';
+import { WalletTopUpService } from '../../../wallet/wallet-topup.service';
+import { CompleteGatewayCheckoutDto, CreateWalletCheckoutDto } from './dto/order.dto';
 
 const CUSTOMER_COOKIE = 'dehaat_customer_session';
 
@@ -49,6 +50,14 @@ export class CustomerWalletCheckoutController {
     const { customer } = await resolveCustomer(request, this.identity, this.customers);
     return this.orders.createAndPayWalletCheckout(String(customer._id), input.checkoutGroupId, input.orders);
   }
+
+  @Post('pending')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Create seller-specific B2C wallet-payable orders without charging the wallet before an online gateway top-up.' })
+  async createPending(@Req() request: Request, @Body() input: CreateWalletCheckoutDto) {
+    const { customer } = await resolveCustomer(request, this.identity, this.customers);
+    return this.orders.createPendingWalletCheckout(String(customer._id), input.checkoutGroupId, input.orders);
+  }
 }
 
 @ApiTags('Customer Wallet Order Payment')
@@ -58,6 +67,7 @@ export class CustomerOrderWalletPaymentController {
     private readonly identity: MemberIdentityService,
     @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     private readonly orders: OrderService,
+    private readonly topUps: WalletTopUpService,
   ) {}
 
   @Post(':orderCode/pay-wallet')
@@ -66,5 +76,27 @@ export class CustomerOrderWalletPaymentController {
   async pay(@Req() request: Request, @Param('orderCode') orderCode: string) {
     const { member, customer } = await resolveCustomer(request, this.identity, this.customers);
     return this.orders.payOrderFromWallet(orderCode, String(customer._id), { actorType: 'user', actorId: member.id });
+  }
+
+  @Post('checkout-groups/:checkoutGroupId/pay-gateway')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Verify a paid cart-checkout gateway top-up and settle its pending seller orders from the credited wallet.' })
+  async payGatewayCheckout(
+    @Req() request: Request,
+    @Param('checkoutGroupId') checkoutGroupId: string,
+    @Body() input: CompleteGatewayCheckoutDto,
+  ) {
+    const { member, customer } = await resolveCustomer(request, this.identity, this.customers);
+    const payment = await this.topUps.getConfirmedCheckoutPayment(
+      input.paymentId,
+      String(customer._id),
+      checkoutGroupId,
+    );
+    return this.orders.payWalletCheckoutGroup(
+      String(customer._id),
+      checkoutGroupId,
+      payment.amountMinor,
+      { actorType: 'user', actorId: member.id },
+    );
   }
 }

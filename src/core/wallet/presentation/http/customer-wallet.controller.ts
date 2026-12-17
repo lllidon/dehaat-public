@@ -75,6 +75,42 @@ export class CustomerWalletController {
     return this.topUps.listCustomerTopUps(String(wallet._id), String(customer._id));
   }
 
+  @Get('gateway-payments/:paymentId')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Get a single gateway payment belonging to the authenticated customer.' })
+  async gatewayPayment(@Req() request: Request, @Param('paymentId') paymentId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return this.topUps.getCustomerGatewayPayment(paymentId, String(customer._id));
+  }
+
+  @Post('gateway-payments/:paymentId/reconcile')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Re-verify a pending Zarinpal callback and safely reconcile its wallet deposit.' })
+  async reconcileGatewayPayment(@Req() request: Request, @Param('paymentId') paymentId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return this.topUps.reconcileCustomerGatewayPayment(paymentId, String(customer._id));
+  }
+
+  @Get('checkout-groups/:checkoutGroupId/paid-gateway')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Check whether an online gateway payment for this customer checkout group has already been verified.' })
+  async paidCheckoutGatewayPayment(@Req() request: Request, @Param('checkoutGroupId') checkoutGroupId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return {
+      payment: await this.topUps.getPaidCheckoutGatewayPayment(String(customer._id), checkoutGroupId),
+    };
+  }
+
+  @Get('checkout-groups/:checkoutGroupId/pending-gateway')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Reuse an existing pending gateway session for this customer checkout group.' })
+  async pendingCheckoutGatewayPayment(@Req() request: Request, @Param('checkoutGroupId') checkoutGroupId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return {
+      payment: await this.topUps.getReusableCheckoutGatewayPayment(String(customer._id), checkoutGroupId),
+    };
+  }
+
   @Post('card-transfers')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Submit a card-to-card wallet top-up for separate finance review.' })
@@ -93,7 +129,7 @@ export class CustomerWalletController {
     return this.topUps.createGatewayPayment(String(wallet._id), String(customer._id), input.amountMinor, input.requestKey, {
       mobile: customer.mobile,
       email: customer.email,
-    }, { actorType: 'user', actorId: member.id });
+    }, { actorType: 'user', actorId: member.id }, input.checkoutGroupId);
   }
 
   @Post('test-gateway')
@@ -105,6 +141,7 @@ export class CustomerWalletController {
     return this.topUps.createTestGatewayPayment(
       String(wallet._id), String(customer._id), input.amountMinor, input.requestKey,
       { actorType: 'user', actorId: member.id },
+      input.checkoutGroupId,
     );
   }
 
@@ -142,8 +179,17 @@ export class CustomerWalletController {
   ) {
     try {
       const result = await this.topUps.handleGatewayCallback(authority, status || '');
-      return response.redirect(303, this.topUps.gatewayReturnUrl(result.success ? 'success' : 'failed', String((result.payment as any)?._id ?? '')));
+      const payment: any = result.payment;
+      const paymentId = String(payment?._id ?? '');
+      const returnUrl = payment?.purpose === 'cart_checkout' && paymentId
+        ? this.topUps.checkoutReturnUrl(paymentId)
+        : this.topUps.gatewayReturnUrl(result.success ? 'success' : 'failed', paymentId);
+      return response.redirect(303, returnUrl);
     } catch {
+      const payment = await this.topUps.getGatewayPaymentByAuthority(authority).catch(() => null);
+      if (payment?.purpose === 'cart_checkout') {
+        return response.redirect(303, this.topUps.checkoutReturnUrl(payment.id));
+      }
       return response.redirect(303, this.topUps.gatewayReturnUrl('processing'));
     }
   }

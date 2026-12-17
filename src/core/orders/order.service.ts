@@ -1552,6 +1552,141 @@ export class OrderService implements OnModuleInit {
     };
   }
 
+  async createPendingWalletCheckout(customerId: string, checkoutGroupId: string, orderDtos: CreateOrderDto[]) {
+    if (!/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
+    if (!Array.isArray(orderDtos) || orderDtos.length < 1 || orderDtos.length > 50) throw new BadRequestException('تعداد سفارش‌های پرداختی معتبر نیست.');
+    const results: Array<Record<string, unknown>> = [];
+    for (const dto of orderDtos) {
+      this.validateSource(dto);
+      if (dto.channel !== OrderChannel.B2C || dto.sourceSystem !== OrderSourceSystem.B2C ||
+          dto.buyerType !== OrderBuyerType.CUSTOMER || dto.buyerId !== customerId ||
+          dto.paymentMethod !== OrderPaymentMethod.WALLET || dto.paymentTerms !== OrderPaymentTerms.PREPAID ||
+          dto.currencyCode.toUpperCase() !== 'IRR' || dto.checkoutGroupId !== checkoutGroupId) {
+        throw new BadRequestException('ساختار سفارش برای پرداخت درگاه و تسویه کیف پول معتبر نیست.');
+      }
+      const created: any = await this.createOrder(dto);
+      const orderCode = String(created?.order?.orderCode ?? created?.orderCode ?? '');
+      if (!orderCode) throw new ServiceUnavailableException('سفارش ایجاد شد اما کد سفارش قابل بازیابی نیست.');
+      const state: any = await this.meta.findOne({
+        orderCode,
+        recordType: OrderMetaRecordType.STATE,
+      }).select('paymentStatus orderStatus').lean().exec();
+      const paymentStatus = state?.paymentStatus ?? OrderPaymentStatus.PENDING;
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state?.orderStatus as OrderStatus)) {
+        throw new ConflictException('یکی از سفارش‌های این سبد لغو یا بسته شده است و قابل پرداخت نیست.');
+      }
+      if (paymentStatus !== OrderPaymentStatus.PENDING && paymentStatus !== OrderPaymentStatus.PAID) {
+        throw new ConflictException('وضعیت پرداخت یکی از سفارش‌های این سبد قابل تسویه نیست.');
+      }
+      results.push({
+        orderCode,
+        grandTotalMinor: created?.order?.grandTotalMinor ?? null,
+        paymentStatus,
+        paymentRequired: paymentStatus !== OrderPaymentStatus.PAID,
+      });
+    }
+    const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', { actorType: 'service' });
+    return {
+      checkoutGroupId,
+      orders: results,
+      allPaid: results.every(item => item.paymentStatus === OrderPaymentStatus.PAID),
+      wallet: { availableMinor: wallet.availableMinor, reservedMinor: wallet.reservedMinor, currencyCode: wallet.currencyCode },
+    };
+  }
+
+  async payWalletCheckoutGroup(customerId: string, checkoutGroupId: string, gatewayAmountMinor: number, actor: OrderActor) {
+    if (!/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
+    if (!Number.isSafeInteger(gatewayAmountMinor) || gatewayAmountMinor <= 0) {
+      throw new BadRequestException('مبلغ پرداخت درگاه معتبر نیست.');
+    }
+    const orders: any[] = await this.orders.find({
+      checkoutGroupId,
+      channel: OrderChannel.B2C,
+      buyerType: OrderBuyerType.CUSTOMER,
+      buyerId: objectId(customerId),
+      paymentMethod: OrderPaymentMethod.WALLET,
+      paymentTerms: OrderPaymentTerms.PREPAID,
+      currencyCode: 'IRR',
+      creationStatus: OrderCreationStatus.READY,
+    }).sort({ createdAt: 1, orderCode: 1 }).lean().exec();
+    if (!orders.length) throw new NotFoundException('سفارش‌های این پرداخت پیدا نشدند.');
+
+    const orderCodes = orders.map(order => String(order.orderCode));
+    const states: any[] = await this.meta.find({
+      recordType: OrderMetaRecordType.STATE,
+      orderCode: { $in: orderCodes },
+    }).lean().exec();
+    const statesByCode = new Map<string, any>();
+    for (const state of states) statesByCode.set(String(state.orderCode), state);
+    const unpaid = orders.filter(order => {
+      const state = statesByCode.get(String(order.orderCode));
+      return state?.paymentStatus !== OrderPaymentStatus.PAID;
+    });
+    if (!unpaid.length) {
+      const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
+      return {
+        checkoutGroupId,
+        orders: orders.map(order => ({ orderCode: order.orderCode, grandTotalMinor: order.grandTotalMinor, paymentStatus: OrderPaymentStatus.PAID, duplicate: true })),
+        allPaid: true,
+        wallet: { availableMinor: wallet.availableMinor, reservedMinor: wallet.reservedMinor, currencyCode: wallet.currencyCode },
+      };
+    }
+
+    let outstandingMinor = 0;
+    for (const order of unpaid) {
+      const state = statesByCode.get(String(order.orderCode));
+      if (!state) throw new ServiceUnavailableException('وضعیت پرداخت یکی از سفارش‌ها قابل بازیابی نیست.');
+      if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state.orderStatus as OrderStatus)) {
+        throw new ConflictException('یکی از سفارش‌های این سبد لغو یا بسته شده است و قابل پرداخت نیست.');
+      }
+      if (state.paymentStatus !== OrderPaymentStatus.PENDING) {
+        throw new ConflictException('وضعیت پرداخت یکی از سفارش‌ها اجازه تسویه از کیف پول را نمی‌دهد.');
+      }
+      if (!Number.isSafeInteger(order.grandTotalMinor) || order.grandTotalMinor <= 0 ||
+          outstandingMinor > Number.MAX_SAFE_INTEGER - order.grandTotalMinor) {
+        throw new ConflictException('مبلغ باقی‌مانده سفارش‌ها معتبر نیست.');
+      }
+      outstandingMinor += order.grandTotalMinor;
+    }
+    const walletBeforePayment: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
+    if (!Number.isSafeInteger(walletBeforePayment.availableMinor) || walletBeforePayment.availableMinor < outstandingMinor) {
+      throw new ConflictException('موجودی کیف پول پس از تأیید درگاه برای تسویه سفارش‌های باقی‌مانده کافی نیست.');
+    }
+
+    const results: Array<Record<string, unknown>> = [];
+    for (const order of unpaid) {
+      const payment = await this.payOrderFromWallet(String(order.orderCode), customerId, actor);
+      results.push({
+        orderCode: String(order.orderCode),
+        grandTotalMinor: order.grandTotalMinor,
+        paymentStatus: payment.paymentStatus,
+        duplicate: payment.duplicate,
+      });
+    }
+    const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
+    const paidCodes = new Set(results.map(result => String(result.orderCode)));
+    const allPaid = orders.every(order => {
+      if (paidCodes.has(String(order.orderCode))) {
+        return results.find(result => String(result.orderCode) === String(order.orderCode))?.paymentStatus === OrderPaymentStatus.PAID;
+      }
+      return statesByCode.get(String(order.orderCode))?.paymentStatus === OrderPaymentStatus.PAID;
+    });
+    return {
+      checkoutGroupId,
+      orders: orders.map(order => {
+        const result = results.find(item => String(item.orderCode) === String(order.orderCode));
+        return result || {
+          orderCode: String(order.orderCode),
+          grandTotalMinor: order.grandTotalMinor,
+          paymentStatus: OrderPaymentStatus.PAID,
+          duplicate: true,
+        };
+      }),
+      allPaid,
+      wallet: { availableMinor: wallet.availableMinor, reservedMinor: wallet.reservedMinor, currencyCode: wallet.currencyCode },
+    };
+  }
+
   async financialDocuments(orderCode: string) {
     this.assertOrderCode(orderCode);
     await this.requireOrder(orderCode);
