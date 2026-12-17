@@ -451,7 +451,7 @@ export default function SiteHeader() {
               <section className="mega-panel mega-panel-children" aria-label="زیر دسته‌ها">
                 <div className="mega-panel-title"><b>{selectedMenuCategory ? 'زیرمجموعه‌های ' + selectedMenuCategory.name : 'زیر دسته‌ها'}</b><small>لایه دوم</small></div>
                 {!selectedMenuCategory ? (
-                  <div className="mega-state">برای باز شدن لایه دوم، یک دسته را از ستون سمت چپ انتخاب کنید.</div>
+                  <div className="mega-state">برای باز شدن لایه دوم، یک دسته را از ستون سمت راست انتخاب کنید.</div>
                 ) : childMenuCategories.length ? (
                   <div className="mega-subcategory-list">
                     {childMenuCategories.map(category => {
