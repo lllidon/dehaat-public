@@ -600,7 +600,7 @@ export class WalletTopUpService {
       purpose: payment.purpose || 'wallet_topup',
       checkoutGroupId: payment.checkoutGroupId ?? null,
       merchant: payment.purpose === 'cart_checkout' ? 'دهات | پرداخت سفارش' : 'دهات | کیف پول مشتری',
-      description: payment.purpose === 'cart_checkout' ? 'پرداخت سبد خرید و تسویه سفارش‌ها' : 'افزایش موجودی کیف پول ریالی',
+      description: payment.purpose === 'cart_checkout' ? 'پرداخت سبد خرید؛ شارژ کیف پول و تسویه خودکار سفارش‌ها' : 'افزایش موجودی کیف پول ریالی',
       testMode: true,
     };
   }
