@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, CreditCard, LoaderCircle, MapPin, Minus, Package,
-  Plus, ShoppingCart, Trash2, Truck, Wallet,
+  ArrowLeft, ArrowRight, CheckCircle2, Clock3, CreditCard, Info, LoaderCircle, MapPin, Minus, Package,
+  Plus, ShoppingCart, Trash2, Truck, Users, Wallet, X,
 } from 'lucide-react';
 import { useStoreCart, unitConversionFactor, type CartDeliveryMethod, type CartPaymentMethod, type StoreCartItem } from '@/components/store-cart-provider';
 import { catalogUnitName } from '@/lib/catalog';
@@ -238,10 +238,57 @@ function CartLine({
   );
 }
 
-const deliveryOptions: Array<{ value: CartDeliveryMethod; title: string; description: string; icon: typeof Truck }> = [
-  { value: 'platform_logistics', title: 'ارسال از طریق دهات', description: 'هماهنگی حمل توسط شبکه لجستیک دهات؛ هزینه در این مرحله محاسبه نمی‌شود.', icon: Truck },
-  { value: 'seller_delivery', title: 'ارسال توسط فروشنده', description: 'تحویل سفارش با هماهنگی عرضه‌کننده؛ هزینه فعلاً صفر در نظر گرفته می‌شود.', icon: Package },
-  { value: 'customer_pickup', title: 'دریافت حضوری', description: 'دریافت از محل عرضه‌کننده پس از هماهنگی؛ نشانی و زمان تحویل بعداً تأیید می‌شود.', icon: MapPin },
+const deliveryOptions: Array<{
+  value: CartDeliveryMethod;
+  title: string;
+  description: string;
+  icon: typeof Truck;
+  guide: string[];
+}> = [
+  {
+    value: 'customer_pickup',
+    title: 'تحویل حضوری',
+    description: 'دریافت مستقیم از محل عرضه‌کننده با هماهنگی زمان و مکان.',
+    icon: MapPin,
+    guide: [
+      'پس از آماده‌شدن سفارش، فروشنده محل و زمان دریافت را با شما هماهنگ می‌کند.',
+      'برای این روش نیازی به ثبت نشانی مقصد نیست.',
+      'هزینه حمل شبکه دهات برای دریافت حضوری محاسبه نمی‌شود.',
+    ],
+  },
+  {
+    value: 'platform_express',
+    title: 'تحویل فوری',
+    description: 'بررسی درخواست با اولویت بالاتر در شبکه لجستیک دهات.',
+    icon: Clock3,
+    guide: [
+      'پس از آماده‌سازی کالا، درخواست برای بررسی سریع‌تر به شبکه لجستیک دهات معرفی می‌شود.',
+      'امکان و زمان تحویل به فاصله، نوع بار و ظرفیت ناوگان در زمان ثبت سفارش بستگی دارد.',
+      'زمان و کرایه قطعی پس از تأیید ظرفیت و مسیر اعلام می‌شود؛ انتخاب این گزینه به‌تنهایی تضمین ساعت تحویل نیست.',
+    ],
+  },
+  {
+    value: 'platform_shared',
+    title: 'تحویل اشتراکی دهات',
+    description: 'تجمیع سفارش‌های هم‌مسیر و استفاده از ظرفیت مشترک ناوگان.',
+    icon: Users,
+    guide: [
+      'سفارش در صف بررسی سفارش‌های هم‌مسیر قرار می‌گیرد.',
+      'در صورت تطبیق مسیر، زمان و شرایط بار، امکان ارسال در یک سفر مشترک فراهم می‌شود.',
+      'هزینه حمل بین سفارش‌های همان سفر تخصیص می‌یابد؛ بازه تحویل ممکن است از تحویل فوری طولانی‌تر باشد.',
+    ],
+  },
+  {
+    value: 'seller_delivery',
+    title: 'ارسال توسط فروشنده',
+    description: 'هماهنگی وسیله، هزینه و زمان تحویل بر عهده فروشنده است.',
+    icon: Package,
+    guide: [
+      'فروشنده مسئول هماهنگی وسیله حمل و تحویل سفارش به مقصد است.',
+      'زمان و هزینه ارسال باید با فروشنده هماهنگ و پیش از تحویل نهایی تأیید شود.',
+      'برای ارسال به نشانی، ثبت نشانی معتبر همراه با موقعیت نقشه ضروری است.',
+    ],
+  },
 ];
 
 const paymentOptions: Array<{ value: CartPaymentMethod; title: string; description: string; icon: typeof Wallet; disabled?: boolean }> = [
@@ -257,6 +304,7 @@ export default function StoreCartPage() {
     setPaymentMethod, setNote,
   } = useStoreCart();
   const [confirmClear, setConfirmClear] = useState(false);
+  const [deliveryGuideOpen, setDeliveryGuideOpen] = useState(false);
   const [offersByProduct, setOffersByProduct] = useState<Record<string, CartMarketplaceOffer[]>>({});
   const [offersLoading, setOffersLoading] = useState(false);
   const [offersError, setOffersError] = useState('');
@@ -266,10 +314,29 @@ export default function StoreCartPage() {
   const [checkoutOrders, setCheckoutOrders] = useState<Array<{orderCode:string;grandTotalMinor?:number;paymentStatus:string}>>([]);
   const [checkoutGroupId, setCheckoutGroupId] = useState('');
   const [savedCheckoutFingerprint, setSavedCheckoutFingerprint] = useState('');
-  const checkoutFingerprint = JSON.stringify(items.map(item => ({
-    id:item.id,productId:item.productId,quantity:item.quantity,unitCode:item.unitCode,
-    qualityCode:item.qualityCode,sellerType:item.sellerType,sellerId:item.sellerId,offerId:item.offerId,
-  })).sort((a,b)=>a.id.localeCompare(b.id)));
+
+  useEffect(() => {
+    if (!deliveryGuideOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDeliveryGuideOpen(false);
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [deliveryGuideOpen]);
+
+  const checkoutFingerprint = JSON.stringify({
+    deliveryMethod,
+    note,
+    items: items.map(item => ({
+      id:item.id,productId:item.productId,quantity:item.quantity,unitCode:item.unitCode,
+      qualityCode:item.qualityCode,sellerType:item.sellerType,sellerId:item.sellerId,offerId:item.offerId,
+    })).sort((a,b)=>a.id.localeCompare(b.id)),
+  });
 
 
   const productIdsKey = useMemo(
@@ -437,7 +504,19 @@ export default function StoreCartPage() {
 
             <aside className="dehaat-cart-checkout">
               <section className="dehaat-cart-panel">
-                <div className="dehaat-cart-section-title"><Truck size={19}/><h2>روش ارسال و تحویل</h2></div>
+                <div className="dehaat-cart-section-heading">
+                  <div className="dehaat-cart-section-title"><Truck size={19}/><h2>روش ارسال و تحویل</h2></div>
+                  <button
+                    type="button"
+                    className="dehaat-cart-help-button"
+                    aria-haspopup="dialog"
+                    aria-expanded={deliveryGuideOpen}
+                    aria-controls="dehaat-delivery-guide-dialog"
+                    onClick={() => setDeliveryGuideOpen(true)}
+                  >
+                    <Info size={14}/> راهنمای ارسال
+                  </button>
+                </div>
                 <fieldset className="dehaat-cart-options">
                   <legend>روش تحویل سفارش را انتخاب کنید</legend>
                   {deliveryOptions.map(option => {
@@ -511,6 +590,62 @@ export default function StoreCartPage() {
         )}
         <WeeklyBasketCartSummary/>
       </div>
+
+      {deliveryGuideOpen && (
+        <div
+          className="dehaat-delivery-guide-backdrop"
+          role="presentation"
+          onMouseDown={event => {
+            if (event.target === event.currentTarget) setDeliveryGuideOpen(false);
+          }}
+        >
+          <section
+            id="dehaat-delivery-guide-dialog"
+            className="dehaat-delivery-guide-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="dehaat-delivery-guide-title"
+            aria-describedby="dehaat-delivery-guide-intro"
+            tabIndex={-1}
+          >
+            <header className="dehaat-delivery-guide-header">
+              <div>
+                <span className="dehaat-delivery-guide-mark"><Info size={18}/></span>
+                <div>
+                  <h2 id="dehaat-delivery-guide-title">راهنمای روش‌های ارسال</h2>
+                  <p id="dehaat-delivery-guide-intro">تفاوت روش‌های تحویل را ببینید و متناسب با زمان و شرایط خود انتخاب کنید.</p>
+                </div>
+              </div>
+              <button type="button" className="dehaat-delivery-guide-close" aria-label="بستن راهنمای ارسال" onClick={() => setDeliveryGuideOpen(false)}>
+                <X size={18}/>
+              </button>
+            </header>
+
+            <div className="dehaat-delivery-guide-grid">
+              {deliveryOptions.map(option => {
+                const Icon = option.icon;
+                return (
+                  <article className="dehaat-delivery-guide-card" key={option.value}>
+                    <div className="dehaat-delivery-guide-card-heading">
+                      <span><Icon size={17}/></span>
+                      <div><strong>{option.title}</strong><small>{option.description}</small></div>
+                    </div>
+                    <ul>{option.guide.map(point => <li key={point}>{point}</li>)}</ul>
+                  </article>
+                );
+              })}
+            </div>
+
+            <div className="dehaat-delivery-guide-note">
+              <Info size={16}/>
+              <p>هزینه ارسال و زمان تحویل روش‌های غیرحضوری در این مرحله قطعی نیست و پس از بررسی مقصد، مشخصات بار و ظرفیت حمل تأیید می‌شود. دریافت حضوری به نشانی مقصد نیاز ندارد.</p>
+            </div>
+            <footer className="dehaat-delivery-guide-footer">
+              <button type="button" onClick={() => setDeliveryGuideOpen(false)}>متوجه شدم</button>
+            </footer>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
