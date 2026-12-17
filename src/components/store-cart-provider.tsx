@@ -102,12 +102,14 @@ type CartApiResponse = {
   deliveryMethod?: CartDeliveryMethod;
   paymentMethod?: CartPaymentMethod;
   note?: string;
+  skippedUnavailableCount?: number;
 };
 
 type StoreCartContextValue = StoreCartState & {
   ready: boolean;
   authenticated: boolean;
   syncError: string;
+  syncNotice: string;
   count: number;
   deliveryAddresses: CustomerDeliveryAddress[];
   deliveryAddressesLoading: boolean;
@@ -320,6 +322,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [syncError, setSyncError] = useState('');
+  const [syncNotice, setSyncNotice] = useState('');
   const [deliveryAddresses, setDeliveryAddresses] = useState<CustomerDeliveryAddress[]>([]);
   const [deliveryAddressesLoading, setDeliveryAddressesLoading] = useState(false);
   const [selectedDeliveryAddressId, setSelectedDeliveryAddressIdState] = useState('');
@@ -330,6 +333,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
   const commit = useCallback((next: StoreCartState) => {
     cartRef.current = next;
     setCart(next);
+    setSyncNotice('');
     if (!authenticatedRef.current) {
       persistGuestCart(next);
       return;
@@ -410,6 +414,9 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     authenticatedRef.current = true;
     setAuthenticated(true);
     setSyncError('');
+    setSyncNotice(result.skippedUnavailableCount
+      ? `${result.skippedUnavailableCount.toLocaleString('fa-IR')} قلم ناموجود یا غیرفعال از سبد خرید حذف شد.`
+      : '');
     cartRef.current = next;
     setCart(next);
     try { window.localStorage.removeItem(STORAGE_KEY); } catch { /* Ignore unavailable browser storage. */ }
@@ -421,11 +428,27 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
       const next = fromApiCart(current);
       cartRef.current = next;
       setCart(next);
+      setSyncError('');
       await refreshDeliveryAddresses();
       return;
     }
     const guest = cartRef.current;
-    await mergeGuestCart(guest);
+    try {
+      await mergeGuestCart(guest);
+    } catch {
+      // Authentication is already established. If guest-cart migration fails,
+      // load the customer's server cart instead of leaving the UI in guest mode.
+      const current = await coreRequest<CartApiResponse>('/customer/cart');
+      const next = fromApiCart(current);
+      authenticatedRef.current = true;
+      setAuthenticated(true);
+      setSyncError('');
+      setSyncNotice('سبد خرید حساب شما بارگذاری شد؛ برای تلاش دوباره جهت انتقال اقلام مهمان، صفحه را بارگذاری مجدد کنید.');
+      cartRef.current = next;
+      setCart(next);
+      // Keep the guest snapshot in local storage so a later page load can retry
+      // the idempotent merge when the temporary API problem has cleared.
+    }
     await refreshDeliveryAddresses();
   }, [mergeGuestCart, refreshDeliveryAddresses]);
 
@@ -433,6 +456,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     authenticatedRef.current = false;
     setAuthenticated(false);
     setSyncError('');
+    setSyncNotice('');
     setDeliveryAddresses([]);
     setDeliveryAddressesLoading(false);
     setSelectedDeliveryAddressIdState('');
@@ -460,8 +484,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
 
       try {
         await coreRequest('/customer/auth/me');
-        await mergeGuestCart(guest);
-        await refreshDeliveryAddresses();
+        await syncWithAccount();
       } catch {
         // Guests keep their cart locally; a later successful login triggers the same merge.
       } finally {
@@ -470,7 +493,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     }
     void initialize();
     return () => { alive = false; };
-  }, [mergeGuestCart, refreshDeliveryAddresses]);
+  }, [syncWithAccount]);
 
   useEffect(() => {
     const syncOtherTab = (event: StorageEvent) => {
@@ -636,6 +659,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     ready,
     authenticated,
     syncError,
+    syncNotice,
     count: cart.items.length,
     deliveryAddresses,
     deliveryAddressesLoading,
@@ -646,7 +670,7 @@ export function StoreCartProvider({ children }: { children: ReactNode }) {
     addItem, setQuantity, setUnit, setQuality, removeItem, clearCart,
     setDeliveryMethod, setPaymentMethod, setNote,
     syncWithAccount, resetSessionCart,
-  }), [cart, ready, authenticated, syncError, deliveryAddresses, deliveryAddressesLoading,
+  }), [cart, ready, authenticated, syncError, syncNotice, deliveryAddresses, deliveryAddressesLoading,
     selectedDeliveryAddressId, selectedDeliveryAddress, setSelectedDeliveryAddressId, refreshDeliveryAddresses,
     addItem, setQuantity, setUnit, removeItem, clearCart,
     setDeliveryMethod, setPaymentMethod, setNote, syncWithAccount, resetSessionCart, setQuality]);

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
@@ -326,14 +326,14 @@ const deliveryOptions: Array<{
 ];
 
 const paymentOptions: Array<{ value: CartPaymentMethod; title: string; description: string; icon: typeof Wallet; disabled?: boolean }> = [
-  { value: 'wallet', title: 'کیف پول ریالی', description: 'پرداخت مستقیم از موجودی کیف پول ریالی دهات؛ در صورت کسری، ابتدا کیف پول را شارژ کنید.', icon: Wallet },
-  { value: 'online', title: 'پرداخت آنلاین', description: 'برای خرید، ابتدا کیف پول را از طریق درگاه اینترنتی شارژ کنید.', icon: CreditCard, disabled: true },
+  { value: 'wallet', title: 'کیف پول ریالی', description: 'پرداخت مستقیم سفارش از موجودی قابل استفاده کیف پول دهات.', icon: Wallet },
+  { value: 'online', title: 'پرداخت آنلاین', description: 'مبلغ پس از تأیید درگاه به کیف پول منتقل و بلافاصله برای تسویه سفارش‌ها استفاده می‌شود.', icon: CreditCard },
   { value: 'pay_on_delivery', title: 'پرداخت هنگام تحویل', description: 'این روش در مرحله بعدی چرخه سفارش فعال خواهد شد.', icon: CheckCircle2, disabled: true },
 ];
 
 export default function StoreCartPage() {
   const {
-    items, ready, authenticated, syncError, deliveryMethod, paymentMethod, note,
+    items, ready, authenticated, syncError, syncNotice, deliveryMethod, paymentMethod, note,
     selectedDeliveryAddress, selectedDeliveryAddressId, deliveryAddresses, deliveryAddressesLoading,
     setQuantity, setUnit, removeItem, clearCart, setDeliveryMethod,
     setPaymentMethod, setNote,
@@ -349,6 +349,7 @@ export default function StoreCartPage() {
   const [checkoutOrders, setCheckoutOrders] = useState<Array<{orderCode:string;grandTotalMinor?:number;paymentStatus:string}>>([]);
   const [checkoutGroupId, setCheckoutGroupId] = useState('');
   const [savedCheckoutFingerprint, setSavedCheckoutFingerprint] = useState('');
+  const onlinePaymentRequestKey = useRef('');
 
   useEffect(() => {
     if (!deliveryGuideOpen) return;
@@ -391,6 +392,47 @@ export default function StoreCartPage() {
       setSavedCheckoutFingerprint(savedFingerprint);
     }
   }, []);
+
+  useEffect(() => {
+    onlinePaymentRequestKey.current = '';
+  }, [checkoutFingerprint]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get('checkoutPayment');
+    if (!result) return;
+    if (result === 'success') {
+      const paidFingerprint = localStorage.getItem('dehaat.wallet-checkout.fingerprint') || '';
+      const cartUnchanged = Boolean(paidFingerprint && paidFingerprint === checkoutFingerprint);
+      if (cartUnchanged) {
+        clearCart();
+        setCheckoutNotice('پرداخت درگاه با موفقیت تأیید شد و سفارش‌های سبد شما تسویه شدند.');
+      } else {
+        setCheckoutNotice('پرداخت سفارش‌ها موفق بود؛ چون سبد خرید در زمان پرداخت تغییر کرده، اقلام فعلی برای بررسی شما حفظ شدند.');
+      }
+      localStorage.removeItem('dehaat.wallet-checkout.group');
+      localStorage.removeItem('dehaat.wallet-checkout.fingerprint');
+      setCheckoutGroupId('');
+      setSavedCheckoutFingerprint('');
+      onlinePaymentRequestKey.current = '';
+      try {
+        const saved = localStorage.getItem('dehaat.checkout.last-result');
+        const parsed = saved ? JSON.parse(saved) : [];
+        if (Array.isArray(parsed)) setCheckoutOrders(parsed);
+        localStorage.removeItem('dehaat.checkout.last-result');
+      } catch { /* The receipt summary is optional; the server remains authoritative. */ }
+    } else if (result === 'cancelled') {
+      setCheckoutError('پرداخت لغو شد؛ سفارش‌ها در وضعیت پرداخت‌نشده باقی مانده‌اند و می‌توانید روش دیگری انتخاب کنید.');
+    } else if (result === 'failed') {
+      setCheckoutError('پرداخت درگاه تکمیل نشد. می‌توانید دوباره از کیف پول یا درگاه اقدام کنید.');
+    } else if (result === 'processing') {
+      setCheckoutNotice('پرداخت درگاه تأیید شده، اما تسویه سفارش‌ها کامل نشده است؛ برای تکمیل سفارش‌های باقی‌مانده دوباره روش پرداخت را انتخاب کنید.');
+    }
+    params.delete('checkoutPayment');
+    const query = params.toString();
+    window.history.replaceState({}, '', window.location.pathname + (query ? '?' + query : '') + window.location.hash);
+  }, [ready, clearCart, checkoutFingerprint]);
 
 
   useEffect(() => {
@@ -506,9 +548,10 @@ export default function StoreCartPage() {
   );
   const destinationRequired = deliveryMethod !== 'customer_pickup';
   const hasSelectedDestination = Boolean(selectedDeliveryAddress && selectedDeliveryAddressId);
-  const canWalletCheckout = authenticated && ready && allItemsPriced && stockEnough &&
-    (!destinationRequired || hasSelectedDestination) &&
-    paymentMethod === 'wallet' && !offersLoading && !checkoutBusy;
+  const checkoutReady = authenticated && ready && allItemsPriced && stockEnough &&
+    (!destinationRequired || hasSelectedDestination) && !offersLoading && !checkoutBusy;
+  const canWalletCheckout = checkoutReady && paymentMethod === 'wallet';
+  const canOnlineCheckout = checkoutReady && paymentMethod === 'online';
 
   const submitWalletCheckout = async () => {
     if (!canWalletCheckout) return;
@@ -548,6 +591,57 @@ export default function StoreCartPage() {
     } finally { setCheckoutBusy(false); }
   };
 
+  const submitOnlineCheckout = async () => {
+    if (!canOnlineCheckout) return;
+    setCheckoutBusy(true); setCheckoutError(''); setCheckoutNotice('');
+    const nextGroupId = checkoutGroupId && savedCheckoutFingerprint === checkoutFingerprint
+      ? checkoutGroupId : crypto.randomUUID();
+    setCheckoutGroupId(nextGroupId);
+    setSavedCheckoutFingerprint(checkoutFingerprint);
+    localStorage.setItem('dehaat.wallet-checkout.group', nextGroupId);
+    localStorage.setItem('dehaat.wallet-checkout.fingerprint', checkoutFingerprint);
+    if (!onlinePaymentRequestKey.current) onlinePaymentRequestKey.current = crypto.randomUUID();
+    try {
+      const response = await fetch('/api/checkout/wallet', {
+        method:'POST',
+        headers:{'Content-Type':'application/json','Accept':'application/json'},
+        cache:'no-store',
+        body:JSON.stringify({
+          checkoutGroupId:nextGroupId,items,note,deliveryMethod,
+          paymentMethod:'online',
+          gatewayRequestId:onlinePaymentRequestKey.current,
+          ...(destinationRequired && selectedDeliveryAddressId ? { deliveryAddressId: selectedDeliveryAddressId } : {}),
+        }),
+      });
+      const payload = await response.json().catch(()=>({}));
+      if (!response.ok) {
+        onlinePaymentRequestKey.current = '';
+        throw new Error(payload?.message || 'ایجاد پرداخت درگاه ناموفق بود.');
+      }
+      const orders = Array.isArray(payload?.orders) ? payload.orders : [];
+      setCheckoutOrders(orders);
+      if (payload?.redirectUrl) {
+        window.location.assign(payload.redirectUrl);
+        return;
+      }
+      if (payload?.allPaid === true) {
+        clearCart();
+        localStorage.removeItem('dehaat.wallet-checkout.group');
+        localStorage.removeItem('dehaat.wallet-checkout.fingerprint');
+        setCheckoutGroupId('');
+        setSavedCheckoutFingerprint('');
+        onlinePaymentRequestKey.current = '';
+        setCheckoutNotice('سفارش‌های این سبد قبلاً تسویه شده‌اند.');
+        setCheckoutBusy(false);
+        return;
+      }
+      throw new Error('نشانی درگاه دریافت نشد؛ وضعیت سفارش‌ها را بررسی و دوباره تلاش کنید.');
+    } catch (reason) {
+      setCheckoutError(reason instanceof Error ? reason.message : 'پرداخت از طریق درگاه ناموفق بود.');
+      setCheckoutBusy(false);
+    }
+  };
+
 
   return (
     <main className="dehaat-cart-page">
@@ -572,6 +666,7 @@ export default function StoreCartPage() {
             <span><ShoppingCart size={36}/></span>
             <h2>سبد خرید شما خالی است</h2>
             <p>برای شروع، محصولات موردنظر خود را از کاتالوگ دهات انتخاب کنید.</p>
+            {checkoutNotice && <div className="dehaat-cart-checkout-result"><CheckCircle2 size={16}/><div><b>{checkoutNotice}</b>{checkoutOrders.map(order=><small key={order.orderCode}>سفارش <bdi>{order.orderCode}</bdi> · {order.paymentStatus==='paid'?'پرداخت‌شده':'در انتظار پرداخت'}</small>)}</div></div>}
             <Link href="/products" className="dehaat-cart-primary">مشاهده محصولات <ArrowLeft size={17}/></Link>
           </section>
         ) : (
@@ -698,19 +793,22 @@ export default function StoreCartPage() {
                   <span>{unpricedCount > 0 ? 'قیمت برخی اقلام به دلیل انتخاب‌نشدن فروشنده یا نبود قیمت برای کیفیت انتخابی، نیازمند بررسی است.' : 'قیمت کالاها بر اساس عرضه فعلی محاسبه شده است؛ مبلغ نهایی پس از تعیین کرایه ارسال مشخص می‌شود.'}</span>
                 </div>
                 {offersError && <p className="dehaat-cart-submit-hint" role="alert">{offersError}</p>}
+                {syncNotice && <div className="dehaat-cart-zero-notice" role="status"><Info size={17}/><span>{syncNotice}</span></div>}
                 {syncError && <p className="dehaat-cart-submit-hint" role="alert">خطا در همگام‌سازی سبد: {syncError}</p>}
                 {!authenticated ? (
                   <Link href="/login?returnTo=%2Fcart" className="dehaat-cart-login-link">ورود یا ثبت‌نام برای ادامه خرید <ArrowLeft size={16}/></Link>
                 ) : (
-                  <button type="button" className="dehaat-cart-submit" onClick={submitWalletCheckout} disabled={!canWalletCheckout}>
-                    {checkoutBusy ? <LoaderCircle className="spin" size={16}/> : <Wallet size={16}/>}
-                    {checkoutBusy ? 'در حال ثبت و پرداخت سفارش...' : 'پرداخت و ثبت سفارش از کیف پول'}
+                  <button type="button" className="dehaat-cart-submit"
+                    onClick={paymentMethod === 'online' ? submitOnlineCheckout : submitWalletCheckout}
+                    disabled={!(canWalletCheckout || canOnlineCheckout)}>
+                    {checkoutBusy ? <LoaderCircle className="spin" size={16}/> : paymentMethod === 'online' ? <CreditCard size={16}/> : <Wallet size={16}/>}
+                    {checkoutBusy ? 'در حال ثبت و پرداخت سفارش...' : paymentMethod === 'online' ? 'پرداخت و ثبت سفارش از درگاه' : 'پرداخت و ثبت سفارش از کیف پول'}
                   </button>
                 )}
                 {!allItemsPriced && <p className="dehaat-cart-submit-hint">برای پرداخت، فروشنده و قیمت معتبر همه اقلام را انتخاب کنید.</p>}
                 {destinationRequired && !selectedDeliveryAddress && <p className="dehaat-cart-submit-hint">برای ثبت سفارش، ابتدا موقعیت تحویل را از هدر انتخاب کنید.</p>}
                 {allItemsPriced && !stockEnough && <p className="dehaat-cart-submit-hint">موجودی آزاد یکی از اقلام برای مقدار انتخابی کافی نیست.</p>}
-                {paymentMethod !== 'wallet' && <p className="dehaat-cart-submit-hint">در حال حاضر پرداخت سفارش فقط از طریق کیف پول ریالی انجام می‌شود.</p>}
+                {paymentMethod === 'pay_on_delivery' && <p className="dehaat-cart-submit-hint">پرداخت هنگام تحویل هنوز فعال نشده است؛ کیف پول یا درگاه اینترنتی را انتخاب کنید.</p>}
                 {checkoutError && <p className="dehaat-cart-submit-hint" role="alert">{checkoutError}</p>}
                 {checkoutNotice && <div className="dehaat-cart-checkout-result"><CheckCircle2 size={16}/><div><b>{checkoutNotice}</b>{checkoutOrders.map(order=><small key={order.orderCode}>سفارش <bdi>{order.orderCode}</bdi> · {order.paymentStatus==='paid'?'پرداخت‌شده':'در انتظار پرداخت'}</small>)}</div></div>}
                 {checkoutOrders.some(order=>order.paymentStatus!=='paid') && <Link href="/account?tab=wallet" className="dehaat-cart-wallet-link">افزایش موجودی کیف پول <ArrowLeft size={15}/></Link>}

@@ -216,8 +216,10 @@ export default function CustomerAuth() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(messageFrom(data, 'ورود یا ثبت‌نام انجام نشد.'));
-      await syncWithAccount();
-      await refreshSession();
+      // A valid authentication response establishes the customer session.
+      // Cart migration and the weekly basket are secondary; neither may turn a
+      // successful login into a visible authentication error.
+      await Promise.allSettled([syncWithAccount(), refreshSession()]);
       router.replace(getSafeReturnTo());
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ارتباط با سامانه برقرار نشد.');
