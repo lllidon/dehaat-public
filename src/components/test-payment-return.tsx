@@ -49,16 +49,10 @@ export default function TestPaymentReturn({ token = '', paymentId = '' }: { toke
         setPayment(data);
       } else if (paymentId) {
         if (!/^[a-f0-9]{24}$/i.test(paymentId)) throw new Error('شناسه تراکنش معتبر نیست.');
-        const data = await coreRequest<{ gatewayPayments: TestGatewayPayment[] }>('/customer/wallet/topups');
-        const found = (data.gatewayPayments || []).find(item => (item.id || item._id) === paymentId);
-        if (!found) throw new Error('تراکنش پرداخت برای حساب شما پیدا نشد.');
-        setPayment({
-          ...found,
-          id: found.id || found._id || paymentId,
-          merchant: found.purpose === 'cart_checkout' ? 'دهات | پرداخت سفارش' : 'دهات | کیف پول مشتری',
-          description: found.purpose === 'cart_checkout' ? 'پرداخت سبد خرید و تسویه سفارش‌ها' : 'افزایش موجودی کیف پول ریالی',
-          testMode: false,
-        });
+        const data = await coreRequest<TestGatewayPayment>(
+          '/customer/wallet/gateway-payments/' + encodeURIComponent(paymentId),
+        );
+        setPayment(data);
       } else {
         throw new Error('شناسه بازگشت پرداخت ارسال نشده است.');
       }
