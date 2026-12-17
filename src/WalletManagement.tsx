@@ -43,9 +43,10 @@ export default function WalletManagement({session,language}:{session:AuthSession
   const[settingsNotice,SettingsNotice]=useState('');
   const tx=(fa:string,en:string)=>language==='fa'?fa:en;
   const hasPermission=(permission:string)=>session.user.access?.includes('*')===true||session.user.access?.includes(permission)===true||session.user.assignments?.some(item=>item.permissions?.includes(permission))===true;
-  const canRead=hasPermission('wallet.read');
+  const isPlatformAdmin=session.user.roles?.includes('platform_admin')===true;
+  const canRead=hasPermission('wallet.read')||isPlatformAdmin;
   const canReview=hasPermission('wallet.deposit.review');
-  const canManage=hasPermission('wallet.manage');
+  const canManage=hasPermission('wallet.manage')||isPlatformAdmin;
 
   const load=useCallback(async()=>{
     if(!canRead){Loading(false);return;}
@@ -119,7 +120,7 @@ export default function WalletManagement({session,language}:{session:AuthSession
       <button type="button" onClick={()=>void load()} disabled={loading}><RefreshCw size={15}/>{tx('به‌روزرسانی','Refresh')}</button>
     </header>
     {canManage&&<section className="wallet-admin-settings">
-      <header><div><small>{tx('پیکربندی سامانه','SYSTEM CONFIGURATION')}</small><h3>{tx('تنظیمات روش‌های پرداخت','Payment method settings')}</h3><p>{tx('روش‌های قابل استفاده مشتری و اطلاعات حساب مقصد را مدیریت کنید.','Manage customer funding methods and destination account details.')}</p></div><span className="wallet-admin-settings-lock"><ShieldCheck size={17}/>{tx('دسترسی مدیر مالی','Finance admin')}</span></header>
+      <header><div><small>{tx('پیکربندی سامانه','SYSTEM CONFIGURATION')}</small><h3>{tx('تنظیمات روش‌های پرداخت','Payment method settings')}</h3><p>{tx('روش‌های قابل استفاده مشتری و اطلاعات حساب مقصد را مدیریت کنید.','Manage customer funding methods and destination account details.')}</p></div><span className="wallet-admin-settings-lock"><ShieldCheck size={17}/>{isPlatformAdmin?tx('مدیریت کل دهات','Platform administrator'):tx('دسترسی امور مالی','Finance access')}</span></header>
       {settingsError&&<div className="wallet-admin-error"><AlertCircle size={15}/>{settingsError}</div>}
       {settingsNotice&&<div className="wallet-admin-notice"><CheckCircle2 size={15}/>{settingsNotice}</div>}
       {settingsLoading?<div className="wallet-admin-loading"><RefreshCw className="spin" size={17}/>{tx('در حال دریافت تنظیمات...','Loading settings...')}</div>:
