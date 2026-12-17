@@ -38,3 +38,7 @@ Core Panel مالک رابط و workflow مدیریتی است؛ مالک داد
 - فروشگاه B2C و checkout مصرف‌کننده در فاز فعال نیست.
 - Trade و مناقصات تا فاز آینده از navigation حذف‌اند.
 - عملیات روزمره Business و Service در پنل مرکزی انجام نمی‌شود؛ هرکدام workspace خود را دارند.
+
+## Producer product requests — phase 1 (2026-12-17)
+- Catalog > Producer requests shows pending, approved and rejected requests, images and attributes. A manager can create a standard catalog draft or choose an existing master in the requested category, review the content, enter a note and approve/publish or reject. An approved request with pending publication can be retried. Existing catalog create permissions remain required; review requires product publish permission.
+- The panel does not store catalog data. All decisions and publication state belong to Core. CI runner did not execute tests; integration is not verified in production.
