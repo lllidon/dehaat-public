@@ -114,6 +114,22 @@ export class WalletTopUpService {
     return url.toString();
   }
 
+  checkoutReturnUrl(paymentId: string) {
+    const configured = this.config.get<string>('CUSTOMER_WALLET_CHECKOUT_RETURN_URL', '').trim();
+    const fallback = this.config.get<string>('CUSTOMER_WALLET_RETURN_URL', 'http://localhost:3000/account?tab=wallet') || 'http://localhost:3000/account?tab=wallet';
+    let url: URL;
+    try {
+      url = new URL(configured || fallback);
+      if (!configured) url.pathname = '/payment/checkout/return';
+    } catch {
+      url = new URL('http://localhost:3000/payment/checkout/return');
+    }
+    url.search = '';
+    url.hash = '';
+    url.searchParams.set('paymentId', paymentId);
+    return url.toString();
+  }
+
   private readonly bankOptions = [
     { code: 'melli', name: 'بانک ملی ایران' },
     { code: 'sepah', name: 'بانک سپه' },
@@ -447,7 +463,7 @@ export class WalletTopUpService {
     }
   }
 
-  async createTestGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, actor: TopUpActor) {
+  async createTestGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, actor: TopUpActor, checkoutGroupId?: string) {
     if (!this.testGatewayEnabled()) throw new ServiceUnavailableException('درگاه آزمایشی در این محیط فعال نیست.');
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(amountMinor);
@@ -458,8 +474,15 @@ export class WalletTopUpService {
     if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
+    if (checkoutGroupId && !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
+      throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
+    }
 
-    const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'dehaat-test' };
+    const data = {
+      walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'dehaat-test',
+      purpose: checkoutGroupId ? 'cart_checkout' : 'wallet_topup',
+      ...(checkoutGroupId ? { checkoutGroupId } : {}),
+    };
     const requestFingerprint = fingerprint(data);
     const existing: any = await this.gatewayPayments.findOne({ requestKey }).exec();
     if (existing) {
@@ -571,8 +594,10 @@ export class WalletTopUpService {
       verifiedAt: payment.verifiedAt ?? null,
       gatewayReference: payment.gatewayReference ?? null,
       failureMessage: payment.failureMessage ?? null,
-      merchant: 'دهات | کیف پول مشتری',
-      description: 'افزایش موجودی کیف پول ریالی',
+      purpose: payment.purpose || 'wallet_topup',
+      checkoutGroupId: payment.checkoutGroupId ?? null,
+      merchant: payment.purpose === 'cart_checkout' ? 'دهات | پرداخت سفارش' : 'دهات | کیف پول مشتری',
+      description: payment.purpose === 'cart_checkout' ? 'پرداخت سبد خرید و تسویه سفارش‌ها' : 'افزایش موجودی کیف پول ریالی',
       testMode: true,
     };
   }
@@ -726,7 +751,7 @@ export class WalletTopUpService {
     }
   }
 
-  async createGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, customer: { mobile?: string; email?: string | null }, actor: TopUpActor) {
+  async createGatewayPayment(walletId: string, customerId: string, amountMinor: number, requestKey: string, customer: { mobile?: string; email?: string | null }, actor: TopUpActor, checkoutGroupId?: string) {
     const wallet = await this.ownedWallet(walletId, customerId);
     this.positiveAmount(amountMinor);
     const gatewaySettings = await this.paymentSettingsState();
@@ -735,8 +760,13 @@ export class WalletTopUpService {
     }
     const config = await this.getPublicConfig();
     if (!requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(requestKey)) throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
+    if (checkoutGroupId && !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
     if (amountMinor < config.minimumAmountMinor || amountMinor > config.maximumAmountMinor) throw new BadRequestException('مبلغ شارژ خارج از محدوده مجاز است.');
-    const data = { walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'zarinpal' };
+    const data = {
+      walletId, customerId, amountMinor, currencyCode: wallet.currencyCode, provider: 'zarinpal',
+      purpose: checkoutGroupId ? 'cart_checkout' : 'wallet_topup',
+      ...(checkoutGroupId ? { checkoutGroupId } : {}),
+    };
     const requestFingerprint = fingerprint(data);
     let payment: any = await this.gatewayPayments.findOne({ requestKey }).exec();
     if (payment) {
@@ -800,6 +830,36 @@ export class WalletTopUpService {
       await this.gatewayPayments.updateOne({ _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING }, { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode: 'NETWORK_ERROR', failureMessage: 'Gateway request could not be completed.' } }).exec();
       throw new ServiceUnavailableException('ارتباط با درگاه پرداخت برقرار نشد.');
     }
+  }
+
+  async getConfirmedCheckoutPayment(paymentId: string, customerId: string, checkoutGroupId: string) {
+    if (!Types.ObjectId.isValid(paymentId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
+      throw new NotFoundException('تراکنش پرداخت سبد خرید پیدا نشد.');
+    }
+    const payment: any = await this.gatewayPayments.findOne({
+      _id: new Types.ObjectId(paymentId),
+      customerId: new Types.ObjectId(customerId),
+      purpose: 'cart_checkout',
+      checkoutGroupId,
+      currencyCode: 'IRR',
+    }).lean().exec();
+    if (!payment) throw new NotFoundException('تراکنش درگاه به این سبد خرید تعلق ندارد.');
+    if (payment.status !== WalletGatewayPaymentStatus.PAID) {
+      throw new ConflictException('پرداخت درگاه هنوز به‌صورت قطعی تأیید نشده است.');
+    }
+    return {
+      id: String(payment._id),
+      amountMinor: payment.amountMinor,
+      currencyCode: payment.currencyCode,
+      provider: payment.provider,
+      checkoutGroupId: payment.checkoutGroupId,
+    };
+  }
+
+  async getGatewayPaymentByAuthority(authority: string) {
+    if (!authority || authority.length > 80) return null;
+    const payment: any = await this.gatewayPayments.findOne({ authority }).select('_id purpose checkoutGroupId status').lean().exec();
+    return payment ? { id: String(payment._id), purpose: payment.purpose, checkoutGroupId: payment.checkoutGroupId, status: payment.status } : null;
   }
 
   async listCustomerGatewayPayments(walletId: string, customerId: string, limit = 50) {
