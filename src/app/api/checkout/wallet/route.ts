@@ -59,7 +59,8 @@ export async function POST(request:NextRequest) {
   try{body=await request.json();}catch{return fail('اطلاعات سبد خرید معتبر نیست.');}
   const checkoutGroupId=String(body?.checkoutGroupId||'');
   const items=Array.isArray(body?.items)?body.items as CartItem[]:[];
-  const paymentMethod=body?.paymentMethod==='online'?'online':'wallet';
+  const requestedPaymentMethod=String(body?.paymentMethod||'wallet');
+  const paymentMethod=requestedPaymentMethod;
   const gatewayRequestId=String(body?.gatewayRequestId||'');
   const requestedDeliveryMethod=String(body?.deliveryMethod||'platform_shared');
   // Keep old carts compatible while storing the new explicit shared-delivery method.
