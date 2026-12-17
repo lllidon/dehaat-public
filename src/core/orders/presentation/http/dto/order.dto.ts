@@ -591,6 +591,12 @@ export class ReviewOrderPaymentTransactionDto {
 }
 
 
+export class CompleteGatewayCheckoutDto {
+  @ApiProperty({ example: '65a123456789012345678901', description: 'A gateway payment already verified and credited to the authenticated customer wallet.' })
+  @IsMongoId()
+  paymentId!: string;
+}
+
 export class CreateWalletCheckoutDto {
   @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000' })
   @IsString()
