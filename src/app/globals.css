@@ -2229,3 +2229,5 @@
  .account-review-rating{align-items:flex-start;flex-direction:column}
  .account-review-options{display:grid}
 }
+.review-feed-load-more{display:inline-flex;align-items:center;justify-content:center;gap:7px;justify-self:center;min-height:36px;padding:0 15px;border:1px solid #d7e5d1;border-radius:8px;background:#f6faf3;color:#557b4c;font-size:10px;font-weight:800;cursor:pointer}
+.review-feed-load-more:disabled{opacity:.55;cursor:wait}
