@@ -16,7 +16,8 @@ type TopUpActor = { actorType: 'user' | 'service' | 'system'; actorId?: string |
 type CardTransferInput = {
   amountMinor: number;
   requestKey: string;
-  bankName: string;
+  bankName?: string;
+  bankCode?: string;
   senderCardLast4: string;
   referenceNumber: string;
   transferredAt: string;
@@ -263,7 +264,7 @@ export class WalletTopUpService {
     if (!input.requestKey || !/^[A-Za-z0-9._:-]{12,160}$/.test(input.requestKey)) {
       throw new BadRequestException('شناسه یکتای درخواست معتبر نیست.');
     }
-    const submittedBank = String(input.bankName || '').trim();
+    const submittedBank = String(input.bankCode || input.bankName || '').trim();
     const normalizedSubmittedBank = normalizeBankLabel(submittedBank);
     const selectedBank = this.bankOptions.find(bank =>
       bank.code.toLowerCase() === submittedBank.toLowerCase()
