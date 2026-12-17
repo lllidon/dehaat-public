@@ -235,7 +235,6 @@ export class WalletPaymentSettingsRecord {
  @Prop({type:MongoSchema.Types.ObjectId,default:null}) updatedBy?:Types.ObjectId|null;
 }
 export const WalletPaymentSettingsSchema=SchemaFactory.createForClass(WalletPaymentSettingsRecord);
-WalletPaymentSettingsSchema.index({key:1},{unique:true,name:'uniq_wallet_payment_settings_key'});
 
 WalletGatewayPaymentSchema.index({customerId:1,createdAt:-1});
 WalletGatewayPaymentSchema.index({status:1,createdAt:-1});
