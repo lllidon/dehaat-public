@@ -48,6 +48,15 @@ function unitRatio(item:CartItem,offer:Offer):Ratio|null {
 }
 function fail(message:string,status=400){return NextResponse.json({message},{status,headers:{'Cache-Control':'no-store'}});}
 async function readJson(response:Response){return response.json().catch(()=>({}));}
+function totalOrderAmount(orders:any[]):number|null {
+  let total=0;
+  for(const order of orders){
+    const amount=Number(order?.grandTotalMinor);
+    if(!Number.isSafeInteger(amount)||amount<=0||total>Number.MAX_SAFE_INTEGER-amount)return null;
+    total+=amount;
+  }
+  return total;
+}
 
 export async function POST(request:NextRequest) {
   const cookie=request.headers.get('cookie')||'';
@@ -238,10 +247,8 @@ export async function POST(request:NextRequest) {
       const remainingOrders=Array.isArray(checkoutResult?.orders)
         ? checkoutResult.orders.filter((order:any)=>order?.paymentStatus!=='paid')
         : [];
-      const remainingTotal=remainingOrders.reduce((sum:number,order:any)=>{
-        const amount=Number(order?.grandTotalMinor);
-        return Number.isSafeInteger(amount)&&amount>0?sum+amount:sum;
-      },0);
+      const remainingTotal=totalOrderAmount(remainingOrders);
+      if(remainingTotal===null)return fail('مبلغ باقی‌مانده یکی از سفارش‌ها معتبر نیست.',409);
       amountToFund=remainingTotal-availableMinor;
       if(amountToFund<=0){
         return fail('موجودی کیف پول کافی است، اما تسویه سفارش کامل نشد؛ وضعیت سفارش‌ها را دوباره بررسی کنید.',409);
@@ -250,10 +257,9 @@ export async function POST(request:NextRequest) {
       const pendingOrders=Array.isArray(result?.orders)
         ? result.orders.filter((order:any)=>order?.paymentStatus!=='paid')
         : [];
-      amountToFund=pendingOrders.reduce((sum:number,order:any)=>{
-        const amount=Number(order?.grandTotalMinor);
-        return Number.isSafeInteger(amount)&&amount>0?sum+amount:sum;
-      },0);
+      const pendingTotal=totalOrderAmount(pendingOrders);
+      if(pendingTotal===null)return fail('مبلغ یکی از سفارش‌های پرداخت‌نشده معتبر نیست.',409);
+      amountToFund=pendingTotal;
     }
 
     if(!Number.isSafeInteger(amountToFund)||amountToFund<=0){
