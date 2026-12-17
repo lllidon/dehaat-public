@@ -83,6 +83,14 @@ export class CustomerWalletController {
     return this.topUps.getCustomerGatewayPayment(paymentId, String(customer._id));
   }
 
+  @Post('gateway-payments/:paymentId/reconcile')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Re-verify a pending Zarinpal callback and safely reconcile its wallet deposit.' })
+  async reconcileGatewayPayment(@Req() request: Request, @Param('paymentId') paymentId: string) {
+    const { customer } = await this.resolveCustomer(request);
+    return this.topUps.reconcileCustomerGatewayPayment(paymentId, String(customer._id));
+  }
+
   @Get('checkout-groups/:checkoutGroupId/paid-gateway')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Check whether an online gateway payment for this customer checkout group has already been verified.' })
