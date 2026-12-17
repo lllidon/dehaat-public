@@ -72,6 +72,12 @@ export default function TestPaymentGateway({ token }: { token: string }) {
   }, [payment, load]);
 
   const returnUrl = '/payment/test-gateway/return?token=' + encodeURIComponent(token);
+  useEffect(() => {
+    if (payment?.status !== 'initiating') return;
+    const timer = window.setTimeout(() => window.location.assign(returnUrl), 1500);
+    return () => window.clearTimeout(timer);
+  }, [payment?.status, returnUrl]);
+
   const pending = payment?.status === 'pending' && (remaining === null || remaining > 0);
   const countdown = remaining === null
     ? 'در حال محاسبه…'
@@ -100,8 +106,6 @@ export default function TestPaymentGateway({ token }: { token: string }) {
       setResult(message);
       if (['paid', 'cancelled', 'expired', 'failed'].includes(response.status)) {
         window.setTimeout(() => window.location.assign(returnUrl), 1500);
-      } else if (response.status === 'initiating') {
-        window.setTimeout(() => window.location.assign(returnUrl), 1800);
       }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'ثبت نتیجه پرداخت ناموفق بود.');
