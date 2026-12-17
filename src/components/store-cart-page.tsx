@@ -366,7 +366,11 @@ export default function StoreCartPage() {
 
   const checkoutFingerprint = JSON.stringify({
     deliveryMethod,
-    deliveryAddressId: deliveryMethod === 'customer_pickup' ? '' : selectedDeliveryAddressId,
+    deliveryAddress: deliveryMethod === 'customer_pickup' || !selectedDeliveryAddress ? null : {
+      id: selectedDeliveryAddress.id,
+      coordinates: selectedDeliveryAddress.location.coordinates,
+      fullAddress: selectedDeliveryAddress.fullAddress,
+    },
     note,
     items: items.map(item => ({
       id:item.id,productId:item.productId,quantity:item.quantity,unitCode:item.unitCode,
