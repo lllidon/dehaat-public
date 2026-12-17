@@ -269,11 +269,12 @@ export default function RoleDashboard({
                   placeholder="جستجو در بخش‌ها و فعالیت‌ها..."
                   aria-label="جستجو در بخش‌های فضای کاری"
                   aria-expanded={searchOpen}
+                  aria-controls="service-search-results"
                 />
                 <kbd>جستجو</kbd>
               </div>
               {searchOpen && (
-                <div className="service-search-results">
+                <div className="service-search-results" id="service-search-results">
                   <small>{searchQuery.trim() ? 'نتایج جستجو' : 'دسترسی سریع'}</small>
                   {filteredSearchItems.length ? filteredSearchItems.map(item => {
                     const Icon = item.icon;
@@ -286,13 +287,13 @@ export default function RoleDashboard({
             </div>
 
             <div className="service-topbar-actions">
-              <button type="button" className="service-topbar-icon" onClick={onRefresh} title="بروزرسانی اطلاعات" aria-label="بروزرسانی اطلاعات"><RefreshCw size={17}/></button>
-              <div className="service-notification-wrap">
-                <button type="button" className={'service-topbar-icon' + (notificationsOpen ? ' active' : '')} onClick={() => setNotificationsOpen(value => !value)} title="درخواست‌ها و مأموریت‌های باز" aria-label="اعلان‌های مأموریت" aria-expanded={notificationsOpen}>
+              <button type="button" className="service-topbar-icon" onClick={onRefresh} disabled={busy} title="بروزرسانی اطلاعات" aria-label="بروزرسانی اطلاعات"><RefreshCw size={17}/></button>
+              <div className="service-notification-wrap" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setNotificationsOpen(false); }}>
+                <button type="button" className={'service-topbar-icon' + (notificationsOpen ? ' active' : '')} onClick={() => setNotificationsOpen(value => !value)} title="درخواست‌ها و مأموریت‌های باز" aria-label="اعلان‌های مأموریت" aria-expanded={notificationsOpen} aria-controls="service-notification-panel">
                   <Bell size={18}/>{openAssignments.length > 0 && <i>{formatCount(openAssignments.length)}</i>}
                 </button>
                 {notificationsOpen && (
-                  <div className="service-notification-panel">
+                  <div className="service-notification-panel" id="service-notification-panel">
                     <header><div><strong>درخواست‌ها و مأموریت‌ها</strong><small>{formatCount(openAssignments.length)} مورد نیازمند پیگیری</small></div><button type="button" onClick={() => setNotificationsOpen(false)} aria-label="بستن اعلان‌ها"><X size={15}/></button></header>
                     {openAssignments.length ? (
                       <div className="service-notification-list">
@@ -304,7 +305,7 @@ export default function RoleDashboard({
                           </button>
                         ))}
                       </div>
-                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>درخواست باز برای پیگیری ندارید</strong><small>با ثبت درخواست جدید، وضعیت آن در این قسمت نمایش داده می‌شود.</small></div>}
+                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>در حال حاضر درخواست باز یا مأموریت فعالی برای پیگیری ندارید.</strong><small>با ثبت درخواست جدید، وضعیت آن در این قسمت نمایش داده می‌شود.</small></div>}
                     {openAssignments.length > 5 && <button className="service-notification-more" type="button" onClick={() => { onSelectRole(roleForAssignment(openAssignments[0], profiles)); setNotificationsOpen(false); }}>مشاهده درخواست‌ها <ArrowLeft size={14}/></button>}
                   </div>
                 )}
