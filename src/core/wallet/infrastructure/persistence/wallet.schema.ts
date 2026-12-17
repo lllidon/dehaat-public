@@ -226,6 +226,7 @@ export class WalletGatewayPaymentRecord {
 }
 export const WalletGatewayPaymentSchema=SchemaFactory.createForClass(WalletGatewayPaymentRecord);
 WalletGatewayPaymentSchema.index({walletId:1,createdAt:-1});
+WalletGatewayPaymentSchema.index({customerId:1,checkoutGroupId:1},{unique:true,partialFilterExpression:{purpose:'cart_checkout',status:WalletGatewayPaymentStatus.PENDING},name:'uniq_pending_checkout_gateway_payment'});
 @Schema({collection:'wallet_payment_settings',timestamps:true,versionKey:false,strict:'throw'})
 export class WalletPaymentSettingsRecord {
  @Prop({required:true,trim:true,unique:true,default:'primary',maxlength:40}) key!:string;
