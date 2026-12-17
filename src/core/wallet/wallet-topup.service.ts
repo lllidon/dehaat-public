@@ -71,10 +71,11 @@ export class WalletTopUpService {
 
   private testGatewayEnabled() {
     const nodeEnv = this.config.get<string>('NODE_ENV', 'development').toLowerCase();
-    const configured = this.config.get<string>('WALLET_TEST_GATEWAY_ENABLED');
-    return nodeEnv !== 'production'
-      && Boolean(this.testGatewaySecret())
-      && (configured === undefined || configured.trim().toLowerCase() === 'true');
+    const configured = this.config.get<string>('WALLET_TEST_GATEWAY_ENABLED')?.trim().toLowerCase();
+    const allowedEnvironment = nodeEnv === 'development' || nodeEnv === 'test';
+    const explicitlyEnabledOutsideDevelopment = configured === 'true' && nodeEnv !== 'production';
+    const enabled = configured === 'false' ? false : allowedEnvironment || explicitlyEnabledOutsideDevelopment;
+    return enabled && Boolean(this.testGatewaySecret());
   }
 
   private testGatewayToken(paymentId: string, requestKey: string) {
