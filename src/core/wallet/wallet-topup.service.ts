@@ -557,13 +557,6 @@ export class WalletTopUpService {
           { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
           { new: true },
         ).lean().exec() ?? payment;
-      } else if (operationStatus === 'failed') {
-        payment = await this.gatewayPayments.findOneAndUpdate(
-          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
-          { $set: { status: WalletGatewayPaymentStatus.PENDING, failureCode: 'DEPOSIT_FAILED', failureMessage: 'ثبت شارژ ناموفق بود؛ دوباره تلاش کنید.' },
-            $unset: { walletDepositAttemptKey: 1 } },
-          { new: true },
-        ).lean().exec() ?? payment;
       }
     }
 
@@ -653,11 +646,19 @@ export class WalletTopUpService {
     if (!depositKey) throw new ServiceUnavailableException('شناسه ثبت شارژ آزمایشی موجود نیست.');
     const operationStatus = await this.wallets.getOperationStatus(depositKey).catch(() => null);
     if (operationStatus === 'failed') {
-      depositKey = 'wallet:test-gateway:' + String(payment._id) + ':deposit:' + new Types.ObjectId().toString();
-      await this.gatewayPayments.updateOne(
-        { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
-        { $set: { walletDepositAttemptKey: depositKey } },
+      const previousKey = depositKey;
+      const nextKey = 'wallet:test-gateway:' + String(payment._id) + ':deposit:' + new Types.ObjectId().toString();
+      const rotated: any = await this.gatewayPayments.findOneAndUpdate(
+        { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING, walletDepositAttemptKey: previousKey },
+        { $set: { walletDepositAttemptKey: nextKey } },
+        { new: true },
       ).exec();
+      if (!rotated) {
+        const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
+        return { status: latest?.status ?? WalletGatewayPaymentStatus.INITIATING, duplicate: true, paymentId: String(payment._id) };
+      }
+      payment = rotated;
+      depositKey = nextKey;
     }
 
     try {
@@ -714,7 +715,7 @@ export class WalletTopUpService {
       }
       if (latestOperationStatus === 'failed') {
         await this.gatewayPayments.updateOne(
-          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
+          { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING, walletDepositAttemptKey: depositKey },
           { $set: { status: WalletGatewayPaymentStatus.PENDING, failureCode: 'DEPOSIT_FAILED', failureMessage: 'ثبت شارژ ناموفق بود؛ دوباره تلاش کنید.' },
             $unset: { walletDepositAttemptKey: 1 } },
         ).exec();
