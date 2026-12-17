@@ -1,3 +1,7 @@
+import { MediaFileRecord, MediaFileSchema } from '../media/infrastructure/persistence/media-file.schema';
+import { MediaModule } from '../media/media.module';
+import { CatalogModule } from '../catalog/catalog.module';
+import { MemberProducerCatalogRequestController, PanelProducerCatalogRequestController, ProducerCatalogRequestSchema } from './presentation/http/producer-catalog-request.controller';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { IdentityModule } from '../identity/identity.module';
@@ -12,14 +16,16 @@ import { IntegrationProducerProfileController } from './presentation/http/integr
 
 @Module({
   imports: [
-    IdentityModule, OrganizationModule,
+    IdentityModule, OrganizationModule, CatalogModule, MediaModule,
     MongooseModule.forFeature([
       { name: ProducerProfileRecord.name, schema: ProducerProfileSchema },
+      { name: 'ProducerCatalogRequest', schema: ProducerCatalogRequestSchema },
+      { name: MediaFileRecord.name, schema: MediaFileSchema },
       { name: OrganizationRecord.name, schema: OrganizationSchema },
       { name: OrganizationMembershipRecord.name, schema: OrganizationMembershipSchema },
     ]),
   ],
-  controllers: [MemberProducerProfileController, PanelProducerReviewController, IntegrationProducerProfileController],
+  controllers: [MemberProducerProfileController, PanelProducerReviewController, IntegrationProducerProfileController, MemberProducerCatalogRequestController, PanelProducerCatalogRequestController],
   providers: [ProducerProfileService, PanelAccessGuard, CoreIntegrationGuard],
 })
 export class ProducerModule {}

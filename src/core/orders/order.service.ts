@@ -706,7 +706,7 @@ export class OrderService implements OnModuleInit {
     sellerOrganizationId: string,
     input: { toStatus: 'accepted' | 'rejected' | 'preparing' | 'ready_for_dispatch'; idempotencyKey: string; reason?: string },
   ) {
-    await this.requireSellerOrder(orderCode, sellerOrganizationId);
+    const sellerOrder = await this.requireSellerOrder(orderCode, sellerOrganizationId);
     const statusLabels: Record<string, string> = {
       accepted: 'تأیید سفارش توسط فروشنده',
       rejected: 'رد سفارش توسط فروشنده',
@@ -718,6 +718,9 @@ export class OrderService implements OnModuleInit {
       recordType: OrderMetaRecordType.STATE,
     }).lean().exec();
     if (!currentState) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
+    if (sellerOrder.channel === OrderChannel.B2C && sellerOrder.sellerSnapshot?.type === 'producer' && sellerOrder.paymentTerms === OrderPaymentTerms.PREPAID && input.toStatus !== 'rejected' && currentState.paymentStatus !== OrderPaymentStatus.PAID) {
+      throw new ConflictException('سفارش پیش‌پرداخت تولیدکننده پیش از پرداخت کامل قابل آماده‌سازی نیست.');
+    }
 
     if (currentState.orderStatus !== input.toStatus) {
       await this.applyMetaEvent(orderCode, {

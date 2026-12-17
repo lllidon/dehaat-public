@@ -98,3 +98,10 @@ flowchart TD
 - قیمت و موجودی باید در زمان Checkout دوباره از مرجع فروشنده اعتبارسنجی شوند.
 - سفارش چندفروشنده‌ای نباید به یک سفارش چندفروشنده‌ای در سطح فروشنده تبدیل شود؛ برای هر فروشنده یک سفارش مستقل ثبت می‌شود.
 - پرداخت موفق پیش از پذیرش فروشنده، نیازمند مسیر صریح رد سفارش، لغو و بازپرداخت است؛ وضعیت Refund به‌تنهایی جایگزین عملیات مالی نیست.
+
+## Producer catalog requests — phase 1 (2026-12-17)
+- Producer category creation is limited to an active authorized root; the canonical hierarchy remains two levels. Member requests use the service audience, active global `service.producer.access`, and AccountUpgradeService authorization (same source as Service offers).
+- `producer_catalog_requests` stores proposal, requesting member and organization, category, reviewer, review note, linked master product and publication status. Images are uploaded to existing product media storage (public URLs; do not upload private documents), validated for ownership, and referenced images are protected from deletion.
+- The member API `/identity/member/producer-catalog/:organizationId` exposes categories, reference units/attributes, image upload and product requests. Core Panel creates a standard unpublished product draft or selects an equivalent existing product. `/panel/producer-catalog-requests/:id/review` records approval before publishing; `publicationPending` allows an explicit retry. Rejection does not publish.
+- Master attributes use the same server-side rules as catalog administration. Producer prepaid B2C fulfillment cannot advance through seller status API until payment is marked paid. No Business seller rollout or financial settlement changes in this increment.
+- CI runner provisioning is still failing; compilation, migration and end-to-end purchase must be validated before production release. Reservation across separate checkouts, rejected paid orders/refunds, logistics quotes and settlement remain open.
