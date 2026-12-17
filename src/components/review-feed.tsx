@@ -76,6 +76,7 @@ export default function ReviewFeed({ productId, sellerType, sellerId }: {
     setLoading(true);
     setData(null);
     setError('');
+    setMoreError('');
     coreRequest<ReviewResponse>(path + '?page=1&limit=10').then(result => {
       if (active) setData(result);
     }).catch(reason => {
