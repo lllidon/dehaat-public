@@ -327,7 +327,7 @@ const deliveryOptions: Array<{
 
 const paymentOptions: Array<{ value: CartPaymentMethod; title: string; description: string; icon: typeof Wallet; disabled?: boolean }> = [
   { value: 'wallet', title: 'کیف پول ریالی', description: 'پرداخت مستقیم سفارش از موجودی قابل استفاده کیف پول دهات.', icon: Wallet },
-  { value: 'online', title: 'درگاه اینترنتی', description: 'پرداخت از طریق درگاه؛ پس از تأیید تراکنش، سفارش‌ها به‌صورت خودکار تسویه می‌شوند.', icon: CreditCard },
+  { value: 'online', title: 'درگاه اینترنتی', description: 'مبلغ پس از تأیید درگاه به کیف پول منتقل و بلافاصله برای تسویه سفارش‌ها استفاده می‌شود.', icon: CreditCard },
   { value: 'pay_on_delivery', title: 'پرداخت هنگام تحویل', description: 'این روش در مرحله بعدی چرخه سفارش فعال خواهد شد.', icon: CheckCircle2, disabled: true },
 ];
 
