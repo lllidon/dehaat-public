@@ -7,7 +7,7 @@ import {
   ArrowLeft, ArrowRight, CheckCircle2, Clock3, CreditCard, Info, LoaderCircle, MapPin, Minus, Package,
   Plus, ShoppingCart, Trash2, Truck, Users, Wallet, X,
 } from 'lucide-react';
-import { useStoreCart, unitConversionFactor, type CartDeliveryMethod, type CartPaymentMethod, type CustomerDeliveryAddress, type StoreCartItem } from '@/components/store-cart-provider';
+import { useStoreCart, unitConversionFactor, type CartDeliveryMethod, type CartPaymentMethod, type StoreCartItem } from '@/components/store-cart-provider';
 import { catalogUnitName } from '@/lib/catalog';
 import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
@@ -41,6 +41,8 @@ type CartMarketplaceOffer = {
     name?: string;
     provinceCode?: string;
     cityCode?: string;
+    city?: string;
+    warehouseName?: string;
     latitude: number;
     longitude: number;
   }>;
