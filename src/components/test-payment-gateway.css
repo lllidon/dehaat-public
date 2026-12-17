@@ -13,3 +13,5 @@
 
 .test-payment-return-status{margin:18px 0 0;padding:14px 16px;border-radius:14px;text-align:right;font-size:13px;line-height:2}.test-payment-return-status.success{background:#edf7ef;border:1px solid #d9ebdc;color:#23613f}.test-payment-return-status.cancelled{background:#f7f5ef;border:1px solid #ebe5d7;color:#756746}.test-payment-return-status.pending{background:#f1f5f2;border:1px solid #e1e9e2;color:#596b60}.test-payment-return-action{margin-top:20px}.test-payment-return-action a{display:block;padding:14px 18px;border-radius:13px;background:#174d3c;color:#fff;text-decoration:none;font-size:13px;font-weight:700}.test-payment-return-action small{display:block;margin-top:10px;color:#87948b;font-size:11px;line-height:1.8}
 @media(max-width:520px){.test-payment-return-action a{padding:13px}}
+
+.test-payment-error-back{display:inline-block;margin-top:12px;color:#23613f;font-size:12px;font-weight:700;text-decoration:none}
