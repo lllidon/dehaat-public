@@ -873,6 +873,25 @@ export class WalletTopUpService {
     };
   }
 
+  async reconcileCustomerGatewayPayment(paymentId: string, customerId: string) {
+    if (!Types.ObjectId.isValid(paymentId) || !Types.ObjectId.isValid(customerId)) {
+      throw new NotFoundException('تراکنش پرداخت پیدا نشد.');
+    }
+    const payment: any = await this.gatewayPayments.findOne({
+      _id: new Types.ObjectId(paymentId),
+      customerId: new Types.ObjectId(customerId),
+    }).lean().exec();
+    if (!payment) throw new NotFoundException('تراکنش پرداخت برای حساب شما پیدا نشد.');
+    if (payment.status === WalletGatewayPaymentStatus.PAID ||
+        payment.provider !== 'zarinpal' ||
+        !payment.authority ||
+        ![WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING].includes(payment.status)) {
+      return this.getCustomerGatewayPayment(paymentId, customerId);
+    }
+    await this.handleGatewayCallback(String(payment.authority), 'OK');
+    return this.getCustomerGatewayPayment(paymentId, customerId);
+  }
+
   async getPaidCheckoutGatewayPayment(customerId: string, checkoutGroupId: string) {
     if (!Types.ObjectId.isValid(customerId) || !/^[A-Za-z0-9_-]{12,120}$/.test(checkoutGroupId)) {
       throw new BadRequestException('شناسه گروه خرید معتبر نیست.');
