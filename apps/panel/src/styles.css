@@ -970,6 +970,8 @@
 .producer-workspace .service-topbar-portal{cursor:pointer}
 .producer-workspace .service-sidebar-portal{width:100%;background:#fff;font-family:inherit;cursor:pointer}
 .producer-workspace .service-sidebar-portal:hover{border-color:#b9d2b8;background:#f5faf3;color:#347746}
+.producer-workspace .service-sidebar-account>div strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.producer-workspace .service-sidebar-account>div small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(max-width:1050px){
   .producer-service-content .producer-operations-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
