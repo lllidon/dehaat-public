@@ -104,3 +104,20 @@ The order panel reads immutable Wallet financial documents and wallet subledger 
 Every posted document stores a unique document number, operation ID, idempotency key, document type, actor, reference, timestamp, currency totals and immutable debit/credit lines. Each line stores account identity, unit, debit and credit minor amounts. The service validates per-currency balance before posting.
 
 The wallet statement is a subledger projection of immutable wallet transactions. Reconciliation compares available/reserved snapshots with the wallet's ledger account balances. Trial balance groups journal lines by unit and account.
+
+## Customer wallet funding
+
+The customer wallet is provisioned in IRR when the authenticated customer opens the wallet. Customer endpoints are cookie-session scoped; a customer ID or wallet ID supplied by the browser is never used to choose another owner's wallet.
+
+- `GET /api/customer/wallet`: balance snapshot and currency metadata.
+- `GET /api/customer/wallet/config`: public card-to-card destination details and enabled funding methods.
+- `GET /api/customer/wallet/transactions`: append-only wallet statement.
+- `GET /api/customer/wallet/topups`: card-transfer and gateway top-up request status.
+- `POST /api/customer/wallet/card-transfers`: submit bank, sender-card last four digits, bank reference, transfer time and amount. This creates pending evidence only; it does not credit the wallet.
+- `POST /api/customer/wallet/gateway`: create a Zarinpal v4 payment request. A successful browser redirect is not proof of payment.
+- `GET /api/customer/wallet/gateway/callback`: server-to-server verification against the provider followed by an idempotent wallet deposit.
+- `GET /api/panel/wallets/deposit-requests` and `POST /api/panel/wallets/deposit-requests/:id/review`: finance review of card-transfer evidence. The submitter cannot review their own request.
+
+Every approved card transfer and verified gateway payment creates a balanced immutable Wallet document with a unique idempotency key. A request reference cannot be reused for a second card-transfer submission. The wallet balance changes only after the review or provider verification succeeds.
+
+The current gateway adapter is Zarinpal v4 and accepts IRR integer amounts. Configure `ZARINPAL_MERCHANT_ID`, `ZARINPAL_SANDBOX`, and a publicly reachable `WALLET_GATEWAY_CALLBACK_URL`. Configure `CUSTOMER_WALLET_RETURN_URL` and the `WALLET_CARD_TO_CARD_*` destination fields separately. With missing credentials, the gateway method remains unavailable rather than simulating a payment.

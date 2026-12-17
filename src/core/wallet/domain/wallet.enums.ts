@@ -5,3 +5,5 @@ export enum WalletOperationStatus { PENDING='pending', POSTED='posted', FAILED='
 export enum WalletDocumentType { DEPOSIT='deposit', WITHDRAWAL='withdrawal', TRANSFER='transfer', RESERVATION='reservation', RESERVATION_RELEASE='reservation_release', RESERVATION_CAPTURE='reservation_capture', ADJUSTMENT='adjustment', FX_TRANSFER='fx_transfer' }
 export enum WalletAccountType { ASSET='asset', LIABILITY='liability', EQUITY='equity', INCOME='income', EXPENSE='expense' }
 export enum WalletWithdrawalStatus { PENDING='pending', PAID='paid', REJECTED='rejected' }
+export enum WalletDepositRequestStatus { PENDING='pending', APPROVED='approved', REJECTED='rejected' }
+export enum WalletGatewayPaymentStatus { INITIATING='initiating', PENDING='pending', PAID='paid', FAILED='failed' }
