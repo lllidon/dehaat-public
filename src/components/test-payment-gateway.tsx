@@ -94,7 +94,9 @@ export default function TestPaymentGateway({ token }: { token: string }) {
           ? 'پرداخت لغو شد و موجودی کیف پول تغییری نکرد.'
           : response.status === 'expired'
             ? 'مهلت پرداخت پایان یافته است.'
-            : 'درخواست در حال پردازش است؛ نتیجه نهایی از سمت سرور بررسی می‌شود.';
+            : response.status === 'failed'
+              ? 'پرداخت ناموفق بود و موجودی کیف پول تغییر نکرد.'
+              : 'درخواست در حال پردازش است؛ نتیجه نهایی از سمت سرور بررسی می‌شود.';
       setResult(message);
       if (['paid', 'cancelled', 'expired', 'failed'].includes(response.status)) {
         window.setTimeout(() => window.location.assign(returnUrl), 1500);
@@ -130,7 +132,7 @@ export default function TestPaymentGateway({ token }: { token: string }) {
             این صفحه شبیه‌ساز درگاه پرداخت دهات است. برای آزمایش فرایند افزایش موجودی، نتیجه پرداخت را انتخاب کنید.
           </p>
 
-          {error && <div className="test-payment-alert error" role="alert">{error}</div>}
+          {error && <><div className="test-payment-alert error" role="alert">{error}</div><Link className="test-payment-error-back" href="/account?tab=wallet">بازگشت به کیف پول</Link></>}
           {!payment && !error && <div className="test-payment-loading" role="status">در حال دریافت اطلاعات درخواست…</div>}
 
           {payment && (
