@@ -74,7 +74,7 @@ export async function POST(request:NextRequest) {
     let deliveryAddress:any=null;
     if(deliveryMethod!=='customer_pickup'){
       const requestedAddressId=String(body?.deliveryAddressId||'').trim();
-      if(requestedAddressId&&!/^[a-f\\d]{24}$/i.test(requestedAddressId))return fail('شناسه نشانی انتخاب‌شده معتبر نیست.');
+      if(requestedAddressId&&!/^[a-f\d]{24}$/i.test(requestedAddressId))return fail('شناسه نشانی انتخاب‌شده معتبر نیست.');
       const addressResponse=await fetch(coreBase+'/customer/addresses',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
       const addressPayload:any=await readJson(addressResponse);
       if(!addressResponse.ok)return fail('دریافت نشانی مشتری ناموفق بود؛ دوباره تلاش کنید.',503);
