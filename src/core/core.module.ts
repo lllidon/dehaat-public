@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationModule } from './notifications/notification.module';
 import { CustomerModule } from './customer/customer.module';
 import { HealthModule } from './health/health.module';
 import { IdentityModule } from './identity/identity.module';
@@ -19,5 +20,5 @@ import { ProductReviewModule } from './product-review/product-review.module';
 import { MediaModule } from './media/media.module';
 import { SiteContentModule } from './site-content/site-content.module';
 
-@Module({ imports: [HealthModule, IdentityModule, CustomerModule, OrganizationModule, ProducerModule, CatalogModule, GeographyModule, AuditModule, VisitorTrackingModule, DirectoryModule, LogisticsModule, AnalyticsModule, WalletModule, OrdersModule, BranchNetworkModule, ServiceProviderReviewModule, ProductReviewModule, MediaModule, SiteContentModule] })
+@Module({ imports: [HealthModule, IdentityModule, CustomerModule, OrganizationModule, ProducerModule, CatalogModule, GeographyModule, AuditModule, VisitorTrackingModule, DirectoryModule, LogisticsModule, AnalyticsModule, WalletModule, OrdersModule, BranchNetworkModule, ServiceProviderReviewModule, ProductReviewModule, MediaModule, SiteContentModule, NotificationModule] })
 export class CoreModule {}

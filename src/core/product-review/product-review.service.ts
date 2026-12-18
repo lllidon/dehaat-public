@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model, Types } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { CustomerDocument } from '../customer/infrastructure/persistence/customer.schema';
 import { ProductKind } from '../catalog/domain/catalog.enums';
 import { ProductRecord } from '../catalog/infrastructure/persistence/catalog.schema';
@@ -170,7 +170,7 @@ export class ProductReviewService {
   }
 
   async createCustomerReview(customer: CustomerDocument, input: CreateProductReviewDto) {
-    const customerId = this.objectId(String((customer as CustomerRecord & { _id: Types.ObjectId })._id));
+    const customerId = this.objectId(String(customer._id));
     const order = await this.orders.findOne({
       orderCode: input.orderCode,
       buyerId: customerId,
@@ -241,7 +241,7 @@ export class ProductReviewService {
     }
   }
 
-  private async listPublic(match: FilterQuery<ProductReviewRecord>, pageInput = 1, limitInput = 10) {
+  private async listPublic(match: QueryFilter<ProductReviewRecord>, pageInput = 1, limitInput = 10) {
     const page = Math.max(1, Math.floor(Number(pageInput) || 1));
     const limit = Math.min(50, Math.max(1, Math.floor(Number(limitInput) || 10)));
     const [summaryRows, distributionRows, total, reviews] = await Promise.all([
@@ -303,12 +303,12 @@ export class ProductReviewService {
   }
 
   async listForAdmin(input: { status?: string; search?: string; page?: number; limit?: number }) {
-    const filter: FilterQuery<ProductReviewRecord> = {};
+    const filter: QueryFilter<ProductReviewRecord> = {};
     if (input.status && input.status !== 'all') {
       if (!['pending_review', 'approved', 'rejected', 'hidden'].includes(input.status)) {
         throw new BadRequestException('وضعیت فیلتر نظرات معتبر نیست.');
       }
-      filter.status = input.status;
+      filter.status = input.status as ProductReviewStatus;
     }
     const search = input.search?.trim();
     if (search) {

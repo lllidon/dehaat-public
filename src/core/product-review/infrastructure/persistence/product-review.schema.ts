@@ -7,6 +7,8 @@ export type ProductReviewSellerType = 'producer' | 'business';
 
 @Schema({ collection: 'product_reviews', timestamps: true, versionKey: 'revision', optimisticConcurrency: true, strict: 'throw' })
 export class ProductReviewRecord {
+  @Prop({ type: Date, default: null, select: false })
+  notificationProjectedAt?: Date | null;
   _id: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, immutable: true, index: true })
   customerId!: Types.ObjectId;
@@ -26,10 +28,10 @@ export class ProductReviewRecord {
   productName!: string;
   @Prop({ trim: true, maxlength: 180, immutable: true })
   productSlug?: string;
-  @Prop({ trim: true, maxlength: 80, immutable: true })
-  productSku?: string;
-  @Prop({ trim: true, maxlength: 600, immutable: true })
-  productImageUrl?: string;
+  @Prop({ type: String, trim: true, maxlength: 80, immutable: true })
+  productSku?: string | null;
+  @Prop({ type: String, trim: true, maxlength: 600, immutable: true })
+  productImageUrl?: string | null;
   @Prop({ required: true, enum: ['producer', 'business'], immutable: true })
   sellerType!: ProductReviewSellerType;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, immutable: true, index: true })
@@ -40,8 +42,8 @@ export class ProductReviewRecord {
   sellerTenantId?: Types.ObjectId | null;
   @Prop({ required: true, trim: true, maxlength: 160, immutable: true })
   sellerName!: string;
-  @Prop({ trim: true, maxlength: 80, immutable: true })
-  sellerCode?: string;
+  @Prop({ type: String, trim: true, maxlength: 80, immutable: true })
+  sellerCode?: string | null;
   @Prop({ required: true, min: 1, max: 5 })
   rating!: number;
   @Prop({ required: true, trim: true, minlength: 3, maxlength: 120 })
@@ -83,6 +85,7 @@ export class ProductReviewRecord {
 }
 
 export const ProductReviewSchema = SchemaFactory.createForClass(ProductReviewRecord);
+ProductReviewSchema.index({ notificationProjectedAt: 1, createdAt: 1 });
 ProductReviewSchema.index({ orderItemId: 1 }, { unique: true, name: 'uniq_product_review_per_order_line' });
 ProductReviewSchema.index({ productId: 1, status: 1, createdAt: -1 }, { name: 'product_review_public_feed' });
 ProductReviewSchema.index({ sellerType: 1, sellerId: 1, status: 1, createdAt: -1 }, { name: 'seller_review_public_feed' });

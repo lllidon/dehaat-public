@@ -32,6 +32,8 @@ const accountUpgradeDocumentSchema = SchemaFactory.createForClass(AccountUpgrade
 
 @Schema({ collection: 'account_upgrade_requests', timestamps: true, versionKey: false, strict: 'throw' })
 export class AccountUpgradeRequestRecord {
+  @Prop({ type: Date, default: null, select: false })
+  notificationProjectedAt?: Date | null;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) memberId!: Types.ObjectId;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true }) customerId!: Types.ObjectId;
   @Prop({ type: [String], required: true, enum: ['producer', 'business_owner', 'service_provider', 'driver', 'inspector'] }) requestedRoles!: string[];
@@ -56,6 +58,7 @@ export class AccountUpgradeRequestRecord {
 }
 
 export const AccountUpgradeRequestSchema = SchemaFactory.createForClass(AccountUpgradeRequestRecord);
+AccountUpgradeRequestSchema.index({ notificationProjectedAt: 1, submittedAt: 1 });
 AccountUpgradeRequestSchema.index({ customerId: 1, createdAt: -1 }, { name: 'account_upgrade_customer_history' });
 AccountUpgradeRequestSchema.index({ memberId: 1, requestedRoles: 1, version: -1 }, { name: 'account_upgrade_role_versions' });
 AccountUpgradeRequestSchema.index({ activeRequestKey: 1 }, { unique: true, sparse: true, name: 'uniq_active_account_upgrade_request' });

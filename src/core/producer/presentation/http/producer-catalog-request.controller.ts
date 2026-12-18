@@ -18,6 +18,7 @@ import { MediaFileRecord } from '../../../media/infrastructure/persistence/media
 import { MediaStorageService, UploadedMediaFile } from '../../../media/application/media-storage.service';
 
 export const ProducerCatalogRequestSchema = new Schema({
+  notificationProjectedAt: { type: Date, default: null, select: false },
   organizationId: { type: Schema.Types.ObjectId, required: true },
   subjectId: { type: Schema.Types.ObjectId, required: true },
   categoryId: { type: Schema.Types.ObjectId, required: true },
@@ -29,6 +30,7 @@ export const ProducerCatalogRequestSchema = new Schema({
   reviewNote: { type: String, default: '' },
   publicationPending: { type: Boolean, default: false },
 }, { collection: 'producer_catalog_requests', timestamps: true, strict: 'throw' });
+ProducerCatalogRequestSchema.index({ notificationProjectedAt: 1, createdAt: 1 });
 ProducerCatalogRequestSchema.index({ organizationId: 1, createdAt: -1 });
 ProducerCatalogRequestSchema.index({ status: 1, createdAt: 1 });
 
