@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
 import { Connection, Model, Types } from 'mongoose';
@@ -12,6 +12,7 @@ import { LogisticsDriverStatus, LogisticsRequestStatus, LogisticsTripStatus, Shi
 import { allowedClasses, Capacity, compatible, deliveryMethods, DispatchMethod, fits, km, Load, planRoute, Point, suggest, validPoint, vehicleClasses } from './domain/dispatch-planner';
 
 const active = [LogisticsTripStatus.PLANNED,LogisticsTripStatus.ACCEPTED,LogisticsTripStatus.LOADING,LogisticsTripStatus.IN_TRANSIT];
+const normalizeGeo = (value: unknown) => String(value??'').normalize('NFKC').trim().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
 const positive = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const future = (v: unknown) => typeof v === 'string' || v instanceof Date ? new Date(v).getTime() > Date.now() : false;
 const ready = (d: any) => d.order?.creationStatus === 'ready' && d.order?.channel === 'b2c' &&
@@ -27,6 +28,7 @@ export interface DeclaredLoad { weightKg: number; volumeM3: number; pickupIndex:
 
 @Injectable()
 export class DispatchService {
+  private readonly logger=new Logger(DispatchService.name);
   constructor(
     @InjectConnection() private readonly db: Connection,
     @InjectModel(LogisticsDriverRecord.name) private readonly drivers: Model<LogisticsDriverRecord>,
@@ -41,6 +43,21 @@ export class DispatchService {
       scopeType:organizationId?'organization':'global', status:'active', validFrom:{$lte:now},
       $or:[{validUntil:null},{validUntil:{$gt:now}}] });
   }
+  // Legacy dossiers stored province names. Resolve only exact, unambiguous active geography entries;
+  // never infer new permissions from the driver's GPS or current city.
+  private async approvedCoverage(values: unknown, collection: 'provinces'|'cities', provinces?: string[]) {
+    if (!Array.isArray(values)) return [];
+    const requested=[...new Set(values.map(normalizeGeo).filter(Boolean))];
+    if(!requested.length) return [];
+    if(requested.every(code=>/^\d{1,10}$/.test(code))) return requested;
+    const entries=await this.db.collection(collection).find({isActive:{$ne:false},...(provinces?{provinceCode:{$in:provinces}}:{})},{projection:{code:1,name:1}}).toArray();
+    const resolved=requested.map(value=>{
+      const matches=entries.filter(row=>normalizeGeo(row.code)===value || normalizeGeo(row.name)===value);
+      if(matches.length!==1) throw new ConflictException('محدوده فعالیت پرونده قدیمی قابل تطبیق نیست؛ استان‌ها و شهرهای مجاز را در مجوز راننده اصلاح کنید.');
+      return String(matches[0].code);
+    });
+    return [...new Set(resolved)];
+  }
   private async driverContext(member: MemberPrincipal) {
     const memberId = id(member.sub);
     if (member.audience !== 'dehaat-service-api' || !await this.grant(memberId,'service.driver.access'))
@@ -50,15 +67,20 @@ export class DispatchService {
     if (!approved) throw new ForbiddenException('پرونده راننده هنوز تأیید نشده است.');
     const d = approved.details ?? {};
     const vehicleClass = vehicleClasses[d.vehicleType];
-    const provinces = Array.isArray(d.serviceProvinceCodes) ? d.serviceProvinceCodes.map(String) : [];
-    const cities = Array.isArray(d.serviceCityCodes) ? d.serviceCityCodes.map(String) : [];
-    const point = [d.longitude,d.latitude];
-    if (!vehicleClass || !positive(d.capacityKg) || !positive(d.cargoVolumeM3) || !validPoint(point) ||
-        !provinces.length || !provinces.every((p:string)=>/^\d{1,10}$/.test(p)) ||
-        !future(d.driverLicenseExpiresAt) || !future(d.insuranceExpiresAt) ||
-        (d.technicalInspectionExpiresAt && !future(d.technicalInspectionExpiresAt)) ||
-        !d.plateNumber || !d.driverLicenseNumber || !member.phone)
-      throw new ConflictException('مشخصات خودرو، موقعیت، استان‌های فعالیت یا اعتبار مدارک پرونده راننده ناقص است. پرونده را تکمیل و برای تأیید ارسال کنید.');
+    const provinces=await this.approvedCoverage(d.serviceProvinceCodes,'provinces');
+    const cities=await this.approvedCoverage(d.serviceCityCodes,'cities',provinces);
+    const registeredPoint=[d.longitude,d.latitude];
+    const point=validPoint(registeredPoint)?registeredPoint:null;
+    const issues:string[]=[];
+    if(!vehicleClass) issues.push('نوع خودرو');
+    if(!positive(d.capacityKg)||!positive(d.cargoVolumeM3)) issues.push('ظرفیت وزنی و حجمی خودرو');
+    if(!provinces.length) issues.push('استان‌های مجاز فعالیت');
+    if(!future(d.driverLicenseExpiresAt)||!d.driverLicenseNumber) issues.push('اعتبار یا شماره گواهینامه');
+    if(!future(d.insuranceExpiresAt)) issues.push('اعتبار بیمه شخص ثالث');
+    if(d.technicalInspectionExpiresAt&&!future(d.technicalInspectionExpiresAt)) issues.push('اعتبار معاینه فنی');
+    if(!d.plateNumber) issues.push('شماره پلاک');
+    if(!member.phone) issues.push('شماره تماس حساب مرکزی');
+    if(issues.length) throw new ConflictException('اطلاعات مجوز راننده ناقص یا منقضی است: '+issues.join('، ')+'. مجوز حساب مرکزی را اصلاح کنید.');
     const registry=await this.drivers.findOne({userId:memberId}).lean().exec();
     if(registry&&registry.status!==LogisticsDriverStatus.ACTIVE) throw new ForbiddenException('فعالیت راننده در رجیستری لجستیک متوقف شده است.');
     const cap: Capacity = {capacityKg:d.capacityKg,capacityM3:d.cargoVolumeM3,refrigerated:d.refrigerated===true,
@@ -116,9 +138,9 @@ export class DispatchService {
     if (!validPoint(target)||!snap.provinceCode||!snap.fullAddress) return {request:null,reason:'موقعیت یا نشانی مقصد ثبت نشده است.',pickupOptions:options};
     const origins = (Array.isArray(snap.origins)?snap.origins:[]).filter(validPoint);
     const matches=options.filter((o:any)=>origins.some((p:Point)=>km(o.coordinates,p)<0.1));
-    const pickup = declared ? options[declared.pickupIndex] : matches.length===1 && origins.every((p:Point)=>km(matches[0].coordinates,p)<0.1) ? matches[0] : null;
+    const pickup = declared ? options[declared.pickupIndex] : matches.length===1 && origins.every((p:Point)=>km(matches[0].coordinates,p)<0.1) ? matches[0] : (!Array.isArray(snap.origins)||snap.origins.length===0)&&options.length===1 ? options[0] : null;
     const physical = await this.loadFromCatalog(detail.items);
-    if (!pickup) return {request:null,reason:'مبدأ دقیق بارگیری را تولیدکننده باید مشخص کند.',pickupOptions:options};
+    if (!pickup) return {request:null,reason:options.length?'مبدأ دقیق بارگیری را تولیدکننده باید مشخص کند.':'هیچ محل بارگیری دارای مختصات و استان معتبر برای تولیدکننده ثبت نشده است؛ مجوز و محل تولید را تکمیل کنید.',pickupOptions:options};
     if (!declared && !physical.complete) return {request:null,reason:'وزن یا حجم بسته‌بندی بار باید توسط تولیدکننده ثبت شود.',pickupOptions:options};
     const weightKg=Math.max(declared?.weightKg??0,physical.weightKg);
     const volumeM3=Math.max(declared?.volumeM3??0,physical.volumeM3);
@@ -146,7 +168,7 @@ export class DispatchService {
       weightKg:r.weightKg,volumeM3:r.volumeM3,shipmentClass:r.shipmentClass,requiresRefrigeration:r.requiresRefrigeration,
       temperatureMinC:r.temperatureMinC,temperatureMaxC:r.temperatureMaxC,readyAt:r.createdAt};
   }
-  private async reconcile() {
+  private async reconcile(provinces?:string[]) {
     // Existing ready orders are recovered without requiring the seller to repeat the transition.
     const cutoff=new Date(Date.now()-10*60*1000);
     // Previous process may have crashed after reserving but before creating a trip.
@@ -163,7 +185,7 @@ export class DispatchService {
       {$lookup:{from:'logistics_publication_retries',localField:'orderCode',foreignField:'_id',as:'retry'}},
       {$match:{'retry.retryAt':{$not:{$gt:new Date()}}}},
       {$lookup:{from:'orders',localField:'orderCode',foreignField:'orderCode',as:'canonical'}},
-      {$match:{'canonical.channel':'b2c','canonical.shippingMethod':{$in:deliveryMethods}}},
+      {$match:{'canonical.channel':'b2c','canonical.shippingMethod':{$in:deliveryMethods},...(provinces?{'canonical.deliverySnapshot.provinceCode':{$in:provinces}}:{})}},
       {$sort:{updatedAt:1,_id:1}},{$limit:24},{$project:{orderCode:1}},
     ]).toArray();
     // Bound lazy recovery per read; missing physical data remains visible to the seller.
@@ -173,7 +195,11 @@ export class DispatchService {
           const outcome=await this.publication(await this.orders.getOrderDetail(s.orderCode));
           if(!outcome.request) await this.db.collection<{_id:string;retryAt:Date}>('logistics_publication_retries').updateOne({_id:s.orderCode},{$set:{retryAt:new Date(Date.now()+15*60*1000)}},{upsert:true});
         }
-        catch (e) { if (!(e instanceof NotFoundException)) throw e; }
+        catch (e) {
+          // One malformed historical order must not hide every other ready load from a driver.
+          this.logger.warn('Publication deferred for '+s.orderCode+': '+(e instanceof Error?e.message:'unknown error'));
+          await this.db.collection<{_id:string;retryAt:Date}>('logistics_publication_retries').updateOne({_id:s.orderCode},{$set:{retryAt:new Date(Date.now()+15*60*1000)}},{upsert:true});
+        }
       }));
     return states.length===24;
   }
@@ -204,7 +230,7 @@ export class DispatchService {
     const ctx=await this.driverContext(member);
     if (start&&!validPoint(start)) throw new BadRequestException('موقعیت معتبر نیست.');
     const origin=start??ctx.point;
-    const backlog=await this.reconcile();
+    const backlog=await this.reconcile(ctx.cap.provinces);
     const candidates=await this.requests.find({status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,
       deliveryMethod:{$in:deliveryMethods},currencyCode:{$exists:true},
       'pickup.provinceCode':{$in:ctx.cap.provinces},'delivery.provinceCode':{$in:ctx.cap.provinces},
@@ -217,13 +243,27 @@ export class DispatchService {
     const headerByCode=new Map(headers.map(o=>[o.orderCode,o])),stateByCode=new Map(states.map(o=>[o.orderCode,o]));
     const byId=new Map(candidates.filter(r=>fits(this.asLoad(r),ctx.cap)&&ready({order:headerByCode.get(r.orderCode),meta:stateByCode.get(r.orderCode)})&&
       String(headerByCode.get(r.orderCode)?._id)===r.orderId).map(r=>[String(r._id),r]));
-    const result=suggest([...byId.values()].map(r=>this.asLoad(r)),ctx.cap,origin);
-    return {vehicle:{type:ctx.d.vehicleType,plate:ctx.d.plateNumber,...ctx.cap},origin,backlog:backlog||candidates.length===300,
+    const loads=[...byId.values()].map(r=>this.asLoad(r));
+    // Legacy profiles without a map pin can browse compatible loads. Do not invent a driver location.
+    const result=origin?suggest(loads,ctx.cap,origin):{eligible:loads,suggestions:[]};
+    const regionFilter={status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,deliveryMethod:{$in:deliveryMethods},currencyCode:{$exists:true},'delivery.provinceCode':{$in:ctx.cap.provinces}};
+    const [publishedInRegion,pending]=await Promise.all([
+      this.requests.countDocuments(regionFilter).exec(),
+      this.db.collection('orderMeta').aggregate([
+        {$match:{recordType:'state',orderStatus:'ready_for_dispatch',shipmentStatus:'ready',paymentStatus:'paid',refundStatus:{$nin:['requested','approved','processing','partially_refunded','refunded']}}},
+        {$lookup:{from:'orders',localField:'orderCode',foreignField:'orderCode',as:'canonical'}},
+        {$match:{'canonical.channel':'b2c','canonical.fulfillmentMode':'delivery','canonical.shippingMethod':{$in:deliveryMethods},'canonical.deliverySnapshot.provinceCode':{$in:ctx.cap.provinces}}},
+        {$lookup:{from:'logistics_requests',localField:'orderCode',foreignField:'orderCode',as:'dispatch'}},
+        {$match:{dispatch:{$size:0}}},{$count:'count'}
+      ]).toArray(),
+    ]);
+    return {vehicle:{type:ctx.d.vehicleType,plate:ctx.d.plateNumber,...ctx.cap},origin,locationRequired:!origin,backlog:backlog||candidates.length===300,
+      availability:{publishedInRegion,pendingPublication:pending[0]?.count??0,compatible:result.eligible.length},
       requests:result.eligible.map(l=>{
         const r=byId.get(l.id)!;
         return {id:l.id,orderCode:r.orderCode,method:l.method,weightKg:l.weightKg,volumeM3:l.volumeM3,requiresRefrigeration:l.requiresRefrigeration,
           pickup:{label:r.pickup.label,city:r.pickup.city,coordinates:r.pickup.coordinates},
-          delivery:{city:r.delivery.city,coordinates:approx(r.delivery.coordinates)},distanceKm:Math.round(km(origin,l.pickup)*10)/10,readyAt:l.readyAt};
+          delivery:{city:r.delivery.city,coordinates:approx(r.delivery.coordinates)},distanceKm:origin?Math.round(km(origin,l.pickup)*10)/10:null,readyAt:l.readyAt};
       }),
       suggestions:result.suggestions.map(s=>({...s,stops:s.stops.map(stop=>({...stop,point:stop.kind==='delivery'?approx(stop.point):stop.point}))})),
       trips:await this.ownedTrips(ctx.memberId)};
@@ -233,11 +273,13 @@ export class DispatchService {
     if (!Array.isArray(requestIds)||!requestIds.length||requestIds.length>6||new Set(requestIds).size!==requestIds.length)
       throw new BadRequestException('حداکثر شش سفارش یکتا انتخاب کنید.');
     if (start&&!validPoint(start)) throw new BadRequestException('موقعیت معتبر نیست.');
-    const origin=start??ctx.point;
+    const driverOrigin=start??ctx.point;
     const rows=await this.requests.find({_id:{$in:requestIds.map(id)},status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,deliveryMethod:{$in:deliveryMethods}}).lean().exec();
     if (rows.length!==requestIds.length||!(await Promise.all(rows.map(r=>this.canonicalReady(r)))).every(Boolean))
       throw new ConflictException('یک یا چند سفارش دیگر آماده تخصیص نیست؛ فهرست را تازه‌سازی کنید.');
     const loads=rows.map(r=>this.asLoad(r));
+    if(!driverOrigin&&loads.length>1) throw new ConflictException('برای پذیرش سفر ترکیبی ابتدا موقعیت خود را ثبت کنید.');
+    const origin=driverOrigin??loads[0].pickup;
     if(!compatible(loads,ctx.cap,origin)) throw new ConflictException('بار با ظرفیت، محدوده، نوع ارسال یا مسیر خودرو سازگار نیست.');
     const d=ctx.d;
     await this.logistics.ensureAllocationIndexes();
@@ -260,7 +302,7 @@ export class DispatchService {
     if(!vehicle.isActive) throw new ForbiddenException('خودرو غیرفعال است.');
     if(await this.trips.exists({status:{$in:active},$or:[{driverId:driver._id},{vehicleId:vehicle._id}]}))
       throw new ConflictException('ابتدا سفر فعال فعلی را تکمیل یا لغو کنید.');
-    const trip=await this.logistics.aggregate({driverId:String(driver._id),vehicleId:String(vehicle._id),requestIds,carrierCostKarsas:0},member.sub,{routePlan:{...planRoute(loads,origin),start:origin}});
+    const trip=await this.logistics.aggregate({driverId:String(driver._id),vehicleId:String(vehicle._id),requestIds,carrierCostKarsas:0},member.sub,{routePlan:{...planRoute(loads,origin),start:driverOrigin,startsAtPickup:!driverOrigin}});
     return {tripId:String(trip._id)};
   }
   private async ownTrip(member:MemberPrincipal,tripId:string) {
