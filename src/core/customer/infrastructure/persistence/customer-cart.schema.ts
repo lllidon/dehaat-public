@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongoSchema, Types } from 'mongoose';
 
-export const CART_DELIVERY_METHODS = ['platform_logistics', 'platform_express', 'platform_shared', 'seller_delivery', 'customer_pickup'] as const;
+export const CART_DELIVERY_METHODS = ['platform_logistics', 'platform_express', 'platform_shared', 'platform_weekly', 'unselected', 'delivery', 'customer_pickup'] as const;
 export const CART_PAYMENT_METHODS = ['wallet', 'online', 'pay_on_delivery'] as const;
 
 @Schema({ _id: false, strict: 'throw' })
@@ -43,7 +43,7 @@ export class CustomerCartRecord {
   @Prop({ type: [CustomerCartItemSchema], default: [] })
   items!: CustomerCartItemRecord[];
 
-  @Prop({ type: String, enum: [...CART_DELIVERY_METHODS], default: 'platform_shared' })
+  @Prop({ type: String, enum: [...CART_DELIVERY_METHODS], default: 'unselected' })
   deliveryMethod!: typeof CART_DELIVERY_METHODS[number];
 
   @Prop({ type: String, enum: [...CART_PAYMENT_METHODS], default: 'wallet' })

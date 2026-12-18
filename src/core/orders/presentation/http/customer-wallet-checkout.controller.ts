@@ -1,3 +1,4 @@
+import { ShippingService } from '../../shipping';
 import { Body, Controller, Header, Param, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { InjectModel } from '@nestjs/mongoose';
@@ -41,13 +42,22 @@ export class CustomerWalletCheckoutController {
     private readonly identity: MemberIdentityService,
     @InjectModel(CustomerRecord.name) private readonly customers: Model<CustomerRecord>,
     private readonly orders: OrderService,
+    private readonly shipping: ShippingService,
   ) {}
+
+  @Post('quote')
+  @Header('Cache-Control', 'no-store')
+  async quote(@Req() request: Request, @Body() input: CreateWalletCheckoutDto) {
+    const { customer } = await resolveCustomer(request, this.identity, this.customers);
+    return this.shipping.quote(String(customer._id), input);
+  }
 
   @Post()
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Create seller-specific B2C orders and charge them through the authenticated customer IRR wallet.' })
   async create(@Req() request: Request, @Body() input: CreateWalletCheckoutDto) {
     const { customer } = await resolveCustomer(request, this.identity, this.customers);
+    await this.shipping.quote(String(customer._id), input, true);
     return this.orders.createAndPayWalletCheckout(String(customer._id), input.checkoutGroupId, input.orders);
   }
 
@@ -56,6 +66,7 @@ export class CustomerWalletCheckoutController {
   @ApiOperation({ summary: 'Create seller-specific B2C wallet-payable orders without charging the wallet before an online gateway top-up.' })
   async createPending(@Req() request: Request, @Body() input: CreateWalletCheckoutDto) {
     const { customer } = await resolveCustomer(request, this.identity, this.customers);
+    await this.shipping.quote(String(customer._id), input, true);
     return this.orders.createPendingWalletCheckout(String(customer._id), input.checkoutGroupId, input.orders);
   }
 }

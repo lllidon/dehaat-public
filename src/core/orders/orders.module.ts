@@ -1,3 +1,4 @@
+import { ShippingService, ShippingPolicyController } from './shipping';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { IdentityModule } from '../identity/identity.module';
@@ -42,8 +43,8 @@ import { CustomerRecord, CustomerSchema } from '../customer/infrastructure/persi
       { name: CustomerRecord.name, schema: CustomerSchema },
     ]),
   ],
-  controllers: [OrderIntegrationController, PanelOrderController, CustomerWalletCheckoutController, CustomerOrderWalletPaymentController],
-  providers: [OrderService, PanelAccessGuard, CoreIntegrationGuard],
+  controllers: [ShippingPolicyController, OrderIntegrationController, PanelOrderController, CustomerWalletCheckoutController, CustomerOrderWalletPaymentController],
+  providers: [ShippingService, OrderService, PanelAccessGuard, CoreIntegrationGuard],
   exports: [OrderService, MongooseModule],
 })
 export class OrdersModule {}

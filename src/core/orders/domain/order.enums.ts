@@ -42,6 +42,7 @@ export enum OrderShippingMethod {
   PLATFORM_LOGISTICS = 'platform_logistics',
   PLATFORM_EXPRESS = 'platform_express',
   PLATFORM_SHARED = 'platform_shared',
+  PLATFORM_WEEKLY = 'platform_weekly',
   SELLER_DELIVERY = 'seller_delivery',
   CUSTOMER_PICKUP = 'customer_pickup',
   THIRD_PARTY = 'third_party',

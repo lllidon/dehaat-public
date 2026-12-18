@@ -4,7 +4,7 @@
 
 The order/commerce service remains the source of truth for orders, customer freight collection, and order status. It calls the Core integration API only when an order is ready for dispatch. Core owns transport requests, driver and vehicle capability data, consolidated trips, carrier cost allocation, and delivery-code verification.
 
-## Customer delivery quote — approved requirement, implementation pending
+## Customer delivery quote
 
 The customer-facing delivery selection and freight quote are a **pre-checkout** capability. They are separate from the current Logistics dispatch lifecycle described below. The approved business rules and acceptance criteria are maintained in [Dehaat Contracts: customer-delivery-options-v1.md](https://github.com/lllidon/dehaat-contracts/blob/main/docs/architecture/customer-delivery-options-v1.md).
 
@@ -16,8 +16,9 @@ The customer-facing delivery selection and freight quote are a **pre-checkout** 
 - Core must calculate and validate the quote server-side and snapshot the quote/config version on the order. Website is a consumer of the quote, not its pricing authority.
 - Customer freight collected and carrier trip cost are distinct financial values. The new quote capability must not be conflated with carrierCostKarsas, trip allocation, or the existing freightPaid dispatch precondition.
 
-**Status:** approved requirement only. The current Logistics module does not, by itself, implement this pre-checkout customer pricing engine or its admin weighting controls. API contract, pricing formula, admin UI, quote expiry/revalidation and end-to-end tests remain follow-up work.
+Platform admins read and update rates through GET and PUT `/api/panel/shipping-policy`. Rates are in IRR. Each seller contributes a base fee plus charges for adjusted distance to the nearest available origin, base units, kilograms and cubic metres. Cold and fragile surcharges are additive percentages. Each seller's express fee rounds up to whole rials. Shared delivery rounds up one third of that fee. Zero disables a cost factor. Unconfigured paid delivery fails closed.
 
+The website sends authenticated seller groups to POST `/api/integration/customer-wallet-checkouts/quote`. Core uses the current catalog and policy. Both wallet and pending checkout recompute the amounts and reject a stale paid quote before creating orders. The order stores its own fee, quote ID and tariff version. Deploy Core before the website and configure the rates in the logistics panel.
 
 ## Lifecycle
 
