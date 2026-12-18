@@ -4,7 +4,7 @@ import type { AuthSession } from './auth';
 import type { Language } from './i18n';
 import AddressMapPicker, { type GeoPoint } from './AddressMapPicker';
 
-type Tab = 'members' | 'grants' | 'producers' | 'serviceProviders' | 'accountUpgrades';
+type Tab = 'members' | 'createMember' | 'grants' | 'producers' | 'serviceProviders' | 'accountUpgrades';
 type Row = Record<string, any>;
 type GeographyOption = { code: string; name: string; provinceCode?: string; latitude?: number; longitude?: number };
 function parseObject(value: unknown): Row | null {
@@ -109,6 +109,7 @@ export default function MemberAccessManagement({ session, language, initialTab =
   }, [session.accessToken]);
 
   const load = useCallback(async () => {
+    if (tab === 'createMember') { setError(''); return; }
     setLoading(true); setError('');
     try {
       if (tab === 'members') { const data = await request('/panel/members', session.accessToken); setMembers(Array.isArray(data) ? data : []); }
@@ -139,7 +140,7 @@ export default function MemberAccessManagement({ session, language, initialTab =
     try {
       await request('/panel/members', session.accessToken, { method: 'POST', body: JSON.stringify({ ...member, ...(member.email ? {} : { email: undefined }), ...(member.phone ? {} : { phone: undefined }), ...(member.username ? {} : { username: undefined }) }) });
       setMember({ name: '', email: '', phone: '', username: '', password: '', status: 'pending' });
-      setNotice('حساب عضو ایجاد شد. برای ورود، پس از احراز هویت وضعیت آن را فعال کنید.'); await load();
+      setNotice('حساب عضو ایجاد شد. برای ورود، پس از احراز هویت وضعیت آن را فعال کنید.'); setTab('members');
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'ایجاد حساب ناموفق بود.'); }
     finally { setSaving(false); }
   }
@@ -269,16 +270,17 @@ export default function MemberAccessManagement({ session, language, initialTab =
 
   const tabs: { id: Tab; label: string; Icon: any }[] = [
     { id: 'members', label: 'حساب اعضا', Icon: Users },
+    { id: 'createMember', label: 'ایجاد حساب', Icon: UserPlus },
     { id: 'grants', label: 'مجوزهای پلتفرمی', Icon: KeyRound },
     { id: 'producers', label: 'بررسی تولیدکنندگان', Icon: ShieldCheck },
     { id: 'serviceProviders', label: 'بررسی سرویس‌دهندگان', Icon: ShieldCheck },
     { id: 'accountUpgrades', label: 'درخواست مجوز خدمات', Icon: ClipboardCheck },
   ];
   return <div className="content member-access-page">
-    <div className="page-title"><div><small>مدیریت هویت و صلاحیت</small><h1>اعضای اکوسیستم و مجوزها</h1><p>حساب مرکزی، عضویت سازمانی و قابلیت‌های مستقل هر عضو را مدیریت کنید.</p></div><button className="outline" onClick={load} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button></div>
-    <div className="member-tabs">{tabs.map(item=><button key={item.id} className={tab===item.id?'active':''} onClick={()=>setTab(item.id)}><item.Icon size={17}/>{item.label}</button>)}</div>
+    <div className="page-title"><div><small>مدیریت هویت و صلاحیت</small><h1>اعضای اکوسیستم و مجوزها</h1><p>حساب مرکزی، عضویت سازمانی و قابلیت‌های مستقل هر عضو را مدیریت کنید.</p></div>{tab !== 'createMember' && <button className="outline" onClick={load} disabled={loading}><RefreshCw size={16}/> بروزرسانی</button>}</div>
+    <div className="member-tabs">{tabs.map(item=><button key={item.id} aria-pressed={tab===item.id} className={tab===item.id?'active':''} onClick={()=>{setNotice(''); setTab(item.id);}}><item.Icon size={17}/>{item.label}</button>)}</div>
     {error && <div className="member-alert error">{error}</div>}{notice && <div className="member-alert success">{notice}</div>}
-    {tab==='members' && <>
+    {tab==='createMember' &&
       <section className="member-card"><header><div><b>ایجاد حساب مرکزی عضو</b><small>حساب‌های اعضا مستقل از کاربران مدیر پنل هستند.</small></div><UserPlus size={19}/></header>
         <form className="member-form" onSubmit={createMember}>
           <label>نام و نام خانوادگی<input required minLength={2} value={member.name} onChange={e=>setMember({...member,name:e.target.value})}/></label>
@@ -290,13 +292,15 @@ export default function MemberAccessManagement({ session, language, initialTab =
           <button className="primary" disabled={saving}><Plus size={16}/> ایجاد حساب</button>
         </form>
       </section>
+    }
+    {tab==='members' &&
       <section className="member-card"><header><div><b>حساب‌های اعضا</b><small>{members.length} حساب</small></div></header>
         <div className="member-table-wrap"><table className="member-table"><thead><tr><th>عضو</th><th>راه ارتباطی</th><th>وضعیت</th><th>آخرین ورود</th><th>عملیات</th></tr></thead><tbody>
           {members.map(row=><tr key={row._id}><td><b>{row.name}</b><small>{row.username || row._id}</small></td><td>{row.email || '—'}<small>{row.phone || ''}</small></td><td><span className={'member-status '+row.status}>{row.status}</span></td><td>{dateLabel(row.lastLoginAt)}</td><td className="member-actions">{row.status==='active'?<button className="small-danger" disabled={saving} onClick={()=>changeMemberStatus(row._id,'suspended')}>تعلیق</button>:<button className="small-success" disabled={saving} onClick={()=>changeMemberStatus(row._id,'active')}>فعال‌سازی</button>}<button className="small-neutral" disabled={saving} onClick={()=>revokeSessions(row._id)}>ابطال نشست‌ها</button></td></tr>)}
-          {!members.length && <tr><td colSpan={5}>حسابی ثبت نشده است.</td></tr>}
+          {!loading && !error && !members.length && <tr><td colSpan={5}>حسابی ثبت نشده است.</td></tr>}
         </tbody></table></div>
       </section>
-    </>}
+    }
     {tab==='grants' && <>
       <section className="member-card"><header><div><b>اعطای قابلیت</b><small>مجوزها باید به عضو و در صورت لزوم به سازمان مشخص متصل شوند.</small></div><KeyRound size={19}/></header>
         <form className="member-form" onSubmit={createGrant}>
