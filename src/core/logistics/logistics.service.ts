@@ -19,6 +19,7 @@ import { ServiceInventoryClient } from './service-inventory.client';
 @Injectable()
 export class LogisticsService {
   private readonly logger = new Logger(LogisticsService.name);
+  private indexReady?:Promise<unknown>;
 
   constructor(
     @InjectModel(LogisticsDriverRecord.name) private readonly drivers: Model<LogisticsDriverRecord>,
@@ -101,6 +102,20 @@ export class LogisticsService {
     return detail;
   }
 
+  async repairAssignment(orderCode: string, tripId: string) {
+    const lock=new Types.ObjectId();
+    const trip=await this.trips.findOneAndUpdate({_id:tripId,status:{$in:[LogisticsTripStatus.PLANNED,LogisticsTripStatus.ACCEPTED,LogisticsTripStatus.LOADING]},
+      $or:[{operationLock:null},{operationLockedAt:{$lt:new Date(Date.now()-5*60*1000)}}]},
+      {$set:{operationLock:lock,operationLockedAt:new Date()}},{new:true}).exec();
+    if(!trip) return;
+    try {
+      const current=await this.orders.getOrderDetail(orderCode);
+      if(current.meta?.orderStatus===OrderStatus.READY_FOR_DISPATCH&&current.meta?.shipmentStatus===OrderShipmentStatus.READY)
+        await this.syncShipmentAssigned(orderCode,tripId);
+    } catch (error:any) {this.logger.warn('Assignment reconciliation failed: '+orderCode+': '+(error?.message??'unknown'));}
+    finally {await this.trips.updateOne({_id:tripId,operationLock:lock},{$unset:{operationLock:1,operationLockedAt:1}}).exec();}
+  }
+
   private async syncShipmentReadyAfterCancellation(orderCode: string, tripId: string) {
     const detail = await this.orders.getOrderDetail(orderCode) as any;
     if (detail.meta?.shipmentStatus !== OrderShipmentStatus.ASSIGNED) return detail;
@@ -178,7 +193,18 @@ export class LogisticsService {
     return detail;
   }
 
-  async aggregate(dto: AggregateTripDto, actorId: string) {
+  async ensureAllocationIndexes() {
+    // Refuse to allocate if the database cannot guarantee the invariant.
+    this.indexReady ??= Promise.all([this.trips.createIndexes(),this.requests.createIndexes(),this.drivers.createIndexes(),this.vehicles.createIndexes()]);
+    try {await this.indexReady;} catch(error) {
+      this.indexReady=undefined;
+      this.logger.error('Logistics unique indexes are unavailable',error);
+      throw new ConflictException('ایندکس‌های یکتای تخصیص حمل آماده نیستند؛ مدیر سامانه باید بررسی کند.');
+    }
+  }
+
+  async aggregate(dto: AggregateTripDto, actorId: string, dispatch?: { routePlan: unknown }) {
+    await this.ensureAllocationIndexes();
     const ids = [...new Set(dto.requestIds)];
     if (ids.length !== dto.requestIds.length) throw new BadRequestException('Duplicate request IDs are not allowed.');
     const [driver, vehicle, requests] = await Promise.all([
@@ -213,6 +239,8 @@ export class LogisticsService {
       }
     }
 
+    if (!dispatch && requests.some(r => r.currencyCode)) throw new BadRequestException('برای سفارش ریالی از مرکز لجستیک راننده استفاده کنید؛ نرخ تسویه جداگانه است.');
+    if (dispatch && requests.some(r => !r.currencyCode)) throw new BadRequestException('درخواست‌های قدیمی قابل ترکیب با سفارش‌های جدید نیستند.');
     const totalFare = requests.reduce((sum, item) => sum + item.customerFreightKarsas, 0);
     if (!Number.isSafeInteger(dto.carrierCostKarsas) || dto.carrierCostKarsas < 0 || dto.carrierCostKarsas > totalFare) {
       throw new BadRequestException('Carrier cost must be an integer not exceeding the collected customer fares.');
@@ -223,7 +251,7 @@ export class LogisticsService {
         : allocationBasis === LogisticsAllocationBasis.VOLUME ? request.volumeM3 : request.customerFreightKarsas;
     const totalBasis = requests.reduce((sum, item) => sum + basisOf(item), 0);
     let allocated = 0;
-    const allocations = requests.map((request, index) => {
+    const allocations = dispatch ? [] : requests.map((request, index) => {
       const cost = index === requests.length - 1
         ? dto.carrierCostKarsas - allocated
         : Math.floor(dto.carrierCostKarsas * basisOf(request) / totalBasis);
@@ -252,10 +280,10 @@ export class LogisticsService {
         requestIds: requests.map(item => item._id),
         allocations,
         totalCustomerFareKarsas: totalFare,
-        carrierCostKarsas: dto.carrierCostKarsas,
-        platformMarginKarsas: totalFare - dto.carrierCostKarsas,
+        
         allocationBasis,
-        status: LogisticsTripStatus.PLANNED,
+        status: dispatch ? LogisticsTripStatus.ACCEPTED : LogisticsTripStatus.PLANNED,
+        ...(dispatch ? { acceptedAt: new Date(), routePlan: dispatch.routePlan, settlementStatus: 'pending' } : { settlementStatus: 'priced', carrierCostKarsas: dto.carrierCostKarsas, platformMarginKarsas: totalFare-dto.carrierCostKarsas }),
         createdBy: new Types.ObjectId(actorId),
       });
       for (const request of requests) {
@@ -268,12 +296,21 @@ export class LogisticsService {
       return trip;
     } catch (error) {
       await this.requests.updateMany({ _id: { $in: ids }, tripId }, { $set: { status: LogisticsRequestStatus.READY, tripId: null } }).exec();
+      if ((error as any)?.code === 11000) throw new ConflictException('راننده یا خودرو سفر فعال دیگری دارد.');
       throw error;
     }
   }
 
   async transitionTrip(id: string, status: LogisticsTripStatus) {
-    const trip = await this.trips.findById(id).exec();
+    const lock=new Types.ObjectId();
+    const trip=await this.trips.findOneAndUpdate({_id:id,$or:[{operationLock:null},{operationLockedAt:{$lt:new Date(Date.now()-5*60*1000)}}]},
+      {$set:{operationLock:lock,operationLockedAt:new Date()}},{new:true}).exec();
+    if (!trip) throw new ConflictException('سفر یافت نشد یا عملیات دیگری در جریان است.');
+    try { return await this.executeTransition(trip,status); }
+    finally {await this.trips.updateOne({_id:id,operationLock:lock},{$unset:{operationLock:1,operationLockedAt:1}}).exec();}
+  }
+
+  private async executeTransition(trip: any, status: LogisticsTripStatus) {
     if (!trip) throw new NotFoundException('Trip not found.');
     const allowed: Record<string, string[]> = {
       planned: ['accepted', 'cancelled'],
@@ -283,6 +320,7 @@ export class LogisticsService {
       delivered: [],
       cancelled: [],
     };
+    if (trip.status === status) return trip;
     if (!allowed[trip.status]?.includes(status)) throw new ConflictException('Invalid trip state transition.');
 
     if (status === LogisticsTripStatus.CANCELLED) {
@@ -291,14 +329,14 @@ export class LogisticsService {
         status: LogisticsRequestStatus.ASSIGNED,
       }).exec();
       for (const request of requests) {
-        try {
-          await this.syncShipmentReadyAfterCancellation(request.orderCode, String(trip._id));
-        } catch (error: any) {
-          this.logger.warn('Order shipment release projection failed for ' + request.orderCode + ': ' + (error?.message ?? 'unknown error'));
-        }
+        const detail=await this.orders.getOrderDetail(request.orderCode);
+        if (['picked_up','in_transit','delivered'].includes(detail.meta?.shipmentStatus??'')) throw new ConflictException('تحویل بار شروع شده و لغو سفر ممکن نیست.');
+      }
+      for (const request of requests) {
+        await this.syncShipmentReadyAfterCancellation(request.orderCode, String(trip._id));
       }
       await this.requests.updateMany(
-        { _id: { $in: requests.map(item => item._id) }, status: LogisticsRequestStatus.ASSIGNED },
+        { _id: { $in: requests.map(item => item._id) }, tripId: trip._id, status: LogisticsRequestStatus.ASSIGNED },
         { $set: { status: LogisticsRequestStatus.READY, tripId: null } },
       ).exec();
       trip.cancelledAt = new Date();
@@ -313,11 +351,12 @@ export class LogisticsService {
         const detail = await this.syncShipmentInTransit(request.orderCode, String(trip._id));
         const organizationId = detail?.order?.sellerOrganizationId ? String(detail.order.sellerOrganizationId) : '';
         if (organizationId) {
-          await this.serviceInventory.notifyShipmentHandover(request.orderCode, organizationId);
+          if (!await this.serviceInventory.notifyShipmentHandover(request.orderCode, organizationId))
+            throw new ConflictException('تأیید تحویل موجودی تولیدکننده ثبت نشد؛ عملیات ارسال را دوباره تلاش کنید.');
         }
       }
       await this.requests.updateMany(
-        { _id: { $in: requests.map(item => item._id) }, status: LogisticsRequestStatus.ASSIGNED },
+        { _id: { $in: requests.map(item => item._id) }, tripId: trip._id, status: LogisticsRequestStatus.ASSIGNED },
         { $set: { status: LogisticsRequestStatus.IN_TRANSIT } },
       ).exec();
       trip.departedAt = new Date();
@@ -332,12 +371,20 @@ export class LogisticsService {
     if (!request) throw new NotFoundException('Shipment is not part of this trip.');
     if (request.status === LogisticsRequestStatus.DELIVERED) {
       await this.syncOrderDelivered(request.orderCode, String(tripId));
-      return { success: true, alreadyDelivered: true };
+      const remaining=await this.requests.countDocuments({tripId,status:{$ne:LogisticsRequestStatus.DELIVERED}});
+      if(!remaining) await this.trips.findByIdAndUpdate(tripId,{$set:{status:LogisticsTripStatus.DELIVERED,deliveredAt:new Date()}}).exec();
+      return { success: true, alreadyDelivered: true, tripCompleted:!remaining };
     }
     if (request.status !== LogisticsRequestStatus.IN_TRANSIT) {
       throw new ConflictException('Shipment is not in transit.');
     }
-    if (!await compare(code, request.deliveryCodeHash)) throw new BadRequestException('Delivery confirmation code is invalid.');
+    // Reserve a verification attempt atomically (including simultaneous callers).
+    const now=new Date(), cutoff=new Date(now.getTime()-15*60*1000);
+    await this.requests.updateOne({_id:request._id,$or:[{deliveryAttemptWindow:null},{deliveryAttemptWindow:{$lt:cutoff}}]},
+      {$set:{deliveryAttemptWindow:now,deliveryAttempts:0}}).exec();
+    const attempt=await this.requests.updateOne({_id:request._id,status:LogisticsRequestStatus.IN_TRANSIT,deliveryAttempts:{$lt:8}},{$inc:{deliveryAttempts:1}}).exec();
+    if(!attempt.modifiedCount) throw new ConflictException('تعداد تلاش‌ها بیش از حد مجاز است؛ ۱۵ دقیقه دیگر تلاش کنید.');
+    if (!request.deliveryCodeHash || !await compare(code, request.deliveryCodeHash)) throw new BadRequestException('Delivery confirmation code is invalid.');
     request.status = LogisticsRequestStatus.DELIVERED;
     request.deliveredAt = new Date();
     await request.save();
