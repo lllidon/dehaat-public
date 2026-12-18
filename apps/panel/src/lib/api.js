@@ -33,8 +33,10 @@ export async function api(path, { token, method = 'GET', body } = {}) {
   }, 'ارتباط با سامانه خدمات ناموفق بود.');
 }
 
-export async function coreApi(path, token) {
+export async function coreApi(path, token, { method = 'GET', body, file } = {}) {
   return requestJson(CORE_API_BASE + path, path, {
-    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token },
+    method,
+    headers: { Accept: 'application/json', Authorization: 'Bearer ' + token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+    ...(file ? { body: file } : body !== undefined ? { body: JSON.stringify(body) } : {}),
   }, 'دریافت اطلاعات عضویت ناموفق بود.');
 }

@@ -947,3 +947,42 @@
 }
 .service-topbar-icon:disabled{opacity:.5;cursor:wait}
 #service-workflow{scroll-margin-top:92px}
+
+
+/* Producer operations use the same persistent application frame as the service dashboard. */
+.producer-service-content{max-width:1640px}
+.producer-service-content .producer-workspace-hero{
+  min-height:146px;margin:0 0 18px;padding:24px 28px;border-color:#e0eadf;
+  border-radius:19px;background:linear-gradient(112deg,#fbfdf9 0%,#edf6eb 100%);
+  box-shadow:0 5px 20px #25472a08;
+}
+.producer-service-content .producer-workspace-hero h1{font-size:clamp(21px,2.4vw,28px);font-weight:900;letter-spacing:-.6px}
+.producer-service-content .producer-workspace-hero p{font-size:11px;line-height:2}
+.producer-service-content .producer-operations-stats{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:19px}
+.producer-service-content .producer-operations-stats article{min-height:78px}
+.producer-service-content .producer-operations-shortcuts button{min-height:76px;border-color:#e3ebe1;border-radius:15px;box-shadow:0 4px 15px #1f3a2306}
+.producer-service-content .producer-operations-shortcuts button:focus-visible,
+.producer-service-content .producer-section-panel button:focus-visible,
+.producer-service-content .producer-overview-panel button:focus-visible{
+  outline:2px solid #77a77a;outline-offset:2px;
+}
+.producer-service-content>footer{margin-top:24px;padding:20px 10px 4px;border-top:1px solid #e8eee6;color:#9aa59b;font-size:8px;line-height:1.9;text-align:center}
+.producer-workspace .service-topbar-portal{cursor:pointer}
+.producer-workspace .service-sidebar-portal{width:100%;background:#fff;font-family:inherit;cursor:pointer}
+.producer-workspace .service-sidebar-portal:hover{border-color:#b9d2b8;background:#f5faf3;color:#347746}
+.producer-workspace .service-sidebar-account>div strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.producer-workspace .service-sidebar-account>div small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:1050px){
+  .producer-service-content .producer-operations-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:760px){
+  .producer-service-content .producer-workspace-hero{min-height:0;padding:19px}
+  .producer-service-content .producer-operations-stats{gap:8px}
+}
+@media(max-width:520px){
+  .producer-service-content .producer-workspace-hero{margin-bottom:14px;padding:16px}
+  .producer-service-content .producer-workspace-hero h1{font-size:19px}
+  .producer-service-content .producer-operations-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .producer-service-content .producer-operations-shortcuts button{min-height:70px;padding:10px}
+  .producer-service-content>footer{font-size:7px}
+}

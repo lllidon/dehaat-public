@@ -1118,6 +1118,9 @@ export class ProducerOfferService {
     let orderForReservation: any = null;
     if (input.toStatus === 'accepted') {
       orderForReservation = await this.commerce.getSellerOrder(input.organizationId, orderCode) as any;
+      if (orderForReservation.order?.paymentTerms === 'prepaid' && orderForReservation.meta?.paymentStatus !== 'paid') {
+        throw new ConflictException('پیش از پرداخت کامل مشتری، موجودی سفارش رزرو نمی‌شود.');
+      }
       await this.reserveOrderStock(subjectId, input.organizationId, orderForReservation);
     }
     try {
@@ -1184,16 +1187,20 @@ export class ProducerOfferService {
     return this.listPriceBatches(subjectId, organizationId);
   }
 
-  async listPublicOffers(coreProductId: string) {
-    if (!Types.ObjectId.isValid(coreProductId)) {
+  async listPublicOffers(coreProductId?: string) {
+    if (coreProductId && !Types.ObjectId.isValid(coreProductId)) {
       throw new BadRequestException('شناسه محصول مرجع برای جستجوی عرضه معتبر نیست.');
     }
-    const records = await this.offers.find({
-      coreProductId,
-      isActive: true,
-    }).sort({ updatedAt: -1 }).limit(2000).lean().exec();
+    const filter: Record<string, any> = { isActive: true };
+    if (coreProductId) filter.coreProductId = coreProductId;
+    const records = await this.offers.find(filter)
+      .sort({ updatedAt: -1 })
+      .limit(coreProductId ? 2000 : 20000)
+      .lean()
+      .exec();
     const eligible = records.filter(item =>
-      /^[a-f\d]{24}$/i.test(String(item.organizationId ?? '')),
+      /^[a-f\d]{24}$/i.test(String(item.organizationId ?? '')) &&
+      /^[a-f\d]{24}$/i.test(String(item.coreProductId ?? '')),
     );
     const organizationIds = [...new Set(eligible.map(item => String(item.organizationId)))];
     const organizationSummaries = new Map<string, NonNullable<Awaited<ReturnType<CoreIdentityClient['getOrganizationSummary']>>>>();
@@ -1245,7 +1252,7 @@ export class ProducerOfferService {
           sellerName: seller.name,
           sellerCode: seller.code,
           organizationType: seller.type,
-          productId: coreProductId,
+          productId: String(item.coreProductId ?? coreProductId),
           productName: String(item.productName ?? ''),
           productSku,
           lineSku: productSku + qualityCode,
