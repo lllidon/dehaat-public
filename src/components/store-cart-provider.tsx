@@ -6,7 +6,7 @@ import type { CatalogProduct } from '@/lib/catalog';
 import { catalogMediaUrl, catalogProductImage, catalogUnitName } from '@/lib/catalog';
 import { coreRequest } from '@/lib/core-api';
 
-export type CartDeliveryMethod = 'platform_express' | 'platform_shared' | 'seller_delivery' | 'customer_pickup';
+export type CartDeliveryMethod = 'platform_express' | 'platform_shared' | 'platform_weekly' | 'delivery' | 'unselected' | 'customer_pickup';
 export type CartPaymentMethod = 'wallet' | 'online' | 'pay_on_delivery';
 export type CustomerDeliveryAddress = {
   id: string;
@@ -169,18 +169,18 @@ function normalizeDeliveryMethod(value: unknown): CartDeliveryMethod {
   if (
     value === 'platform_express' ||
     value === 'platform_shared' ||
-    value === 'seller_delivery' ||
+    value === 'platform_weekly' || value === 'delivery' ||
     value === 'customer_pickup'
   ) return value;
   // Migrate carts saved by the previous three-option checkout.
   if (value === 'platform_logistics') return 'platform_shared';
-  return 'platform_shared';
+  return 'unselected';
 }
 
 const initialState: StoreCartState = {
   guestCartId: '',
   items: [],
-  deliveryMethod: 'platform_shared',
+  deliveryMethod: 'unselected',
   paymentMethod: 'wallet',
   note: '',
 };

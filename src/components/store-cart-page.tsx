@@ -280,48 +280,24 @@ const deliveryOptions: Array<{
   guide: string[];
 }> = [
   {
-    value: 'customer_pickup',
-    title: 'تحویل حضوری',
-    description: 'دریافت مستقیم از محل عرضه‌کننده با هماهنگی زمان و مکان.',
-    icon: MapPin,
-    guide: [
-      'پس از آماده‌شدن سفارش، فروشنده محل و زمان دریافت را با شما هماهنگ می‌کند.',
-      'برای این روش نیازی به ثبت نشانی مقصد نیست.',
-      'هزینه حمل شبکه دهات برای دریافت حضوری محاسبه نمی‌شود.',
-    ],
+    value: 'customer_pickup', title: 'تحویل حضوری', icon: MapPin,
+    description: 'رایگان · سفارش را خودتان از تولیدکننده تحویل می‌گیرید.',
+    guide: ['برای دریافت حضوری نشانی مقصد لازم نیست.', 'زمان و محل دریافت را با تولیدکننده هماهنگ کنید.'],
   },
   {
-    value: 'platform_express',
-    title: 'تحویل فوری',
-    description: 'ثبت درخواست فوری در شبکه لجستیک دهات؛ زمان نهایی پس از تأیید ظرفیت اعلام می‌شود.',
-    icon: Clock3,
-    guide: [
-      'درخواست با نوع «فوری» ثبت می‌شود و برای بررسی به شبکه لجستیک دهات ارجاع خواهد شد.',
-      'امکان و زمان تحویل به فاصله، نوع بار و ظرفیت ناوگان در زمان ثبت سفارش بستگی دارد.',
-      'زمان و کرایه قطعی پس از تأیید ظرفیت و مسیر اعلام می‌شود؛ انتخاب این گزینه به‌تنهایی تضمین ساعت تحویل نیست.',
-    ],
+    value: 'platform_express', title: 'تحویل فوری', icon: Clock3,
+    description: 'کرایه بر اساس نوع و مقدار بار، وزن، حجم و فاصله تا مقصد محاسبه می‌شود.',
+    guide: ['کرایه هر فروشنده جداگانه محاسبه می‌شود. مجموع کرایه را پیش از پرداخت در خلاصه سفارش می‌بینید.'],
   },
   {
-    value: 'platform_shared',
-    title: 'تحویل اشتراکی دهات',
-    description: 'تجمیع سفارش‌های هم‌مسیر و استفاده از ظرفیت مشترک ناوگان.',
-    icon: Users,
-    guide: [
-      'این گزینه برای برنامه‌ریزی سفارش‌های هم‌مسیر در یک سفر مشترک در نظر گرفته می‌شود.',
-      'در برنامه‌ریزی حمل، تطبیق مسیر، بازه زمانی و شرایط بار بررسی می‌شود؛ در صورت سازگاری و وجود ظرفیت، سفارش‌ها در یک سفر مشترک حمل می‌شوند.',
-      'هزینه نهایی هر سفارش طبق محاسبات شبکه لجستیک اعلام می‌شود؛ بازه تحویل ممکن است از تحویل فوری طولانی‌تر باشد.',
-    ],
+    value: 'platform_shared', title: 'تحویل اشتراکی', icon: Users,
+    description: 'حدود یک‌سوم کرایه فوری · تحویل طی ۳ تا ۵ روز',
+    guide: ['بار شما همراه سفارش‌های هم‌مسیر ارسال می‌شود. زمان تحویل حدود سه برابر روش فوری است.'],
   },
   {
-    value: 'seller_delivery',
-    title: 'ارسال توسط فروشنده',
-    description: 'هماهنگی وسیله، هزینه و زمان تحویل بر عهده فروشنده است.',
-    icon: Package,
-    guide: [
-      'فروشنده مسئول هماهنگی وسیله حمل و تحویل سفارش به مقصد است.',
-      'زمان و هزینه ارسال باید با فروشنده هماهنگ و پیش از تحویل نهایی تأیید شود.',
-      'برای ارسال به نشانی، ثبت نشانی معتبر همراه با موقعیت نقشه ضروری است.',
-    ],
+    value: 'platform_weekly', title: 'تحویل هفتگی', icon: Package,
+    description: 'رایگان · ارسال به نشانی شما در نوبت هفتگی',
+    guide: ['هزینه ارسال از شما دریافت نمی‌شود. روز دقیق تحویل هنوز مشخص نیست.'],
   },
 ];
 
@@ -463,7 +439,7 @@ export default function StoreCartPage() {
       if (controller.signal.aborted) return;
       const nextOffers: Record<string, CartMarketplaceOffer[]> = {};
       const errors = results.filter(result => result[2]).map(result => result[2]);
-      for (const [productId, offers] of results) nextOffers[productId] = offers;
+      for (const [productId, offers] of results) nextOffers[productId] = [...offers];
       setOffersByProduct(nextOffers);
       setOffersError(errors[0] || '');
     }).finally(() => {
@@ -540,15 +516,44 @@ export default function StoreCartPage() {
   const unpricedCount = items.length - pricedCount;
   const allItemsPriced = items.length > 0 && unpricedCount === 0;
 
-  const deliveryLabel = deliveryOptions.find(option => option.value === deliveryMethod)?.title || deliveryOptions[0].title;
+  const deliveryLabel = deliveryOptions.find(option => option.value === deliveryMethod)?.title || (deliveryMethod === 'delivery' ? 'ارسال به نشانی · روش حمل را انتخاب کنید' : 'انتخاب نشده');
   const paymentLabel = paymentOptions.find(option => option.value === paymentMethod)?.title || paymentOptions[0].title;
   const stockEnough = pricedItems.every(row =>
     row.pricing.availableQuantity !== null &&
     row.item.quantity <= row.pricing.availableQuantity + 0.000001,
   );
-  const destinationRequired = deliveryMethod !== 'customer_pickup';
+  const destinationRequired = deliveryMethod !== 'customer_pickup' && deliveryMethod !== 'unselected';
+  const paidShipping = deliveryMethod === 'platform_express' || deliveryMethod === 'platform_shared';
   const hasSelectedDestination = Boolean(selectedDeliveryAddress && selectedDeliveryAddressId);
-  const checkoutReady = authenticated && ready && allItemsPriced && stockEnough &&
+  const [quote, setQuote] = useState<{key:string; fee?:number; id?:string; error?:string}>();
+  const [retry, setRetry] = useState(0);
+  const canQuote = paidShipping && authenticated && ready && allItemsPriced && stockEnough && hasSelectedDestination && !offersLoading;
+  const quoteRequest = canQuote ? JSON.stringify({quoteOnly:true,items,deliveryMethod,deliveryAddressId:selectedDeliveryAddressId}) : '';
+  const quoteKey = quoteRequest && JSON.stringify([quoteRequest,selectedDeliveryAddress?.updatedAt,pricedSubtotal,retry]);
+  useEffect(() => {
+    setQuote(undefined);
+    if (!quoteRequest) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/checkout/wallet', {
+          method:'POST', headers:{'Content-Type':'application/json'}, body:quoteRequest, signal:controller.signal, cache:'no-store',
+        });
+        const data = await response.json();
+        if (!response.ok || !Number.isSafeInteger(data.shippingMinor) || data.shippingMinor<=0 || !/^[a-f0-9]{64}$/.test(data.quoteId))
+          throw new Error(data.message || 'استعلام کرایه ناموفق بود.');
+        if (!controller.signal.aborted) setQuote({key:quoteKey,fee:data.shippingMinor,id:data.quoteId});
+      } catch (error) {
+        if (!controller.signal.aborted) setQuote({key:quoteKey,error:error instanceof Error ? error.message : 'خطا در استعلام کرایه'});
+      }
+    },350);
+    return () => {clearTimeout(timer); controller.abort();};
+  },[quoteKey,quoteRequest]);
+  const currentQuote = quoteKey && quote?.key === quoteKey ? quote : undefined;
+  const shipping = deliveryMethod === 'customer_pickup' || deliveryMethod === 'platform_weekly' ? 0 : currentQuote?.fee;
+  const shippingText = shipping === 0 ? 'رایگان' : shipping !== undefined ? moneyNumber.format(shipping)+' ریال'
+    : !paidShipping ? 'روش تحویل را انتخاب کنید' : currentQuote?.error ? 'استعلام ناموفق' : canQuote ? 'در حال محاسبه…' : 'نیازمند نشانی و تأیید اقلام';
+  const checkoutReady = shipping !== undefined && authenticated && ready && allItemsPriced && stockEnough &&
     (!destinationRequired || hasSelectedDestination) && !offersLoading && !checkoutBusy;
   const canWalletCheckout = checkoutReady && paymentMethod === 'wallet';
   const canOnlineCheckout = checkoutReady && paymentMethod === 'online';
@@ -568,11 +573,12 @@ export default function StoreCartPage() {
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         cache:'no-store',
         body:JSON.stringify({
-          checkoutGroupId:nextGroupId,items,note,deliveryMethod,
+          checkoutGroupId:nextGroupId,items,note,deliveryMethod,shippingQuoteId:currentQuote?.id,
           ...(destinationRequired && selectedDeliveryAddressId ? { deliveryAddressId: selectedDeliveryAddressId } : {}),
         }),
       });
       const payload = await response.json().catch(()=>({}));
+      if (paidShipping && response.status===409) setRetry(n=>n+1);
       if (!response.ok) throw new Error(payload?.message || 'پرداخت و ثبت سفارش ناموفق بود.');
       const orders = Array.isArray(payload?.orders) ? payload.orders : [];
       setCheckoutOrders(orders);
@@ -607,13 +613,14 @@ export default function StoreCartPage() {
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         cache:'no-store',
         body:JSON.stringify({
-          checkoutGroupId:nextGroupId,items,note,deliveryMethod,
+          checkoutGroupId:nextGroupId,items,note,deliveryMethod,shippingQuoteId:currentQuote?.id,
           paymentMethod:'online',
           gatewayRequestId:onlinePaymentRequestKey.current,
           ...(destinationRequired && selectedDeliveryAddressId ? { deliveryAddressId: selectedDeliveryAddressId } : {}),
         }),
       });
       const payload = await response.json().catch(()=>({}));
+      if (paidShipping && response.status===409) setRetry(n=>n+1);
       if (!response.ok) {
         onlinePaymentRequestKey.current = '';
         throw new Error(payload?.message || 'ایجاد پرداخت درگاه ناموفق بود.');
@@ -708,8 +715,22 @@ export default function StoreCartPage() {
                   </button>
                 </div>
                 <fieldset className="dehaat-cart-options">
-                  <legend>روش تحویل سفارش را انتخاب کنید</legend>
-                  {deliveryOptions.map(option => {
+                  <legend>روش دریافت سفارش را انتخاب کنید</legend>
+                  <label className="dehaat-cart-option">
+                    <input type="radio" name="receipt" checked={deliveryMethod==='customer_pickup'} onChange={()=>setDeliveryMethod('customer_pickup')}/>
+                    <span className="dehaat-cart-option-icon"><MapPin size={18}/></span>
+                    <span className="dehaat-cart-option-copy"><strong>تحویل حضوری</strong><small>{deliveryOptions[0].description}</small></span>
+                  </label>
+                  <label className="dehaat-cart-option">
+                    <input type="radio" name="receipt" checked={destinationRequired} onChange={()=>setDeliveryMethod('delivery')}/>
+                    <span className="dehaat-cart-option-icon"><Truck size={18}/></span>
+                    <span className="dehaat-cart-option-copy"><strong>ارسال به نشانی من</strong><small>تحویل در نشانی انتخاب‌شده</small></span>
+                  </label>
+                </fieldset>
+                {destinationRequired && <>
+                <fieldset className="dehaat-cart-options">
+                  <legend>روش حمل را انتخاب کنید</legend>
+                  {deliveryOptions.slice(1).map(option => {
                     const Icon = option.icon;
                     return (
                       <label className="dehaat-cart-option" key={option.value}>
@@ -733,9 +754,7 @@ export default function StoreCartPage() {
                           ? 'در حال دریافت نشانی‌های شما...'
                           : deliveryAddresses.length
                             ? 'برای محاسبه فاصله، موقعیت تحویل را از دکمه بالای صفحه انتخاب کنید.'
-                            : deliveryMethod === 'customer_pickup'
-                              ? 'برای نمایش فاصله تا محل فروشنده، یک نشانی مرجع انتخاب کنید؛ دریافت حضوری به نشانی مقصد نیاز ندارد.'
-                              : 'برای محاسبه فاصله و ارسال سفارش، ابتدا یک نشانی همراه با موقعیت نقشه ثبت کنید.' 
+                            : 'برای محاسبه فاصله و ارسال سفارش، ابتدا یک نشانی همراه با موقعیت نقشه ثبت کنید.' 
                         : 'برای محاسبه فاصله، ابتدا وارد حساب مشتری شوید و نشانی تحویل را انتخاب کنید.'}
                       {' '}<Link href={authenticated ? '/account?tab=addresses' : '/login?returnTo=%2Fcart'}>{authenticated ? 'مدیریت نشانی‌ها' : 'ورود به حساب'}</Link>
                     </p>
@@ -755,7 +774,8 @@ export default function StoreCartPage() {
                   )}
                   <small className="dehaat-cart-distance-footnote">فاصله به‌صورت مستقیم و تقریبی از مختصات ثبت‌شده محاسبه می‌شود؛ مسافت جاده‌ای و زمان سفر ممکن است متفاوت باشد.</small>
                 </div>
-                <p className="dehaat-cart-note"><MapPin size={15}/> مقصد تحویل از نشانی انتخاب‌شده در هدر گرفته می‌شود. <Link href="/account?tab=addresses">مدیریت نشانی‌ها</Link> · دریافت حضوری به نشانی مقصد نیاز ندارد. کرایه حمل پس از بررسی مسیر به سفارش اضافه می‌شود.</p>
+                <p className="dehaat-cart-note"><MapPin size={15}/> مقصد تحویل از نشانی انتخاب‌شده در هدر گرفته می‌شود. <Link href="/account?tab=addresses">مدیریت نشانی‌ها</Link>.</p>
+                </>}
               </section>
 
               <section className="dehaat-cart-panel">
@@ -781,16 +801,17 @@ export default function StoreCartPage() {
                   <div><dt>تعداد اقلام</dt><dd>{number.format(items.length)} قلم</dd></div>
                   <div><dt>جمع اقلام قیمت‌دار</dt><dd>{pricedCount ? <>{moneyNumber.format(pricedSubtotal)} ریال</> : '—'}</dd></div>
                   {unpricedCount > 0 && <div><dt>نیازمند انتخاب فروشنده / استعلام</dt><dd>{number.format(unpricedCount)} قلم</dd></div>}
-                  <div><dt>هزینه ارسال</dt><dd>پس از تعیین روش ارسال</dd></div>
-                  <div className="dehaat-cart-total"><dt>جمع کالاها</dt><dd>{allItemsPriced ? <>{moneyNumber.format(pricedSubtotal)} ریال</> : 'پس از تکمیل استعلام'}</dd></div>
+                  <div><dt>هزینه ارسال</dt><dd>{shippingText}</dd></div>
+                  <div className="dehaat-cart-total"><dt>مبلغ قابل پرداخت</dt><dd>{allItemsPriced && shipping !== undefined ? <>{moneyNumber.format(pricedSubtotal + shipping)} ریال</> : 'پس از تکمیل استعلام'}</dd></div>
                 </dl>
+                {currentQuote?.error && <p role="alert">{currentQuote.error} <button type="button" onClick={()=>setRetry(n=>n+1)}>استعلام مجدد</button></p>}
                 <label className="dehaat-cart-order-note">
                   <span>توضیحات سفارش <small>(اختیاری)</small></span>
                   <textarea value={note} onChange={event => setNote(event.target.value)} maxLength={1000} rows={3} placeholder="نکته‌ای درباره سفارش یا نحوه تحویل دارید؟"/>
                 </label>
                 <div className="dehaat-cart-zero-notice">
                   <CheckCircle2 size={17}/>
-                  <span>{unpricedCount > 0 ? 'قیمت برخی اقلام به دلیل انتخاب‌نشدن فروشنده یا نبود قیمت برای کیفیت انتخابی، نیازمند بررسی است.' : 'قیمت کالاها بر اساس عرضه فعلی محاسبه شده است؛ مبلغ نهایی پس از تعیین کرایه ارسال مشخص می‌شود.'}</span>
+                  <span>{unpricedCount > 0 ? 'قیمت برخی اقلام به دلیل انتخاب‌نشدن فروشنده یا نبود قیمت برای کیفیت انتخابی، نیازمند بررسی است.' : shipping === undefined ? shippingText : 'هزینه ارسال در مبلغ قابل پرداخت لحاظ شده است.'}</span>
                 </div>
                 {offersError && <p className="dehaat-cart-submit-hint" role="alert">{offersError}</p>}
                 {syncNotice && <div className="dehaat-cart-zero-notice" role="status"><Info size={17}/><span>{syncNotice}</span></div>}
@@ -867,7 +888,7 @@ export default function StoreCartPage() {
 
             <div className="dehaat-delivery-guide-note">
               <Info size={16}/>
-              <p>هزینه ارسال و زمان تحویل روش‌های غیرحضوری در این مرحله قطعی نیست و پس از بررسی مقصد، مشخصات بار و ظرفیت حمل تأیید می‌شود. دریافت حضوری به نشانی مقصد نیاز ندارد.</p>
+              <p>دریافت حضوری و تحویل هفتگی رایگان هستند. برای ارسال به نشانی، یکی از سه روش حمل را انتخاب کنید. کرایه پیش از ثبت سفارش دوباره بررسی می‌شود.</p>
             </div>
             <footer className="dehaat-delivery-guide-footer">
               <button type="button" onClick={() => setDeliveryGuideOpen(false)}>متوجه شدم</button>

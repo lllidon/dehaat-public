@@ -16,6 +16,7 @@ type Offer = {
   currencyCode: string; unitCode: string; secondaryUnitCode?: string;
   secondaryToBaseNumerator?: number; secondaryToBaseDenominator?: number;
   availableQuantity: number; qualityStocks?: Array<{qualityCode:string;priceAmount?:number;availableQuantity:number}>;
+  locations?: {latitude:number;longitude:number}[]; location?: {latitude:number;longitude:number};
   availableByQuality?: Record<string,number>;
 };
 type Ratio = { numerator:number; denominator:number; factor:number };
@@ -66,12 +67,13 @@ export async function POST(request:NextRequest) {
   if(!integrationKey||Buffer.byteLength(integrationKey,'utf8')<32)return fail('کلید اتصال امن وب‌سایت به هسته مرکزی در تنظیمات تعریف نشده است.',503);
   let body:any;
   try{body=await request.json();}catch{return fail('اطلاعات سبد خرید معتبر نیست.');}
-  const checkoutGroupId=String(body?.checkoutGroupId||'');
+  const quoteOnly=body?.quoteOnly===true;
+  const checkoutGroupId=quoteOnly ? crypto.randomUUID() : String(body?.checkoutGroupId||'');
   const items=Array.isArray(body?.items)?body.items as CartItem[]:[];
   const requestedPaymentMethod=String(body?.paymentMethod||'wallet');
   const paymentMethod=requestedPaymentMethod;
   const gatewayRequestId=String(body?.gatewayRequestId||'');
-  const requestedDeliveryMethod=String(body?.deliveryMethod||'platform_shared');
+  const requestedDeliveryMethod=String(body?.deliveryMethod||'');
   // Keep old carts compatible while storing the new explicit shared-delivery method.
   const deliveryMethod=requestedDeliveryMethod==='platform_logistics'?'platform_shared':requestedDeliveryMethod;
   const note=String(body?.note||'').slice(0,1000);
@@ -79,7 +81,7 @@ export async function POST(request:NextRequest) {
   if(!items.length||items.length>100)return fail('تعداد اقلام سبد خرید معتبر نیست.');
   if(!['wallet','online'].includes(paymentMethod))return fail('روش پرداخت معتبر نیست.');
   if(paymentMethod==='online'&&!/^[A-Za-z0-9._:-]{12,100}$/.test(gatewayRequestId))return fail('شناسه یکتای تلاش پرداخت معتبر نیست.');
-  if(!['platform_express','platform_shared','seller_delivery','customer_pickup'].includes(deliveryMethod))return fail('روش تحویل معتبر نیست.');
+  if(!['platform_express','platform_shared','platform_weekly','customer_pickup'].includes(deliveryMethod))return fail('روش تحویل معتبر نیست.');
 
   try{
     let gatewayConfig:any=null;
@@ -95,16 +97,13 @@ export async function POST(request:NextRequest) {
     let deliveryAddress:any=null;
     if(deliveryMethod!=='customer_pickup'){
       const requestedAddressId=String(body?.deliveryAddressId||'').trim();
-      if(requestedAddressId&&!/^[a-f\d]{24}$/i.test(requestedAddressId))return fail('شناسه نشانی انتخاب‌شده معتبر نیست.');
+      if(!/^[a-f\d]{24}$/i.test(requestedAddressId))return fail('شناسه نشانی انتخاب‌شده معتبر نیست.');
       const addressResponse=await fetch(coreBase+'/customer/addresses',{headers:{Accept:'application/json',Cookie:cookie},cache:'no-store',signal:AbortSignal.timeout(15000)});
       const addressPayload:any=await readJson(addressResponse);
       if(!addressResponse.ok)return fail('دریافت نشانی مشتری ناموفق بود؛ دوباره تلاش کنید.',503);
       const addresses=Array.isArray(addressPayload)?addressPayload:[];
-      deliveryAddress=requestedAddressId
-        ? addresses.find((address:any)=>String(address.id||address._id)===requestedAddressId)||null
-        : addresses.find((address:any)=>address.isDefault===true)||addresses[0]||null;
-      if(requestedAddressId&&!deliveryAddress)return fail('نشانی انتخاب‌شده در دفترچه نشانی‌های این حساب وجود ندارد؛ موقعیت تحویل را دوباره انتخاب کنید.',409);
-      if(!deliveryAddress)return fail('برای ارسال سفارش، ابتدا یک نشانی معتبر در حساب کاربری ثبت کنید.',409);
+      deliveryAddress=addresses.find((address:any)=>String(address.id||address._id)===requestedAddressId);
+      if(!deliveryAddress)return fail('نشانی انتخاب‌شده در دفترچه نشانی‌های این حساب وجود ندارد؛ موقعیت تحویل را دوباره انتخاب کنید.',409);
       if(!deliveryAddress.location?.coordinates||!deliveryAddress.provinceCode)return fail('نشانی انتخاب‌شده باید دارای موقعیت نقشه و استان معتبر باشد؛ ابتدا آن را اصلاح کنید.',409);
     }
 
@@ -118,7 +117,7 @@ export async function POST(request:NextRequest) {
     }));
     const offersByProduct=new Map(offerResponses);
 
-    const groups=new Map<string,{seller:Offer;items:any[]}>();
+    const groups=new Map<string,{seller:Offer;items:any[];origins:number[][]}>();
     const producerDemand=new Map<string,number>();
     for(const raw of items){
       const item=raw;
@@ -162,7 +161,11 @@ export async function POST(request:NextRequest) {
       const sellerOrganizationId=/^[a-f\d]{24}$/i.test(String((offer as any).sellerOrganizationId||offer.sellerId))?String((offer as any).sellerOrganizationId||offer.sellerId):undefined;
       const sellerTenantId=/^[a-f\d]{24}$/i.test(String((offer as any).sellerTenantId||''))?String((offer as any).sellerTenantId):undefined;
       const sellerKey=String(item.sellerType)+':'+String(item.sellerId);
-      const group=groups.get(sellerKey)||{seller:offer,items:[]};
+      const group=groups.get(sellerKey)||{seller:offer,items:[],origins:[] as number[][]};
+      const sites=offer.locations?.length ? offer.locations : offer.location ? [offer.location] : [];
+      for(const site of sites) {
+        if(site.latitude!=null && site.longitude!=null) group.origins.push([Number(site.longitude),Number(site.latitude)]);
+      }
       group.items.push({
         productId:item.productId,sourceItemId:String(item.id||''),sourceProductId:item.productId,
         productSku:String(item.productSku||item.sku||offer.productSku||''),
@@ -171,7 +174,7 @@ export async function POST(request:NextRequest) {
         sellerTenantId,sellerOrganizationId,
         quantityMilli:Math.round(item.quantity*1000),
         unitCode:String(item.unitCode).toUpperCase(),unitName:String(item.unitName||item.unitCode),
-        baseUnitCode:String(item.baseUnitCode).toUpperCase(),
+        baseUnitCode:String(offer.unitCode).toUpperCase(),
         unitConversionNumerator:ratio.numerator,unitConversionDenominator:ratio.denominator,
         sellerUnitPriceMinor:unitPrice,customerUnitPriceMinor:unitPrice,
         offerId:String(offer.offerId),imageUrl:String(item.imageUrl||''),
@@ -196,6 +199,7 @@ export async function POST(request:NextRequest) {
         paymentMethod:'wallet',paymentTerms:'prepaid',
         fulfillmentMode:deliveryMethod==='customer_pickup'?'pickup':'delivery',
         shippingMethod:deliveryMethod,
+        shippingQuoteId:typeof body?.shippingQuoteId==='string' ? body.shippingQuoteId : undefined,
         deliverySnapshot:deliveryAddress?{
           method:deliveryMethod,confirmed:true,addressId:deliveryAddress.id||deliveryAddress._id,
           title:deliveryAddress.title,recipientName:deliveryAddress.recipientName,recipientMobile:deliveryAddress.recipientMobile,
@@ -204,11 +208,22 @@ export async function POST(request:NextRequest) {
           district:deliveryAddress.district,street:deliveryAddress.street,alley:deliveryAddress.alley,
           plaque:deliveryAddress.plaque,unit:deliveryAddress.unit,postalCode:deliveryAddress.postalCode,
           fullAddress:deliveryAddress.fullAddress,location:deliveryAddress.location,
-          deliveryInstructions:deliveryAddress.deliveryInstructions,shippingCostPending:true,
+          deliveryInstructions:deliveryAddress.deliveryInstructions,origins:group.origins,
         }:{method:'customer_pickup',confirmed:true,shippingCostPending:false},
-        currencyCode:'IRR',shippingMinor:0,items:group.items,note,
+        currencyCode:'IRR',items:group.items,note,
       };
     });
+    const paidDelivery=deliveryMethod==='platform_express'||deliveryMethod==='platform_shared';
+    if(quoteOnly){
+      const response=await fetch(coreBase+'/integration/customer-wallet-checkouts/quote',{
+        method:'POST',headers:{Accept:'application/json','Content-Type':'application/json','x-core-integration-key':integrationKey,Cookie:cookie},
+        body:JSON.stringify({checkoutGroupId,orders}),cache:'no-store',signal:AbortSignal.timeout(15000),
+      });
+      const quote=await readJson(response);
+      if(!response.ok)return fail(String(quote?.message||'استعلام کرایه ناموفق بود.'),response.status);
+      return NextResponse.json(quote,{headers:{'Cache-Control':'no-store'}});
+    }
+    if(paidDelivery && !/^[a-f0-9]{64}$/.test(String(body?.shippingQuoteId||'')))return fail('ابتدا کرایه ارسال را استعلام کنید.',409);
     const checkoutPath=paymentMethod==='online'
       ? '/integration/customer-wallet-checkouts/pending'
       : '/integration/customer-wallet-checkouts';
