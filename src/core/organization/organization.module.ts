@@ -1,3 +1,4 @@
+import { GeographyModule } from '../geography/geography.module';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { IdentityModule } from '../identity/identity.module';
@@ -24,6 +25,7 @@ import { BusinessTenantIntegrationController } from './presentation/http/busines
 
 @Module({
   imports: [
+    GeographyModule,
     IdentityModule,
     CatalogModule,
     MongooseModule.forFeature([
