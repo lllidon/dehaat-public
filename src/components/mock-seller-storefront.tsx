@@ -5,9 +5,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowLeft, BadgeCheck, CheckCircle2, Clock3, Info, MapPin, Package,
-  Phone, ShieldCheck, ShoppingBasket, Sprout, Star, Store, Truck,
+  Phone, ShieldCheck, ShoppingBasket, Sprout, Store, Truck,
 } from 'lucide-react';
 import styles from './mock-seller-storefront.module.css';
+import ReviewFeed from './review-feed';
 
 type SellerType = 'producer' | 'business';
 type DemoProduct = {
@@ -41,12 +42,6 @@ const businessProducts: DemoProduct[] = [
   { id: 'grocery', name: 'سبد میوه فصل ویژه پذیرایی', category: 'سایر', image: '/images/hero-grocery.jpg', description: 'ترکیب محصولات پرمصرف فروشگاهی', price: 2750000, wholesalePrice: 2490000, stock: '۴۸۰ سبد', quality: 'عالی', badge: 'سبد ترکیبی' },
 ];
 
-const reviews = [
-  { name: 'شرکت پخش سپهر', role: 'خریدار عمده', date: 'آذر ۱۴۰۵', rating: 5, text: 'کیفیت محموله با مشخصات ثبت‌شده مطابقت داشت. هماهنگی بارگیری و ارسال نیز منظم انجام شد.' },
-  { name: 'فروشگاه سبزینه', role: 'خریدار فروشگاهی', date: 'آبان ۱۴۰۵', rating: 5, text: 'تازگی محصولات و یکنواختی درجه‌بندی برای سفارش‌های تکرارشونده رضایت‌بخش بود.' },
-  { name: 'بازرگانی میوه البرز', role: 'همکار تجاری', date: 'مهر ۱۴۰۵', rating: 4, text: 'تنوع محصولات و امکان ثبت سفارش در حجم‌های مختلف، برنامه‌ریزی تأمین را ساده‌تر کرد.' },
-];
-
 const monthlySales = [
   { label: 'تیر', value: 54 },
   { label: 'مرداد', value: 67 },
@@ -63,10 +58,12 @@ export default function MockSellerStorefront({
   name,
   type,
   code,
+  sellerId,
 }: {
   name: string;
   type: SellerType;
   code: string;
+  sellerId: string;
 }) {
   const isProducer = type === 'producer';
   const products = isProducer ? producerProducts : businessProducts;
@@ -90,7 +87,6 @@ export default function MockSellerStorefront({
     : 'تأمین و توزیع محصولات کشاورزی و غذایی برای فروشگاه‌ها، مجموعه‌های پخش و خریداران عمده با امکان سفارش در حجم‌های متنوع.';
   const mapHref = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address);
   const stats = [
-    { value: '۴.۸ از ۵', label: 'امتیاز مشتریان', icon: Star },
     { value: '۱٬۲۸۰', label: 'سفارش ماهانه', icon: ShoppingBasket },
     { value: '۱۲٬۴۵۰', label: 'سفارش سالانه', icon: Package },
     { value: isProducer ? '۸ سال' : '۵ سال', label: 'سابقه فعالیت', icon: Clock3 },
@@ -152,7 +148,7 @@ export default function MockSellerStorefront({
           </div>
         </section>
 
-        <div className={styles.demoNotice}><Info size={17}/><span>این صفحه یک ماکاپ فرانت‌اند است؛ محصولات، قیمت‌ها، آمار، امتیازها و نظرات این صفحه صرفاً داده‌های آزمایشی هستند و از هیچ API یا پایگاه داده‌ای دریافت نمی‌شوند.</span></div>
+        <div className={styles.demoNotice}><Info size={17}/><span>ویترین محصولات، قیمت‌ها و آمار این صفحه نمونه هستند؛ نظرات مشتریان فقط از خریدهای واقعی و پس از تأیید مدیریت نمایش داده می‌شوند.</span></div>
 
         <div className={styles.storeLayout}>
           <div className={styles.mainColumn}>
@@ -210,22 +206,7 @@ export default function MockSellerStorefront({
               </div>
             </section>
 
-            <section className={styles.sectionCard} id="reviews">
-              <div className={styles.sectionHeading}><div><span className={styles.eyebrow}>تجربه خریداران</span><h2>نظرات مشتریان</h2><p>بازخوردهای نمونه برای نمایش ساختار امتیازدهی</p></div><span className={styles.reviewCount}>۳ دیدگاه نمونه</span></div>
-              <div className={styles.reviewSummary}>
-                <div className={styles.reviewScore}><strong>۴.۸</strong><span>{[1, 2, 3, 4, 5].map(item => <Star size={15} key={item} fill="currentColor"/>)}</span><small>از ۵ امتیاز</small></div>
-                <div className={styles.reviewBars}>
-                  {[{ label: '۵ ستاره', value: 86 }, { label: '۴ ستاره', value: 10 }, { label: '۳ ستاره', value: 4 }].map(item => <div key={item.label}><small>{item.label}</small><span><i style={{ width: item.value + '%' }}/></span><b>{formatNumber(item.value)}٪</b></div>)}
-                </div>
-              </div>
-              <div className={styles.reviewList}>
-                {reviews.map(review => <article className={styles.reviewCard} key={review.name}>
-                  <div className={styles.reviewHead}><span className={styles.reviewerAvatar}>{review.name.slice(0, 1)}</span><div><strong>{review.name}</strong><small>{review.role} · {review.date}</small></div><span className={styles.reviewStars}>{[1, 2, 3, 4, 5].slice(0, review.rating).map(item => <Star size={12} key={item} fill="currentColor"/>)}</span></div>
-                  <p>{review.text}</p>
-                </article>)}
-              </div>
-            </section>
-          </div>
+            <div id="reviews"><ReviewFeed sellerType={type} sellerId={sellerId}/></div>          </div>
 
           <aside className={styles.sidebar}>
             <section className={styles.sideCard} id="location">
