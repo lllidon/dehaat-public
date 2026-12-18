@@ -71,8 +71,8 @@ function qualificationValue(value: unknown): string {
   return value == null || value === '' ? '—' : String(value);
 }
 
-export default function MemberAccessManagement({ session, language }: { session: AuthSession; language: Language }) {
-  const [tab, setTab] = useState<Tab>('members');
+export default function MemberAccessManagement({ session, language, initialTab = 'members' }: { session: AuthSession; language: Language; initialTab?: Tab }) {
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [members, setMembers] = useState<Row[]>([]);
   const [grants, setGrants] = useState<Row[]>([]);
   const [producers, setProducers] = useState<Row[]>([]);

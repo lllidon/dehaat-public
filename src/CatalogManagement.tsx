@@ -86,8 +86,8 @@ const idOf = (item:any) => String(item?._id || item?.id || '');
 const faDate = (value?:string) => value ? new Date(value).toLocaleDateString('fa-IR') : '—';
 const attributeValueMap = (attributes:ProductAttribute[] = []) => Object.fromEntries(attributes.map(a=>[a.key,a.value]));
 
-export default function CatalogManagement({session,language}:{session:AuthSession;language:Language}) {
-  const [tab,TabState]=useState<Tab>('categories');
+export default function CatalogManagement({session,language,initialTab='categories'}:{session:AuthSession;language:Language;initialTab?:Tab}) {
+  const [tab,TabState]=useState<Tab>(initialTab);
   const [categories,Categories]=useState<Category[]>([]);
   const [brands,Brands]=useState<Brand[]>([]);
   const [units,Units]=useState<Unit[]>([]);

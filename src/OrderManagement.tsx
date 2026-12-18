@@ -33,7 +33,7 @@ const eventScopeLabels:Record<string,string>={order:'سفارش',payment:'پرد
 const canCancelStatuses=['pending_acceptance','accepted','preparing','ready_for_dispatch'];
 const printDate=(value?:string)=>value?new Date(value).toLocaleDateString('fa-IR'):'—';
 
-export default function OrderManagement({session,language}:{session:AuthSession;language:Language}){
+export default function OrderManagement({session,language,initialOrderCode}:{session:AuthSession;language:Language;initialOrderCode?:string}){
   const[rows,Rows]=useState<OrderRow[]>([]);
   const[zones,Zones]=useState<Zone[]>([]);
   const[branches,Branches]=useState<Branch[]>([]);
@@ -113,6 +113,7 @@ export default function OrderManagement({session,language}:{session:AuthSession;
     try{await refreshDetail(orderCode);}catch(e){ErrorText(e instanceof Error?e.message:'دریافت جزئیات سفارش ناموفق بود.');}
     finally{DetailLoading(false);}
   };
+  useEffect(()=>{if(initialOrderCode&&/^D\d{10}$/.test(initialOrderCode))void openDetail(initialOrderCode);},[initialOrderCode]);
   const closeDetail=()=>{SelectedCode('');Detail(null);ReviewTarget(null);};
   const assign=async(orderCode:string)=>{
     const branchId=targets[orderCode];if(!branchId)return;BusyCode(orderCode);ErrorText('');Notice('');
