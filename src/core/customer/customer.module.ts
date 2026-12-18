@@ -21,7 +21,7 @@ import { AddressController } from './presentation/http/address.controller';
 import { GeographyModule } from '../geography/geography.module';
 import { BranchNetworkModule } from '../branch-network/branch-network.module';
 import { PanelCustomerController } from './presentation/http/panel-customer.controller';
-import { OrderRecord, OrderSchema, OrderMetaRecord, OrderMetaSchema } from '../orders/infrastructure/persistence/order.schema';
+import { OrderRecord, OrderSchema, OrderMetaRecord, OrderMetaSchema, OrderItemRecord, OrderItemSchema } from '../orders/infrastructure/persistence/order.schema';
 import { CustomerAuthController } from './presentation/http/customer-auth.controller';
 import { CustomerProfileController } from './presentation/http/customer-profile.controller';
 import { CustomerCartController } from './presentation/http/customer-cart.controller';
@@ -45,6 +45,7 @@ import { PanelWeeklyBasketController } from './presentation/http/panel-weekly-ba
       { name: AddressRecord.name, schema: AddressSchema },
       { name: OrderRecord.name, schema: OrderSchema },
       { name: OrderMetaRecord.name, schema: OrderMetaSchema },
+      { name: OrderItemRecord.name, schema: OrderItemSchema },
       { name: CustomerCartRecord.name, schema: CustomerCartSchema },
       { name: CustomerWeeklyBasketRecord.name, schema: CustomerWeeklyBasketSchema },
       { name: CustomerWeeklySubscriptionRecord.name, schema: CustomerWeeklySubscriptionSchema },

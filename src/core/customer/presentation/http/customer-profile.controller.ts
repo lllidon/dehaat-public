@@ -1,6 +1,7 @@
+import { customerOrderPipeline, orderGroups, type OrderGroup } from './customer-order-pages';
 import {
   BadRequestException, Body, Controller, Delete, Get, Header,
-  NotFoundException, Param, Patch, Post, Req, UnauthorizedException,
+  NotFoundException, Param, Patch, Post, Query, Req, UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -13,7 +14,7 @@ import { CustomerRecord } from '../../infrastructure/persistence/customer.schema
 import { CityRecord, ProvinceRecord } from '../../../geography/infrastructure/persistence/geography.schema';
 import { CreateAddressDto, UpdateAddressDto } from './dto/address.dto';
 import { UpdateOwnCustomerProfileDto } from './dto/customer-profile.dto';
-import { OrderRecord, OrderMetaRecord } from '../../../orders/infrastructure/persistence/order.schema';
+import { OrderRecord, OrderMetaRecord, OrderItemRecord } from '../../../orders/infrastructure/persistence/order.schema';
 import { OrderBuyerType, OrderCreationStatus, OrderMetaRecordType } from '../../../orders/domain/order.enums';
 import { WalletService } from '../../../wallet/wallet.service';
 import { VisitorEventRecord } from '../../../visitor-tracking/infrastructure/persistence/visitor-tracking.schema';
@@ -41,6 +42,7 @@ export class CustomerProfileController {
     @InjectModel(OrderMetaRecord.name) private readonly orderMeta: Model<OrderMetaRecord>,
     @InjectModel(VisitorEventRecord.name) private readonly activities: Model<VisitorEventRecord>,
     private readonly wallets: WalletService,
+    @InjectModel(OrderItemRecord.name) private readonly orderItems: Model<OrderItemRecord>,
   ) {}
 
   private async resolveCustomer(request: Request) {
@@ -159,42 +161,59 @@ export class CustomerProfileController {
   @Get('orders')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'List orders belonging to the authenticated customer.' })
-  async listCustomerOrders(@Req() request: Request) {
+  async listCustomerOrders(@Req() request: Request, @Query('status') status?: string, @Query('page') rawPage?: string, @Query('pageSize') rawPageSize?: string) {
     const { customer } = await this.resolveCustomer(request);
-    const orders = await this.orders.find({
-      buyerId: customer._id,
-      buyerType: OrderBuyerType.CUSTOMER,
-      creationStatus: OrderCreationStatus.READY,
-    }).sort({ placedAt: -1, _id: -1 }).limit(50).lean().exec();
-    const orderCodes = orders.map(order => order.orderCode);
-    const [states, currencies] = await Promise.all([
-      orderCodes.length
-        ? this.orderMeta.find({
-            recordType: OrderMetaRecordType.STATE,
-            orderCode: { $in: orderCodes },
-          }).select('orderCode orderStatus paymentStatus fulfillmentStatus shipmentStatus refundStatus occurredAt')
-            .lean().exec()
-        : Promise.resolve([]),
+    if (status !== undefined && !orderGroups.includes(status as OrderGroup))
+      throw new BadRequestException('وضعیت سفارش معتبر نیست.');
+    const page = rawPage === undefined ? 1 : Number(rawPage);
+    const pageSize = rawPageSize === undefined ? 50 : Number(rawPageSize);
+    if (!Number.isSafeInteger(page) || page<1 || page>1_000_000 ||
+        !Number.isSafeInteger(pageSize) || pageSize<1 || pageSize>50)
+      throw new BadRequestException('شماره صفحه یا اندازه صفحه معتبر نیست.');
+    const [results,currencies] = await Promise.all([
+      this.orders.aggregate(customerOrderPipeline(customer._id,status as OrderGroup | undefined,page,pageSize)).exec(),
       this.wallets.listCurrencies(),
     ]);
-    const stateByCode = new Map(states.map(state => [state.orderCode, state]));
-    const currencyByCode = new Map(currencies.map(currency => [currency.code, currency]));
+    const result = results[0] ?? {items:[],counts:[]};
+    const counts = Object.fromEntries(orderGroups.map(group=>[group,0])) as Record<OrderGroup,number>;
+    for (const row of result.counts) counts[row._id as OrderGroup] = row.count;
+    const total = status ? counts[status as OrderGroup] : Object.values(counts).reduce((a,b)=>a+b,0);
+    const currencyByCode = new Map(currencies.map(currency=>[currency.code,currency]));
     return {
-      items: orders.map(order => {
-        const currency: any = currencyByCode.get(order.currencyCode);
-        return {
-          orderCode: order.orderCode,
-          channel: order.channel,
-          currencyCode: order.currencyCode,
-          currency: currency ? { name: currency.name, symbol: currency.symbol, decimals: currency.decimals } : null,
-          itemsCount: order.itemsCount,
-          grandTotalMinor: order.grandTotalMinor,
-          placedAt: order.placedAt,
-          paymentMethod: order.paymentMethod ?? null,
-          paymentTerms: order.paymentTerms ?? null,
-          meta: stateByCode.get(order.orderCode) ?? null,
-        };
+      items: result.items.map((order: any)=>{
+        const currency = currencyByCode.get(order.currencyCode);
+        return {...order,currency:currency ? {name:currency.name,symbol:currency.symbol,decimals:currency.decimals}:null};
       }),
+      counts,page,pageSize,total,totalPages:Math.ceil(total/pageSize),
+    };
+  }
+
+  @Get('orders/:orderCode/invoice')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Get customer-visible invoice details for an owned order.' })
+  async customerInvoice(@Req() request: Request, @Param('orderCode') orderCode: string) {
+    const { customer } = await this.resolveCustomer(request);
+    const order = await this.orders.findOne({orderCode,buyerId:customer._id,buyerType:OrderBuyerType.CUSTOMER,creationStatus:OrderCreationStatus.READY}).lean().exec();
+    if (!order) throw new NotFoundException('سفارش یافت نشد.');
+    const [items,meta,currencies] = await Promise.all([
+      this.orderItems.find({orderId:order._id}).sort({lineNo:1}).select('-_id lineNo productName productSku qualityLabel quantityMilli unitName customerUnitPriceMinor lineCustomerSubtotalMinor lineDiscountMinor lineTaxMinor lineTotalMinor').lean().exec(),
+      this.orderMeta.findOne({orderCode,recordType:OrderMetaRecordType.STATE}).select('-_id orderStatus paymentStatus fulfillmentStatus shipmentStatus refundStatus').lean().exec(),
+      this.wallets.listCurrencies(),
+    ]);
+    const currency = currencies.find(row=>row.code===order.currencyCode);
+    const buyer = order.buyerSnapshot ?? {};
+    const seller = order.sellerSnapshot ?? {};
+    const delivery = order.deliverySnapshot ?? {};
+    const address = delivery.fullAddress || [delivery.province,delivery.city,delivery.village,delivery.street,delivery.alley,delivery.plaque,delivery.unit].filter(Boolean).join('، ');
+    return {
+      orderCode:order.orderCode,placedAt:order.placedAt,items,meta,
+      currencyCode:order.currencyCode,currency:currency?{name:currency.name,symbol:currency.symbol,decimals:currency.decimals}:null,
+      buyer:{name:buyer.name||buyer.fullName||[buyer.firstName,buyer.lastName].filter(Boolean).join(' '),mobile:buyer.mobile},
+      seller:{name:seller.name,code:seller.code},
+      delivery:{address,postalCode:delivery.postalCode,method:order.shippingMethod},
+      paymentMethod:order.paymentMethod,
+      customerSubtotalMinor:order.customerSubtotalMinor,discountMinor:order.discountMinor,taxMinor:order.taxMinor,
+      shippingMinor:order.shippingMinor,grandTotalMinor:order.grandTotalMinor,
     };
   }
 
