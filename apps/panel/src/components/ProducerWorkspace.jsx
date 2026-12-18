@@ -5,7 +5,8 @@ import {
   LayoutDashboard, LogOut, Menu, Package, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck,
   SlidersHorizontal, HelpCircle, Truck, UserRound, Wallet, Warehouse, X,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, coreApi } from '../lib/api';
+import ProducerDispatch from './ProducerDispatch';
 import HelpDialog from './HelpDialog';
 import ProducerCatalogRequests from './ProducerCatalogRequests';
 
@@ -635,6 +636,13 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         },
       });
       setMessage('وضعیت سفارش به‌روزرسانی شد.');
+      if(toStatus==='ready_for_dispatch') {
+        try {
+          const dispatch=await coreApi('/member/logistics/seller-orders/'+encodeURIComponent(orderCode)+'?organizationId='+encodeURIComponent(organizationId),token);
+          if(dispatch.request) setMessage('سفارش در مرکز لجستیک برای رانندگان سازگار منتشر شد.');
+          else if(dispatch.reason) setMessage('وضعیت سفارش ثبت شد. '+dispatch.reason+' در جزئیات سفارش اطلاعات حمل را بررسی کنید.');
+        } catch {setMessage('وضعیت سفارش ثبت شد؛ انتشار بار را در جزئیات سفارش بررسی کنید.');}
+      }
       clearOperationKey('order:' + orderCode + ':' + toStatus);
       setSelectedOrder(null);
       await load();
@@ -962,7 +970,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   </>}
                   {status === 'accepted' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'preparing')}>شروع آماده‌سازی</button>}
                   {status === 'preparing' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'ready_for_dispatch')}><Truck size={14}/> آماده تحویل به راننده</button>}
-                  {status === 'ready_for_dispatch' && <span className="producer-awaiting-driver"><Truck size={14}/> در انتظار دریافت راننده</span>}
+                  {status === 'ready_for_dispatch' && <span className="producer-awaiting-driver"><Truck size={14}/> {meta.shipmentStatus==='assigned'?'راننده تخصیص یافته':'در انتظار پذیرش راننده / تکمیل بار'}</span>}
                 </div>
               </article>;
             })}
@@ -976,6 +984,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <span>وضعیت پرداخت: <b>{paymentStatusLabels[selectedOrder.meta?.paymentStatus] || selectedOrder.meta?.paymentStatus || '—'}</b></span>
             <span>وضعیت حمل: <b>{shipmentStatusLabels[selectedOrder.meta?.shipmentStatus] || selectedOrder.meta?.shipmentStatus || '—'}</b></span>
           </div>
+          {['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(selectedOrder.order?.shippingMethod)&&['ready_for_dispatch','in_fulfillment','delivered'].includes(selectedOrder.meta?.orderStatus)&&<ProducerDispatch key={selectedOrder.order.orderCode} token={token} orderCode={selectedOrder.order.orderCode} organizationId={organizationId}/>}
           <div className="producer-order-lines">
             {(selectedOrder.items ?? []).map(item => <div key={item._id || item.lineNo}>
               <div><strong>{item.productName}</strong><small>شناسه نهایی: {item.lineSku || ((item.productSku) ? item.productSku + (item.qualityCode || '0') : '—')} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>

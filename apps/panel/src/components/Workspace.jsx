@@ -341,6 +341,7 @@ export default function Workspace({ token, onLogout }) {
 
   if (showRoleDashboard && hasRoleWorkspace) {
     return <RoleDashboard
+      token={token}
       roles={roleFlags}
       profiles={profiles}
       assignments={assignments}

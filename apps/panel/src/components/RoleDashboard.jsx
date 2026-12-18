@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DriverLogistics from './DriverLogistics';
 import {
   ArrowLeft, ArrowUpRight, BadgeCheck, Bell, Boxes, BriefcaseBusiness,
   CalendarDays, CheckCircle2, ChevronLeft, ClipboardCheck, ClipboardList,
@@ -65,7 +66,7 @@ function profileStatusText(profileRows) {
 export default function RoleDashboard({
   roles, profiles, assignments, listings, producerOrganizations, activeRole,
   onSelectRole, onOpenProfile, onOpenProducerWorkspace, onRefresh, onLogout,
-  onRespond, onSubmitQuote, onUpdateJob, busy,
+  onRespond, onSubmitQuote, onUpdateJob, busy, token,
 }) {
   const [quoteDrafts, setQuoteDrafts] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -223,6 +224,7 @@ export default function RoleDashboard({
 
             <div className="service-sidebar-group">
               <small className="service-sidebar-label">مدیریت و عملیات</small>
+              {roles?.driver && <button type="button" className={'service-sidebar-link'+(selectedRole==='driver'?' active':'')} onClick={()=>selectNavigation('driver')}><span className="service-sidebar-link-icon"><Truck size={18}/></span><span>مرکز لجستیک دهات</span><ChevronLeft size={15}/></button>}
               <button type="button" className="service-sidebar-link" onClick={() => selectNavigation('profile')}>
                 <span className="service-sidebar-link-icon"><ClipboardCheck size={18}/></span><span>پرونده و مدارک</span><ChevronLeft size={15}/>
               </button>
@@ -441,7 +443,7 @@ export default function RoleDashboard({
         </div>
       </section>}
 
-      {selectedRole === 'driver' && renderAssignments('driver', 'سفارش‌های حمل و مأموریت‌های جاری', 'پرونده خودرو، پیشنهادهای حمل، سفارش‌های پذیرفته‌شده و عملیات تحویل')}
+      {selectedRole === 'driver' && <DriverLogistics token={token} onOpenProfile={()=>onOpenProfile('driver')}/>}
       {selectedRole === 'inspector' && renderAssignments('inspector', 'مأموریت‌های نظارت و بازرسی', 'بازرسی‌های تخصیص‌یافته و وضعیت انجام گزارش‌ها')}
       {selectedRole === 'warehouse' && renderAssignments('warehouse', 'مأموریت‌های انبارداری و سردخانه', 'درخواست‌های نگهداری، آماده‌سازی و تحویل کالا')}
       {selectedRole === 'serviceProvider' && <>
