@@ -4,6 +4,21 @@
 
 The order/commerce service remains the source of truth for orders, customer freight collection, and order status. It calls the Core integration API only when an order is ready for dispatch. Core owns transport requests, driver and vehicle capability data, consolidated trips, carrier cost allocation, and delivery-code verification.
 
+## Customer delivery quote — approved requirement, implementation pending
+
+The customer-facing delivery selection and freight quote are a **pre-checkout** capability. They are separate from the current Logistics dispatch lifecycle described below. The approved business rules and acceptance criteria are maintained in [Dehaat Contracts: customer-delivery-options-v1.md](https://github.com/lllidon/dehaat-contracts/blob/main/docs/architecture/customer-delivery-options-v1.md).
+
+- First selection: customer pickup from the producer (free; no destination address required) or delivery to the customer's address.
+- For address delivery, the customer selects exactly one of: express, shared, or weekly delivery. Weekly delivery replaces the former seller-delivery option.
+- Express freight is quoted from load class/type, weight/quantity, volume when available, and origin-to-destination distance. Admin-configurable factor weights/rules belong to Core.
+- Shared delivery targets approximately one-third of the matching express quote and a 3–5 day delivery window (roughly three times the express lead time).
+- Weekly delivery is free to the customer; its schedule, cutoff, coverage and consolidation rules remain a separate business decision.
+- Core must calculate and validate the quote server-side and snapshot the quote/config version on the order. Website is a consumer of the quote, not its pricing authority.
+- Customer freight collected and carrier trip cost are distinct financial values. The new quote capability must not be conflated with carrierCostKarsas, trip allocation, or the existing freightPaid dispatch precondition.
+
+**Status:** approved requirement only. The current Logistics module does not, by itself, implement this pre-checkout customer pricing engine or its admin weighting controls. API contract, pricing formula, admin UI, quote expiry/revalidation and end-to-end tests remain follow-up work.
+
+
 ## Lifecycle
 
 1. Commerce posts both its source-system `orderId` and the canonical Dehaat `orderCode` to `POST /api/integration/logistics/ready-orders` after the customer freight has been collected. The canonical orderCode is the cross-service reference; orderId is retained only for source compatibility.
