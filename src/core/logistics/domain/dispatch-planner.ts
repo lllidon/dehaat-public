@@ -22,10 +22,10 @@ export const allowedClasses: Record<VehicleClass, ShipmentClass[]> = {
   motorcycle: [ShipmentClass.SMALL_PARCEL], car: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE],
   pickup: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE, ShipmentClass.BULK],
   van: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE, ShipmentClass.BULK],
-  refrigerated_van: [ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE],
-  truck: [ShipmentClass.PRODUCE, ShipmentClass.BULK, ShipmentClass.HEAVY],
-  refrigerated_truck: [ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE, ShipmentClass.BULK],
-  tractor_trailer: [ShipmentClass.PRODUCE, ShipmentClass.BULK, ShipmentClass.HEAVY],
+  refrigerated_van: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE],
+  truck: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.BULK, ShipmentClass.HEAVY],
+  refrigerated_truck: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE, ShipmentClass.BULK],
+  tractor_trailer: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.BULK, ShipmentClass.HEAVY],
 };
 export function validPoint(p: unknown): p is Point {
   return Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) &&

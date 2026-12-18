@@ -60,3 +60,35 @@ describe('canonical order publication',()=>{
    await expect(setup().svc.board({...principal,audience:'dehaat-business-api'})).rejects.toThrow('دسترسی فعال راننده');
  });
 });
+
+describe('driver board visibility and historical dossiers',()=>{
+ const dossier={vehicleType:'pickup',capacityKg:500,cargoVolumeM3:5,refrigerated:false,plateNumber:'12ب345',driverLicenseNumber:'1234567890',
+   driverLicenseExpiresAt:'2099-01-01',insuranceExpiresAt:'2099-01-01',serviceProvinceCodes:['مازندران'],serviceCityCodes:[]};
+ it('resolves an approved legacy province name without creating additional coverage; permits missing map pin',async()=>{
+   const db={collection:(name:string)=>name==='capability_grants'?{findOne:async()=>({})}:name==='account_upgrade_requests'?{findOne:async()=>({details:dossier})}:name==='provinces'?{find:()=>({toArray:async()=>[{code:'21',name:'مازندران'},{code:'22',name:'تهران'}]})}:null};
+   const svc=new DispatchService(db as any,{findOne:()=>chain(null)} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
+   const ctx=await (svc as any).driverContext(principal);
+   expect(ctx.cap.provinces).toEqual(['21']);expect(ctx.point).toBeNull();
+   await expect((svc as any).approvedCoverage(['نام نامعتبر'],'provinces')).rejects.toThrow('محدوده فعالیت');
+ });
+ it('shows a compatible order without a GPS pin while separating orders still waiting for publication',async()=>{
+   const t=setup();const d=detail();await (t.svc as any).publication(d);
+   const r=t.saved;
+   const cap={capacityKg:500,capacityM3:5,classes:['produce','small_parcel'],provinces:['21','22'],cities:[],refrigerated:false};
+   const svc=t.svc as any;
+   jest.spyOn(svc,'driverContext').mockResolvedValue({memberId,d:dossier,cap,point:null,vehicleClass:'pickup'});
+   const reconcile=jest.spyOn(svc,'reconcile').mockResolvedValue(false);
+   jest.spyOn(svc,'ownedTrips').mockResolvedValue([]);
+   svc.requests.find=()=>({sort:()=>({limit:()=>chain([r])})});
+   svc.requests.countDocuments=()=>({exec:async()=>1});
+   svc.db.collection=(name:string)=>name==='orders'?{find:()=>({toArray:async()=>[d.order]})}:name==='orderMeta'?{find:()=>({toArray:async()=>[{...d.meta,orderCode:d.order.orderCode}]}),aggregate:()=>({toArray:async()=>[{count:1}]})}:null;
+   const board=await svc.board(principal);
+   expect(reconcile).toHaveBeenCalledWith(['21','22']);
+   expect(board).toMatchObject({origin:null,locationRequired:true,availability:{compatible:1,publishedInRegion:1,pendingPublication:1}});
+   expect(board.requests[0]).toMatchObject({orderCode:d.order.orderCode,distanceKm:null});expect(board.suggestions).toEqual([]);
+ });
+ it('publishes an older order with no saved offer origin when it has exactly one approved pickup and known load',async()=>{
+   const t=setup();const d=detail();d.order.deliverySnapshot.origins=[];
+   expect((await (t.svc as any).publication(d)).request).toMatchObject({orderCode:d.order.orderCode,pickup:{coordinates:[52.4,36.4]}});
+ });
+});
