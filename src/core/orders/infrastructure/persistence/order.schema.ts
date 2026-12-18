@@ -39,6 +39,8 @@ const orderQuantityTotalSchema = SchemaFactory.createForClass(OrderQuantityTotal
   strict: 'throw',
 })
 export class OrderRecord {
+  @Prop({ type: Date, default: null, select: false })
+  notificationProjectedAt?: Date | null;
   _id: Types.ObjectId;
   @Prop({ required: true, trim: true, immutable: true, match: /^D\d{10}$/ })
   orderCode!: string;
@@ -186,6 +188,7 @@ export class OrderRecord {
   revision?: number;
 }
 export const OrderSchema = SchemaFactory.createForClass(OrderRecord);
+OrderSchema.index({ notificationProjectedAt: 1, readyAt: 1 });
 OrderSchema.index({ orderCode: 1 }, { unique: true, name: 'uniq_dehaat_order_code' });
 OrderSchema.index({ sourceSystem: 1, idempotencyKey: 1 }, { unique: true, name: 'uniq_order_idempotency_per_source' });
 OrderSchema.index(
@@ -437,6 +440,8 @@ OrderCreationJobSchema.index({ status: 1, createdAt: 1 });
   strict: 'throw',
 })
 export class OrderMetaRecord {
+  @Prop({ type: Date, default: null, select: false })
+  notificationProjectedAt?: Date | null;
   @Prop({ required: true, enum: Object.values(OrderMetaRecordType) })
   recordType!: OrderMetaRecordType;
 
@@ -524,6 +529,7 @@ export class OrderMetaRecord {
   rejectionReason?: string;
 }
 export const OrderMetaSchema = SchemaFactory.createForClass(OrderMetaRecord);
+OrderMetaSchema.index({ notificationProjectedAt: 1, appliedAt: 1 });
 OrderMetaSchema.index(
   { orderCode: 1 },
   {
@@ -547,6 +553,8 @@ OrderMetaSchema.index({ scope: 1, toStatus: 1, occurredAt: -1 });
 
 @Schema({ collection: 'order_payment_transactions', timestamps: true, versionKey: false, strict: 'throw' })
 export class OrderPaymentTransactionRecord {
+  @Prop({ type: Date, default: null, select: false })
+  notificationProjectedAt?: Date | null;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, index: true })
   orderId!: Types.ObjectId;
 
@@ -602,6 +610,7 @@ export class OrderPaymentTransactionRecord {
   reviewNote?: string;
 }
 export const OrderPaymentTransactionSchema = SchemaFactory.createForClass(OrderPaymentTransactionRecord);
+OrderPaymentTransactionSchema.index({ notificationProjectedAt: 1, createdAt: 1 });
 OrderPaymentTransactionSchema.index({ orderCode: 1, createdAt: -1 }, { name: 'order_payment_transactions_timeline' });
 OrderPaymentTransactionSchema.index({ paymentMethod: 1, bankName: 1, transactionReference: 1 }, { unique: true, name: 'uniq_payment_method_bank_reference' });
 

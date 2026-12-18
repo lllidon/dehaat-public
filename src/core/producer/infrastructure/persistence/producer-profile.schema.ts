@@ -26,6 +26,8 @@ const certificationSchema = SchemaFactory.createForClass(ProducerCertificationRe
 
 @Schema({ collection: 'producer_profiles', timestamps: true, versionKey: 'revision', strict: 'throw', optimisticConcurrency: true })
 export class ProducerProfileRecord {
+  @Prop({ type: Date, default: null, select: false })
+  notificationProjectedAt?: Date | null;
   @Prop({ type: MongoSchema.Types.ObjectId, required: true, unique: true, index: true }) organizationId!: Types.ObjectId;
   @Prop({ required: true, enum: ['farm', 'orchard', 'livestock', 'poultry', 'aquaculture', 'greenhouse', 'processing', 'cooperative', 'other'] }) producerKind!: string;
   @Prop({ type: [String], default: [] }) productCategoryCodes!: string[];
@@ -44,4 +46,5 @@ export class ProducerProfileRecord {
   @Prop({ type: MongoSchema.Types.ObjectId, required: true }) updatedBy!: Types.ObjectId;
 }
 export const ProducerProfileSchema = SchemaFactory.createForClass(ProducerProfileRecord);
+ProducerProfileSchema.index({ notificationProjectedAt: 1, submittedAt: 1 });
 ProducerProfileSchema.index({ status: 1, submittedAt: 1 }, { name: 'producer_profile_review_queue' });
