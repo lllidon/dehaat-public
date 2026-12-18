@@ -102,6 +102,17 @@ function TextAreaField({ label, value, onChange, required, rows = 3, wide = true
     {hint && <small>{hint}</small>}
   </label>;
 }
+const driverVehicleOptions: Array<[string,string]> = [
+  ['motorcycle','موتورسیکلت'],['car','سواری'],['pickup','وانت'],['van','ون'],['refrigerated_van','ون یخچال‌دار'],
+  ['light_truck','کامیونت'],['truck','کامیون'],['semi_trailer','تریلی'],['refrigerated_truck','کامیون یخچال‌دار'],
+];
+function normalizeDriverVehicleType(value: unknown) {
+  let code = typeof value === 'string' ? value.trim().toLowerCase() : '';
+  if (code === 'sedan') code = 'car';
+  if (code === 'refrigerated-truck') code = 'refrigerated_truck';
+  if (code === 'tractor_trailer') code = 'semi_trailer';
+  return driverVehicleOptions.some(([key]) => key === code) ? code : '';
+}
 function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
   if (role === 'driver') return { latitude:'', longitude:'', vehicleType: '', vehicleMake: '', vehicleModel: '', manufactureYear: '', plateNumber: '', chassisNumber: '', engineNumber: '', capacityKg: '', cargoVolumeM3: '', refrigerated: 'false', insulated: 'false', minTemperatureC: '', maxTemperatureC: '', driverLicenseNumber: '', driverLicenseExpiresAt: '', insuranceExpiresAt: '', technicalInspectionExpiresAt: '', serviceProvinceCodes: '' };
   if (role === 'producer') return { producerKind: '', productCategoryCodes: '', siteName: '', siteProvinceCode: '', siteCityCode: '', siteAddress: '', latitude: '', longitude: '', areaHectares: '', annualCapacity: '', capacityUnitCode: 'kg', productionMethods: '', harvestMonths: '' };
@@ -267,6 +278,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       next.warehouseSameAsOffice = String(next.warehouseSameAsOffice ?? 'true');
     }
     if (code === 'driver') {
+      next.vehicleType = normalizeDriverVehicleType(next.vehicleType);
       for (const key of ['refrigerated','insulated']) next[key] = String(String(next[key])==='true');
       for (const key of ['driverLicenseExpiresAt','insuranceExpiresAt','technicalInspectionExpiresAt'])
         next[key] = String(next[key] ?? '').slice(0,10);
@@ -418,9 +430,8 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   function renderRoleFields(): ReactNode {
     if (selectedRole === 'driver') return <>
       <div className="qualification-section-label">مشخصات خودرو و ظرفیت بار</div>
-      <SelectField label="نوع خودرو" value={details.vehicleType} required onChange={v=>setDetail('vehicleType',v)} options={[
-        ['motorcycle','موتورسیکلت'],['pickup','وانت'],['van','ون'],['light_truck','کامیونت'],['truck','کامیون'],['semi_trailer','تریلی'],['refrigerated_truck','کامیون یخچال‌دار'],['other','سایر'],
-      ]}/>
+      <SelectField label="نوع خودرو" value={details.vehicleType} required onChange={v=>setDetail('vehicleType',v)} options={driverVehicleOptions}/>
+      {editingRequest && !details.vehicleType && <small className="qualification-validation-hint wide">نوع خودرو در پرونده قبلی با طبقه‌بندی حمل قابل تطبیق نیست. نوع دقیق خودرو را انتخاب کنید.</small>}
       <Field label="برند خودرو" value={details.vehicleMake} onChange={v=>setDetail('vehicleMake',v)}/>
       <Field label="مدل خودرو" value={details.vehicleModel} onChange={v=>setDetail('vehicleModel',v)}/>
       <Field label="سال ساخت" type="number" min={1950} max={new Date().getFullYear()+1} value={details.manufactureYear} required onChange={v=>setDetail('manufactureYear',v)}/>
