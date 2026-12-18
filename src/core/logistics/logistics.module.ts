@@ -15,6 +15,8 @@ import {
   LogisticsVehicleSchema,
 } from './infrastructure/persistence/logistics.schema';
 import { LogisticsController, LogisticsIntegrationController } from './presentation/http/logistics.controller';
+import { DispatchService } from './dispatch.service';
+import { DispatchController, CustomerDeliveryCodeController } from './presentation/http/dispatch.controller';
 import { LogisticsService } from './logistics.service';
 import { ServiceInventoryClient } from './service-inventory.client';
 
@@ -29,8 +31,8 @@ import { ServiceInventoryClient } from './service-inventory.client';
       { name: LogisticsTripRecord.name, schema: LogisticsTripSchema },
     ]),
   ],
-  controllers: [LogisticsController, LogisticsIntegrationController],
-  providers: [PanelAccessGuard, CoreIntegrationGuard, LogisticsService, ServiceInventoryClient],
+  controllers: [LogisticsController, LogisticsIntegrationController, DispatchController, CustomerDeliveryCodeController],
+  providers: [PanelAccessGuard, CoreIntegrationGuard, LogisticsService, ServiceInventoryClient, DispatchService],
   exports: [LogisticsService, MongooseModule],
 })
 export class LogisticsModule {}

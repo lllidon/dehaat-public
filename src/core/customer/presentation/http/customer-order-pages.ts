@@ -18,7 +18,7 @@ export function customerOrderPipeline(buyerId: Types.ObjectId, group: OrderGroup
       ], as: 'states',
     } },
     { $set: { meta: { $ifNull: [{ $arrayElemAt: ['$states',0] }, null] } } },
-    { $project: { orderCode:1, channel:1, currencyCode:1, itemsCount:1, grandTotalMinor:1, placedAt:1, paymentMethod:1, paymentTerms:1, meta:1 } },
+    { $project: { orderCode:1, channel:1, currencyCode:1, itemsCount:1, grandTotalMinor:1, placedAt:1, paymentMethod:1, paymentTerms:1, shippingMethod:1, meta:1 } },
     { $set: { group: { $switch: {
       branches: [
         { case: { $or:[{ $in:['$meta.orderStatus',['return_requested','returned']] },{ $eq:['$meta.shipmentStatus','returned'] }] }, then:'returned' },

@@ -59,3 +59,7 @@ Set `CORE_INTEGRATION_API_KEY` to a random secret of at least 32 bytes. Trusted 
 - `/api/integration/logistics/trips/:tripId/deliveries/:orderId/confirm`
 
 Driver-facing mobile offers, live GPS tracking, route optimization, carrier settlement, and automatic dispatch are intentionally separate follow-up capabilities; the current version supplies the validated dispatch and delivery core, not a complete driver application.
+
+## Driver marketplace
+
+See [Driver dispatch](driver-dispatch.md) for the member board, canonical publication, route matching, ownership and delivery confirmation.
