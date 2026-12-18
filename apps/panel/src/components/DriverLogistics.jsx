@@ -8,7 +8,7 @@ import { coreApi } from '../lib/api';
 const fmt = n => new Intl.NumberFormat('fa-IR', {maximumFractionDigits:2}).format(n ?? 0);
 const methods = {platform_express:'فوری',platform_shared:'اشتراکی (۳ تا ۵ روز)',platform_weekly:'هفتگی',platform_logistics:'حمل عادی'};
 const statuses = {planned:'برنامه‌ریزی‌شده',accepted:'پذیرفته‌شده',loading:'در حال بارگیری',in_transit:'در مسیر',delivered:'تحویل‌شده',cancelled:'لغوشده'};
-const types={motorcycle:'موتورسیکلت',pickup:'وانت',van:'ون',light_truck:'کامیونت',truck:'کامیون',semi_trailer:'تریلی',refrigerated_truck:'کامیون یخچال‌دار'};
+const types={motorcycle:'موتورسیکلت',car:'سواری',sedan:'سواری',pickup:'وانت',van:'ون',refrigerated_van:'ون یخچال‌دار',light_truck:'کامیونت',truck:'کامیون',semi_trailer:'تریلی',tractor_trailer:'تریلی',refrigerated_truck:'کامیون یخچال‌دار','refrigerated-truck':'کامیون یخچال‌دار'};
 const active = ['planned','accepted','loading','in_transit'];
 const xy = point => [point[1],point[0]];
 const tooltip = text => {const node=document.createElement('span');node.textContent=text;return node;};
@@ -74,7 +74,7 @@ export default function DriverLogistics({token,onOpenProfile}) {
   const accept=ids=>mutate('/member/logistics/trips/accept',{requestIds:ids,...(location?{start:location}:{})},'سفر پذیرفته شد؛ اطلاعات تماس برای هماهنگی در سفرهای من نمایش داده می‌شود.');
   return <section className="panel dispatch-board">
     <div className="dispatch-heading"><div><h2><Truck size={23}/> مرکز لجستیک دهات</h2><p>سفارش‌های آماده حمل، سفرهای پیشنهادی و هماهنگی بارگیری</p></div><div className="dispatch-actions"><button className="secondary small" onClick={locate}><LocateFixed size={16}/> موقعیت فعلی</button><button className="secondary small" onClick={load} disabled={loading||busy}><RefreshCw size={16}/> تازه‌سازی</button></div></div>
-    {error&&<div className="dispatch-alert error" role="alert">{error} <a className="secondary small" href="/account">بررسی مجوز حساب مرکزی</a><button className="secondary small" onClick={onOpenProfile}>پرونده خدمات</button></div>}
+    {error&&<div className="dispatch-alert error" role="alert">{error} <a className="secondary small" href="/account">بررسی و ویرایش مجوز راننده</a><button className="secondary small" onClick={onOpenProfile}>پرونده خدمات</button></div>}
     {notice&&<div className="dispatch-alert" role="status">{notice}</div>}
     {loading&&!data&&<div className="dispatch-empty"><RefreshCw size={24}/> در حال دریافت سفارش‌های لجستیک…</div>}
     {data&&<>
