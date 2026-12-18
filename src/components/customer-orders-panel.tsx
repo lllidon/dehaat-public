@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, CalendarDays, CheckCircle2, LoaderCircle, Package, RefreshCw, ShoppingBag, Star, Wallet } from 'lucide-react';
+import { ArrowLeft, CalendarDays, CheckCircle2, LoaderCircle, Package, RefreshCw, ShoppingBag, Star, Wallet, Printer, ChevronLeft, ChevronRight } from 'lucide-react';
 import { coreRequest } from '@/lib/core-api';
+import CustomerInvoice, { type CustomerInvoiceData } from './customer-invoice';
+import './customer-orders.css';
 
 type CustomerOrder = {
   orderCode: string;
@@ -161,7 +163,25 @@ function ReviewPurchaseCard({ purchase, onSubmitted }: { purchase: ReviewPurchas
   );
 }
 
+const tabs = [
+  {id:'active',label:'در حال انجام'}, {id:'completed',label:'تکمیل شده'},
+  {id:'cancelled',label:'لغو شده'}, {id:'returned',label:'مرجوعی'},
+] as const;
+type OrderTab = typeof tabs[number]['id'];
+type OrdersPage = {items:CustomerOrder[];counts:Record<OrderTab,number>;total:number;totalPages:number};
+
 export default function CustomerOrdersPanel() {
+  const [tab,setTab] = useState<OrderTab>('active');
+  const [page,setPage] = useState(1);
+  const [counts,setCounts] = useState<Record<OrderTab,number>>();
+  const [total,setTotal] = useState(0);
+  const [totalPages,setTotalPages] = useState(0);
+  const [revision,setRevision] = useState(0);
+  const [invoice,setInvoice] = useState<CustomerInvoiceData>();
+  const [invoiceBusy,setInvoiceBusy] = useState('');
+  const [invoiceError,setInvoiceError] = useState('');
+  const invoiceRequest = useRef<AbortController|null>(null);
+  const refresh = ()=>setRevision(n=>n+1);
   const [items, setItems] = useState<CustomerOrder[]>([]);
   const [purchases, setPurchases] = useState<ReviewPurchase[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,46 +191,67 @@ export default function CustomerOrdersPanel() {
   const [reviewNotice, setReviewNotice] = useState('');
   const [busyOrder, setBusyOrder] = useState('');
 
-  const load = async () => {
-    setLoading(true); setError(''); setReviewError('');
+  useEffect(()=>{
+    const controller=new AbortController();
+    setLoading(true);setError('');setItems([]);
+    coreRequest<OrdersPage>('/customer/orders?status='+tab+'&page='+page+'&pageSize=8',{signal:controller.signal})
+      .then(result=>{
+        if(controller.signal.aborted)return;
+        setCounts(result.counts);setTotal(result.total);setTotalPages(result.totalPages);
+        if(page>Math.max(1,result.totalPages)){setPage(Math.max(1,result.totalPages));return;}
+        setItems(result.items);
+      }).catch(reason=>{if(!controller.signal.aborted)setError(reason instanceof Error?reason.message:'دریافت سفارش‌ها انجام نشد.');})
+      .finally(()=>{if(!controller.signal.aborted)setLoading(false);});
+    return ()=>controller.abort();
+  },[tab,page,revision]);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setReviewError('');
+    coreRequest<{items:ReviewPurchase[]}>('/customer/reviews/purchases',{signal:controller.signal})
+      .then(result=>{if(!controller.signal.aborted)setPurchases(result.items||[]);})
+      .catch(reason=>{if(!controller.signal.aborted)setReviewError(reason instanceof Error?reason.message:'دریافت سوابق نظرات ناموفق بود.');});
+    return ()=>controller.abort();
+  },[revision]);
+  useEffect(()=>()=>invoiceRequest.current?.abort(),[]);
+  async function openInvoice(orderCode:string) {
+    invoiceRequest.current?.abort();
+    const controller = new AbortController();
+    invoiceRequest.current=controller;setInvoiceBusy(orderCode);setInvoiceError('');
     try {
-      const [result, purchaseResult] = await Promise.all([
-        coreRequest<{ items: CustomerOrder[] }>('/customer/orders'),
-        coreRequest<{ items: ReviewPurchase[] }>('/customer/reviews/purchases').catch(reason => {
-          setReviewError(reason instanceof Error ? reason.message : 'دریافت سوابق نظرات ناموفق بود.');
-          return { items: [] as ReviewPurchase[] };
-        }),
-      ]);
-      setItems(result.items || []);
-      setPurchases(purchaseResult.items || []);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'دریافت سفارش‌ها انجام نشد.');
-    } finally { setLoading(false); }
-  };
-  useEffect(() => { void load(); }, []);
+      const data=await coreRequest<CustomerInvoiceData>('/customer/orders/'+encodeURIComponent(orderCode)+'/invoice',{signal:controller.signal});
+      if(!controller.signal.aborted)setInvoice(data);
+    } catch(reason) {
+      if(!controller.signal.aborted)setInvoiceError(reason instanceof Error?reason.message:'دریافت فاکتور ناموفق بود.');
+    } finally {if(!controller.signal.aborted)setInvoiceBusy('');}
+  }
 
   const payFromWallet = async (orderCode: string) => {
     setBusyOrder(orderCode); setError(''); setPaymentNotice('');
     try {
       await coreRequest('/customer/orders/' + encodeURIComponent(orderCode) + '/pay-wallet', { method:'POST', body:'{}' });
       setPaymentNotice('پرداخت سفارش با موفقیت از کیف پول انجام شد.');
-      await load();
+      refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'پرداخت سفارش از کیف پول ناموفق بود.');
     } finally { setBusyOrder(''); }
   };
 
   return <section className="account-content-section">
-    <header className="account-content-heading">
-      <div><small>خریدهای شما</small><h2>سفارشات من</h2><p>وضعیت سفارش‌ها، پرداخت‌ها و نظرات ثبت‌شده برای خریدهای تحویل‌شده را مشاهده کنید.</p></div>
-      <button type="button" className="account-refresh-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14}/> به‌روزرسانی</button>
+    <header className="customer-orders-heading">
+      <h3>لیست سفارشات</h3>
+      <button type="button" className="account-refresh-button" onClick={refresh} disabled={loading}><RefreshCw size={14}/> به‌روزرسانی</button>
     </header>
+    <nav className="customer-orders-tabs" aria-label="وضعیت سفارش">{tabs.map(option=>
+      <button key={option.id} type="button" aria-pressed={tab===option.id} onClick={()=>{if(tab!==option.id){setLoading(true);setTab(option.id);setPage(1);setInvoiceError('');}}}>{option.label}{counts&&<small>{formatNumber(counts[option.id])}</small>}</button>
+    )}</nav>
+    {!loading && !error && total>0 && <div className="customer-orders-list-info">نمایش {formatNumber((page-1)*8+1)} تا {formatNumber(Math.min(page*8,total))} از {formatNumber(total)} سفارش</div>}
+    {invoiceError && <div className="account-panel-alert error" role="alert">{invoiceError}</div>}
     {error && <div className="account-panel-alert error">{error}</div>}
     {reviewError && <div className="account-panel-alert error">{reviewError}</div>}
     {paymentNotice && <div className="account-panel-alert success">{paymentNotice}</div>}
     {reviewNotice && <div className="account-panel-alert success">{reviewNotice}</div>}
-    {loading ? <div className="account-panel-loading"><LoaderCircle className="spin" size={22}/> در حال دریافت سفارش‌ها...</div> : items.length === 0 ? (
-      <div className="account-panel-empty"><ShoppingBag size={30}/><b>هنوز سفارشی ثبت نکرده‌اید</b><span>پس از ثبت خرید، جزئیات و مراحل آن در این قسمت نمایش داده می‌شود.</span><a href="/products">مشاهده محصولات <ArrowLeft size={14}/></a></div>
+    {loading ? <div className="account-panel-loading"><LoaderCircle className="spin" size={22}/> در حال دریافت سفارش‌ها...</div> : error && items.length===0 ? null : items.length === 0 ? (
+      <div className="account-panel-empty"><ShoppingBag size={30}/><b>سفارشی در این وضعیت وجود ندارد</b>{counts && Object.values(counts).every(count=>count===0) && <a href="/products">مشاهده محصولات <ArrowLeft size={14}/></a>}</div>
     ) : <div className="account-order-list">
       {items.map(order => {
         const status = order.meta?.orderStatus || 'pending_acceptance';
@@ -225,14 +266,17 @@ export default function CustomerOrdersPanel() {
             <div><small>مبلغ سفارش</small><b>{formatMinor(order.grandTotalMinor, order.currency?.decimals)} {order.currency?.symbol || order.currencyCode}</b></div>
             <div><small>وضعیت پرداخت</small><b>{PAYMENT_STATUS[order.meta?.paymentStatus || 'pending'] || 'نامشخص'}</b></div>
           </div>
+          <div className="customer-order-print-row"><button type="button" disabled={Boolean(invoiceBusy)} onClick={()=>void openInvoice(order.orderCode)}>
+            {invoiceBusy===order.orderCode?<LoaderCircle className="spin" size={15}/>:<Printer size={15}/>} مشاهده و چاپ فاکتور
+          </button></div>
           {orderPurchases.length > 0 && (
             <div className="account-order-review-items">
               <div className="account-order-review-heading"><b>نظرات خریدهای تحویل‌شده</b><small>هر نظر فقط به فروشنده همان سفارش متصل می‌شود.</small></div>
-              {orderPurchases.map(purchase => <ReviewPurchaseCard key={purchase.orderCode + ':' + purchase.lineNo} purchase={purchase} onSubmitted={() => { setReviewNotice('نظر شما ثبت شد و پس از تأیید مدیریت منتشر می‌شود.'); void load(); }}/>)}
+              {orderPurchases.map(purchase => <ReviewPurchaseCard key={purchase.orderCode + ':' + purchase.lineNo} purchase={purchase} onSubmitted={() => { setReviewNotice('نظر شما ثبت شد و پس از تأیید مدیریت منتشر می‌شود.'); refresh(); }}/>)}
             </div>
           )}
           {order.paymentMethod === 'wallet' && order.meta?.paymentStatus === 'pending' &&
-            !['cancelled','rejected','closed'].includes(status) && (
+            !['cancelled','rejected','closed','returned','return_requested'].includes(status) && (
               <div className="account-order-wallet-action">
                 <button type="button" onClick={()=>void payFromWallet(order.orderCode)} disabled={busyOrder===order.orderCode}>
                   {busyOrder===order.orderCode?<LoaderCircle className="spin" size={14}/>:<Wallet size={14}/>}
@@ -244,5 +288,13 @@ export default function CustomerOrdersPanel() {
         </article>;
       })}
     </div>}
+    {!loading && !error && totalPages>1 && <nav className="customer-order-pagination" aria-label="صفحه‌بندی سفارشات">
+      <button type="button" disabled={page===1} onClick={()=>{setLoading(true);setPage(p=>p-1);}}><ChevronRight size={15}/>قبلی</button>
+      {Array.from({length:Math.min(5,totalPages)},(_,i)=>Math.min(Math.max(1,page-2),Math.max(1,totalPages-4))+i).map(n=>
+        <button type="button" key={n} aria-label={'صفحه '+formatNumber(n)} aria-current={page===n?'page':undefined} onClick={()=>{if(n!==page){setLoading(true);setPage(n);}}}>{formatNumber(n)}</button>
+      )}
+      <button type="button" disabled={page===totalPages} onClick={()=>{setLoading(true);setPage(p=>p+1);}}>بعدی<ChevronLeft size={15}/></button>
+    </nav>}
+    {invoice && <CustomerInvoice invoice={invoice} orderStatus={ORDER_STATUS[invoice.meta?.orderStatus||'pending_acceptance']||'نامشخص'} paymentStatus={PAYMENT_STATUS[invoice.meta?.paymentStatus||'pending']||'نامشخص'} onClose={()=>setInvoice(undefined)}/>}
   </section>;
 }
