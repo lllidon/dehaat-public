@@ -11,6 +11,7 @@ import { useStoreCart, unitConversionFactor, type CartDeliveryMethod, type CartP
 import { catalogUnitName } from '@/lib/catalog';
 import WeeklyBasketCartSummary from '@/components/weekly-basket-cart-summary';
 
+const checkoutEndpoint = '/api/customer/checkout/wallet';
 const number = new Intl.NumberFormat('fa-IR');
 const quantityNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 3 });
 const moneyNumber = new Intl.NumberFormat('fa-IR', { maximumFractionDigits: 0 });
@@ -536,7 +537,7 @@ export default function StoreCartPage() {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch('/api/checkout/wallet', {
+        const response = await fetch(checkoutEndpoint, {
           method:'POST', headers:{'Content-Type':'application/json'}, body:quoteRequest, signal:controller.signal, cache:'no-store',
         });
         const data = await response.json();
@@ -568,7 +569,7 @@ export default function StoreCartPage() {
     localStorage.setItem('dehaat.wallet-checkout.group', nextGroupId);
     localStorage.setItem('dehaat.wallet-checkout.fingerprint', checkoutFingerprint);
     try {
-      const response = await fetch('/api/checkout/wallet', {
+      const response = await fetch(checkoutEndpoint, {
         method:'POST',
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         cache:'no-store',
@@ -608,7 +609,7 @@ export default function StoreCartPage() {
     localStorage.setItem('dehaat.wallet-checkout.fingerprint', checkoutFingerprint);
     if (!onlinePaymentRequestKey.current) onlinePaymentRequestKey.current = crypto.randomUUID();
     try {
-      const response = await fetch('/api/checkout/wallet', {
+      const response = await fetch(checkoutEndpoint, {
         method:'POST',
         headers:{'Content-Type':'application/json','Accept':'application/json'},
         cache:'no-store',
