@@ -14,10 +14,20 @@ export interface Capacity {
   temperatureMinC?: number; temperatureMaxC?: number; classes: ShipmentClass[]; provinces: string[]; cities?: string[];
 }
 export const vehicleClasses: Record<string, VehicleClass> = {
-  motorcycle: VehicleClass.MOTORCYCLE, pickup: VehicleClass.PICKUP, van: VehicleClass.VAN,
-  light_truck: VehicleClass.TRUCK, truck: VehicleClass.TRUCK,
+  motorcycle: VehicleClass.MOTORCYCLE, car: VehicleClass.CAR, pickup: VehicleClass.PICKUP, van: VehicleClass.VAN,
+  refrigerated_van: VehicleClass.REFRIGERATED_VAN, light_truck: VehicleClass.TRUCK, truck: VehicleClass.TRUCK,
   semi_trailer: VehicleClass.TRACTOR_TRAILER, refrigerated_truck: VehicleClass.REFRIGERATED_TRUCK,
 };
+const legacyVehicleTypes: Record<string,string> = {
+  sedan: 'car', 'refrigerated-truck': 'refrigerated_truck', tractor_trailer: 'semi_trailer',
+};
+// The permit and dispatch board share this classification. Never infer a class for "other".
+export function normalizeVehicleType(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined;
+  const code = value.trim().toLowerCase();
+  const canonical = Object.hasOwn(legacyVehicleTypes, code) ? legacyVehicleTypes[code] : code;
+  return Object.hasOwn(vehicleClasses, canonical) ? canonical : undefined;
+}
 export const allowedClasses: Record<VehicleClass, ShipmentClass[]> = {
   motorcycle: [ShipmentClass.SMALL_PARCEL], car: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE],
   pickup: [ShipmentClass.SMALL_PARCEL, ShipmentClass.PRODUCE, ShipmentClass.PERISHABLE, ShipmentClass.BULK],

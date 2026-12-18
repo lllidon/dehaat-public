@@ -1,3 +1,4 @@
+import { normalizeVehicleType } from '../../logistics/domain/dispatch-planner';
 import { ProvinceRecord, CityRecord } from '../../geography/infrastructure/persistence/geography.schema';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -118,7 +119,8 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
   if (role === 'driver') {
     assertOnlyKeys(d, ['latitude','longitude','vehicleType','vehicleMake','vehicleModel','manufactureYear','plateNumber','chassisNumber','engineNumber','capacityKg','cargoVolumeM3','refrigerated','insulated','minTemperatureC','maxTemperatureC','driverLicenseNumber','driverLicenseExpiresAt','insuranceExpiresAt','technicalInspectionExpiresAt','serviceProvinceCodes','serviceCityCodes','notes']);
     const year = new Date().getFullYear() + 1;
-    if (!['motorcycle','pickup','van','light_truck','truck','semi_trailer','refrigerated_truck','other'].includes(String(d.vehicleType))) throw new BadRequestException('نوع وسیله نقلیه معتبر نیست.');
+    const vehicleType = normalizeVehicleType(d.vehicleType);
+    if (!vehicleType) throw new BadRequestException('نوع دقیق وسیله نقلیه را از فهرست مجاز حمل انتخاب کنید.');
     if (!numberField(d.manufactureYear, 1950, year) || !Number.isInteger(d.manufactureYear)) throw new BadRequestException('سال ساخت خودرو معتبر نیست.');
     if (!textField(d.plateNumber, 5, 24) || !textField(d.driverLicenseNumber, 5, 40)) throw new BadRequestException('شماره پلاک و شماره گواهینامه الزامی است.');
     if (!numberField(d.capacityKg, 1, 100000) || !numberField(d.cargoVolumeM3, 0.1, 500)) throw new BadRequestException('ظرفیت وزنی و حجم فضای بار باید به‌درستی وارد شود.');
@@ -130,7 +132,7 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
       throw new BadRequestException('بازه دمایی خودروی یخچال‌دار معتبر نیست.');
     }
     if (!stringArray(d.serviceProvinceCodes, 1, 31)) throw new BadRequestException('حداقل یک استان محل فعالیت انتخاب کنید.');
-    return d;
+    return { ...d, vehicleType };
   }
   if (role === 'producer') {
     assertOnlyKeys(d, ['producerKind','productCategoryCodes','sites','annualCapacity','capacityUnitCode','productionMethods','harvestMonths','certificationNotes']);
@@ -683,6 +685,9 @@ export class AccountUpgradeService {
     let finalReviewNote = reviewNote?.trim() || '';
     try {
       if (decision === 'approved') {
+        if (request.requestedRoles.includes('driver') && !normalizeVehicleType(request.details?.vehicleType)) {
+          throw new BadRequestException('نوع دقیق وسیله نقلیه قابل تطبیق نیست؛ پرونده را برای اصلاح به راننده بازگردانید.');
+        }
         const isBusinessOwner = request.requestedRoles.includes('business_owner');
         if (isBusinessOwner && !organizationId) {
           throw new ConflictException('پرونده کسب‌وکار به سازمان معتبر متصل نیست.');
