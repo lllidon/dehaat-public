@@ -9,6 +9,7 @@ import {
   coreRequest, coreUpload, type AccountUpgradeDocument, type AccountUpgradeRequest,
   type AccountUpgradeSnapshot, type UpgradeRoleCode, type UploadedAccountEvidence,
 } from '@/lib/core-api';
+import DriverExpiry from './driver-expiry';
 import AddressMapPicker, { type GeoPoint } from './address-map-picker';
 
 const roleOptions: Array<{ code: UpgradeRoleCode; title: string; description: string; icon: typeof Building2 }> = [
@@ -102,7 +103,7 @@ function TextAreaField({ label, value, onChange, required, rows = 3, wide = true
   </label>;
 }
 function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
-  if (role === 'driver') return { vehicleType: '', vehicleMake: '', vehicleModel: '', manufactureYear: '', plateNumber: '', chassisNumber: '', engineNumber: '', capacityKg: '', cargoVolumeM3: '', refrigerated: 'false', insulated: 'false', minTemperatureC: '', maxTemperatureC: '', driverLicenseNumber: '', driverLicenseExpiresAt: '', insuranceExpiresAt: '', technicalInspectionExpiresAt: '', serviceProvinceCodes: '' };
+  if (role === 'driver') return { latitude:'', longitude:'', vehicleType: '', vehicleMake: '', vehicleModel: '', manufactureYear: '', plateNumber: '', chassisNumber: '', engineNumber: '', capacityKg: '', cargoVolumeM3: '', refrigerated: 'false', insulated: 'false', minTemperatureC: '', maxTemperatureC: '', driverLicenseNumber: '', driverLicenseExpiresAt: '', insuranceExpiresAt: '', technicalInspectionExpiresAt: '', serviceProvinceCodes: '' };
   if (role === 'producer') return { producerKind: '', productCategoryCodes: '', siteName: '', siteProvinceCode: '', siteCityCode: '', siteAddress: '', latitude: '', longitude: '', areaHectares: '', annualCapacity: '', capacityUnitCode: 'kg', productionMethods: '', harvestMonths: '' };
   if (role === 'inspector') return { nationalId: '', birthDate: '', educationLevel: '', fieldOfStudy: '', experienceYears: '', specialties: '', professionalLicenseNumber: '', licenseIssuer: '', licenseExpiresAt: '', serviceProvinceCodes: '', serviceCityCodes: '' };
   if (role === 'service_provider') return { serviceCategoryCodes: '', resumeSummary: '', yearsExperience: '', skills: '', serviceProvinceCodes: '', serviceCityCodes: '', projects: '', education: '' };
@@ -110,6 +111,29 @@ function defaultDetails(role: UpgradeRoleCode): Record<string, any> {
 }
 function splitList(value: unknown): string[] {
   return Array.isArray(value) ? value.map(String) : String(value ?? '').split(/[،,]/).map(item => item.trim()).filter(Boolean);
+}
+function regionKey(value:string) {
+  return value.trim().replace(/[ي]/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹]/g,d=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[‌\s]/g,'');
+}
+function regionCode(value:string, options:GeographyOption[]) {
+  const key = regionKey(value);
+  return options.find(item=>item.code===key || regionKey(item.name)===key)?.code ?? '';
+}
+function DriverCoverage({provinces,selected,onChange}:{provinces:GeographyOption[];selected:string[];onChange:(codes:string[])=>void}) {
+  const [query,setQuery] = useState('');
+  const visible = provinces.filter(p=>regionKey(p.name).includes(regionKey(query)));
+  const remove = (code:string)=>onChange(selected.filter(c=>c!==code));
+  return <section className="driver-coverage" aria-label="استان‌های قابل حمل">
+    <header><strong>استان‌های قابل حمل *</strong><small>{selected.length.toLocaleString('fa-IR')} استان انتخاب شده</small></header>
+    <div className="driver-chips">
+      {provinces.filter(p=>selected.includes(p.code)).map(p=><button type="button" key={p.code} aria-label={'حذف '+p.name} onClick={()=>remove(p.code)}>{p.name}<X size={14}/></button>)}
+    </div>
+    <input type="search" className="driver-search" aria-label="جست‌وجوی استان" placeholder="جست‌وجوی استان…" value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')e.preventDefault();}}/>
+    <div className="driver-list">{visible.map(p=><label key={p.code}>
+      <input type="checkbox" checked={selected.includes(p.code)} onChange={e=>e.target.checked?onChange([...selected,p.code]):remove(p.code)}/>{p.name}
+    </label>)}</div>
+    {!visible.length && provinces.length>0 && <small>استانی پیدا نشد.</small>}
+  </section>;
 }
 type ProductCategoryOption = { _id: string; code: string; name: string; level: number; parentId?: string | null };
 function CategoryPicker({ label, categories, value, onChange }: { label: string; categories: ProductCategoryOption[]; value: unknown; onChange: (value: string) => void }) {
@@ -147,6 +171,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [reloadGeo,setReloadGeo] = useState(0);
+  const [geoError,setGeoError] = useState(false);
+  const [cityError,setCityError] = useState(false);
   const [provinces, setProvinces] = useState<GeographyOption[]>([]);
   const [cities, setCities] = useState<GeographyOption[]>([]);
   const [officeCities, setOfficeCities] = useState<GeographyOption[]>([]);
@@ -155,11 +182,12 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
 
   useEffect(() => {
     let active = true;
+    setGeoError(false);
     coreRequest<GeographyOption[]>('/geography/provinces').then(data => {
-      if (active) setProvinces(Array.isArray(data) ? data : []);
-    }).catch(() => { if (active) setProvinces([]); });
+      if (active) { setProvinces(Array.isArray(data) ? data : []); setGeoError(!data?.length); }
+    }).catch(() => { if (active) setGeoError(true); });
     return () => { active = false; };
-  }, []);
+  }, [reloadGeo]);
   useEffect(() => {
     let active = true;
     coreRequest<ProductCategoryOption[]>('/customer/account-upgrade/categories').then(data => {
@@ -178,12 +206,14 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
 
   useEffect(() => {
     let active = true;
-    if (!provinceCode) { setOfficeCities([]); return () => { active = false; }; }
+    setOfficeCities([]);
+    setCityError(false);
+    if (!provinceCode) { return () => { active = false; }; }
     coreRequest<GeographyOption[]>('/geography/provinces/' + encodeURIComponent(provinceCode) + '/cities').then(data => {
-      if (active) setOfficeCities(Array.isArray(data) ? data : []);
-    }).catch(() => { if (active) setOfficeCities([]); });
+      if (active) {setOfficeCities(Array.isArray(data) ? data : []); setCityError(!data?.length);}
+    }).catch(() => { if (active) setCityError(true); });
     return () => { active = false; };
-  }, [provinceCode]);
+  }, [provinceCode,reloadGeo]);
   useEffect(() => {
     let active = true;
     if (!details.warehouseProvinceCode) { setWarehouseCities([]); return () => { active = false; }; }
@@ -237,8 +267,9 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       next.warehouseSameAsOffice = String(next.warehouseSameAsOffice ?? 'true');
     }
     if (code === 'driver') {
-      next.refrigerated = String(Boolean(next.refrigerated));
-      next.insulated = String(Boolean(next.insulated));
+      for (const key of ['refrigerated','insulated']) next[key] = String(String(next[key])==='true');
+      for (const key of ['driverLicenseExpiresAt','insuranceExpiresAt','technicalInspectionExpiresAt'])
+        next[key] = String(next[key] ?? '').slice(0,10);
     }
     if (code === 'producer') {
       const site = Array.isArray(next.sites) ? next.sites[0] : null;
@@ -313,7 +344,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       if (key === 'harvestMonths') result[key] = result[key].map(Number);
     }
     const numberKeys = selectedRole === 'driver'
-      ? ['manufactureYear','capacityKg','cargoVolumeM3','minTemperatureC','maxTemperatureC']
+      ? ['latitude','longitude','manufactureYear','capacityKg','cargoVolumeM3','minTemperatureC','maxTemperatureC']
       : selectedRole === 'producer' ? ['latitude','longitude','areaHectares','annualCapacity']
       : selectedRole === 'inspector' ? ['experienceYears']
       : selectedRole === 'service_provider' ? ['yearsExperience']
@@ -325,6 +356,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       else result[key] = Number(result[key]);
     }
     if (selectedRole === 'driver') {
+      result.serviceProvinceCodes = coverage;
       result.refrigerated = result.refrigerated === 'true';
       result.insulated = result.insulated === 'true';
     }
@@ -348,7 +380,7 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selectedRole) return;
+    if (!selectedRole || !driverReady) return;
     setBusy(true); setError(''); setNotice('');
     try {
       const payload = {
@@ -405,10 +437,12 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
       </>}
       <div className="qualification-section-label">صلاحیت راننده و محدوده فعالیت</div>
       <Field label="شماره گواهینامه" value={details.driverLicenseNumber} required onChange={v=>setDetail('driverLicenseNumber',v)}/>
-      <Field label="تاریخ اعتبار گواهینامه" type="date" value={details.driverLicenseExpiresAt} required onChange={v=>setDetail('driverLicenseExpiresAt',v)}/>
-      <Field label="تاریخ اعتبار بیمه شخص ثالث" type="date" value={details.insuranceExpiresAt} required onChange={v=>setDetail('insuranceExpiresAt',v)}/>
-      <Field label="تاریخ اعتبار معاینه فنی" type="date" value={details.technicalInspectionExpiresAt} onChange={v=>setDetail('technicalInspectionExpiresAt',v)}/>
-      <TextAreaField label="کد استان‌های قابل فعالیت (با کاما جدا کنید)" value={details.serviceProvinceCodes} required onChange={v=>setDetail('serviceProvinceCodes',v)} rows={2}/>
+      <DriverExpiry label="تاریخ اعتبار گواهینامه" value={details.driverLicenseExpiresAt} required onChange={v=>setDetail('driverLicenseExpiresAt',v)}/>
+      <DriverExpiry label="تاریخ اعتبار بیمه شخص ثالث" value={details.insuranceExpiresAt} required onChange={v=>setDetail('insuranceExpiresAt',v)}/>
+      <DriverExpiry label="تاریخ اعتبار معاینه فنی" value={details.technicalInspectionExpiresAt} onChange={v=>setDetail('technicalInspectionExpiresAt',v)}/>
+      <DriverCoverage provinces={provinces} selected={coverage} onChange={codes=>setDetail('serviceProvinceCodes',[...codes,...unmatched].join(','))}/>
+      {unmatched.length>0 && <small className="qualification-validation-hint wide">استان‌های قبلی شناسایی نشدند. فهرست را بازبینی کنید. {unmatched.join('، ')}
+        <button type="button" onClick={()=>setDetail('serviceProvinceCodes',coverage.join(','))}>حذف موارد نامعتبر</button></small>}
     </>;
     if (selectedRole === 'producer') {
       return <>
@@ -509,6 +543,20 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
   }
 
   const modalRole = selectedRole;
+  const driverProvince = provinces.find(p=>p.code===provinceCode);
+  const driverCity = officeCities.find(p=>p.code===cityCode);
+  const driverLocation = useMemo(()=>toGeoPoint(details.latitude,details.longitude),[details.latitude,details.longitude]);
+  const previousCodes = splitList(details.serviceProvinceCodes);
+  const coverage = [...new Set(previousCodes.map(code=>regionCode(code,provinces)).filter(Boolean))];
+  const unmatched = provinces.length ? previousCodes.filter(code=>!regionCode(code,provinces)) : [];
+  const driverReady = modalRole!=='driver' || Boolean(driverProvince && driverCity && driverLocation && coverage.length && !unmatched.length && details.driverLicenseExpiresAt && details.insuranceExpiresAt);
+  useEffect(()=>{
+    if (modalRole!=='driver') return;
+    const province = regionCode(provinceCode,provinces);
+    if (province && province!==provinceCode) setProvinceCode(province);
+    const city = regionCode(cityCode,officeCities);
+    if (city && city!==cityCode) setCityCode(city);
+  },[modalRole,provinceCode,cityCode,provinces,officeCities]);
   const producerProvince = provinces.find(item => item.code === details.siteProvinceCode);
   const producerCity = cities.find(item => item.code === details.siteCityCode);
   const producerLocation = toGeoPoint(details.latitude, details.longitude);
@@ -599,7 +647,23 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
                   {details.siteCityCode&&!producerLocation&&<small className="qualification-map-help">برای ثبت پرونده، انتخاب نقطه دقیق محل تولید روی نقشه الزامی است.</small>}
                 </div>
               </>}
-              {modalRole !== 'business_owner' && modalRole !== 'producer' && <>
+              {modalRole === 'driver' && <>
+                <SelectField label="استان محل فعالیت" value={provinceCode} required options={provinces.map(p=>[p.code,p.name])}
+                  onChange={v=>{setProvinceCode(v);setCityCode('');setOfficeCities([]);setDetail('latitude','');setDetail('longitude','');}}/>
+                <SelectField label="شهر محل فعالیت" value={cityCode} required disabled={!driverProvince || !officeCities.length}
+                  options={officeCities.map(c=>[c.code,c.name])} onChange={v=>{setCityCode(v);setDetail('latitude','');setDetail('longitude','');}}/>
+                {(geoError || cityError) && <div className="qualification-validation-hint wide">فهرست {geoError?'استان‌ها':'شهرها'} در دسترس نیست. <button type="button" onClick={()=>setReloadGeo(n=>n+1)}>تلاش دوباره</button></div>}
+                <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
+                <div className="qualification-map-field wide">
+                  <div className="qualification-map-heading"><b>موقعیت محل فعالیت روی نقشه <i>*</i></b></div>
+                  {driverCity && driverProvince ? <AddressMapPicker key={provinceCode+':'+cityCode} cityKey={provinceCode+':'+cityCode}
+                    centerLatitude={driverCity.latitude} centerLongitude={driverCity.longitude} zoom={13} zoomAnimation={false}
+                    fallbackLatitude={driverProvince.latitude} fallbackLongitude={driverProvince.longitude} location={driverLocation}
+                    onChange={point=>{setDetail('latitude',point.coordinates[1].toFixed(6));setDetail('longitude',point.coordinates[0].toFixed(6));}}/>
+                    : <small className="qualification-map-help">ابتدا استان و شهر را انتخاب کنید تا نقشه نمایش داده شود.</small>}
+                </div>
+              </>}
+              {modalRole !== 'business_owner' && modalRole !== 'producer' && modalRole !== 'driver' && <>
                 <Field label="کد استان" value={provinceCode} onChange={setProvinceCode}/>
                 <Field label="کد شهر" value={cityCode} onChange={setCityCode}/>
                 <Field label="نشانی محل فعالیت" value={address} onChange={setAddress} wide/>
@@ -633,12 +697,13 @@ export default function AccountUpgradeCard({ snapshot, onUpdated }: { snapshot: 
               <TextAreaField label="شرح فعالیت و زمینه همکاری" value={activityDescription} required onChange={setActivityDescription} rows={4} hint="حداقل ۱۰ نویسه؛ توضیح دقیق فعالیت، ظرفیت و محدوده خدمات."/>
               <TextAreaField label="توضیحات تکمیلی برای مدیریت (اختیاری)" value={applicantNote} onChange={setApplicantNote} rows={2}/>
             </div>
+            {!driverReady && <small className="qualification-validation-hint">استان، شهر، نقطه روی نقشه، تاریخ گواهینامه و بیمه و حداقل یک استان قابل حمل را مشخص کنید.</small>}
             {error && <div className="upgrade-alert error"><XCircle size={16}/>{error}</div>}
           </div>
           <footer className="qualification-modal-footer">
             <p><ShieldCheck size={15}/> {editingRequest ? 'نسخه تأییدشده قبلی تا تصمیم مدیریت معتبر می‌ماند.' : 'ثبت درخواست به معنی صدور مجوز نیست؛ دسترسی فقط پس از تأیید مدیریت فعال می‌شود.'}</p>
             <div><button type="button" className="qualification-cancel" onClick={closeForm} disabled={busy || uploading.length > 0}>انصراف</button>
-              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !roleSpecificReady || !producerLocationReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady || !businessLocationReady || !businessWarehouseReady}>
+              <button type="submit" className="qualification-submit" disabled={busy || uploading.length > 0 || missingLocalRequired.length > 0 || !driverReady || !roleSpecificReady || !producerLocationReady || !businessDocsReady || !categorySelectionReady || !businessCodeReady || !businessLocationReady || !businessWarehouseReady}>
                 {busy ? <LoaderCircle className="spin" size={17}/> : <FileCheck2 size={17}/>}
                 {busy ? 'در حال ثبت پرونده...' : editingRequest ? 'ثبت نسخه جدید برای تأیید' : 'ارسال پرونده برای بررسی'}
               </button>

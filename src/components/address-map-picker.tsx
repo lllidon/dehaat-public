@@ -15,6 +15,7 @@ type AddressMapPickerProps = {
   fallbackLatitude?: number;
   fallbackLongitude?: number;
   zoom: number;
+  zoomAnimation?: boolean;
   location?: GeoPoint;
   disabled?: boolean;
   onChange: (location: GeoPoint) => void;
@@ -29,6 +30,7 @@ export default function AddressMapPicker({
   fallbackLatitude,
   fallbackLongitude,
   zoom,
+  zoomAnimation = true,
   location,
   disabled = false,
   onChange,
@@ -61,6 +63,7 @@ export default function AddressMapPicker({
       const map = L.map(containerRef.current, {
         center: IRAN_CENTER,
         zoom: 5,
+        zoomAnimation,
         zoomControl: true,
         scrollWheelZoom: true,
       });
@@ -84,7 +87,7 @@ export default function AddressMapPicker({
       markerRef.current = null;
       markerIconRef.current = null;
     };
-  }, []);
+  }, [zoomAnimation]);
 
   useEffect(() => {
     const map = mapRef.current;
