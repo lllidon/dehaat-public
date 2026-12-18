@@ -34,7 +34,7 @@ export class CustomerCartService {
       if (!cart) {
         cart = new this.carts({
           customerId: new Types.ObjectId(customerId), items: [],
-          deliveryMethod: 'platform_shared', paymentMethod: 'wallet',
+          deliveryMethod: 'unselected', paymentMethod: 'wallet',
           note: '', processedMergeIds: [],
         });
       }
@@ -184,7 +184,7 @@ export class CustomerCartService {
           isAvailable: available,
         };
       }),
-      deliveryMethod: cart.deliveryMethod, paymentMethod: cart.paymentMethod,
+      deliveryMethod: String(cart.deliveryMethod) === 'seller_delivery' ? 'unselected' : cart.deliveryMethod, paymentMethod: cart.paymentMethod,
       note: cart.note, updatedAt: cart.updatedAt,
     };
   }
