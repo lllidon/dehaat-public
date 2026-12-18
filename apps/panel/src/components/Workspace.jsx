@@ -115,17 +115,25 @@ export default function Workspace({ token, onLogout }) {
       // Check workspace entitlement first; 403 means missing permission, not an SSO failure.
       const profileData = await api('/providers/me', { token });
       serviceAccessConfirmed = true;
-      const [assignmentData, listingData, organizationData, accessData] = await Promise.all([
+      // Resolve access independently of optional legacy job/listing data. Drivers do not
+      // need listing-management capability to enter the logistics workspace.
+      const memberProfiles = Array.isArray(profileData) ? profileData : [];
+      const accessData = await api('/providers/me/access', { token });
+      setProfiles(memberProfiles);
+      setAccess(accessData);
+      const [assignmentsResult, listingsResult, organizationsResult] = await Promise.allSettled([
         api('/assignments', { token }),
         api('/providers/me/listings', { token }),
         coreApi('/identity/member/organizations', token),
-        api('/providers/me/access', { token }),
       ]);
-      const memberProfiles = Array.isArray(profileData) ? profileData : [];
-      setProfiles(memberProfiles);
+      const failures=[assignmentsResult,listingsResult,organizationsResult].filter(result=>result.status==='rejected');
+      const unauthorized=failures.find(result=>result.reason?.status===401);
+      if(unauthorized) throw unauthorized.reason;
+      const assignmentData=assignmentsResult.status==='fulfilled'?assignmentsResult.value:[];
+      const listingData=listingsResult.status==='fulfilled'?listingsResult.value:[];
+      const organizationData=organizationsResult.status==='fulfilled'?organizationsResult.value:[];
       setAssignments(Array.isArray(assignmentData) ? assignmentData : []);
       setListings(Array.isArray(listingData) ? listingData : []);
-      setAccess(accessData);
       const approvedOrganizations = Array.isArray(organizationData) ? organizationData.filter(item => item.status === 'approved') : [];
       setOrganizations(approvedOrganizations);
       const producerRows = accessData?.roles?.producer
@@ -180,7 +188,7 @@ export default function Workspace({ token, onLogout }) {
 
   useEffect(() => {
     if (!hasRoleWorkspace) return;
-    if (!activeRole || (activeRole !== 'overview' && !roleFlags[activeRole])) setActiveRole('overview');
+    if (!activeRole || (activeRole !== 'overview' && !roleFlags[activeRole])) setActiveRole(roleFlags.driver ? 'driver' : 'overview');
   }, [access, profiles, activeRole]);
 
   async function saveProfile(event) {

@@ -216,6 +216,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   const operationKeysRef = useRef({});
   const [orderFilter, setOrderFilter] = useState('all');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  useEffect(()=>{if(selectedOrder?.order?.orderCode) requestAnimationFrame(()=>document.getElementById('producer-order-detail')?.scrollIntoView({behavior:'smooth',block:'start'}));},[selectedOrder?.order?.orderCode]);
   const [priceFactor, setPriceFactor] = useState('1.05');
   const [priceApplying, setPriceApplying] = useState(false);
   const [movementForm, setMovementForm] = useState({ coreProductId: '', movementType: 'receipt', quantity: '', qualityCode: '1', reason: '' });
@@ -646,6 +647,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
       clearOperationKey('order:' + orderCode + ':' + toStatus);
       setSelectedOrder(null);
       await load();
+      if(toStatus==='ready_for_dispatch') await openOrder(orderCode);
     } catch (reason) {
       setError(reason.message || 'تغییر وضعیت سفارش ناموفق بود.');
     } finally {
@@ -970,14 +972,15 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   </>}
                   {status === 'accepted' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'preparing')}>شروع آماده‌سازی</button>}
                   {status === 'preparing' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'ready_for_dispatch')}><Truck size={14}/> آماده تحویل به راننده</button>}
-                  {status === 'ready_for_dispatch' && <span className="producer-awaiting-driver"><Truck size={14}/> {meta.shipmentStatus==='assigned'?'راننده تخصیص یافته':'در انتظار پذیرش راننده / تکمیل بار'}</span>}
+                  {status === 'ready_for_dispatch' && ['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(order.shippingMethod) && <button className="primary small" onClick={()=>openOrder(code)}><Truck size={14}/> {meta.shipmentStatus==='assigned'?'پیگیری راننده':'ثبت بار و پیگیری حمل'}</button>}
+                  {status === 'ready_for_dispatch' && order.shippingMethod==='customer_pickup' && <span className="producer-awaiting-driver">آماده دریافت حضوری مشتری</span>}
                 </div>
               </article>;
             })}
           </div> : <div className="producer-empty-offers"><ClipboardList size={28}/><strong>سفارشی در این فیلتر وجود ندارد</strong><p>با ثبت سفارش جدید در بازارگاه، سفارش‌های مربوط به این سازمان در همین بخش نمایش داده می‌شوند.</p></div>}
         </section>
 
-        {selectedOrder && <section className="panel producer-order-detail">
+        {selectedOrder && <section id="producer-order-detail" className="panel producer-order-detail">
           <div className="section-title"><div><h2>جزئیات سفارش {selectedOrder.order?.orderCode}</h2><p>سوابق تغییر وضعیت و ردیف‌های سفارش</p></div><button className="secondary small" onClick={() => setSelectedOrder(null)}><X size={15}/> بستن</button></div>
           <div className="producer-order-detail-summary">
             <span>وضعیت سفارش: <b>{orderStatusLabels[selectedOrder.meta?.orderStatus] || selectedOrder.meta?.orderStatus || '—'}</b></span>
