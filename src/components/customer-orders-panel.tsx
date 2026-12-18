@@ -7,6 +7,22 @@ import { coreRequest } from '@/lib/core-api';
 import CustomerInvoice, { type CustomerInvoiceData } from './customer-invoice';
 import './customer-orders.css';
 
+function DeliveryCode({orderCode}:{orderCode:string}) {
+  const [code,setCode]=useState('');
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function reveal() {
+    setBusy(true);setError('');
+    try {const result=await coreRequest<{code:string}>('/customer/orders/'+encodeURIComponent(orderCode)+'/delivery-code');setCode(result.code);}
+    catch(e){setError(e instanceof Error?e.message:'دریافت کد ناموفق بود.');}finally{setBusy(false);}
+  }
+  return <div className="account-order-wallet-action">
+    <small>کد تحویل را فقط پس از دریافت کامل سفارش به راننده بدهید.</small>
+    {code?<b dir="ltr" style={{letterSpacing:'0.2em',fontSize:'1.2rem'}}>{code}</b>:<button type="button" onClick={()=>void reveal()} disabled={busy}>{busy?'در حال دریافت…':'نمایش کد تحویل'}</button>}
+    {error&&<small role="alert">{error}</small>}
+  </div>;
+}
+
 type CustomerOrder = {
   orderCode: string;
   channel: string;
@@ -16,6 +32,7 @@ type CustomerOrder = {
   grandTotalMinor: number;
   placedAt: string;
   paymentMethod?: string | null;
+  shippingMethod?: string | null;
   paymentTerms?: string | null;
   meta?: {
     orderStatus?: string;
@@ -269,6 +286,7 @@ export default function CustomerOrdersPanel() {
           <div className="customer-order-print-row"><button type="button" disabled={Boolean(invoiceBusy)} onClick={()=>void openInvoice(order.orderCode)}>
             {invoiceBusy===order.orderCode?<LoaderCircle className="spin" size={15}/>:<Printer size={15}/>} مشاهده و چاپ فاکتور
           </button></div>
+          {order.meta?.shipmentStatus==='in_transit'&&['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(order.shippingMethod??'')&&<DeliveryCode orderCode={order.orderCode}/>}
           {orderPurchases.length > 0 && (
             <div className="account-order-review-items">
               <div className="account-order-review-heading"><b>نظرات خریدهای تحویل‌شده</b><small>هر نظر فقط به فروشنده همان سفارش متصل می‌شود.</small></div>
