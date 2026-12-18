@@ -1139,3 +1139,24 @@ html:hover,body:hover,*:hover,html.is-scrolling,html.is-scrolling *{scrollbar-co
 .dark .wallet-admin-gateway-status.missing{background:#3a3020;border-color:#66502c;color:#e0c58c}
 @media(max-width:760px){.wallet-admin-payment-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.wallet-admin-settings{padding:12px}.wallet-admin-settings>header{align-items:flex-start;flex-direction:column}.wallet-admin-settings-lock{align-self:flex-start}.wallet-admin-settings-fields{grid-template-columns:1fr}.wallet-admin-settings-footer{align-items:stretch;flex-direction:column}.wallet-admin-settings-footer>button{width:100%}}
+
+/* Member access uses the same dark palette as admin access management. */
+.dark .member-access-page{color-scheme:dark;--muted:#aebbd0}
+.dark .member-tabs button,.dark .member-card{background:var(--surface);border-color:#344760;color:#b7c8e2}
+.dark .member-tabs button:hover{background:#24364e;border-color:#58749c}
+.dark .member-tabs button.active{background:#243c60;border-color:#608bcc;color:#b8d2ff}
+.dark .member-card>header,.dark .member-access-page .qualification-compact-open{color:#9bbcff}
+.dark .member-card>header b,.dark .member-table td b,.dark .producer-review-list b{color:#e3eaf5}
+.dark .member-card>header small,.dark .member-table td small,.dark .member-form label,
+.dark .member-empty,.dark .member-loading,.dark .member-footnote,
+.dark .producer-review-list :is(small,p){color:var(--muted)}
+.dark .member-form :is(input,select){background:#152235;border-color:#526782;color:#e3eaf5}
+.dark .member-access-page :is(button,input,select):focus-visible{outline:2px solid #8eb3ff;outline-offset:2px}
+.dark .member-table th{background:#243247;color:#b7c8e2}
+.dark .member-table td{color:#c6d3e6}
+.dark .member-table :is(th,td),.dark .producer-review-list article{border-color:#34445b}
+.dark .member-access-page :is(.member-status,.small-neutral){background:#2b3d56;color:#c5d5ec}
+.dark .member-access-page :is(.member-status.active,.small-success,.member-alert.success){background:#153d35;color:#72d5b3}
+.dark .member-access-page :is(.member-status.pending,.small-warning){background:#493b25;color:#f2c77f}
+.dark .member-access-page :is(.member-status.suspended,.member-status.revoked,.small-danger,.member-alert.error){background:#472b36;color:#ff9b9b}
+.dark .member-access-page :is(.small-success,.small-danger,.small-neutral,.small-warning):enabled:hover{filter:brightness(1.18)}
