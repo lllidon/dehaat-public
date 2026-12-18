@@ -9,7 +9,7 @@ import {
 
 const roleMeta = {
   producer: { title: 'تولید و عرضه محصولات', subtitle: 'محصولات، قیمت‌ها و موجودی سازمان را مدیریت کنید.', icon: Package },
-  driver: { title: 'حمل‌ونقل و رانندگی', subtitle: 'پرونده خودرو، ظرفیت حمل و مأموریت‌های ارسال را پیگیری کنید.', icon: Truck },
+  driver: { title: 'مرکز لجستیک دهات', subtitle: 'سفارش‌های قابل حمل، پذیرش و مدیریت سفرهای راننده.', icon: Truck },
   inspector: { title: 'نظارت و بازرسی', subtitle: 'صلاحیت حرفه‌ای و مأموریت‌های بازرسی را مدیریت کنید.', icon: ClipboardCheck },
   warehouse: { title: 'انبارداری و سردخانه', subtitle: 'ظرفیت نگهداری و مأموریت‌های انبار را مدیریت کنید.', icon: Boxes },
   serviceProvider: { title: 'خدمات تخصصی', subtitle: 'خدمات قابل ارائه، قیمت‌گذاری و مأموریت‌های تخصصی را مدیریت کنید.', icon: Wrench },
@@ -204,11 +204,12 @@ export default function RoleDashboard({
               <button type="button" className={'service-sidebar-link' + (selectedRole === 'overview' ? ' active' : '')} onClick={() => selectNavigation('overview')}>
                 <span className="service-sidebar-link-icon"><LayoutDashboard size={18}/></span><span>نمای کلی</span><ChevronLeft size={15}/>
               </button>
+              {roles?.driver && <button type="button" className={'service-sidebar-link'+(selectedRole==='driver'?' active':'')} onClick={()=>selectNavigation('driver')}><span className="service-sidebar-link-icon"><Truck size={18}/></span><span>مرکز لجستیک دهات</span><ChevronLeft size={15}/></button>}
             </div>
 
             <div className="service-sidebar-group">
               <small className="service-sidebar-label">حوزه‌های فعالیت</small>
-              {availableRoles.map(key => {
+              {availableRoles.filter(key=>key!=='driver').map(key => {
                 const Meta = roleMeta[key];
                 const Icon = Meta.icon;
                 const count = key === 'producer' ? approvedProducerOrganizations.length : openRoleCount(key);
@@ -224,7 +225,6 @@ export default function RoleDashboard({
 
             <div className="service-sidebar-group">
               <small className="service-sidebar-label">مدیریت و عملیات</small>
-              {roles?.driver && <button type="button" className={'service-sidebar-link'+(selectedRole==='driver'?' active':'')} onClick={()=>selectNavigation('driver')}><span className="service-sidebar-link-icon"><Truck size={18}/></span><span>مرکز لجستیک دهات</span><ChevronLeft size={15}/></button>}
               <button type="button" className="service-sidebar-link" onClick={() => selectNavigation('profile')}>
                 <span className="service-sidebar-link-icon"><ClipboardCheck size={18}/></span><span>پرونده و مدارک</span><ChevronLeft size={15}/>
               </button>
@@ -307,7 +307,7 @@ export default function RoleDashboard({
                           </button>
                         ))}
                       </div>
-                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>در حال حاضر درخواست باز یا مأموریت فعالی برای پیگیری ندارید.</strong><small>با ثبت درخواست جدید، وضعیت آن در این قسمت نمایش داده می‌شود.</small></div>}
+                    ) : <div className="service-notification-empty"><CheckCircle2 size={22}/><strong>در حال حاضر مأموریت خدماتی باز برای پیگیری ندارید.</strong><small>سفارش‌های حمل در مرکز لجستیک نمایش داده می‌شوند.</small>{roles?.driver&&<button className="secondary small" onClick={()=>selectNavigation('driver')}>ورود به مرکز لجستیک</button>}</div>}
                     {openAssignments.length > 5 && <button className="service-notification-more" type="button" onClick={() => { onSelectRole(roleForAssignment(openAssignments[0], profiles)); setNotificationsOpen(false); }}>مشاهده درخواست‌ها <ArrowLeft size={14}/></button>}
                   </div>
                 )}
@@ -319,7 +319,8 @@ export default function RoleDashboard({
           </header>
 
           <div className="service-main-content">
-      <section className="welcome role-welcome service-page-hero">
+      {selectedRole==='driver' && <DriverLogistics token={token} onOpenProfile={()=>onOpenProfile('driver')}/>}
+      {selectedRole!=='driver' && <section className="welcome role-welcome service-page-hero">
         <div>
           <span className="eyebrow">DEHAAT SERVICE WORKSPACE</span>
           <h1>{selectedRole === 'overview' ? 'فضای کاری یکپارچه سرویس‌دهندگان' : activeTitle}</h1>
@@ -330,19 +331,19 @@ export default function RoleDashboard({
           {selectedRole !== 'overview' && <button type="button" className="service-hero-back" onClick={() => onSelectRole('overview')}><ArrowLeft size={15}/> بازگشت به نمای کلی</button>}
           <div className="welcome-mark"><ActiveRoleIcon size={36}/></div>
         </div>
-      </section>
+      </section>}
 
-      {isMultiRole && <div className="multi-role-banner">
+      {selectedRole!=='driver' && isMultiRole && <div className="multi-role-banner">
         <ShieldCheck size={20}/>
         <div><strong>چند فعالیت در یک حساب فعال است</strong><p>شما هم‌زمان به محیط تولید و حمل‌ونقل دسترسی دارید. برای مدیریت محصولات و موجودی وارد بخش تولید شوید و برای پرونده خودرو و مأموریت‌ها بخش حمل‌ونقل را انتخاب کنید؛ نیازی به ساخت حساب جداگانه نیست.</p></div>
       </div>}
 
-      <section className="workspace-overview-stats">
+      {selectedRole!=='driver' && <section className="workspace-overview-stats">
         <article><span className="overview-stat-icon"><BadgeCheck size={18}/></span><div><small>فعالیت‌های مجاز</small><strong>{formatCount(availableRoles.length)}</strong></div></article>
         <article><span className="overview-stat-icon"><ClipboardList size={18}/></span><div><small>پیشنهادها و مأموریت‌های باز</small><strong>{formatCount(openAssignments.length)}</strong></div></article>
         <article><span className="overview-stat-icon"><Truck size={18}/></span><div><small>مأموریت‌های در جریان</small><strong>{formatCount(activeAssignments.length)}</strong></div></article>
         <article><span className="overview-stat-icon"><Package size={18}/></span><div><small>خدمات فعال</small><strong>{formatCount(listings.length)}</strong></div></article>
-      </section>
+      </section>}
 
       {selectedRole === 'overview' && <div className="workspace-section-heading">
         <div><h2>حوزه‌های فعالیت شما</h2><p>هر کارت، یک حوزه مستقل از فعالیت شما را باز می‌کند.</p></div>
@@ -369,7 +370,7 @@ export default function RoleDashboard({
                 <div><strong>{formatCount(key === 'producer' ? approvedProducerOrganizations.length : roleOpenCount)}</strong><span>{key === 'producer' ? 'مجوز فعال عرضه' : 'مأموریت باز'}</span></div>
               </div>
               <div className="capability-card-actions">
-                <button className="primary small" onClick={() => onSelectRole(key)}>مشاهده جزئیات <ArrowLeft size={14}/></button>
+                <button className="primary small" onClick={() => onSelectRole(key)}>{key==='driver'?'مدیریت سفارش‌های حمل':'مشاهده جزئیات'} <ArrowLeft size={14}/></button>
                 {key === 'producer'
                   ? <button className="secondary small" disabled={!approvedOrg} onClick={() => approvedOrg && onOpenProducerWorkspace(approvedOrg.organization)}>ورود به مرکز عملیات</button>
                   : <button className="secondary small" onClick={() => onOpenProfile(key)}>مدیریت پرونده</button>}
@@ -443,7 +444,6 @@ export default function RoleDashboard({
         </div>
       </section>}
 
-      {selectedRole === 'driver' && <DriverLogistics token={token} onOpenProfile={()=>onOpenProfile('driver')}/>}
       {selectedRole === 'inspector' && renderAssignments('inspector', 'مأموریت‌های نظارت و بازرسی', 'بازرسی‌های تخصیص‌یافته و وضعیت انجام گزارش‌ها')}
       {selectedRole === 'warehouse' && renderAssignments('warehouse', 'مأموریت‌های انبارداری و سردخانه', 'درخواست‌های نگهداری، آماده‌سازی و تحویل کالا')}
       {selectedRole === 'serviceProvider' && <>
