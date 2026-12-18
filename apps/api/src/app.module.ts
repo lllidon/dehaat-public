@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from './modules/notifications/notifications.module';
 import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { CoreMediaUrlInterceptor } from './common/core-media-url.interceptor';
@@ -45,6 +46,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     InventoryModule,
     WarehousesModule,
     SalesModule,
+    NotificationsModule,
     AccountingModule,
     BusinessUsersModule,
     BusinessRolesModule,

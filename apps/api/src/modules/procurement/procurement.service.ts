@@ -149,7 +149,6 @@ export class ProcurementService {
         quantity: Number(item.quantity),
         unitCode: String(item.unitCode),
         qualityCode: String(item.qualityCode ?? '0'),
-        qualityLabel: String(item.qualityLabel ?? 'طبقه‌بندی‌نشده'),
         unitCostMinor: Number(item.unitCostMinor ?? 0),
         idempotencyKey: 'purchase-invoice:' + String(invoice._id) + ':' + String(item._id),
         reason: 'ورود کالا از فاکتور خرید ' + invoice.number,

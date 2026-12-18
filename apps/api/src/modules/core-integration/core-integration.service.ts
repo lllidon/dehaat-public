@@ -579,4 +579,26 @@ export class CoreIntegrationService {
     return this.producerProfileRequest('POST', organizationId, subjectId, { subjectId });
   }
 
+  /** The caller provides only identities derived from TenantAccessGuard. */
+  async businessNotificationRequest(businessId: string, readerId: string, suffix: string, method: 'GET' | 'POST' | 'PUT', body?: unknown) {
+    if (!/^[a-f0-9]{24}$/i.test(businessId) || !/^[a-f0-9]{24}$/i.test(readerId)) {
+      throw new BadRequestException('شناسه کسب‌وکار یا کاربر معتبر نیست.');
+    }
+    const base = this.config.get<string>('CORE_API_URL')?.replace(/\/+$/, '');
+    const credential = this.config.get<string>('CORE_INTEGRATION_API_KEY') || this.config.get<string>('CORE_SERVICE_TOKEN');
+    if (!base || !credential) throw new ServiceUnavailableException('اتصال امن اعلان‌ها به هسته مرکزی پیکربندی نشده است.');
+    let response: Response;
+    try {
+      response = await fetch(base + '/integration/notifications/' + businessId + '/' + readerId + suffix, {
+        method, headers: { 'x-core-integration-key': credential, 'Content-Type': 'application/json' },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        signal: AbortSignal.timeout(7000), cache: 'no-store',
+      });
+    } catch { throw new ServiceUnavailableException('مرکز اعلان‌ها در دسترس نیست.'); }
+    if (response.status === 404) throw new NotFoundException('اعلان پیدا نشد.');
+    if (response.status === 400) throw new BadRequestException('درخواست اعلان معتبر نیست.');
+    if (!response.ok) throw new ServiceUnavailableException('ارتباط با مرکز اعلان‌ها ناموفق بود.');
+    return response.json();
+  }
+
 }
