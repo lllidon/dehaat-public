@@ -1,3 +1,4 @@
+import { ProvinceRecord, CityRecord } from '../../geography/infrastructure/persistence/geography.schema';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -115,7 +116,7 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
   if (!isRecord(value)) throw new BadRequestException('اطلاعات اختصاصی خدمت باید تکمیل شود.');
   const d = value;
   if (role === 'driver') {
-    assertOnlyKeys(d, ['vehicleType','vehicleMake','vehicleModel','manufactureYear','plateNumber','chassisNumber','engineNumber','capacityKg','cargoVolumeM3','refrigerated','insulated','minTemperatureC','maxTemperatureC','driverLicenseNumber','driverLicenseExpiresAt','insuranceExpiresAt','technicalInspectionExpiresAt','serviceProvinceCodes','serviceCityCodes','notes']);
+    assertOnlyKeys(d, ['latitude','longitude','vehicleType','vehicleMake','vehicleModel','manufactureYear','plateNumber','chassisNumber','engineNumber','capacityKg','cargoVolumeM3','refrigerated','insulated','minTemperatureC','maxTemperatureC','driverLicenseNumber','driverLicenseExpiresAt','insuranceExpiresAt','technicalInspectionExpiresAt','serviceProvinceCodes','serviceCityCodes','notes']);
     const year = new Date().getFullYear() + 1;
     if (!['motorcycle','pickup','van','light_truck','truck','semi_trailer','refrigerated_truck','other'].includes(String(d.vehicleType))) throw new BadRequestException('نوع وسیله نقلیه معتبر نیست.');
     if (!numberField(d.manufactureYear, 1950, year) || !Number.isInteger(d.manufactureYear)) throw new BadRequestException('سال ساخت خودرو معتبر نیست.');
@@ -187,6 +188,8 @@ function validateRoleDetails(role: string, value: unknown): Record<string, unkno
 @Injectable()
 export class AccountUpgradeService {
   constructor(
+    @InjectModel(ProvinceRecord.name) private readonly provinces: Model<ProvinceRecord>,
+    @InjectModel(CityRecord.name) private readonly cities: Model<CityRecord>,
     @InjectModel(AccountUpgradeRequestRecord.name) private readonly requests: Model<AccountUpgradeRequestRecord>,
     @InjectModel(OrganizationRecord.name) private readonly organizations: Model<OrganizationRecord>,
     @InjectModel(OrganizationMembershipRecord.name) private readonly memberships: Model<OrganizationMembershipRecord>,
@@ -333,6 +336,21 @@ export class AccountUpgradeService {
     }
     const roleCode = requestedRoles[0];
     const details = validateRoleDetails(roleCode, input.details);
+    if (roleCode === 'driver') {
+      if (!numberField(details.latitude,-90,90) || !numberField(details.longitude,-180,180))
+        throw new BadRequestException('نقطه دقیق محل فعالیت را روی نقشه انتخاب کنید.');
+      if (!textField(input.provinceCode,1,10) || !textField(input.cityCode,1,10))
+        throw new BadRequestException('استان و شهر محل فعالیت را انتخاب کنید.');
+      const coverage = [...new Set(details.serviceProvinceCodes as string[])];
+      const codes = [...new Set([input.provinceCode,...coverage])];
+      const active = { $or:[{isActive:true},{isActive:{$exists:false}}] };
+      const [count,city] = await Promise.all([
+        this.provinces.countDocuments({code:{$in:codes},...active}).exec(),
+        this.cities.exists({code:input.cityCode,provinceCode:input.provinceCode,...active}).exec(),
+      ]);
+      if (count!==codes.length || !city) throw new BadRequestException('استان، شهر یا محدوده حمل معتبر نیست.');
+      details.serviceProvinceCodes = coverage;
+    }
     if (roleCode === 'business_owner' && (
       !textField(input.provinceCode, 1, 10) || !textField(input.cityCode, 1, 10) || !textField(input.address, 5, 500)
     )) throw new BadRequestException('استان، شهر و نشانی کامل دفتر کسب‌وکار الزامی است.');
