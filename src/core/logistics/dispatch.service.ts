@@ -9,7 +9,7 @@ import { MemberPrincipal } from '../identity/application/member-identity.service
 import { LogisticsService } from './logistics.service';
 import { LogisticsDriverRecord, LogisticsVehicleRecord, LogisticsRequestRecord, LogisticsTripRecord } from './infrastructure/persistence/logistics.schema';
 import { LogisticsDriverStatus, LogisticsRequestStatus, LogisticsTripStatus, ShipmentClass, VehicleClass } from './domain/logistics.enums';
-import { allowedClasses, Capacity, compatible, deliveryMethods, DispatchMethod, fits, km, Load, planRoute, Point, suggest, validPoint, vehicleClasses } from './domain/dispatch-planner';
+import { allowedClasses, Capacity, compatible, deliveryMethods, DispatchMethod, fits, km, Load, planRoute, Point, suggest, validPoint, vehicleClasses, normalizeVehicleType } from './domain/dispatch-planner';
 
 const active = [LogisticsTripStatus.PLANNED,LogisticsTripStatus.ACCEPTED,LogisticsTripStatus.LOADING,LogisticsTripStatus.IN_TRANSIT];
 const normalizeGeo = (value: unknown) => String(value??'').normalize('NFKC').trim().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
@@ -66,13 +66,14 @@ export class DispatchService {
       {memberId,requestedRoles:'driver',status:'approved'},{sort:{version:-1,reviewedAt:-1}});
     if (!approved) throw new ForbiddenException('پرونده راننده هنوز تأیید نشده است.');
     const d = approved.details ?? {};
-    const vehicleClass = vehicleClasses[d.vehicleType];
+    const vehicleType = normalizeVehicleType(d.vehicleType);
+    const vehicleClass = vehicleType ? vehicleClasses[vehicleType] : undefined;
     const provinces=await this.approvedCoverage(d.serviceProvinceCodes,'provinces');
     const cities=await this.approvedCoverage(d.serviceCityCodes,'cities',provinces);
     const registeredPoint=[d.longitude,d.latitude];
     const point=validPoint(registeredPoint)?registeredPoint:null;
     const issues:string[]=[];
-    if(!vehicleClass) issues.push('نوع خودرو');
+    if(!vehicleClass) issues.push(String(d.vehicleType).trim().toLowerCase()==='other'?'رده‌بندی دقیق خودرو (در پرونده «سایر» ثبت شده)':'نوع خودرو؛ مقدار ثبت‌شده با طبقه‌بندی حمل یکسان نیست');
     if(!positive(d.capacityKg)||!positive(d.cargoVolumeM3)) issues.push('ظرفیت وزنی و حجمی خودرو');
     if(!provinces.length) issues.push('استان‌های مجاز فعالیت');
     if(!future(d.driverLicenseExpiresAt)||!d.driverLicenseNumber) issues.push('اعتبار یا شماره گواهینامه');
@@ -80,12 +81,12 @@ export class DispatchService {
     if(d.technicalInspectionExpiresAt&&!future(d.technicalInspectionExpiresAt)) issues.push('اعتبار معاینه فنی');
     if(!d.plateNumber) issues.push('شماره پلاک');
     if(!member.phone) issues.push('شماره تماس حساب مرکزی');
-    if(issues.length) throw new ConflictException('اطلاعات مجوز راننده ناقص یا منقضی است: '+issues.join('، ')+'. مجوز حساب مرکزی را اصلاح کنید.');
+    if(issues.length || !vehicleClass || !vehicleType) throw new ConflictException('اطلاعات مجوز راننده ناقص یا منقضی است: '+issues.join('، ')+'. مجوز حساب مرکزی را اصلاح کنید.');
     const registry=await this.drivers.findOne({userId:memberId}).lean().exec();
     if(registry&&registry.status!==LogisticsDriverStatus.ACTIVE) throw new ForbiddenException('فعالیت راننده در رجیستری لجستیک متوقف شده است.');
     const cap: Capacity = {capacityKg:d.capacityKg,capacityM3:d.cargoVolumeM3,refrigerated:d.refrigerated===true,
       temperatureMinC:d.minTemperatureC,temperatureMaxC:d.maxTemperatureC,classes:allowedClasses[vehicleClass],provinces,cities};
-    return {memberId, d, cap, point, vehicleClass};
+    return {memberId, d, cap, point, vehicleClass, vehicleType};
   }
   private code(orderId: string, nonce: string) {
     const key = this.config.get<string>('LOGISTICS_DELIVERY_SECRET') || this.config.getOrThrow<string>('JWT_SECRET');
@@ -257,7 +258,7 @@ export class DispatchService {
         {$match:{dispatch:{$size:0}}},{$count:'count'}
       ]).toArray(),
     ]);
-    return {vehicle:{type:ctx.d.vehicleType,plate:ctx.d.plateNumber,...ctx.cap},origin,locationRequired:!origin,backlog:backlog||candidates.length===300,
+    return {vehicle:{type:ctx.vehicleType,plate:ctx.d.plateNumber,...ctx.cap},origin,locationRequired:!origin,backlog:backlog||candidates.length===300,
       availability:{publishedInRegion,pendingPublication:pending[0]?.count??0,compatible:result.eligible.length},
       requests:result.eligible.map(l=>{
         const r=byId.get(l.id)!;

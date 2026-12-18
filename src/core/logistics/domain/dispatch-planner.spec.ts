@@ -1,5 +1,5 @@
-import { Capacity, compatible, fits, Load, planRoute, suggest, validPoint } from './dispatch-planner';
-import { ShipmentClass } from './logistics.enums';
+import { Capacity, compatible, fits, Load, planRoute, suggest, validPoint, normalizeVehicleType, vehicleClasses } from './dispatch-planner';
+import { ShipmentClass, VehicleClass } from './logistics.enums';
 
 const cap:Capacity={capacityKg:100,capacityM3:2,refrigerated:false,classes:[ShipmentClass.PRODUCE],provinces:['21','22']};
 const start:[number,number]=[52.3,36.4];
@@ -7,6 +7,20 @@ const base:Load={id:'a',method:'platform_shared',pickup:[52.4,36.4],delivery:[52
  weightKg:40,volumeM3:.8,shipmentClass:ShipmentClass.PRODUCE,requiresRefrigeration:false,readyAt:new Date('2026-01-01')};
 const b:Load={...base,id:'b',pickup:[52.41,36.41],delivery:[52.61,36.51]};
 describe('driver dispatch planner',()=>{
+ it('uses the same vehicle classification for new permits and historical dispatch records',()=>{
+   for (const [type, vehicleClass] of Object.entries(vehicleClasses)) {
+     expect(normalizeVehicleType(type)).toBe(type);
+     expect(vehicleClass).toBeDefined();
+   }
+   expect(normalizeVehicleType('sedan')).toBe('car');
+   expect(normalizeVehicleType(' Refrigerated-Truck ')).toBe('refrigerated_truck');
+   expect(normalizeVehicleType('tractor_trailer')).toBe('semi_trailer');
+   expect(vehicleClasses[normalizeVehicleType('sedan')!]).toBe(VehicleClass.CAR);
+   expect(vehicleClasses[normalizeVehicleType('refrigerated_van')!]).toBe(VehicleClass.REFRIGERATED_VAN);
+   for (const type of ['other','unknown','constructor','__proto__','',null,42]) {
+     expect(normalizeVehicleType(type)).toBeUndefined();
+   }
+ });
  it('validates geographic coordinates and coverage',()=>{
    expect(validPoint([0,0])).toBe(false);expect(validPoint([181,20])).toBe(false);
    expect(fits(base,cap)).toBe(true);expect(fits({...base,deliveryProvince:'99'},cap)).toBe(false);
