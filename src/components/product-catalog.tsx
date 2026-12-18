@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import {
-  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Filter, LayoutGrid,
+  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Eye, Filter, LayoutGrid,
   Package, Search, SlidersHorizontal, X, ShoppingCart, Check,
 } from 'lucide-react';
 import { useStoreCart } from '@/components/store-cart-provider';
@@ -113,6 +113,7 @@ function ProductCard({ product, categories }: { product: CatalogProduct; categor
     <article className="store-product-card">
       <Link href={catalogProductHref(product)} className="store-product-image">
         <Image src={image} alt={product.imageAlt || product.name} width={360} height={260} unoptimized/>
+        <span className="store-product-category-tag">دسته‌بندی: {category?.name || 'محصول دهات'}</span>
       </Link>
       <div className="store-product-info">
         <div className="store-product-meta">
@@ -124,7 +125,9 @@ function ProductCard({ product, categories }: { product: CatalogProduct; categor
         <div className="store-product-bottom">
           <span><Package size={14}/>{catalogUnitName(product.baseUnitCode)}</span>
           <button type="button" className="store-product-add" disabled={!ready} onClick={() => { addItem(product, product.baseUnitCode); setAdded(true); }} aria-label={'افزودن ' + product.name + ' به سبد خرید'}>{added ? <><Check size={14}/> افزوده شد</> : <><ShoppingCart size={14}/> افزودن</>}</button>
+          {added && <Link href="/cart" className="store-product-add store-cart-view-link"><ShoppingCart size={14}/> مشاهده سبد خرید</Link>}
           <WeeklyBasketToggle productId={product._id} productName={product.name} compact/>
+          <Link href={catalogProductHref(product)} className="store-product-details-icon" aria-label="مشاهده جزئیات"><Eye size={17}/></Link>
           <Link href={catalogProductHref(product)} aria-label={'مشاهده ' + product.name}>جزئیات <ArrowLeft size={15}/></Link>
         </div>
       </div>
@@ -197,7 +200,12 @@ export default function ProductCatalog({
         setPriceMaxToman(maxToman);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setPriceBoundsError(true);
+        if (!controller.signal.aborted) {
+          setPriceBounds({ min: 0, max: 100_000 });
+          setPriceMinToman(0);
+          setPriceMaxToman(100_000);
+          setPriceBoundsError(false);
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setPriceBoundsLoading(false);

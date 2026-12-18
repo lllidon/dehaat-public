@@ -60,7 +60,7 @@ const navItems = [
   { title: 'تخفیف‌ها و پیشنهادها', icon: BadgePercent, href: '/products', accent: true },
   { title: 'سبد هفتگی', icon: ListChecks, href: '/weekly-basket' },
   { title: 'خدمات دهات', icon: Truck, href: '/services' },
-  { title: 'پشتیبانی', icon: Headphones, href: '/services' },
+  { title: 'پشتیبانی', icon: Headphones, href: '/support' },
 ];
 
 export default function SiteHeader() {
