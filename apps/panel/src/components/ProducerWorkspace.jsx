@@ -254,6 +254,11 @@ export default function ProducerWorkspace({ token, organization, organizations, 
   const [priceBatches, setPriceBatches] = useState([]);
   const [form, setForm] = useState({ categoryCode: '', coreProductId: '', priceAmount: '', physicalQuantity: '', qualityCode: '1', secondaryUnitCode: '', secondaryToBaseRatio: '', bulkDiscount100Percent: '10', bulkDiscount1000Percent: '20' });
   const [productSearch, setProductSearch] = useState('');
+  const [offerSearch, setOfferSearch] = useState('');
+  const [inventorySearch, setInventorySearch] = useState('');
+  const [inventoryFilter, setInventoryFilter] = useState('all');
+  const [offerFormOpen, setOfferFormOpen] = useState(false);
+  const [movementFormOpen, setMovementFormOpen] = useState(false);
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -433,6 +438,9 @@ export default function ProducerWorkspace({ token, organization, organizations, 
       : [{ qualityCode: '0', qualityLabel: 'طبقه‌بندی‌نشده', physicalQuantity: offer.physicalQuantity, reservedQuantity: offer.reservedQuantity, availableQuantity: offer.availableQuantity }];
     return buckets.map(stock => ({ offer, stock }));
   });
+  const matchesSearch = (values, query) => values.some(value => String(value ?? '').toLocaleLowerCase('fa').includes(query.trim().toLocaleLowerCase('fa')));
+  const filteredOffers = offers.filter(offer => matchesSearch([offer.productName, offer.productSku, offer.categoryName], offerSearch));
+  const filteredInventoryRows = inventoryQualityRows.filter(({ offer, stock }) => matchesSearch([offer.productName, offer.productSku, offer.categoryName, stock.qualityLabel], inventorySearch) && (inventoryFilter !== 'empty' || getQualityAvailableQuantity(stock) <= 0));
   const salesByQuality = useMemo(() => {
     const groups = new Map();
     for (const row of orders) {
@@ -473,7 +481,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
   const selectedOffer = offers.find(item => item.coreProductId === form.coreProductId) ?? null;
   const selectedQualityStock = findOfferQualityStock(selectedOffer, form.qualityCode);
   const registeredCount = offers.length;
-  const stockedOfferCount = offers.filter(item => Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)) > 0).length;
+  const stockedOfferCount = offers.filter(item => getOfferAvailableQuantity(item) > 0).length;
   const pendingOrders = orders.filter(row => row.meta?.orderStatus === 'pending_acceptance');
   const activeOrders = orders.filter(row => ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(row.meta?.orderStatus));
   const availableBalance = Number(wallet?.availableMinor ?? 0);
@@ -523,8 +531,9 @@ export default function ProducerWorkspace({ token, organization, organizations, 
       ...getOfferUnitFormValues(offer),
     });
     setExpandedOfferId(null);
+    setOfferFormOpen(true);
     setActiveTab('products');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    requestAnimationFrame(() => document.getElementById('producer-offer-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   }
 
   function renderOfferDetails(offer, detailsId) {
@@ -956,18 +965,8 @@ export default function ProducerWorkspace({ token, organization, organizations, 
       {warnings.map((warning, index) => <div className="producer-warning" key={index}><AlertTriangle size={16}/><span>{warning}</span></div>)}
 
       {activeTab === 'overview' && <>
-        <section className="panel producer-home-products">
-          <div className="section-title"><div><h2>محصولات من</h2><p>قیمت و موجودی هر کیفیت در یک نگاه · {formatNumber(offers.length)} محصول</p></div><button type="button" className="secondary small" onClick={() => setActiveTab('products')}>ثبت محصول و مدیریت عرضه</button></div>
-          {catalogLoading && !offers.length ? <p className="empty">در حال دریافت محصولات...</p> : !offers.length ? <div className="producer-empty-inline"><Package size={19}/><span>هنوز محصولی برای عرضه ثبت نشده است.</span><button type="button" className="secondary small" onClick={() => setActiveTab('products')}>ثبت عرضه</button></div> : <div className="producer-home-product-list">
-            {offers.map(offer => <article className="producer-home-product" key={offer._id ?? offer.coreProductId}>
-              <div className="producer-home-product-heading"><div><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.unitCode}</small></div><button type="button" className="secondary small" onClick={() => editOffer(offer)}>ویرایش محصول</button></div>
-              {Array.isArray(offer.qualityStocks) && offer.qualityStocks.length ? <div className="producer-home-quality-list">{offer.qualityStocks.map(stock => <div className="producer-home-quality" key={stock.qualityCode}>
-                <strong>{stock.qualityLabel || ('کیفیت ' + stock.qualityCode)}</strong><span>قیمت هر {offer.unitCode}: <b>{formatNumber(stock.priceAmount)} ریال</b></span><span>موجودی آزاد: <b>{formatNumber(getQualityAvailableQuantity(stock))} {offer.unitCode}</b></span><button type="button" className="secondary small" onClick={() => editOffer(offer, stock.qualityCode)}>ویرایش</button>
-              </div>)}</div> : <p className="empty">جزئیات کیفیت برای این محصول ثبت نشده است.</p>}
-            </article>)}
-          </div>}
-        </section>
         <div className="producer-operations-shortcuts">
+          <button onClick={() => setActiveTab('products')}><span><Package size={21}/></span><strong>محصولات من</strong><small>{formatNumber(offers.length)} محصول ثبت‌شده</small><ChevronLeft size={17}/></button>
           <button onClick={() => setActiveTab('orders')}><span><ClipboardList size={21}/></span><strong>پیگیری سفارش‌ها</strong><small>{formatNumber(pendingOrders.length)} سفارش منتظر اقدام</small><ChevronLeft size={17}/></button>
           <button onClick={() => setActiveTab('inventory')}><span><Warehouse size={21}/></span><strong>مدیریت انبار</strong><small>{formatNumber(zeroStockCount)} محصول بدون موجودی آزاد</small><ChevronLeft size={17}/></button>
           <button onClick={() => setActiveTab('pricing')}><span><CircleDollarSign size={21}/></span><strong>تغییر گروهی قیمت</strong><small>اعمال ضریب روی همه عرضه‌ها</small><ChevronLeft size={17}/></button>
@@ -1112,30 +1111,31 @@ export default function ProducerWorkspace({ token, organization, organizations, 
       {activeTab === 'inventory' && <>
         <section className="producer-inventory-kpis">
           <article><Warehouse size={19}/><span><small>تعداد اقلام عرضه‌شده</small><strong>{formatNumber(offers.length)}</strong></span></article>
-          <article><Boxes size={19}/><span><small>موجودی فیزیکی کل</small><strong>{formatNumber(offers.reduce((sum, item) => sum + Number(item.physicalQuantity ?? 0), 0))}</strong></span></article>
-          <article><Clock3 size={19}/><span><small>موجودی رزروشده</small><strong>{formatNumber(offers.reduce((sum, item) => sum + Number(item.reservedQuantity ?? 0), 0))}</strong></span></article>
-          <article><Check size={19}/><span><small>موجودی آزاد</small><strong>{formatNumber(offers.reduce((sum, item) => sum + Math.max(0, Number(item.physicalQuantity) - Number(item.reservedQuantity)), 0))}</strong></span></article>
+          <article><Boxes size={19}/><span><small>کیفیت‌های ثبت‌شده</small><strong>{formatNumber(inventoryQualityRows.length)}</strong></span></article>
+          <article><Clock3 size={19}/><span><small>کیفیت بدون موجودی آزاد</small><strong>{formatNumber(inventoryQualityRows.filter(({stock}) => getQualityAvailableQuantity(stock) <= 0).length)}</strong></span></article>
+          <article><Check size={19}/><span><small>محصول دارای موجودی آزاد</small><strong>{formatNumber(stockedOfferCount)}</strong></span></article>
         </section>
-        <div className="producer-inventory-layout">
+        <div className={"producer-inventory-layout" + (!movementFormOpen ? " single-column" : "")}>
           <section className="panel producer-section-panel">
-            <div className="section-title"><div><h2>کارت موجودی محصولات</h2><p>موجودی فیزیکی، رزرو سفارش‌ها و موجودی قابل عرضه</p></div><Warehouse size={21}/></div>
+            <div className="section-title"><div><h2>موجودی محصولات</h2><p>موجودی هر کیفیت و واحد را بررسی و گردش آن را ثبت کنید.</p></div><button type="button" className="primary small" onClick={() => { setMovementFormOpen(true); requestAnimationFrame(() => document.getElementById('producer-movement-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}><Plus size={16}/> ثبت گردش</button></div>
+            <div className="producer-list-tools"><label><Search size={17}/><input aria-label="جستجوی موجودی" placeholder="جستجوی محصول، کد یا کیفیت" value={inventorySearch} onChange={event => setInventorySearch(event.target.value)}/></label><select aria-label="فیلتر موجودی" value={inventoryFilter} onChange={event => setInventoryFilter(event.target.value)}><option value="all">همه موجودی‌ها</option><option value="empty">بدون موجودی آزاد</option></select><small>{formatNumber(filteredInventoryRows.length)} ردیف</small></div>
             <div className="producer-inventory-table-wrap">
               <table className="producer-inventory-table">
                 <thead><tr><th>محصول</th><th>کیفیت</th><th>فیزیکی</th><th>رزرو</th><th>آزاد</th><th>عملیات</th></tr></thead>
-                <tbody>{inventoryQualityRows.map(({offer,stock}) => <tr key={offer._id+':'+stock.qualityCode}>
+                <tbody>{filteredInventoryRows.map(({offer,stock}) => <tr key={offer._id+':'+stock.qualityCode}>
                   <td><strong>{offer.productName}</strong><small>{offer.productSku}{stock.qualityCode} · {offer.categoryName}</small></td>
                   <td><span className="producer-quality-pill">{stock.qualityLabel} · {stock.qualityCode}</span></td>
                   <td>{formatNumber(stock.physicalQuantity)} {offer.unitCode}</td>
                   <td>{formatNumber(stock.reservedQuantity)} {offer.unitCode}</td>
                   <td><b className={Number(stock.availableQuantity ?? Number(stock.physicalQuantity)-Number(stock.reservedQuantity)) <= 0 ? 'stock-zero' : 'stock-available'}>{formatNumber(stock.availableQuantity ?? Math.max(0, Number(stock.physicalQuantity)-Number(stock.reservedQuantity)))} {offer.unitCode}</b></td>
-                  <td><button className="secondary small" onClick={() => setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode, movementType: PRODUCER_QUALITY_OPTIONS.some(option => option.code === String(stock.qualityCode)) ? current.movementType : 'adjustment_out' }))}><Plus size={14}/> گردش انبار</button></td>
+                  <td><button className="secondary small" onClick={() => { setMovementForm(current => ({ ...current, coreProductId: offer.coreProductId, qualityCode: stock.qualityCode, movementType: PRODUCER_QUALITY_OPTIONS.some(option => option.code === String(stock.qualityCode)) ? current.movementType : 'adjustment_out' })); setMovementFormOpen(true); requestAnimationFrame(() => document.getElementById('producer-movement-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}><Plus size={14}/> گردش انبار</button></td>
                 </tr>)}</tbody>
               </table>
-              {!offers.length && <div className="producer-empty-inline"><Package size={19}/> ابتدا محصول را در بخش محصولات و عرضه ثبت کنید.</div>}
+              {!offers.length ? <div className="producer-empty-inline"><Package size={19}/> ابتدا محصول را در بخش محصولات و عرضه ثبت کنید. <button type="button" className="secondary small" onClick={() => setActiveTab('products')}>محصولات و عرضه</button></div> : !filteredInventoryRows.length && <div className="producer-empty-inline">موردی با این جستجو یا فیلتر پیدا نشد.</div>}
             </div>
           </section>
-          <section className="panel producer-section-panel">
-            <div className="section-title"><div><h2>ثبت گردش موجودی</h2><p>ورود، اصلاح، ضایعات یا مرجوعی را با علت ثبت کنید.</p></div><ArrowDownToLine size={20}/></div>
+          {movementFormOpen && <section id="producer-movement-form" className="panel producer-section-panel">
+            <div className="section-title"><div><h2>ثبت گردش موجودی</h2><p>ورود، اصلاح، ضایعات یا مرجوعی را با علت ثبت کنید.</p></div><button type="button" className="secondary small" onClick={() => setMovementFormOpen(false)}>بستن</button></div>
             <form className="producer-movement-form" onSubmit={saveMovement}>
               <label>محصول
                 <select required value={movementForm.coreProductId} onChange={event => {
@@ -1167,7 +1167,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
               </label>
               <button className="primary" disabled={movementSaving || !offers.length}><Save size={16}/>{movementSaving ? 'در حال ثبت...' : 'ثبت گردش انبار'}</button>
             </form>
-          </section>
+          </section>}
         </div>
         <section className="panel producer-section-panel">
           <div className="section-title"><div><h2>دفتر گردش انبار</h2><p>تاریخچه تغییرات موجودی به همراه مانده قبل و بعد از عملیات</p></div><History size={20}/></div>
@@ -1275,6 +1275,8 @@ export default function ProducerWorkspace({ token, organization, organizations, 
       </>}
 
       {activeTab === 'products' && <>
+        <div className="producer-products-heading"><div><h2>محصولات و عرضه</h2><p>محصولات، قیمت و موجودی را بررسی یا ویرایش کنید.</p></div><button type="button" className="primary" onClick={() => { setOfferFormOpen(true); requestAnimationFrame(() => document.getElementById('producer-offer-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}><Plus size={16}/> ثبت عرضه محصول</button></div>
+        <details className="producer-catalog-accordion"><summary>دسته‌بندی‌ها و درخواست محصول جدید</summary>
         <ProducerCatalogRequests key={organizationId} token={token} organizationId={organizationId} onChanged={load} />
         <section className="panel producer-categories-panel">
           <div className="section-title">
@@ -1287,15 +1289,16 @@ export default function ProducerWorkspace({ token, organization, organizations, 
           </div>
         </section>
 
-        <div className="producer-workspace-grid">
-          <section className="panel producer-offer-form-panel">
+        </details>
+        <div className="producer-workspace-grid producer-products-layout">
+          {offerFormOpen && <section id="producer-offer-form" className="panel producer-offer-form-panel">
             <div className="section-title producer-offer-form-heading">
               <div><h2>ثبت یا ویرایش عرضه محصول</h2><p>انتخاب محصول، تعیین کیفیت و ثبت قیمت و موجودی</p></div>
               <div className="producer-form-heading-actions">
                 <button type="button" className="producer-help-trigger" onClick={() => setShowOfferHelp(true)}>
                   <HelpCircle size={16}/> راهنمای ثبت عرضه
                 </button>
-                <Package size={21}/>
+                <button type="button" className="secondary small" onClick={() => setOfferFormOpen(false)}>بستن</button>
               </div>
             </div>
             <form className="producer-offer-form producer-offer-form-enhanced" onSubmit={save} noValidate>
@@ -1485,15 +1488,16 @@ export default function ProducerWorkspace({ token, organization, organizations, 
               </div>
               <div className="producer-help-note"><Boxes size={18}/><span>اگر واحد دوم فروش ندارید، گزینه «بدون واحد دوم» را انتخاب کنید. تعریف واحد دوم برای ثبت قیمت یا موجودی الزامی نیست.</span></div>
             </HelpDialog>
-          </section>
+          </section>}
 
           <section className="panel producer-offers-panel">
-            <div className="section-title"><div><h2>محصولات و موجودی ثبت‌شده</h2><p>{formatNumber(offers.length)} عرضه ثبت‌شده برای این سازمان</p></div><Boxes size={21}/></div>
-            {offers.length ? (
+            <div className="section-title"><div><h2>محصولات من</h2><p>برای مشاهده قیمت و موجودی هر کیفیت، محصول را باز کنید.</p></div><Boxes size={21}/></div>
+            <div className="producer-list-tools"><label><Search size={17}/><input aria-label="جستجوی محصولات من" placeholder="جستجوی نام، کد یا دسته محصول" value={offerSearch} onChange={event => setOfferSearch(event.target.value)}/></label><small>{formatNumber(filteredOffers.length)} از {formatNumber(offers.length)} محصول</small></div>
+            {filteredOffers.length ? (
               <div className="producer-offers-table-wrap">
                 <table className="producer-offers-table">
-                  <thead><tr><th>محصول</th><th>کیفیت‌های ثبت‌شده</th><th>موجودی آزاد</th><th>جزئیات</th></tr></thead>
-                  <tbody>{offers.map(offer => {
+                  <thead><tr><th>محصول</th><th>کیفیت‌های ثبت‌شده</th><th>قیمت هر واحد</th><th>موجودی آزاد</th><th>جزئیات</th></tr></thead>
+                  <tbody>{filteredOffers.map(offer => {
                     const offerId = String(offer._id ?? offer.coreProductId);
                     const qualityStocks = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
                     const expanded = expandedOfferId === offerId;
@@ -1522,6 +1526,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
                             <span className="producer-offer-quality-count">{formatNumber(qualityStocks.length)} کیفیت</span>
                             <small className="producer-offer-quality-labels">{qualityStocks.map(stock => stock.qualityLabel).filter(Boolean).join('، ') || 'کیفیتی ثبت نشده'}</small>
                           </td>
+                          <td className="producer-offer-price-summary">{qualityStocks.length ? qualityStocks.map(stock => <small key={stock.qualityCode}>{stock.qualityLabel || ('کیفیت ' + stock.qualityCode)}: <b>{formatNumber(stock.priceAmount)} ریال</b></small>) : '—'}</td>
                           <td className="producer-offer-stock-summary">
                             <strong>{formatNumber(getOfferAvailableQuantity(offer))} {offer.unitCode}</strong>
                             <small>موجودی آزاد</small>
@@ -1535,14 +1540,14 @@ export default function ProducerWorkspace({ token, organization, organizations, 
                         </tr>
                         {expanded && (
                           <tr className="producer-offer-details-row">
-                            <td colSpan={4}>{renderOfferDetails(offer, 'producer-offer-details-desktop-' + offerId)}</td>
+                            <td colSpan={5}>{renderOfferDetails(offer, 'producer-offer-details-desktop-' + offerId)}</td>
                           </tr>
                         )}
                       </Fragment>
                     );
                   })}</tbody>
                 </table>
-                <div className="producer-offers-mobile">{offers.map(offer => {
+                <div className="producer-offers-mobile">{filteredOffers.map(offer => {
                   const offerId = String(offer._id ?? offer.coreProductId);
                   const qualityStocks = Array.isArray(offer.qualityStocks) ? offer.qualityStocks : [];
                   const expanded = expandedOfferId === offerId;
@@ -1566,12 +1571,13 @@ export default function ProducerWorkspace({ token, organization, organizations, 
                         <span className="producer-offer-mobile-quality">{formatNumber(qualityStocks.length)} کیفیت</span>
                         <ChevronDown className="producer-offer-expand-icon" size={17}/>
                       </button>
+                      <div className="producer-mobile-prices">{qualityStocks.map(stock => <small key={stock.qualityCode}>{stock.qualityLabel || ('کیفیت ' + stock.qualityCode)}: <b>{formatNumber(stock.priceAmount)} ریال</b></small>)}</div>
                       {expanded && renderOfferDetails(offer, 'producer-offer-details-mobile-' + offerId)}
                     </article>
                   );
                 })}</div>
               </div>
-            ) : <div className="producer-empty-offers"><Boxes size={28}/><strong>هنوز عرضه‌ای ثبت نشده است</strong><p>پس از انتخاب محصول و ثبت قیمت و موجودی افتتاحیه، اطلاعات آن در این بخش نمایش داده می‌شود.</p></div>}
+            ) : <div className="producer-empty-offers"><Boxes size={28}/><strong>{offers.length ? 'محصولی با این جستجو پیدا نشد' : 'هنوز عرضه‌ای ثبت نشده است'}</strong><p>{offers.length ? 'نام یا کد دیگری را جستجو کنید.' : 'برای شروع، عرضه محصول را ثبت کنید.'}</p>{!offers.length && <button type="button" className="primary small" onClick={() => { setOfferFormOpen(true); requestAnimationFrame(() => document.getElementById('producer-offer-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); }}>ثبت عرضه محصول</button>}</div>}
           </section>
         </div>
       </>}
