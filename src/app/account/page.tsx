@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import SiteHeader from '@/components/site-header';
 import CustomerAccount from '@/components/customer-account';
 
 export const metadata: Metadata = {
@@ -7,5 +8,8 @@ export const metadata: Metadata = {
 };
 
 export default function AccountPage() {
-  return <CustomerAccount />;
+  return <>
+    <SiteHeader hideAccountLogout />
+    <CustomerAccount />
+  </>;
 }

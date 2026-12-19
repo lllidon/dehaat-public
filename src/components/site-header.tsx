@@ -64,7 +64,7 @@ const navItems = [
   { title: 'پشتیبانی', icon: Headphones, href: '/support' },
 ];
 
-export default function SiteHeader() {
+export default function SiteHeader({ hideAccountLogout = false }: { hideAccountLogout?: boolean } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const {
@@ -375,9 +375,9 @@ export default function SiteHeader() {
                     <a href="/weekly-basket" onClick={() => setAccountOpen(false)}><ListChecks size={16}/> سبد هفتگی <ArrowLeft size={13}/></a>
                   </div>
                   {accountError && <p className="header-account-error" role="alert">{accountError}</p>}
-                  <button type="button" className="header-account-logout" onClick={() => void logout()} disabled={loggingOut}>
+                  {!hideAccountLogout && <button type="button" className="header-account-logout" onClick={() => void logout()} disabled={loggingOut}>
                     {loggingOut ? <span className="header-account-spinner"/> : <LogOut size={16}/>} خروج از حساب کاربری
-                  </button>
+                  </button>}
                 </> : <>
                   <div className="header-account-guest"><p>{accountLoading ? 'وضعیت نشست کاربری در حال بررسی است.' : 'برای مشاهده سفارش‌ها و مدیریت حساب وارد دهات شوید.'}</p><a href="/login" onClick={() => setAccountOpen(false)}>ورود / ثبت‌نام <ArrowLeft size={14}/></a></div>
                 </>}

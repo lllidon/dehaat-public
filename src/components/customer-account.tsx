@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -150,19 +149,6 @@ export default function CustomerAccount() {
 
   return (
     <main className="customer-account-page">
-      <header className="account-topbar">
-        <Link href="/" className="auth-brand">
-          <Image src="/images/dehaat-logo.png" alt="دهات" width={48} height={48}/>
-          <span><b>دهات</b><small>حساب کاربری من</small></span>
-        </Link>
-        <div className="account-top-actions">
-          <Link href="/" className="account-home-link">بازگشت به وب‌سایت <ArrowLeft size={15}/></Link>
-          <button type="button" className="account-logout" onClick={logout} disabled={loggingOut}>
-            {loggingOut ? <LoaderCircle className="spin" size={16}/> : <LogOut size={16}/>} خروج
-          </button>
-        </div>
-      </header>
-
       <section className="account-container">
         <div className="account-welcome">
           <span className="account-welcome-icon"><CircleUserRound size={27}/></span>
@@ -189,6 +175,9 @@ export default function CustomerAccount() {
                 </button>;
               })}
             </nav>
+            <button type="button" className="account-logout" onClick={logout} disabled={loggingOut} aria-busy={loggingOut} style={{width: '100%', minHeight: 44, justifyContent: 'center', fontWeight: 800, fontSize: 11}}>
+              {loggingOut ? <LoaderCircle className="spin" size={16}/> : <LogOut size={16}/>} {loggingOut ? 'در حال خروج...' : 'خروج از حساب کاربری'}
+            </button>
           </aside>
 
           <div className="account-main-panel">
