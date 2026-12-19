@@ -106,3 +106,60 @@ describe('driver board visibility and historical dossiers',()=>{
    expect((await (t.svc as any).publication(d)).request).toMatchObject({orderCode:d.order.orderCode,pickup:{coordinates:[52.4,36.4]}});
  });
 });
+
+describe('read-only unfiltered dispatch diagnostic',()=>{
+ const code='D0509000001';
+ const d=detail();d.order.orderCode=code;
+ const cap={capacityKg:100,capacityM3:50,classes:['produce'],provinces:['21'],cities:['210'],refrigerated:false};
+ function fixture(env:Record<string,string>,opts:{owned?:boolean;allowed?:boolean;orphan?:boolean;published?:boolean}={}) {
+   const header={...d.order,shippingMethod:'platform_weekly',deliverySnapshot:{...d.order.deliverySnapshot,provinceCode:'22',recipientMobile:'SECRET_PHONE'}};
+   const snapshot={...d.meta,orderCode:code,orderStatus:'accepted',shipmentStatus:'not_ready',paymentStatus:'pending'};
+   const request={orderCode:code,orderId:String(orderId),status:'ready',deliveryMethod:'platform_weekly',currencyCode:'IRR',deliveryCodeNonce:'SECRET_NONCE',freightPaid:true,
+     weightKg:200,volumeM3:1,shipmentClass:'produce',pickup:{provinceCode:'21',cityCode:'210',address:'SECRET_ADDRESS',coordinates:[52.4,36.4]},delivery:{provinceCode:'22',cityCode:'220',address:'SECRET_ADDRESS',coordinates:[52.6,36.5]}};
+   const queries:Record<string,any>={};
+   const cursor=(rows:any[])=>({sort:()=>({limit:()=>({toArray:async()=>rows})}),toArray:async()=>rows});
+   const db={collection:(name:string)=>({findOne:async()=>opts.allowed===false?null:{},find:(filter:any,options:any)=>{
+     queries[name]={filter,options};
+     if(name==='organization_memberships')return cursor(opts.owned?[{organizationId:orgId}]:[]);
+     if(name==='capability_grants')return cursor(opts.owned?[{organizationId:orgId}]:[]);
+     if(name==='orders')return cursor(!opts.orphan&&(!filter.sellerOrganizationId||filter.sellerOrganizationId.$in.some((v:any)=>String(v)===String(orgId)))?[header]:[]);
+     if(name==='orderMeta')return cursor(filter.orderCode.$in.includes(code)?[snapshot]:[]);
+     if(name==='logistics_requests')return cursor(filter.orderCode.$in.includes(code)&&(opts.published||opts.orphan)?[request]:[]);
+     return cursor([]);
+   }})};
+   const svc=new DispatchService(db as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{get:(key:string)=>env[key]} as any);
+   jest.spyOn(svc as any,'driverContext').mockResolvedValue({cap});
+   return {svc,queries};
+ }
+ it('finds an unpaid order not ready for shipment and without a load, without filtering it',async()=>{
+   const t=fixture({LOGISTICS_DIAGNOSTICS:'true',NODE_ENV:'development'});
+   const result=await t.svc.diagnostic(principal,code);
+   expect(result.scope).toBe('all');expect(t.queries.orders.filter).toEqual({orderCode:code});
+   expect(result.orders).toHaveLength(1);expect(result.orders[0]).toMatchObject({orderCode:code,orderExists:true,stateExists:true,requestExists:false,orderStatus:'accepted',shipmentStatus:'not_ready',checks:{payment:false,readiness:false,publication:false,territory:null}});
+   expect(JSON.stringify(result)).not.toContain('SECRET_PHONE');
+ });
+ it('lists recent orders without eligibility filters and reports capacity/territory mismatch without exposing PII or secrets',async()=>{
+   const t=fixture({LOGISTICS_DIAGNOSTICS:'true'}, {published:true});
+   const result=await t.svc.diagnostic(principal);
+   expect(t.queries.orders.filter).toEqual({});expect(result.orders[0].checks).toMatchObject({territory:false,capacity:false,vehicle:true,coordinates:true});
+   expect(JSON.stringify(result)).not.toMatch(/SECRET_|52\.4|52\.6/);
+ });
+ it('detects an orphaned transport/state record in local exact search',async()=>{
+   const t=fixture({LOGISTICS_DIAGNOSTICS:'true'}, {orphan:true});
+   const result=await t.svc.diagnostic(principal,code);
+   expect(result.orders[0]).toMatchObject({orderExists:false,stateExists:true,requestExists:true});
+ });
+ it('does not disclose orders outside the authorized producer scope even with the flag in production',async()=>{
+   const t=fixture({LOGISTICS_DIAGNOSTICS:'true',NODE_ENV:'production'});
+   expect(await t.svc.diagnostic(principal,code)).toMatchObject({scope:'own',orders:[]});
+   expect(t.queries.orders.filter).toEqual({orderCode:code,sellerOrganizationId:{$in:[]}});
+   expect(t.queries.logistics_requests.filter.orderCode.$in).toEqual([]);
+   const owned=fixture({}, {owned:true});expect((await owned.svc.diagnostic(principal,code)).orders).toHaveLength(1);
+ });
+ it('still requires driver grant and service audience; rejects invalid code input',async()=>{
+   await expect(fixture({LOGISTICS_DIAGNOSTICS:'true'},{allowed:false}).svc.diagnostic(principal,code)).rejects.toThrow('دسترسی فعال راننده');
+   const t=fixture({LOGISTICS_DIAGNOSTICS:'true'});
+   await expect(t.svc.diagnostic({...principal,audience:'dehaat-business-api'},code)).rejects.toThrow('دسترسی فعال راننده');
+   await expect(t.svc.diagnostic(principal,'invalid')).rejects.toThrow('کد سفارش معتبر نیست');
+ });
+});
