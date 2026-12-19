@@ -956,6 +956,17 @@ export default function ProducerWorkspace({ token, organization, organizations, 
       {warnings.map((warning, index) => <div className="producer-warning" key={index}><AlertTriangle size={16}/><span>{warning}</span></div>)}
 
       {activeTab === 'overview' && <>
+        <section className="panel producer-home-products">
+          <div className="section-title"><div><h2>محصولات من</h2><p>قیمت و موجودی هر کیفیت در یک نگاه · {formatNumber(offers.length)} محصول</p></div><button type="button" className="secondary small" onClick={() => setActiveTab('products')}>ثبت محصول و مدیریت عرضه</button></div>
+          {catalogLoading && !offers.length ? <p className="empty">در حال دریافت محصولات...</p> : !offers.length ? <div className="producer-empty-inline"><Package size={19}/><span>هنوز محصولی برای عرضه ثبت نشده است.</span><button type="button" className="secondary small" onClick={() => setActiveTab('products')}>ثبت عرضه</button></div> : <div className="producer-home-product-list">
+            {offers.map(offer => <article className="producer-home-product" key={offer._id ?? offer.coreProductId}>
+              <div className="producer-home-product-heading"><div><strong>{offer.productName}</strong><small>{offer.categoryName} · {offer.unitCode}</small></div><button type="button" className="secondary small" onClick={() => editOffer(offer)}>ویرایش محصول</button></div>
+              {Array.isArray(offer.qualityStocks) && offer.qualityStocks.length ? <div className="producer-home-quality-list">{offer.qualityStocks.map(stock => <div className="producer-home-quality" key={stock.qualityCode}>
+                <strong>{stock.qualityLabel || ('کیفیت ' + stock.qualityCode)}</strong><span>قیمت هر {offer.unitCode}: <b>{formatNumber(stock.priceAmount)} ریال</b></span><span>موجودی آزاد: <b>{formatNumber(getQualityAvailableQuantity(stock))} {offer.unitCode}</b></span><button type="button" className="secondary small" onClick={() => editOffer(offer, stock.qualityCode)}>ویرایش</button>
+              </div>)}</div> : <p className="empty">جزئیات کیفیت برای این محصول ثبت نشده است.</p>}
+            </article>)}
+          </div>}
+        </section>
         <div className="producer-operations-shortcuts">
           <button onClick={() => setActiveTab('orders')}><span><ClipboardList size={21}/></span><strong>پیگیری سفارش‌ها</strong><small>{formatNumber(pendingOrders.length)} سفارش منتظر اقدام</small><ChevronLeft size={17}/></button>
           <button onClick={() => setActiveTab('inventory')}><span><Warehouse size={21}/></span><strong>مدیریت انبار</strong><small>{formatNumber(zeroStockCount)} محصول بدون موجودی آزاد</small><ChevronLeft size={17}/></button>
@@ -1572,3 +1583,4 @@ export default function ProducerWorkspace({ token, organization, organizations, 
     </main>
   );
 }
+
