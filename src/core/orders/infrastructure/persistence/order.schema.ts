@@ -458,6 +458,20 @@ export class OrderMetaRecord {
   @Prop({ type: String, enum: Object.values(OrderPaymentStatus) })
   paymentStatus?: OrderPaymentStatus;
 
+  // Durable producer settlement marker, independent of physical delivery.
+  @Prop({ type: String, enum: ['pending', 'posted', 'not_applicable'], default: null })
+  producerSettlementStatus?: 'pending' | 'posted' | 'not_applicable' | null;
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  producerSettlementLockId?: Types.ObjectId | null;
+  @Prop({ type: Date, default: null })
+  producerSettlementLockAt?: Date | null;
+  @Prop({ type: Date, default: null })
+  producerSettlementAttemptAt?: Date | null;
+  @Prop({ type: MongoSchema.Types.ObjectId, default: null })
+  producerSettlementDocumentId?: Types.ObjectId | null;
+  @Prop({ type: String, maxlength: 500, default: null })
+  producerSettlementError?: string | null;
+
   // Short-lived lock serializes payment reviews for one order without requiring MongoDB transactions.
   @Prop({ type: MongoSchema.Types.ObjectId, default: null })
   paymentReviewLockId?: Types.ObjectId | null;
@@ -530,6 +544,7 @@ export class OrderMetaRecord {
 }
 export const OrderMetaSchema = SchemaFactory.createForClass(OrderMetaRecord);
 OrderMetaSchema.index({ notificationProjectedAt: 1, appliedAt: 1 });
+OrderMetaSchema.index({ recordType: 1, producerSettlementStatus: 1, producerSettlementAttemptAt: 1 });
 OrderMetaSchema.index(
   { orderCode: 1 },
   {

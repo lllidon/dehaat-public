@@ -121,3 +121,12 @@ The customer wallet is provisioned in IRR when the authenticated customer opens 
 Every approved card transfer and verified gateway payment creates a balanced immutable Wallet document with a unique idempotency key. A request reference cannot be reused for a second card-transfer submission. The wallet balance changes only after the review or provider verification succeeds.
 
 The current gateway adapter is Zarinpal v4 and accepts IRR integer amounts. Configure `ZARINPAL_MERCHANT_ID`, `ZARINPAL_SANDBOX`, and a publicly reachable `WALLET_GATEWAY_CALLBACK_URL`. Configure `CUSTOMER_WALLET_RETURN_URL` and the `WALLET_CARD_TO_CARD_*` destination fields separately. With missing credentials, the gateway method remains unavailable rather than simulating a payment.
+
+## Producer marketplace sales (IRR)
+
+- The default operational producer wallet is organization-owned **IRR**. Existing KARSA wallets, credit limits and transactions remain unchanged; KARSA is reserved for a future phase. No conversion is performed.
+- On a trusted final B2C pickup or logistics delivery, the Orders state records a durable pending settlement. Only a fully delivered, fully paid, non-refunded prepaid IRR wallet sale with a matching posted customer capture is eligible.
+- The producer receives the stored seller merchandise subtotal, not freight or tax. Orders with a nonzero platform fee or discounts that reduce paid merchandise below the seller subtotal require finance reconciliation rather than an invented allocation.
+- The dedicated `producer_sale_settlement` document debits the same cash clearing account credited by the confirmed capture and credits the producer's available IRR wallet. It is not a second customer deposit or an increase of the credit limit. The order code, original capture document and stable operation key link the two documents.
+- Pending settlements are recovered at startup and once per minute. A delivery remains a delivery even if posting is pending. Repeated confirmation/recovery cannot issue another settlement with the same order key.
+- Historical deliveries without a settlement marker are not bulk credited: a platform administrator with payment-review access can call `POST /api/panel/orders/:orderCode/producer-settlement/retry` after reviewing the order financial history. Existing order-linked producer credits block automatic posting to avoid double payment. Refunds after posted settlement and non-wallet sales require a separate financial policy.
