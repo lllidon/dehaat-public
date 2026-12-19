@@ -18,7 +18,12 @@ export function validateRates(input: Rates) {
     rates[key] = n;
   }
   if (rates.roadPercent < 100) throw new BadRequestException('ضریب مسیر باید حداقل ۱۰۰ درصد باشد.');
+  if (![rates.base, rates.km, rates.kg, rates.cubicMeter, rates.unit].some(value => value > 0))
+    throw new BadRequestException('حداقل یکی از نرخ‌های پایه، مسافت، وزن، حجم یا واحد کالا باید بیشتر از صفر باشد.');
   return rates;
+}
+function hasBillableRate(rates: Rates) {
+  return [rates.base, rates.km, rates.kg, rates.cubicMeter, rates.unit].some(value => Number.isSafeInteger(value) && value > 0);
 }
 
 type Point = [number, number];
@@ -71,13 +76,15 @@ export class ShippingService {
     return this.db.collection<{_id:string; rates:Rates; version:string}>('customer_shipping_policy');
   }
   async policy() {
-    return await this.policies().findOne({_id:'current'}) ?? { rates:defaults, version:'initial' };
+    const stored = await this.policies().findOne({_id:'current'});
+    const rates = stored?.rates ?? defaults;
+    return { rates, version: stored?.version ?? 'initial', configured: !!stored && hasBillableRate(rates) };
   }
   async save(input: Rates) {
     const rates = validateRates(input);
     const version = randomUUID();
     await this.policies().updateOne({_id:'current'}, {$set:{rates,version}}, {upsert:true});
-    return { rates, version };
+    return { rates, version, configured: true };
   }
   async quote(customerId:string, {orders}:CreateWalletCheckoutDto, apply=false) {
     const method = orders[0]?.shippingMethod;
@@ -86,7 +93,9 @@ export class ShippingService {
           (method==='customer_pickup' ? o.fulfillmentMode!=='pickup' : o.fulfillmentMode!=='delivery' || !o.deliverySnapshot?.addressId)))
       throw new BadRequestException('روش تحویل یا مقصد سفارش معتبر نیست.');
     const free = method==='customer_pickup' || method==='platform_weekly';
-    const {rates,version} = free ? {rates:defaults,version:'free-v1'} : await this.policy();
+    const policy = free ? {rates:defaults,version:'free-v1',configured:true} : await this.policy();
+    if (!policy.configured) throw new BadRequestException('تعرفه معتبر حمل هنوز توسط مدیریت لجستیک تنظیم نشده است.');
+    const {rates,version} = policy;
     const products = new Map<string,Physical>();
     if (!free) {
       const ids = orders.flatMap(o=>o.items.map(i=>new Types.ObjectId(i.productId)));

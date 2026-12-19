@@ -3,8 +3,8 @@ import { ConflictException } from '@nestjs/common';
 
 const rates = {base:100,km:0,kg:10,unit:5,cubicMeter:0,coldPercent:20,fragilePercent:0,roadPercent:100};
 const productId='abc123abc123abc123abc123';
-function setup(method:string) {
-  const db = {collection:()=>({findOne:async()=>({rates:{...rates},version:'v1'}),
+function setup(method:string, policyRates:typeof rates|null = rates) {
+  const db = {collection:()=>({findOne:async()=>policyRates?({rates:{...policyRates},version:'v1'}):null,
     find:()=>({toArray:async()=>[{_id:productId,physical:{requiresRefrigeration:true}}]})})};
   const service = new ShippingService(db as any);
   const input:any = {orders:['a','b'].map(id=>({
@@ -35,5 +35,10 @@ describe('customer shipping',()=>{
     const {service,input}=setup('seller_delivery');
     await expect(service.quote('c',input)).rejects.toThrow();
     expect(()=>validateRates({...rates,km:-1})).toThrow();
+  });
+  it('requires a configured tariff for paid delivery',async()=>{
+    const {service,input}=setup('platform_express',null);
+    await expect(service.quote('c',input)).rejects.toThrow('تعرفه معتبر حمل');
+    expect(()=>validateRates({...rates,base:0,km:0,kg:0,cubicMeter:0,unit:0})).toThrow();
   });
 });
