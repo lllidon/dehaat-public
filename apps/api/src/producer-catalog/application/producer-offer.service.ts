@@ -1061,7 +1061,9 @@ export class ProducerOfferService {
       }
       return;
     }
-    if (['picked_up', 'in_transit', 'partially_delivered', 'delivered'].includes(String(meta.shipmentStatus))) {
+    const pickupCompleted = order.shippingMethod === 'customer_pickup'
+      && ['delivered', 'closed'].includes(String(meta.orderStatus));
+    if (pickupCompleted || ['picked_up', 'in_transit', 'partially_delivered', 'delivered'].includes(String(meta.shipmentStatus))) {
       for (let index = 0; index < lines.length; index += 1) {
         await this.completeOrderReservation(subjectId, organizationId, orderCode, Number(lines[index].lineNo) || index + 1, 'dispatched');
       }
