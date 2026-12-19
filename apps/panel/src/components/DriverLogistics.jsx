@@ -3,6 +3,7 @@ import { CheckCircle2, Clock3, LocateFixed, MapPin, Package, RefreshCw, Route, T
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import './driver-logistics.css';
+import DispatchDiagnostic from './DispatchDiagnostic';
 import { coreApi } from '../lib/api';
 
 const fmt = n => new Intl.NumberFormat('fa-IR', {maximumFractionDigits:2}).format(n ?? 0);
@@ -50,6 +51,7 @@ function DispatchMap({origin,requests,selected,stops}) {
 }
 
 export default function DriverLogistics({token,onOpenProfile}) {
+  const [diagnostic,setDiagnostic]=useState(false);
   const [data,setData]=useState(null), [loading,setLoading]=useState(true), [error,setError]=useState('');
   const [busy,setBusy]=useState(false), [tab,setTab]=useState('market'), [method,setMethod]=useState('all');
   const [location,setLocation]=useState(null), [selected,setSelected]=useState([]),[codes,setCodes]=useState({});
@@ -81,11 +83,12 @@ export default function DriverLogistics({token,onOpenProfile}) {
   const reasonNames={pickup:'مبدأ خارج از محدوده',city:'شهر خارج از محدوده',capacity:'ظرفیت ناکافی',vehicle:'نوع بار ناسازگار',cold:'نیاز به زنجیره سرد'};
   const counts=[['market','سفارش‌های حمل',Package,data?.requests.length],['suggestions','مسیرهای پیشنهادی',Route,data?.suggestions.length],['trips','سفرهای من',Truck,data?.trips.length]];
   return <section className="panel dispatch-board driver-board">
-    <header className="dispatch-hero"><div className="dispatch-hero-title"><div className="dispatch-hero-icon"><Truck size={30}/></div><div><h2>مرکز لجستیک دهات</h2><p>مدیریت حمل، بارگیری و سفرهای شما</p></div></div><div className="dispatch-hero-tools"><div className="dispatch-actions"><button className="secondary small" onClick={locate}><LocateFixed size={17}/> موقعیت فعلی</button><button className="secondary small" onClick={load} disabled={loading||busy}><RefreshCw className={loading?'dispatch-spin':''} size={17}/> تازه‌سازی</button></div>{updatedAt&&<small>آخرین دریافت: {updatedAt.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</small>}</div></header>
-    {error&&<div className="dispatch-alert error" role="alert">{error} <a className="secondary small" href="/account">بررسی و ویرایش مجوز راننده</a><button className="secondary small" onClick={onOpenProfile}>پرونده خدمات</button></div>}
-    {notice&&<div className="dispatch-alert" role="status">{notice}</div>}
-    {loading&&!data&&<div className="dispatch-empty"><RefreshCw size={24}/> در حال دریافت سفارش‌های لجستیک…</div>}
-    {data&&<>
+    <header className="dispatch-hero"><div className="dispatch-hero-title"><div className="dispatch-hero-icon"><Truck size={30}/></div><div><h2>مرکز لجستیک دهات</h2><p>مدیریت حمل، بارگیری و سفرهای شما</p></div></div><div className="dispatch-hero-tools"><div className="dispatch-actions"><button className="secondary small" aria-pressed={diagnostic} onClick={()=>setDiagnostic(v=>!v)}><ClipboardList size={17}/> {diagnostic?'بازگشت به مرکز لجستیک':'نمای آزمایشی بدون فیلتر'}</button>{!diagnostic&&<button className="secondary small" onClick={locate}><LocateFixed size={17}/> موقعیت فعلی</button>}{!diagnostic&&<button className="secondary small" onClick={load} disabled={loading||busy}><RefreshCw className={loading?'dispatch-spin':''} size={17}/> تازه‌سازی</button>}</div>{!diagnostic&&updatedAt&&<small>آخرین دریافت: {updatedAt.toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</small>}</div></header>
+    {diagnostic&&<DispatchDiagnostic token={token} normalCodes={data?.requests.map(r=>r.orderCode)}/>}
+    {!diagnostic&&error&&<div className="dispatch-alert error" role="alert">{error} <a className="secondary small" href="/account">بررسی و ویرایش مجوز راننده</a><button className="secondary small" onClick={onOpenProfile}>پرونده خدمات</button></div>}
+    {!diagnostic&&notice&&<div className="dispatch-alert" role="status">{notice}</div>}
+    {!diagnostic&&loading&&!data&&<div className="dispatch-empty"><RefreshCw size={24}/> در حال دریافت سفارش‌های لجستیک…</div>}
+    {!diagnostic&&data&&<>
       {data.locationRequired&&<div className="dispatch-alert"><MapPin size={18}/><span>نقطه راننده در پرونده قدیمی ثبت نشده است؛ سفارش‌های سازگار قابل پذیرش هستند. برای محاسبه فاصله تا مبدأ و پیشنهاد ترکیبی، موقعیت فعلی را فعال کنید.</span><button className="secondary small" onClick={locate}>ثبت موقعیت فعلی</button></div>}
       <div className="dispatch-metrics">
         <div><i className="dispatch-stat-icon"><Truck size={21}/></i><small>خودروی تأییدشده</small><strong>{types[data.vehicle.type]??data.vehicle.type}</strong><span className="dispatch-plate" dir="ltr">{data.vehicle.plate}</span></div>
