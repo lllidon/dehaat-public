@@ -44,7 +44,7 @@ const transactionLabel: Record<string,string> = {
   release:'آزادسازی مبلغ', transfer:'انتقال', adjustment:'اصلاح موجودی', fx_transfer:'تبدیل ارز',
 };
 
-export default function CustomerWalletPanel() {
+export default function CustomerWalletPanel({ onBalanceChanged }: { onBalanceChanged?: () => void } = {}) {
   const [wallet, setWallet] = useState<WalletItem|null>(null);
   const [config, setConfig] = useState<WalletConfig|null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
@@ -78,6 +78,7 @@ export default function CustomerWalletPanel() {
       ]);
       const items = walletData.items || [];
       setWallet(items.find(item => item.currencyCode === 'IRR') || null);
+      onBalanceChanged?.();
       setConfig(configData);
       setTransactions(Array.isArray(transactionData) ? transactionData : []);
       setCardTransfers(topupData.cardTransfers || []);
@@ -87,7 +88,7 @@ export default function CustomerWalletPanel() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'دریافت اطلاعات کیف پول ناموفق بود.');
     } finally { setLoading(false); }
-  }, []);
+  }, [onBalanceChanged]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

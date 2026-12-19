@@ -86,7 +86,7 @@ export default function CustomerAccount() {
         setSession(profile);
         setUpgrade(upgradeData);
         const walletItems = walletData.items || [];
-        setWallet(walletItems.find(item => item.currencyCode === 'IRR') || walletItems.find(item => item.currency?.isBase) || walletItems[0] || null);
+        setWallet(walletItems.find(item => item.currencyCode === 'IRR') || null);
         setWalletLoading(false);
       } catch (reason) {
         if (alive) {
@@ -101,6 +101,23 @@ export default function CustomerAccount() {
     void loadAccount();
     return () => { alive = false; };
   }, [router]);
+
+  const refreshWallet = useCallback(async () => {
+    try {
+      const result = await coreRequest<{items:CustomerWallet[]}>('/customer/wallet');
+      setWallet((result.items || []).find(item => item.currencyCode === 'IRR') || null);
+    } catch { setWallet(null); }
+    finally { setWalletLoading(false); }
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    void refreshWallet();
+    const refresh = () => { if(document.visibilityState === 'visible') void refreshWallet(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange',refresh); };
+  }, [session, activeTab, refreshWallet]);
 
   const logout = async () => {
     setLoggingOut(true);
@@ -223,8 +240,8 @@ export default function CustomerAccount() {
               <AccountUpgradeCard snapshot={upgrade} onUpdated={loadUpgrade}/>
             </>}
             {activeTab === 'addresses' && <CustomerProfileManager section="addresses"/>}
-            {activeTab === 'wallet' && <CustomerWalletPanel/>}
-            {activeTab === 'orders' && <CustomerOrdersPanel/>}
+            {activeTab === 'wallet' && <CustomerWalletPanel onBalanceChanged={refreshWallet}/>}
+            {activeTab === 'orders' && <CustomerOrdersPanel onBalanceChanged={refreshWallet}/>}
             {activeTab === 'activities' && <CustomerActivitiesPanel/>}
           </div>
         </div>

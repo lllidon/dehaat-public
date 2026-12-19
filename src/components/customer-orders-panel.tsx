@@ -187,7 +187,7 @@ const tabs = [
 type OrderTab = typeof tabs[number]['id'];
 type OrdersPage = {items:CustomerOrder[];counts:Record<OrderTab,number>;total:number;totalPages:number};
 
-export default function CustomerOrdersPanel() {
+export default function CustomerOrdersPanel({ onBalanceChanged }: { onBalanceChanged?: () => void } = {}) {
   const [tab,setTab] = useState<OrderTab>('active');
   const [page,setPage] = useState(1);
   const [counts,setCounts] = useState<Record<OrderTab,number>>();
@@ -246,6 +246,7 @@ export default function CustomerOrdersPanel() {
     setBusyOrder(orderCode); setError(''); setPaymentNotice('');
     try {
       await coreRequest('/customer/orders/' + encodeURIComponent(orderCode) + '/pay-wallet', { method:'POST', body:'{}' });
+      onBalanceChanged?.();
       setPaymentNotice('پرداخت سفارش با موفقیت از کیف پول انجام شد.');
       refresh();
     } catch (reason) {
