@@ -13,18 +13,21 @@ const detail=()=>({order:{_id:orderId,orderCode:'D0000000001',creationStatus:'re
  meta:{orderStatus:'ready_for_dispatch',shipmentStatus:'ready',paymentStatus:'paid',refundStatus:'not_requested'},
  items:[{productId,quantityMilli:20000,baseUnitCode:'KG'}]});
 const chain=(result:any)=>({lean:()=>({exec:async()=>result}),select:()=>chain(result),exec:async()=>result});
-function setup(physical:any={standardDensityKgM3:500},allowed=true){
+function setup(physical:any={standardDensityKgM3:500},allowed=true,orderDetail=detail()){
  let saved:any=null;
  const db={collection:(name:string)=>{
    if(name==='organizations')return {findOne:async()=>({_id:orgId,status:'approved',addresses:[{longitude:52.4,latitude:36.4,provinceCode:'21',cityCode:'210',address:'باغ'}]})};
    if(name==='account_upgrade_requests')return {find:()=>({sort:()=>({limit:()=>({toArray:async()=>[]})})})};
    if(name==='products')return {find:()=>({toArray:async()=>[{_id:productId,physical}]})};
+   if(name==='organization_memberships')return {findOne:async()=>({})};
+   if(name==='pickup_delivery_attempts')return {updateOne:async()=>({modifiedCount:1})};
    if(name==='capability_grants')return {findOne:async()=>allowed?{}:null};
    return {};
  }};
  const requests={findOne:jest.fn((filter:any)=>chain(saved&&(!filter.status||saved.status===filter.status)?saved:null)),updateOne:jest.fn((_:any,update:any)=>({exec:async()=>{if(!saved)saved={...update.$setOnInsert,_id:new Types.ObjectId()};else if(update.$set)Object.assign(saved,update.$set);}}))};
- const svc=new DispatchService(db as any,{} as any,{} as any,requests as any,{} as any,{getOrderDetail:async()=>detail()} as any,{} as any,{get:()=>undefined,getOrThrow:()=> 'test-key'} as any);
- return {svc,requests,get saved(){return saved;}};
+ const applyMetaEvent=jest.fn();
+ const svc=new DispatchService(db as any,{} as any,{} as any,requests as any,{} as any,{getOrderDetail:async()=>orderDetail,getSellerOrderDetail:async()=>orderDetail,applyMetaEvent} as any,{} as any,{get:()=>undefined,getOrThrow:()=> 'test-key'} as any);
+ return {svc,requests,applyMetaEvent,get saved(){return saved;}};
 }
 describe('canonical order publication',()=>{
  it('publishes a paid ready weekly order at zero IRR freight exactly once, with correct physical quantities',async()=>{
@@ -60,13 +63,27 @@ describe('canonical order publication',()=>{
    const result=await (t.svc as any).publication(d,{pickupIndex:0,volumeM3:.1,weightKg:20,requiresRefrigeration:false});
    expect(result.request).toMatchObject({weightKg:20,volumeM3:.1});
  });
- it('never reveals delivery code for another customer and validates the real code hash',async()=>{
-   const t=setup();await (t.svc as any).publication(detail());
-   await expect(t.svc.customerCode(String(new Types.ObjectId()),detail().order.orderCode)).rejects.toThrow();
-   await expect(t.svc.customerCode(String(buyerId),detail().order.orderCode)).rejects.toThrow();
+ it('keeps the code issued before dispatch valid during delivery',async()=>{
+   const t=setup(), d=detail();
+   const result=await t.svc.customerCode(String(buyerId),d.order.orderCode);
+   await expect(t.svc.customerCode(String(new Types.ObjectId()),d.order.orderCode)).rejects.toThrow();
+   await (t.svc as any).publication(d);
+   expect(result.code).toMatch(/^\d{6}$/);
+   expect(await compare(result.code,t.saved.deliveryCodeHash)).toBe(true);
    t.saved.status='in_transit';
-   const result=await t.svc.customerCode(String(buyerId),detail().order.orderCode);
-   expect(result.code).toMatch(/^\d{6}$/);expect(await compare(result.code,t.saved.deliveryCodeHash)).toBe(true);
+   expect(await t.svc.customerCode(String(buyerId),d.order.orderCode)).toEqual(result);
+ });
+ it('requires the producer and correct code to finish a pickup order',async()=>{
+   const d=detail();
+   Object.assign(d.order,{shippingMethod:'customer_pickup',fulfillmentMode:'pickup'});
+   Object.assign(d.meta,{fulfillmentStatus:'ready'});
+   const t=setup(undefined,true,d);
+   const {code}=await t.svc.customerCode(String(buyerId),d.order.orderCode);
+   await expect(t.svc.confirmPickup(principal,String(new Types.ObjectId()),d.order.orderCode,code)).rejects.toThrow();
+   await expect(t.svc.confirmPickup(principal,String(orgId),d.order.orderCode,code==='000000'?'000001':'000000')).rejects.toThrow();
+   expect(t.applyMetaEvent).not.toHaveBeenCalled();
+   await t.svc.confirmPickup(principal,String(orgId),d.order.orderCode,code);
+   expect(t.applyMetaEvent.mock.calls.map(([,event])=>event.toStatus)).toEqual(['in_fulfillment','fulfilled','delivered']);
  });
  it('denies access without active driver capability or service audience',async()=>{
    await expect(setup({},false).svc.board(principal)).rejects.toThrow('دسترسی فعال راننده');
@@ -79,7 +96,8 @@ describe('driver board visibility and historical dossiers',()=>{
    driverLicenseExpiresAt:'2099-01-01',insuranceExpiresAt:'2099-01-01',serviceProvinceCodes:['مازندران'],serviceCityCodes:[]};
  it('resolves an approved legacy province name without creating additional coverage; permits missing map pin',async()=>{
    const db={collection:(name:string)=>name==='capability_grants'?{findOne:async()=>({})}:name==='account_upgrade_requests'?{findOne:async()=>({details:dossier})}:name==='provinces'?{find:()=>({toArray:async()=>[{code:'21',name:'مازندران'},{code:'22',name:'تهران'}]})}:null};
-   const svc=new DispatchService(db as any,{findOne:()=>chain(null)} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
+   const applyMetaEvent=jest.fn();
+ const svc=new DispatchService(db as any,{findOne:()=>chain(null)} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any);
    const ctx=await (svc as any).driverContext(principal);
    expect(ctx.cap.provinces).toEqual(['21']);expect(ctx.point).toBeNull();
    await expect((svc as any).approvedCoverage(['نام نامعتبر'],'provinces')).rejects.toThrow('محدوده فعالیت');
@@ -121,13 +139,16 @@ describe('read-only unfiltered dispatch diagnostic',()=>{
    const db={collection:(name:string)=>({findOne:async()=>opts.allowed===false?null:{},find:(filter:any,options:any)=>{
      queries[name]={filter,options};
      if(name==='organization_memberships')return cursor(opts.owned?[{organizationId:orgId}]:[]);
-     if(name==='capability_grants')return cursor(opts.owned?[{organizationId:orgId}]:[]);
+     if(name==='organization_memberships')return {findOne:async()=>({})};
+   if(name==='pickup_delivery_attempts')return {updateOne:async()=>({modifiedCount:1})};
+   if(name==='capability_grants')return cursor(opts.owned?[{organizationId:orgId}]:[]);
      if(name==='orders')return cursor(!opts.orphan&&(!filter.sellerOrganizationId||filter.sellerOrganizationId.$in.some((v:any)=>String(v)===String(orgId)))?[header]:[]);
      if(name==='orderMeta')return cursor(filter.orderCode.$in.includes(code)?[snapshot]:[]);
      if(name==='logistics_requests')return cursor(filter.orderCode.$in.includes(code)&&(opts.published||opts.orphan)?[request]:[]);
      return cursor([]);
    }})};
-   const svc=new DispatchService(db as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{get:(key:string)=>env[key]} as any);
+   const applyMetaEvent=jest.fn();
+ const svc=new DispatchService(db as any,{} as any,{} as any,{} as any,{} as any,{} as any,{} as any,{get:(key:string)=>env[key]} as any);
    jest.spyOn(svc as any,'driverContext').mockResolvedValue({cap});
    return {svc,queries};
  }

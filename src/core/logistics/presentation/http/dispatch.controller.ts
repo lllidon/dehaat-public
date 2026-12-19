@@ -39,6 +39,10 @@ export class DispatchController {
   }
   @Get('seller-orders/:code') @Header('Cache-Control','no-store')
   seller(@Req() r:MemberRequest,@Param('code') code:string,@Query('organizationId') org:string) {return this.dispatch.seller(r.member,org,code);}
+  @Post('seller-orders/:code/pickup/confirm')
+  pickup(@Req() r:MemberRequest,@Param('code') code:string,@Query('organizationId') org:string,@Body() b:CodeDto) {
+    return this.dispatch.confirmPickup(r.member,org,code,b.code);
+  }
   @Post('seller-orders/:code/load')
   load(@Req() r:MemberRequest,@Param('code') code:string,@Query('organizationId') org:string,@Body() b:LoadDto) {return this.dispatch.seller(r.member,org,code,b);}
 }

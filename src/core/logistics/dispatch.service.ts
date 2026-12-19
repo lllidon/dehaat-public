@@ -2,8 +2,9 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { ConfigService } from '@nestjs/config';
 import { Connection, Model, Types } from 'mongoose';
-import { createHmac, randomUUID } from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 import { hash } from 'bcryptjs';
+import { OrderMetaScope, OrderSourceSystem } from '../orders/domain/order.enums';
 import { OrderService } from '../orders/order.service';
 import { MemberPrincipal } from '../identity/application/member-identity.service';
 import { LogisticsService } from './logistics.service';
@@ -153,7 +154,7 @@ export class DispatchService {
         return {request:null,reason:'روش حمل یا وضعیت مالی بار قدیمی با سفارش مرکزی منطبق نیست؛ از مدیریت پیگیری کنید.',pickupOptions:[]};
       }
       if (!existing.deliveryMethod || !existing.currencyCode || !existing.deliveryCodeNonce) {
-        const nonce=existing.deliveryCodeNonce||randomUUID();
+        const nonce=existing.deliveryCodeNonce||'platform-order-v1';
         const filter={_id:existing._id,status:LogisticsRequestStatus.READY,tripId:null,orderId:String(order._id),freightPaid:true,
           deliveryMethod:existing.deliveryMethod??null,currencyCode:existing.currencyCode??null,deliveryCodeNonce:existing.deliveryCodeNonce??null};
         await this.requests.updateOne(filter,{$set:{deliveryMethod:order.shippingMethod,currencyCode:order.currencyCode,customerFreightMinor:order.shippingMinor??0,
@@ -182,7 +183,7 @@ export class DispatchService {
     const cold=physical.cold||declared?.requiresRefrigeration===true;
     if (physical.low!=null&&physical.high!=null&&physical.low>physical.high)
       return {request:null,reason:'محدوده دمای اقلام ناسازگار است؛ بار باید جدا شود.',pickupOptions:options};
-    const nonce=randomUUID();
+    const nonce='platform-order-v1';
     const orderId=String(order._id);
     const fields = {orderId,orderCode:order.orderCode,pickup,delivery:{label:'مقصد مشتری',address:String(snap.fullAddress).slice(0,500),
       provinceCode:String(snap.provinceCode),cityCode:snap.cityCode?String(snap.cityCode):undefined,province:snap.province,city:snap.city,coordinates:target},
@@ -423,13 +424,17 @@ export class DispatchService {
     if(!r) throw new NotFoundException('بار یافت نشد.');
     return this.logistics.confirmDelivery(tripId,orderId,code);
   }
-  async seller(member:MemberPrincipal,organizationId:string,orderCode:string,declared?:DeclaredLoad) {
+  private async sellerOrder(member:MemberPrincipal,organizationId:string,orderCode:string) {
     const orgId=id(organizationId), memberId=id(member.sub);
     if(member.audience!=='dehaat-service-api'||!await this.grant(memberId,'service.listing.manage',orgId)||
       !await this.db.collection('organization_memberships').findOne({organizationId:orgId,userId:memberId,status:'active',$or:[{expiresAt:null},{expiresAt:{$gt:new Date()}}]}))
       throw new ForbiddenException('دسترسی تولیدکننده لازم است.');
     const d=await this.orders.getSellerOrderDetail(orderCode,organizationId);
     if(String(d.order.sellerOrganizationId)!==organizationId) throw new ForbiddenException('سفارش متعلق به این تولیدکننده نیست.');
+    return d;
+  }
+  async seller(member:MemberPrincipal,organizationId:string,orderCode:string,declared?:DeclaredLoad) {
+    const d=await this.sellerOrder(member,organizationId,orderCode);
     const p=await this.publication(d,declared);
     if(declared&&!p.request) throw new BadRequestException(p.reason??'ثبت بار ناموفق بود.');
     const r=p.request;
@@ -439,11 +444,65 @@ export class DispatchService {
     return {reason:p.reason,pickupOptions:p.pickupOptions,shipmentNotReady:paidPlatformOrder(d)&&d.meta?.orderStatus==='ready_for_dispatch'&&d.meta?.shipmentStatus==='not_ready',request:r?{status:r.status,weightKg:r.weightKg,volumeM3:r.volumeM3,pickup:r.pickup,delivery:{provinceCode:r.delivery.provinceCode,cityCode:r.delivery.cityCode,province:r.delivery.province,city:r.delivery.city}}:null,
       trip:trip?{status:trip.status,driver,vehicle}:null};
   }
-  async customerCode(customerId:string,orderCode:string) {
-    const d=await this.orders.getOrderDetail(orderCode);
-    if(String(d.order.buyerId)!==customerId||d.order.buyerType!=='customer') throw new NotFoundException('سفارش یافت نشد.');
-    const r=await this.requests.findOne({orderCode,status:LogisticsRequestStatus.IN_TRANSIT}).select('+deliveryCodeNonce').lean().exec();
-    if(!r?.deliveryCodeNonce) throw new NotFoundException('کد تحویل هنوز در دسترس نیست.');
-    return {code:this.code(r.orderId,r.deliveryCodeNonce)};
+  private pickupOrder(detail: Pick<Awaited<ReturnType<OrderService['getOrderDetail']>>, 'order' | 'meta'>) {
+    return detail.order.channel === 'b2c' && detail.order.fulfillmentMode === 'pickup'
+      && detail.order.shippingMethod === 'customer_pickup' && detail.meta?.paymentStatus === 'paid'
+      && !blockedRefunds.includes(detail.meta?.refundStatus ?? '');
+  }
+
+  async confirmPickup(member: MemberPrincipal, organizationId: string, orderCode: string, code: string) {
+    const detail = await this.sellerOrder(member, organizationId, orderCode);
+    const status = detail.meta?.orderStatus ?? '';
+    if (!this.pickupOrder(detail)) throw new ConflictException('سفارش برای تحویل حضوری معتبر نیست.');
+    if (status === 'delivered') return { success: true, alreadyDelivered: true };
+    if (!['ready_for_dispatch', 'in_fulfillment'].includes(status)
+        || !['ready', 'fulfilled'].includes(detail.meta?.fulfillmentStatus ?? '')) {
+      throw new ConflictException('سفارش آماده تحویل حضوری نیست.');
+    }
+
+    const orderId = detail.order._id;
+    const attempts = this.db.collection<{ _id: Types.ObjectId; window: Date; count: number }>('pickup_delivery_attempts');
+    const now = new Date();
+    try {
+      await attempts.updateOne({ _id: orderId }, { $setOnInsert: { window: now, count: 0 } }, { upsert: true });
+    } catch (error) {
+      if ((error as { code?: number }).code !== 11000) throw error;
+    }
+    await attempts.updateOne({ _id: orderId, window: { $lte: new Date(+now - 15 * 60_000) } },
+      { $set: { window: now, count: 0 } });
+    const attempt = await attempts.updateOne({ _id: orderId, count: { $lt: 8 } }, { $inc: { count: 1 } });
+    if (!attempt.modifiedCount) throw new ConflictException('۱۵ دقیقه دیگر دوباره تلاش کنید.');
+    const expectedCode = this.code(String(orderId), 'customer-pickup-v1');
+    if (!/^\d{6}$/.test(code) || !timingSafeEqual(Buffer.from(code), Buffer.from(expectedCode))) {
+      throw new BadRequestException('کد تحویل معتبر نیست.');
+    }
+
+    const record = (scope: OrderMetaScope, toStatus: string) => this.orders.applyMetaEvent(orderCode, {
+      scope, toStatus, eventType: 'seller_pickup_confirmed',
+      idempotencyKey: 'pickup:' + orderId + ':' + toStatus,
+      sourceSystem: OrderSourceSystem.SERVICE_PROVIDER,
+    }, { actorType: 'service', actorId: member.sub });
+    if (status === 'ready_for_dispatch') await record(OrderMetaScope.ORDER, 'in_fulfillment');
+    if (detail.meta?.fulfillmentStatus === 'ready') await record(OrderMetaScope.FULFILLMENT, 'fulfilled');
+    await record(OrderMetaScope.ORDER, 'delivered');
+    return { success: true };
+  }
+
+  async customerCode(customerId: string, orderCode: string) {
+    const detail = await this.orders.getOrderDetail(orderCode);
+    const { order, meta } = detail;
+    if (String(order.buyerId) !== customerId || order.buyerType !== 'customer') {
+      throw new NotFoundException('سفارش یافت نشد.');
+    }
+    if (['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment'].includes(meta?.orderStatus ?? '')) {
+      if (this.pickupOrder(detail)) return { code: this.code(String(order._id), 'customer-pickup-v1') };
+      if (paidPlatformOrder(detail)) {
+        const request = await this.requests.findOne({ orderId: String(order._id) }).select('+deliveryCodeNonce').lean().exec();
+        if (request?.status !== LogisticsRequestStatus.DELIVERED) {
+          return { code: this.code(String(order._id), request?.deliveryCodeNonce || 'platform-order-v1') };
+        }
+      }
+    }
+    throw new NotFoundException('کد تحویل هنوز در دسترس نیست.');
   }
 }
