@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { api, coreApi } from '../lib/api';
 import ProducerDispatch from './ProducerDispatch';
+import RoleNavigation from './RoleNavigation';
 import HelpDialog from './HelpDialog';
 import ProducerCatalogRequests from './ProducerCatalogRequests';
 
@@ -240,7 +241,7 @@ function orderDate(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleString('fa-IR');
 }
 
-export default function ProducerWorkspace({ token, organization, onBack, onLogout }) {
+export default function ProducerWorkspace({ token, organization, organizations, onSelectOrganization, roles, onSelectRole, onOpenPermissions, onLogout }) {
   const organizationId = organization?.id;
   const [catalog, setCatalog] = useState({ categories: [], products: [], productCategoryCodes: [] });
   const [offers, setOffers] = useState([]);
@@ -872,16 +873,17 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                 })}
               </div>
             ))}
+            <div className="service-sidebar-group"><small className="service-sidebar-label">صلاحیت</small><button type="button" className="service-sidebar-link" onClick={onOpenPermissions}><span className="service-sidebar-link-icon"><BadgeCheck size={18}/></span><span>مجوزها و دسته‌بندی‌ها</span><ChevronLeft size={15}/></button></div>
           </nav>
 
           <div className="service-sidebar-bottom">
-            <button type="button" className="service-sidebar-portal" onClick={onBack}><ArrowRight size={16}/> بازگشت به محیط‌های کاری مجاز</button>
+            <a className="service-sidebar-portal" href="/workspace"><ArrowRight size={16}/> بازگشت به فضای کاری دهات</a>
             <div className="service-sidebar-security"><span><ShieldCheck size={17}/></span><div><strong>اتصال امن به هسته دهات</strong><small>اطلاعات عرضه، سفارش و حساب با مجوز سازمان مدیریت می‌شود.</small></div><i/></div>
           </div>
         </aside>
 
         <div className="service-main">
-          <header className="service-topbar">
+          <div className="service-workspace-header"><header className="service-topbar">
             <button type="button" className="service-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="باز کردن منوی کناری" aria-expanded={sidebarOpen}><Menu size={20}/></button>
             <div className="service-topbar-context">
               <small>DEHAAT PRODUCER OPERATIONS</small>
@@ -921,13 +923,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
             <div className="service-topbar-actions">
               <button type="button" className="service-topbar-icon" onClick={load} disabled={catalogLoading || saving || movementSaving} title="بروزرسانی اطلاعات" aria-label="بروزرسانی اطلاعات"><RefreshCw size={17}/></button>
-              <button type="button" className="service-topbar-portal" onClick={onBack}>محیط‌های کاری مجاز <ArrowRight size={14}/></button>
+              <a className="service-topbar-portal" href="/workspace">فضای کاری دهات <ArrowRight size={14}/></a>
               <div className="service-topbar-account"><span><UserRound size={17}/></span><div><strong>سازمان فعال</strong><small>{organization?.code || 'تولیدکننده'}</small></div></div>
               <button type="button" className="service-topbar-icon service-logout" onClick={onLogout} title="خروج از حساب" aria-label="خروج از حساب"><LogOut size={17}/></button>
             </div>
-          </header>
+          </header><RoleNavigation roles={roles} activeRole="producer" onSelectRole={onSelectRole}/></div>
 
           <div className="service-main-content producer-service-content">
+            {organizations?.length > 1 && <div className="service-organization-switch"><label htmlFor="producer-active-organization">کسب‌وکار فعال</label><select id="producer-active-organization" value={organization.id} onChange={event => onSelectOrganization(event.target.value)}>{organizations.map(item => <option key={item.id} value={item.id}>{item.name} · {item.code}</option>)}</select></div>}
             <section className="producer-workspace-hero producer-operations-hero service-page-hero">
               <div>
                 <span className="eyebrow">DEHAAT · PRODUCER OPERATIONS</span>

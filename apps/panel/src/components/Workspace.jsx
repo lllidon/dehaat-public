@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, BriefcaseBusiness, ClipboardList, LogOut, MapPin, Plus, RefreshCw, Save, ShieldAlert, ShieldCheck, Truck } from 'lucide-react';
 import RoleDashboard from './RoleDashboard';
 import ProducerWorkspace from './ProducerWorkspace';
@@ -92,7 +92,8 @@ export default function Workspace({ token, onLogout }) {
   const [profiles, setProfiles] = useState([]);
   const [organizations, setOrganizations] = useState([]);
   const [producerOrganizations, setProducerOrganizations] = useState([]);
-  const [producerWorkspaceOrganization, setProducerWorkspaceOrganization] = useState(null);
+  const [producerOrganizationId, setProducerOrganizationId] = useState('');
+  const [producerPermissionsOpen, setProducerPermissionsOpen] = useState(false);
   const [access, setAccess] = useState(null);
   const [activeRole, setActiveRole] = useState('');
   const [showRoleDashboard, setShowRoleDashboard] = useState(true);
@@ -107,6 +108,8 @@ export default function Workspace({ token, onLogout }) {
   const [accessDenied, setAccessDenied] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [quoteDrafts, setQuoteDrafts] = useState({});
+  const profileSelection = useRef({ role: '', id: null, editing: false });
+  profileSelection.current = { role: activeRole, id: selectedProfile?._id, editing: !showRoleDashboard };
 
   const load = useCallback(async () => {
     setBusy(true); setError(''); setAccessDenied(false); setSessionExpired(false);
@@ -151,10 +154,14 @@ export default function Workspace({ token, onLogout }) {
       const requestedOrganizationCode = query.get('organizationCode')?.trim().toLowerCase();
       const requestedProviderCategory = query.get('providerCategory')?.trim();
       const requestedOrganization = approvedOrganizations.find(item => String(item.code ?? '').toLowerCase() === requestedOrganizationCode);
-      const first = memberProfiles[0] ?? null;
+      const selection = profileSelection.current;
+      const matching = memberProfiles.filter(item => selection.role === 'driver' ? item.providerCategory === 'transport' : selection.role === 'inspector' ? item.providerCategory === 'inspector' : selection.role === 'warehouse' ? item.providerCategory === 'warehouse' : selection.role === 'producer' ? item.providerCategory === 'producer' : selection.role === 'serviceProvider' ? ['general', 'specialist'].includes(item.providerCategory) : true);
+      const first = matching.find(item => item._id === selection.id) ?? matching[0] ?? null;
       if (first) {
         setSelectedProfile(first);
         setProfileForm({ ...profileToForm(first), organizationId: first.organizationId ?? requestedOrganization?.id ?? '' });
+      } else if (selection.editing) {
+        setSelectedProfile(null);
       } else if (requestedOrganization || requestedProviderCategory === 'producer') {
         setProfileForm(current => ({
           ...current,
@@ -184,12 +191,32 @@ export default function Workspace({ token, onLogout }) {
     serviceProvider: Boolean(profiles.some(item => ['general', 'specialist'].includes(item.providerCategory)) ||
       (access?.roles?.serviceProvider && !profiles.some(item => item.providerCategory === 'warehouse'))),
   };
-  const hasRoleWorkspace = Object.values(roleFlags).some(Boolean);
+  const availableRoles = Object.keys(roleFlags).filter(key => roleFlags[key]);
+  const hasRoleWorkspace = availableRoles.length > 0;
+  const approvedProducerOrganizations = producerOrganizations.filter(({ authorization }) =>
+    authorization?.approved === true && (authorization.productCategoryCodes ?? []).length > 0);
+  const requestedOrganizationCode = new URLSearchParams(window.location.search).get('organizationCode')?.trim().toLowerCase();
+  const producerWorkspaceOrganization = approvedProducerOrganizations.find(({ organization }) => organization.id === producerOrganizationId)?.organization
+    || approvedProducerOrganizations.find(({ organization }) => String(organization.code ?? '').toLowerCase() === requestedOrganizationCode)?.organization
+    || approvedProducerOrganizations[0]?.organization;
 
   useEffect(() => {
     if (!hasRoleWorkspace) return;
-    if (!activeRole || (activeRole !== 'overview' && !roleFlags[activeRole])) setActiveRole(roleFlags.driver ? 'driver' : 'overview');
+    if (!activeRole || (activeRole !== 'overview' && !roleFlags[activeRole])) {
+      const requestedRole = new URLSearchParams(window.location.search).get('providerCategory') === 'producer' && roleFlags.producer ? 'producer' : '';
+      setActiveRole(requestedRole || (availableRoles.length === 1 ? availableRoles[0] : 'overview'));
+      setShowRoleDashboard(true);
+    }
   }, [access, profiles, activeRole]);
+
+  function selectRole(role) {
+    if (role !== 'overview' && !roleFlags[role]) return;
+    setActiveRole(role);
+    setShowRoleDashboard(true);
+    setProducerPermissionsOpen(false);
+    setError('');
+    setMessage('');
+  }
 
   async function saveProfile(event) {
     event.preventDefault(); setBusy(true); setError(''); setMessage('');
@@ -266,11 +293,9 @@ export default function Workspace({ token, onLogout }) {
   }
 
   function openProducerWorkspace(organization) {
-    setProducerWorkspaceOrganization(organization);
-    setActiveRole('producer');
-    setShowRoleDashboard(false);
-    setError('');
-    setMessage('');
+    if (!approvedProducerOrganizations.some(row => row.organization.id === organization.id)) return;
+    setProducerOrganizationId(organization.id);
+    selectRole('producer');
   }
 
   function openProfileWorkspace(roleOverride) {
@@ -279,8 +304,10 @@ export default function Workspace({ token, onLogout }) {
       : role === 'inspector' ? 'inspector'
         : role === 'warehouse' ? 'warehouse'
           : role === 'producer' ? 'producer' : 'general';
-    const target = profiles.find(item => item.providerCategory === category) || (role === 'serviceProvider' ? profiles[0] : null);
+    const target = profiles.find(item => item.providerCategory === category) || (role === 'serviceProvider' ? profiles.find(item => item.providerCategory === 'specialist') : null);
     setActiveRole(role);
+    setError('');
+    setMessage('');
     if (target) {
       setSelectedProfile(target);
       setProfileForm(profileToForm(target, category));
@@ -289,6 +316,7 @@ export default function Workspace({ token, onLogout }) {
       setProfileForm({ ...emptyProfile, providerCategory: category });
     }
     setShowRoleDashboard(false);
+    setProducerPermissionsOpen(false);
   }
 
   function updateQualification(key, value) {
@@ -338,57 +366,41 @@ export default function Workspace({ token, onLogout }) {
     return <main className="workspace"><section className="panel role-empty"><ShieldCheck size={28}/><strong>در حال بررسی مجوزهای فعال حساب شما...</strong><p>محیط کاری متناسب با نقش‌های تأییدشده در حال آماده‌سازی است.</p></section></main>;
   }
 
-  if (producerWorkspaceOrganization) {
+  if (activeRole === 'producer' && roleFlags.producer && showRoleDashboard && !producerPermissionsOpen && producerWorkspaceOrganization) {
     return <ProducerWorkspace
+      key={producerWorkspaceOrganization.id}
       token={token}
       organization={producerWorkspaceOrganization}
-      onBack={() => { setProducerWorkspaceOrganization(null); setShowRoleDashboard(true); }}
-      onLogout={onLogout}
-    />;
-  }
-
-  if (showRoleDashboard && hasRoleWorkspace) {
-    return <RoleDashboard
-      token={token}
+      organizations={approvedProducerOrganizations.map(row => row.organization)}
+      onSelectOrganization={setProducerOrganizationId}
       roles={roleFlags}
-      profiles={profiles}
-      assignments={assignments}
-      listings={listings}
-      producerOrganizations={producerOrganizations}
-      activeRole={activeRole}
-      onSelectRole={setActiveRole}
-      onOpenProfile={openProfileWorkspace}
-      onOpenProducerWorkspace={openProducerWorkspace}
-      onRefresh={load}
+      onSelectRole={selectRole}
+      onOpenPermissions={() => setProducerPermissionsOpen(true)}
       onLogout={onLogout}
-      onRespond={respond}
-      onSubmitQuote={submitQuote}
-      onUpdateJob={updateJob}
-      busy={busy}
     />;
   }
 
   const setupOnlyRole = ['driver', 'inspector', 'warehouse'].includes(activeRole);
-  const roleProfileIds = new Set(profiles
+  const roleProfiles = profiles
     .filter(item => activeRole === 'driver' ? item.providerCategory === 'transport'
       : activeRole === 'inspector' ? item.providerCategory === 'inspector'
         : activeRole === 'warehouse' ? item.providerCategory === 'warehouse'
-          : activeRole === 'serviceProvider' ? !['producer', 'transport', 'inspector', 'warehouse'].includes(item.providerCategory) : true)
-    .map(item => String(item._id)));
+          : activeRole === 'serviceProvider' ? !['producer', 'transport', 'inspector', 'warehouse'].includes(item.providerCategory) : activeRole === 'producer' ? item.providerCategory === 'producer' : true);
+  const roleProfileIds = new Set(roleProfiles.map(item => String(item._id)));
+  const visibleListings = listings.filter(item => !hasRoleWorkspace || roleProfileIds.has(String(item.providerProfileId?._id ?? item.providerProfileId ?? item.profileId?._id ?? item.profileId)));
   const visibleAssignments = assignments.filter(item => roleProfileIds.has(String(item.providerProfileId?._id ?? item.providerProfileId)));
   const profileEditable = !selectedProfile || ['draft', 'rejected'].includes(selectedProfile.status);
   const qualificationData = profileForm.qualificationData ?? {};
 
-  return <main className="workspace">
-    <header className="topbar"><div className="brand"><span className="brand-icon"><LeafIcon/></span><div><strong>دهات</strong><small>سامانه ارائه‌دهندگان خدمات</small></div></div><div className="top-actions">{hasRoleWorkspace && <button className="portal-home" onClick={() => setShowRoleDashboard(true)}>محیط‌های کاری مجاز</button>}<a className="portal-home" href="/workspace">بازگشت به پنل دهات</a><span className="secure"><ShieldCheck size={16}/> ورود مرکزی</span><button className="ghost" onClick={load} title="بروزرسانی"><RefreshCw size={17}/></button><button className="ghost" onClick={onLogout} title="خروج"><LogOut size={17}/></button></div></header>
-    <section className="welcome"><div><span className="eyebrow">SERVICE PROVIDER</span><h1>{activeRole === 'driver' ? 'تکمیل پرونده و عملیات راننده' : activeRole === 'inspector' ? 'تکمیل پرونده و عملیات ناظر' : 'مدیریت خدمات تخصصی'}</h1><p>{activeRole === 'driver' ? 'مشخصات خودرو و محدوده فعالیت را تکمیل کنید؛ سپس پیشنهادهای حمل را در محیط راننده پیگیری کنید.' : activeRole === 'inspector' ? 'اطلاعات صلاحیت و محدوده بازرسی را تکمیل کنید؛ سپس مأموریت‌های نظارت را دریافت کنید.' : 'پروفایل تخصصی، خدمات قابل ارائه و درخواست‌های تخصیص‌یافته را مدیریت کنید.'}</p></div><div className="welcome-mark"><Truck size={42}/></div></section>
+  const profileContent = <>
+    <section className="welcome"><div><h1>{activeRole === 'driver' ? 'پرونده حمل‌ونقل' : activeRole === 'inspector' ? 'پرونده نظارت و بازرسی' : activeRole === 'warehouse' ? 'پرونده انبارداری' : activeRole === 'producer' ? 'پرونده تولیدکننده' : 'مدیریت خدمات تخصصی'}</h1><p>مشخصات، صلاحیت و محدوده فعالیت را مدیریت کنید.</p></div><div className="welcome-mark"><ShieldCheck size={32}/></div></section>
     {message && <div className="notice">{message}</div>}{error && <div className="alert">{error}</div>}
-    <section className="stats"><div className="stat"><BriefcaseBusiness/><span>پروفایل‌ها</span><strong>{profiles.length}</strong></div><div className="stat"><ClipboardList/><span>مأموریت‌ها</span><strong>{assignments.length}</strong></div><div className="stat"><ShieldCheck/><span>خدمات فعال</span><strong>{listings.length}</strong></div></section>
+    <section className="stats"><div className="stat"><BriefcaseBusiness/><span>پروفایل‌ها</span><strong>{roleProfiles.length}</strong></div><div className="stat"><ClipboardList/><span>مأموریت‌ها</span><strong>{visibleAssignments.length}</strong></div><div className="stat"><ShieldCheck/><span>خدمات فعال</span><strong>{visibleListings.length}</strong></div></section>
     <div className="content-grid">
       <section className="panel"><div className="section-title"><div><h2>پروفایل ارائه‌دهنده</h2><p>مشخصات، مهارت‌ها و محدوده فعالیت</p></div><span className={'status ' + (selectedProfile?.status || 'draft')}>{profileStatusLabels[selectedProfile?.status] || 'پیش‌نویس'}</span></div>
-        {profiles.length>1&&<label className="profile-switch">انتخاب پرونده
-          <select value={selectedProfile?._id||''} onChange={event=>{const next=profiles.find(item=>item._id===event.target.value);if(next){setSelectedProfile(next);setProfileForm(profileToForm(next));}}}>
-            {profiles.map(item=><option key={item._id} value={item._id}>{item.displayName} · {item.providerCategory} · {item.status}</option>)}
+        {roleProfiles.length>1&&<label className="profile-switch">انتخاب پرونده
+          <select value={selectedProfile?._id||''} onChange={event=>{const next=roleProfiles.find(item=>item._id===event.target.value);if(next){setSelectedProfile(next);setProfileForm(profileToForm(next));}}}>
+            {roleProfiles.map(item=><option key={item._id} value={item._id}>{item.displayName} · {item.providerCategory} · {item.status}</option>)}
           </select>
         </label>}
         <form className="provider-profile-form" onSubmit={saveProfile}>
@@ -408,8 +420,8 @@ export default function Workspace({ token, onLogout }) {
                 </select>
               </label>
               <label>حوزه تخصصی
-                <select disabled={setupOnlyRole} value={profileForm.providerCategory} onChange={e=>setProfileForm({...profileForm,providerCategory:e.target.value,qualificationData:{}})}>
-                  <option value="general">خدمات عمومی</option><option value="transport">حمل‌ونقل</option><option value="producer">تولیدکننده</option><option value="inspector">بازرس و ناظر</option><option value="specialist">خدمات تخصصی</option><option value="warehouse">انبارداری و سردخانه</option>
+                <select disabled={hasRoleWorkspace && (activeRole !== 'serviceProvider')} value={profileForm.providerCategory} onChange={e=>setProfileForm({...profileForm,providerCategory:e.target.value,qualificationData:{}})}>
+                  <option value="general">خدمات عمومی</option>{(!hasRoleWorkspace || activeRole === 'driver') && <option value="transport">حمل‌ونقل</option>}{(!hasRoleWorkspace || activeRole === 'producer') && <option value="producer">تولیدکننده</option>}{(!hasRoleWorkspace || activeRole === 'inspector') && <option value="inspector">بازرس و ناظر</option>}<option value="specialist">خدمات تخصصی</option>{(!hasRoleWorkspace || activeRole === 'warehouse') && <option value="warehouse">انبارداری و سردخانه</option>}
                 </select>
               </label>
               <label>ظرفیت هم‌زمان مأموریت
@@ -518,7 +530,7 @@ export default function Workspace({ token, onLogout }) {
           <label>ارز<input maxLength="3" value={listingForm.currencyCode} onChange={e=>setListingForm({...listingForm,currencyCode:e.target.value.toUpperCase()})}/></label>
           <div className="form-actions wide"><button className="primary" disabled={busy || selectedProfile?.status !== 'approved'}>ثبت خدمت</button></div>
         </form>
-        <div className="list">{listings.map(item=><div className="list-row" key={item._id}><div><strong>{item.title}</strong><small>{item.serviceCode} · {item.pricingModel}</small></div><span>{item.amountMinor ?? 'توافقی'} {item.amountMinor != null ? item.currencyCode : ''} {item.unitCode || ''}</span></div>)}{!listings.length && <p className="empty">هنوز خدمتی ثبت نشده است.</p>}</div>
+        <div className="list">{visibleListings.map(item=><div className="list-row" key={item._id}><div><strong>{item.title}</strong><small>{item.serviceCode} · {item.pricingModel}</small></div><span>{item.amountMinor ?? 'توافقی'} {item.amountMinor != null ? item.currencyCode : ''} {item.unitCode || ''}</span></div>)}{!visibleListings.length && <p className="empty">هنوز خدمتی ثبت نشده است.</p>}</div>
       </section>}
     </div>
     <section className="panel assignments"><div className="section-title"><div><h2>مأموریت‌ها و پیشنهادها</h2><p>پیشنهادهای مرتبط با مهارت و محدوده شما</p></div><ClipboardList size={20}/></div>
@@ -530,7 +542,18 @@ export default function Workspace({ token, onLogout }) {
         {item.status === 'in_progress' && <button className="primary small" disabled={busy} onClick={()=>updateJob(item._id,'completed')}>ثبت تکمیل</button>}
       </div></article>)}{!visibleAssignments.length && <p className="empty">در حال حاضر مأموریتی برای این نقش و پروفایل تخصیص داده نشده است.</p>}</div>
     </section>
-    <footer>سامانه خدمات دهات · ارتباط با هسته مرکزی از طریق API امن</footer>
+  </>;
+
+  if (hasRoleWorkspace) return <RoleDashboard
+      token={token} roles={roleFlags} profiles={profiles} assignments={assignments} listings={listings}
+      producerOrganizations={producerOrganizations} activeRole={activeRole}
+      onSelectRole={selectRole} onOpenProfile={openProfileWorkspace} onOpenProducerWorkspace={openProducerWorkspace}
+      onRefresh={load} onLogout={onLogout} onRespond={respond} onSubmitQuote={submitQuote} onUpdateJob={updateJob}
+      busy={busy} message={message} error={error} profileContent={!showRoleDashboard ? profileContent : null}
+    />;
+
+  return <main className="workspace"><header className="topbar"><div className="brand"><span className="brand-icon"><LeafIcon/></span><div><strong>دهات</strong><small>سامانه ارائه‌دهندگان خدمات</small></div></div><div className="top-actions">{hasRoleWorkspace && <button className="portal-home" onClick={() => setShowRoleDashboard(true)}>محیط‌های کاری مجاز</button>}<a className="portal-home" href="/workspace">بازگشت به پنل دهات</a><span className="secure"><ShieldCheck size={16}/> ورود مرکزی</span><button className="ghost" onClick={load} title="بروزرسانی"><RefreshCw size={17}/></button><button className="ghost" onClick={onLogout} title="خروج"><LogOut size={17}/></button></div></header>
+    {profileContent}<footer>سامانه خدمات دهات · ارتباط با هسته مرکزی از طریق API امن</footer>
   </main>;
 }
 function LeafIcon() { return <ShieldCheck size={20}/>; }

@@ -7,13 +7,7 @@ import {
   Truck, UserRound, Wrench, X,
 } from 'lucide-react';
 
-const roleMeta = {
-  producer: { title: 'تولید و عرضه محصولات', subtitle: 'محصولات، قیمت‌ها و موجودی سازمان را مدیریت کنید.', icon: Package },
-  driver: { title: 'مرکز لجستیک دهات', subtitle: 'سفارش‌های قابل حمل، پذیرش و مدیریت سفرهای راننده.', icon: Truck },
-  inspector: { title: 'نظارت و بازرسی', subtitle: 'صلاحیت حرفه‌ای و مأموریت‌های بازرسی را مدیریت کنید.', icon: ClipboardCheck },
-  warehouse: { title: 'انبارداری و سردخانه', subtitle: 'ظرفیت نگهداری و مأموریت‌های انبار را مدیریت کنید.', icon: Boxes },
-  serviceProvider: { title: 'خدمات تخصصی', subtitle: 'خدمات قابل ارائه، قیمت‌گذاری و مأموریت‌های تخصصی را مدیریت کنید.', icon: Wrench },
-};
+import RoleNavigation, { roleMeta } from './RoleNavigation';
 
 const statusLabels = {
   draft: 'پیش‌نویس',
@@ -33,6 +27,7 @@ const statusLabels = {
 const formatCount = value => Number(value ?? 0).toLocaleString('fa-IR');
 
 function profilesForRole(profiles, role) {
+  if (role === 'producer') return profiles.filter(profile => profile.providerCategory === 'producer');
   if (role === 'driver') return profiles.filter(profile => profile.providerCategory === 'transport');
   if (role === 'inspector') return profiles.filter(profile => profile.providerCategory === 'inspector');
   if (role === 'warehouse') return profiles.filter(profile => profile.providerCategory === 'warehouse');
@@ -66,7 +61,7 @@ function profileStatusText(profileRows) {
 export default function RoleDashboard({
   roles, profiles, assignments, listings, producerOrganizations, activeRole,
   onSelectRole, onOpenProfile, onOpenProducerWorkspace, onRefresh, onLogout,
-  onRespond, onSubmitQuote, onUpdateJob, busy, token,
+  onRespond, onSubmitQuote, onUpdateJob, busy, token, profileContent, message, error,
 }) {
   const [quoteDrafts, setQuoteDrafts] = useState({});
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -82,23 +77,17 @@ export default function RoleDashboard({
   );
   const isMultiRole = availableRoles.includes('producer') && availableRoles.includes('driver');
   const profileRole = selectedRole === 'overview' ? availableRoles[0] : selectedRole;
-  const activeTitle = selectedRole === 'overview' ? 'نمای کلی' : (roleMeta[selectedRole]?.title || 'فضای کاری');
+  const activeTitle = profileContent ? 'پرونده و مدارک' : selectedRole === 'overview' ? 'نمای کلی' : (roleMeta[selectedRole]?.title || 'فضای کاری');
   const searchItems = [
     { key: 'overview', label: 'نمای کلی', description: 'خلاصه همه فعالیت‌ها و وضعیت آن‌ها', icon: LayoutDashboard },
     ...availableRoles.map(key => ({ key, label: roleMeta[key].title, description: roleMeta[key].subtitle, icon: roleMeta[key].icon })),
     { key: 'profile', label: 'پرونده و مدارک', description: 'تکمیل مشخصات، صلاحیت و محدوده فعالیت', icon: ClipboardCheck },
-    ...(approvedProducerOrganizations.length ? [{ key: 'producerOperations', label: 'مرکز عملیات تولید', description: 'مدیریت سفارش، انبار، قیمت و حساب', icon: Package }] : []),
+    
   ];
   const filteredSearchItems = searchItems.filter(item =>
     (item.label + ' ' + item.description).toLocaleLowerCase('fa').includes(searchQuery.trim().toLocaleLowerCase('fa')),
   );
   const todayLabel = new Intl.DateTimeFormat('fa-IR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date());
-  const openRoleCount = role => {
-    const roleProfiles = profilesForRole(profiles, role);
-    return assignmentsForProfiles(assignments, roleProfiles).filter(item =>
-      ['offered', 'accepted', 'quoted', 'in_progress'].includes(item.status),
-    ).length;
-  };
   function selectNavigation(key) {
     setSidebarOpen(false);
     setSearchOpen(false);
@@ -106,10 +95,6 @@ export default function RoleDashboard({
     setNotificationsOpen(false);
     if (key === 'profile') {
       onOpenProfile(profileRole || availableRoles[0] || 'serviceProvider');
-      return;
-    }
-    if (key === 'producerOperations') {
-      if (approvedProducerOrganizations[0]) onOpenProducerWorkspace(approvedProducerOrganizations[0].organization);
       return;
     }
     onSelectRole(key);
@@ -200,46 +185,17 @@ export default function RoleDashboard({
 
           <nav className="service-sidebar-nav">
             <div className="service-sidebar-group">
-              <small className="service-sidebar-label">داشبورد</small>
-              <button type="button" className={'service-sidebar-link' + (selectedRole === 'overview' ? ' active' : '')} onClick={() => selectNavigation('overview')}>
-                <span className="service-sidebar-link-icon"><LayoutDashboard size={18}/></span><span>نمای کلی</span><ChevronLeft size={15}/>
+              <small className="service-sidebar-label">{selectedRole === 'overview' ? 'داشبورد' : roleMeta[selectedRole].title}</small>
+              <button type="button" className={'service-sidebar-link' + (!profileContent ? ' active' : '')} onClick={() => selectNavigation(selectedRole)}>
+                <span className="service-sidebar-link-icon"><ActiveRoleIcon size={18}/></span><span>{selectedRole === 'overview' ? 'نمای کلی' : selectedRole === 'driver' ? 'سفارش‌های حمل و سفرها' : selectedRole === 'producer' ? 'مجوزهای تولید' : 'مأموریت‌ها و عملیات'}</span><ChevronLeft size={15}/>
               </button>
-              {roles?.driver && <button type="button" className={'service-sidebar-link'+(selectedRole==='driver'?' active':'')} onClick={()=>selectNavigation('driver')}><span className="service-sidebar-link-icon"><Truck size={18}/></span><span>مرکز لجستیک دهات</span><ChevronLeft size={15}/></button>}
-            </div>
-
-            <div className="service-sidebar-group">
-              <small className="service-sidebar-label">حوزه‌های فعالیت</small>
-              {availableRoles.filter(key=>key!=='driver').map(key => {
-                const Meta = roleMeta[key];
-                const Icon = Meta.icon;
-                const count = key === 'producer' ? approvedProducerOrganizations.length : openRoleCount(key);
-                return (
-                  <button type="button" key={key} className={'service-sidebar-link' + (selectedRole === key ? ' active' : '')} onClick={() => selectNavigation(key)}>
-                    <span className="service-sidebar-link-icon"><Icon size={18}/></span>
-                    <span>{Meta.title}</span>
-                    {count > 0 && <small className="service-sidebar-count">{formatCount(count)}</small>}
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="service-sidebar-group">
-              <small className="service-sidebar-label">مدیریت و عملیات</small>
-              <button type="button" className="service-sidebar-link" onClick={() => selectNavigation('profile')}>
+              {selectedRole !== 'overview' && <button type="button" className={'service-sidebar-link' + (profileContent ? ' active' : '')} onClick={() => selectNavigation('profile')}>
                 <span className="service-sidebar-link-icon"><ClipboardCheck size={18}/></span><span>پرونده و مدارک</span><ChevronLeft size={15}/>
-              </button>
-              {approvedProducerOrganizations.length > 0 && (
-                <button type="button" className="service-sidebar-link" onClick={() => selectNavigation('producerOperations')}>
-                  <span className="service-sidebar-link-icon"><Package size={18}/></span><span>مرکز عملیات تولید</span><ChevronLeft size={15}/>
-                </button>
-              )}
-              <button type="button" className="service-sidebar-link" onClick={() => {
+              </button>}
+              {selectedRole === 'overview' && <button type="button" className="service-sidebar-link" onClick={() => {
                 setSidebarOpen(false);
-                onSelectRole('overview');
-                window.setTimeout(() => document.getElementById('service-workflow')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
-              }}>
-                <span className="service-sidebar-link-icon"><ClipboardList size={18}/></span><span>راهنمای گردش‌کار</span><ChevronLeft size={15}/>
-              </button>
+                document.getElementById('service-workflow')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}><span className="service-sidebar-link-icon"><ClipboardList size={18}/></span><span>راهنمای گردش‌کار</span><ChevronLeft size={15}/></button>}
             </div>
           </nav>
 
@@ -250,7 +206,7 @@ export default function RoleDashboard({
         </aside>
 
         <div className="service-main">
-          <header className="service-topbar">
+          <div className="service-workspace-header"><header className="service-topbar">
             <button type="button" className="service-mobile-menu" onClick={() => setSidebarOpen(true)} aria-label="باز کردن منوی کناری" aria-expanded={sidebarOpen}><Menu size={20}/></button>
             <div className="service-topbar-context">
               <small>DEHAAT SERVICE WORKSPACE</small>
@@ -300,7 +256,7 @@ export default function RoleDashboard({
                     {openAssignments.length ? (
                       <div className="service-notification-list">
                         {openAssignments.slice(0, 5).map(item => (
-                          <button type="button" key={item._id} onClick={() => { onSelectRole(roleForAssignment(item, profiles)); setNotificationsOpen(false); }}>
+                          <button type="button" key={item._id} onClick={() => selectNavigation(roleForAssignment(item, profiles))}>
                             <span><ClipboardList size={16}/></span>
                             <div><strong>{item.requestId?.title || 'درخواست خدمت'}</strong><small>{item.requestId?.location?.label || item.requestId?.serviceCode || 'درخواست ثبت‌شده'}</small></div>
                             <em>{statusLabels[item.status] || item.status}</em>
@@ -317,8 +273,12 @@ export default function RoleDashboard({
               <button type="button" className="service-topbar-icon service-logout" onClick={onLogout} title="خروج از حساب" aria-label="خروج از حساب"><LogOut size={17}/></button>
             </div>
           </header>
+          <RoleNavigation roles={roles} activeRole={selectedRole} onSelectRole={selectNavigation}/></div>
 
           <div className="service-main-content">
+      {!profileContent && message && <div className="notice" role="status">{message}</div>}
+      {!profileContent && error && <div className="alert" role="alert">{error}</div>}
+      {profileContent || <>
       {selectedRole==='driver' && <DriverLogistics token={token} onOpenProfile={()=>onOpenProfile('driver')}/>}
       {selectedRole!=='driver' && <section className="welcome role-welcome service-page-hero">
         <div>
@@ -333,12 +293,12 @@ export default function RoleDashboard({
         </div>
       </section>}
 
-      {selectedRole!=='driver' && isMultiRole && <div className="multi-role-banner">
+      {selectedRole === 'overview' && isMultiRole && <div className="multi-role-banner">
         <ShieldCheck size={20}/>
         <div><strong>چند فعالیت در یک حساب فعال است</strong><p>شما هم‌زمان به محیط تولید و حمل‌ونقل دسترسی دارید. برای مدیریت محصولات و موجودی وارد بخش تولید شوید و برای پرونده خودرو و مأموریت‌ها بخش حمل‌ونقل را انتخاب کنید؛ نیازی به ساخت حساب جداگانه نیست.</p></div>
       </div>}
 
-      {selectedRole!=='driver' && <section className="workspace-overview-stats">
+      {selectedRole === 'overview' && <section className="workspace-overview-stats">
         <article><span className="overview-stat-icon"><BadgeCheck size={18}/></span><div><small>فعالیت‌های مجاز</small><strong>{formatCount(availableRoles.length)}</strong></div></article>
         <article><span className="overview-stat-icon"><ClipboardList size={18}/></span><div><small>پیشنهادها و مأموریت‌های باز</small><strong>{formatCount(openAssignments.length)}</strong></div></article>
         <article><span className="overview-stat-icon"><Truck size={18}/></span><div><small>مأموریت‌های در جریان</small><strong>{formatCount(activeAssignments.length)}</strong></div></article>
@@ -346,7 +306,7 @@ export default function RoleDashboard({
       </section>}
 
       {selectedRole === 'overview' && <div className="workspace-section-heading">
-        <div><h2>حوزه‌های فعالیت شما</h2><p>هر کارت، یک حوزه مستقل از فعالیت شما را باز می‌کند.</p></div>
+        <div><h2>حوزه‌های فعالیت شما</h2><p>برای شروع، حوزه مورد نظر را از تب‌های بالا انتخاب کنید.</p></div>
       </div>}
 
       {selectedRole === 'overview' && <>
@@ -357,7 +317,6 @@ export default function RoleDashboard({
             const roleProfiles = profilesForRole(profiles, key);
             const roleAssignments = assignmentsForProfiles(assignments, roleProfiles);
             const roleOpenCount = roleAssignments.filter(item => ['offered', 'accepted', 'quoted', 'in_progress'].includes(item.status)).length;
-            const approvedOrg = key === 'producer' ? approvedProducerOrganizations[0] : null;
             const statusText = key === 'producer'
               ? (approvedProducerOrganizations.length ? 'آماده مدیریت عرضه' : producerOrganizations.length ? 'در انتظار تأیید دسته‌بندی' : 'نیازمند بررسی دسترسی سازمان')
               : profileStatusText(roleProfiles);
@@ -370,10 +329,8 @@ export default function RoleDashboard({
                 <div><strong>{formatCount(key === 'producer' ? approvedProducerOrganizations.length : roleOpenCount)}</strong><span>{key === 'producer' ? 'مجوز فعال عرضه' : 'مأموریت باز'}</span></div>
               </div>
               <div className="capability-card-actions">
-                <button className="primary small" onClick={() => onSelectRole(key)}>{key==='driver'?'مدیریت سفارش‌های حمل':'مشاهده جزئیات'} <ArrowLeft size={14}/></button>
-                {key === 'producer'
-                  ? <button className="secondary small" disabled={!approvedOrg} onClick={() => approvedOrg && onOpenProducerWorkspace(approvedOrg.organization)}>ورود به مرکز عملیات</button>
-                  : <button className="secondary small" onClick={() => onOpenProfile(key)}>مدیریت پرونده</button>}
+                <button className="primary small" onClick={() => onSelectRole(key)}>{key==='driver'?'مدیریت سفارش‌های حمل':key==='producer'?'مدیریت تولید':'مشاهده عملیات'} <ArrowLeft size={14}/></button>
+                {key !== 'producer' && <button className="secondary small" onClick={() => onOpenProfile(key)}>مدیریت پرونده</button>}
               </div>
             </article>;
           })}
@@ -433,7 +390,7 @@ export default function RoleDashboard({
             </div>
             <div className="producer-actions">
               <button className={approved ? 'primary' : 'secondary disabled-link'} type="button" disabled={!approved} onClick={() => onOpenProducerWorkspace?.(organization)}>
-                ورود به مرکز عملیات: سفارش، انبار، قیمت و حساب <ArrowUpRight size={17}/>
+                مدیریت سفارش، انبار، قیمت و حساب <ArrowUpRight size={17}/>
               </button>
             </div>
           </article>;
@@ -449,12 +406,13 @@ export default function RoleDashboard({
       {selectedRole === 'serviceProvider' && <>
         <section className="panel service-entry">
           <div className="service-entry-icon"><Wrench size={28}/></div>
-          <div><h2>مدیریت خدمات تخصصی</h2><p>{formatCount(listings.length)} خدمت فعال · {formatCount(assignments.length)} مأموریت ثبت‌شده</p></div>
+          <div><h2>مدیریت خدمات تخصصی</h2><p>{formatCount(listings.filter(item => profilesForRole(profiles, 'serviceProvider').some(profile => String(profile._id) === String(item.providerProfileId?._id ?? item.providerProfileId ?? item.profileId?._id ?? item.profileId))).length)} خدمت فعال · {formatCount(assignmentsForProfiles(assignments, profilesForRole(profiles, 'serviceProvider')).length)} مأموریت ثبت‌شده</p></div>
           <button className="primary" onClick={() => onOpenProfile('serviceProvider')}>مدیریت خدمات <ArrowLeft size={17}/></button>
         </section>
         {renderAssignments('serviceProvider', 'درخواست‌ها و مأموریت‌های خدمات تخصصی', 'پیشنهادهای مرتبط با مهارت و محدوده فعالیت شما')}
       </>}
 
+      </>}
       <footer>سامانه خدمات دهات · نمایش فعالیت‌ها بر اساس مجوزهای فعال حساب مرکزی</footer>
           </div>
         </div>
