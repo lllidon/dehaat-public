@@ -15,10 +15,17 @@ const active = [LogisticsTripStatus.PLANNED,LogisticsTripStatus.ACCEPTED,Logisti
 const normalizeGeo = (value: unknown) => String(value??'').normalize('NFKC').trim().replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c)));
 const positive = (n: unknown) => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const future = (v: unknown) => typeof v === 'string' || v instanceof Date ? new Date(v).getTime() > Date.now() : false;
-const ready = (d: any) => d.order?.creationStatus === 'ready' && d.order?.channel === 'b2c' &&
+const blockedRefunds = ['requested','approved','processing','partially_refunded','refunded'];
+const paidPlatformOrder = (d: any) => d.order?.creationStatus === 'ready' && d.order?.channel === 'b2c' &&
   d.order?.fulfillmentMode === 'delivery' && deliveryMethods.includes(d.order?.shippingMethod) &&
-  d.meta?.orderStatus === 'ready_for_dispatch' && d.meta?.shipmentStatus === 'ready' &&
-  d.meta?.paymentStatus === 'paid' && !['requested','approved','processing','partially_refunded','refunded'].includes(d.meta?.refundStatus);
+  d.meta?.paymentStatus === 'paid' && !blockedRefunds.includes(d.meta?.refundStatus);
+const ready = (d: any) => paidPlatformOrder(d) && d.meta?.orderStatus === 'ready_for_dispatch' && d.meta?.shipmentStatus === 'ready';
+const missingPublication = { $or:[{dispatch:{$size:0}},{dispatch:{$elemMatch:{status:'ready',tripId:null,$or:[{deliveryMethod:{$in:[null,'']}},{currencyCode:{$in:[null,'']}},{deliveryCodeNonce:{$in:[null,'']}}]}}}] };
+const regionalOrders = (provinces?:string[]) => [
+  {$lookup:{from:'orders',localField:'orderCode',foreignField:'orderCode',as:'canonical'}},
+  {$unwind:'$canonical'},
+  {$match:{'canonical.creationStatus':'ready','canonical.channel':'b2c','canonical.fulfillmentMode':'delivery','canonical.shippingMethod':{$in:deliveryMethods},...(provinces?{'canonical.deliverySnapshot.provinceCode':{$in:provinces}}:{})}},
+];
 const approx = (p: number[]) => p.map(n => Math.round(n*100)/100);
 const id = (v: string) => {
   if (!Types.ObjectId.isValid(v)) throw new BadRequestException('شناسه معتبر نیست.');
@@ -130,9 +137,33 @@ export class DispatchService {
   }
   private async publication(detail: any, declared?: DeclaredLoad) {
     const order = detail.order;
-    const existing = await this.requests.findOne({orderCode:order.orderCode}).lean().exec();
-    if (existing) return {request:existing,reason:null,pickupOptions:[]};
-    if (!ready(detail)) return {request:null,reason:'سفارش هنوز پرداخت‌شده و آماده حمل دهات نیست.',pickupOptions:[]};
+    const existing = await this.requests.findOne({orderCode:order.orderCode}).select('+deliveryCodeNonce').lean().exec();
+    if (existing) {
+      // A projection from the old integration endpoint lacks marketplace metadata and the
+      // central delivery-code nonce. Recover only the same paid, ready, unassigned order.
+      if (existing.status !== LogisticsRequestStatus.READY || existing.tripId) return {request:existing,reason:null,pickupOptions:[]};
+      if (!ready(detail)) return {request:null,reason:'وضعیت سفارش یا حمل هنوز آماده پذیرش راننده نیست.',pickupOptions:[]};
+      const snap=order.deliverySnapshot??{};
+      if (existing.orderId !== String(order._id) || existing.delivery.provinceCode !== String(snap.provinceCode) ||
+          !validPoint(snap.location?.coordinates) || !validPoint(existing.delivery.coordinates) || km(existing.delivery.coordinates,snap.location.coordinates)>0.1) {
+        return {request:null,reason:'اطلاعات بار قدیمی با سفارش مرکزی منطبق نیست؛ از مدیریت لجستیک پیگیری کنید.',pickupOptions:[]};
+      }
+      if ((existing.deliveryMethod && existing.deliveryMethod!==order.shippingMethod) || (existing.currencyCode&&existing.currencyCode!==order.currencyCode) || !existing.freightPaid) {
+        return {request:null,reason:'روش حمل یا وضعیت مالی بار قدیمی با سفارش مرکزی منطبق نیست؛ از مدیریت پیگیری کنید.',pickupOptions:[]};
+      }
+      if (!existing.deliveryMethod || !existing.currencyCode || !existing.deliveryCodeNonce) {
+        const nonce=existing.deliveryCodeNonce||randomUUID();
+        const filter={_id:existing._id,status:LogisticsRequestStatus.READY,tripId:null,orderId:String(order._id),freightPaid:true,
+          deliveryMethod:existing.deliveryMethod??null,currencyCode:existing.currencyCode??null,deliveryCodeNonce:existing.deliveryCodeNonce??null};
+        await this.requests.updateOne(filter,{$set:{deliveryMethod:order.shippingMethod,currencyCode:order.currencyCode,customerFreightMinor:order.shippingMinor??0,
+          deliveryCodeNonce:nonce,...(!existing.deliveryCodeNonce?{deliveryCodeHash:await hash(this.code(String(order._id),nonce),10)}:{})}},{runValidators:true}).exec();
+      }
+      const current=await this.requests.findOne({orderId:String(order._id)}).select('+deliveryCodeNonce').lean().exec();
+      if (!current || (current.status===LogisticsRequestStatus.READY && (!current.deliveryMethod||!current.currencyCode||!current.deliveryCodeNonce)))
+        return {request:null,reason:'انتشار بار قدیمی هنوز تکمیل نشده است؛ دوباره بررسی کنید.',pickupOptions:[]};
+      return {request:current,reason:null,pickupOptions:[]};
+    }
+    if (!ready(detail)) return {request:null,reason:paidPlatformOrder(detail)&&detail.meta?.orderStatus==='ready_for_dispatch'?'وضعیت حمل هنوز آماده نشده است؛ تولیدکننده باید ثبت آمادگی تحویل را دوباره تکمیل کند.':'سفارش هنوز پرداخت‌شده و آماده حمل دهات نیست.',pickupOptions:[]};
     const options = await this.pickupOptions(detail);
     const snap=order.deliverySnapshot??{};
     const target=snap.location?.coordinates;
@@ -180,13 +211,12 @@ export class DispatchService {
     ]).toArray();
     for(const r of orphaned) await this.requests.updateOne({_id:r._id,tripId:r.tripId,status:LogisticsRequestStatus.ASSIGNED,updatedAt:{$lt:cutoff}},{$set:{status:LogisticsRequestStatus.READY,tripId:null}}).exec();
     const states=await this.db.collection('orderMeta').aggregate([
-      {$match:{recordType:'state',orderStatus:'ready_for_dispatch',shipmentStatus:'ready',paymentStatus:'paid'}},
+      {$match:{recordType:'state',orderStatus:'ready_for_dispatch',shipmentStatus:'ready',paymentStatus:'paid',refundStatus:{$nin:blockedRefunds}}},
       {$lookup:{from:'logistics_requests',localField:'orderCode',foreignField:'orderCode',as:'dispatch'}},
-      {$match:{dispatch:{$size:0}}},
+      {$match:missingPublication},
       {$lookup:{from:'logistics_publication_retries',localField:'orderCode',foreignField:'_id',as:'retry'}},
       {$match:{'retry.retryAt':{$not:{$gt:new Date()}}}},
-      {$lookup:{from:'orders',localField:'orderCode',foreignField:'orderCode',as:'canonical'}},
-      {$match:{'canonical.channel':'b2c','canonical.shippingMethod':{$in:deliveryMethods},...(provinces?{'canonical.deliverySnapshot.provinceCode':{$in:provinces}}:{})}},
+      ...regionalOrders(provinces),
       {$sort:{updatedAt:1,_id:1}},{$limit:24},{$project:{orderCode:1}},
     ]).toArray();
     // Bound lazy recovery per read; missing physical data remains visible to the seller.
@@ -206,7 +236,7 @@ export class DispatchService {
   }
   private async canonicalReady(r:any) {
     const d=await this.orders.getOrderDetail(r.orderCode);
-    return ready(d) && String(d.order._id)===r.orderId;
+    return ready(d) && String(d.order._id)===r.orderId && d.order.shippingMethod===r.deliveryMethod && d.order.currencyCode===r.currencyCode;
   }
   private async ownedTrips(memberId:Types.ObjectId) {
     const driver=await this.drivers.findOne({userId:memberId}).lean().exec();
@@ -233,33 +263,49 @@ export class DispatchService {
     const origin=start??ctx.point;
     const backlog=await this.reconcile(ctx.cap.provinces);
     const candidates=await this.requests.find({status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,
-      deliveryMethod:{$in:deliveryMethods},currencyCode:{$exists:true},
+      deliveryMethod:{$in:deliveryMethods},currencyCode:{$type:'string' as const,$ne:''},deliveryCodeNonce:{$type:'string' as const,$ne:''},
       'pickup.provinceCode':{$in:ctx.cap.provinces},'delivery.provinceCode':{$in:ctx.cap.provinces},
       weightKg:{$lte:ctx.cap.capacityKg},volumeM3:{$lte:ctx.cap.capacityM3}}).sort({createdAt:1}).limit(300).lean().exec();
     const codes=candidates.map(r=>r.orderCode);
     const [headers,states]=await Promise.all([
-      this.db.collection('orders').find({orderCode:{$in:codes}},{projection:{orderCode:1,creationStatus:1,channel:1,fulfillmentMode:1,shippingMethod:1}}).toArray(),
+      this.db.collection('orders').find({orderCode:{$in:codes}},{projection:{orderCode:1,creationStatus:1,channel:1,fulfillmentMode:1,shippingMethod:1,currencyCode:1}}).toArray(),
       this.db.collection('orderMeta').find({orderCode:{$in:codes},recordType:'state'},{projection:{orderCode:1,orderStatus:1,shipmentStatus:1,paymentStatus:1,refundStatus:1}}).toArray(),
     ]);
     const headerByCode=new Map(headers.map(o=>[o.orderCode,o])),stateByCode=new Map(states.map(o=>[o.orderCode,o]));
     const byId=new Map(candidates.filter(r=>fits(this.asLoad(r),ctx.cap)&&ready({order:headerByCode.get(r.orderCode),meta:stateByCode.get(r.orderCode)})&&
-      String(headerByCode.get(r.orderCode)?._id)===r.orderId).map(r=>[String(r._id),r]));
+      String(headerByCode.get(r.orderCode)?._id)===r.orderId&&headerByCode.get(r.orderCode)?.shippingMethod===r.deliveryMethod&&headerByCode.get(r.orderCode)?.currencyCode===r.currencyCode).map(r=>[String(r._id),r]));
     const loads=[...byId.values()].map(r=>this.asLoad(r));
     // Legacy profiles without a map pin can browse compatible loads. Do not invent a driver location.
     const result=origin?suggest(loads,ctx.cap,origin):{eligible:loads,suggestions:[]};
-    const regionFilter={status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,deliveryMethod:{$in:deliveryMethods},currencyCode:{$exists:true},'delivery.provinceCode':{$in:ctx.cap.provinces}};
-    const [publishedInRegion,pending]=await Promise.all([
+    const regionFilter={status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,deliveryMethod:{$in:deliveryMethods},currencyCode:{$type:'string' as const,$ne:''},deliveryCodeNonce:{$type:'string' as const,$ne:''},'delivery.provinceCode':{$in:ctx.cap.provinces}};
+    const [publishedInRegion,regional,coverage,blocked]=await Promise.all([
       this.requests.countDocuments(regionFilter).exec(),
       this.db.collection('orderMeta').aggregate([
-        {$match:{recordType:'state',orderStatus:'ready_for_dispatch',shipmentStatus:'ready',paymentStatus:'paid',refundStatus:{$nin:['requested','approved','processing','partially_refunded','refunded']}}},
-        {$lookup:{from:'orders',localField:'orderCode',foreignField:'orderCode',as:'canonical'}},
-        {$match:{'canonical.channel':'b2c','canonical.fulfillmentMode':'delivery','canonical.shippingMethod':{$in:deliveryMethods},'canonical.deliverySnapshot.provinceCode':{$in:ctx.cap.provinces}}},
+        {$match:{recordType:'state',orderStatus:{$in:['accepted','preparing','ready_for_dispatch']},paymentStatus:'paid',refundStatus:{$nin:blockedRefunds}}},
+        ...regionalOrders(ctx.cap.provinces),
         {$lookup:{from:'logistics_requests',localField:'orderCode',foreignField:'orderCode',as:'dispatch'}},
-        {$match:{dispatch:{$size:0}}},{$count:'count'}
+        {$facet:{
+          preparing:[{$match:{orderStatus:{$in:['accepted','preparing']}}},{$count:'count'}],
+          shipmentNotReady:[{$match:{orderStatus:'ready_for_dispatch',shipmentStatus:'not_ready'}},{$count:'count'}],
+          pending:[{$match:{orderStatus:'ready_for_dispatch',shipmentStatus:'ready'}},{$match:missingPublication},{$count:'count'}],
+        }},
       ]).toArray(),
+      this.db.collection('provinces').find({code:{$in:ctx.cap.provinces}},{projection:{code:1,name:1}}).toArray(),
+      // Only aggregate counts in approved destination provinces. No incompatible order codes or addresses.
+      this.requests.aggregate([{$match:regionFilter},{$facet:{
+        pickup:[{$match:{'pickup.provinceCode':{$nin:ctx.cap.provinces}}},{$count:'count'}],
+        city:[{$match:ctx.cap.cities?.length?{$or:[{'pickup.cityCode':{$nin:ctx.cap.cities}},{'delivery.cityCode':{$nin:ctx.cap.cities}}]}:{_id:{$exists:false}}},{$count:'count'}],
+        capacity:[{$match:{$or:[{weightKg:{$gt:ctx.cap.capacityKg}},{volumeM3:{$gt:ctx.cap.capacityM3}}]}},{$count:'count'}],
+        vehicle:[{$match:{shipmentClass:{$nin:ctx.cap.classes}}},{$count:'count'}],
+        cold:[{$match:{requiresRefrigeration:true,...(!ctx.cap.refrigerated?{}:{$or:[{temperatureMinC:{$ne:null,...(ctx.cap.temperatureMinC==null?{}:{$lt:ctx.cap.temperatureMinC})}},{temperatureMaxC:{$ne:null,...(ctx.cap.temperatureMaxC==null?{}:{$gt:ctx.cap.temperatureMaxC})}}]})}},{$count:'count'}],
+      }}]).exec(),
     ]);
+    const count=(rows:any,field:string)=>rows[0]?.[field]?.[0]?.count??0;
     return {vehicle:{type:ctx.vehicleType,plate:ctx.d.plateNumber,...ctx.cap},origin,locationRequired:!origin,backlog:backlog||candidates.length===300,
-      availability:{publishedInRegion,pendingPublication:pending[0]?.count??0,compatible:result.eligible.length},
+      coverage:ctx.cap.provinces.map(code=>({code,name:coverage.find(row=>String(row.code)===code)?.name??code})),
+      availability:{publishedInRegion,pendingPublication:count(regional,'pending'),compatible:result.eligible.length,
+        preparing:count(regional,'preparing'),shipmentNotReady:count(regional,'shipmentNotReady'),
+        blocked:{pickup:count(blocked,'pickup'),city:count(blocked,'city'),capacity:count(blocked,'capacity'),vehicle:count(blocked,'vehicle'),cold:count(blocked,'cold')}},
       requests:result.eligible.map(l=>{
         const r=byId.get(l.id)!;
         return {id:l.id,orderCode:r.orderCode,method:l.method,weightKg:l.weightKg,volumeM3:l.volumeM3,requiresRefrigeration:l.requiresRefrigeration,
@@ -275,7 +321,7 @@ export class DispatchService {
       throw new BadRequestException('حداکثر شش سفارش یکتا انتخاب کنید.');
     if (start&&!validPoint(start)) throw new BadRequestException('موقعیت معتبر نیست.');
     const driverOrigin=start??ctx.point;
-    const rows=await this.requests.find({_id:{$in:requestIds.map(id)},status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,deliveryMethod:{$in:deliveryMethods}}).lean().exec();
+    const rows=await this.requests.find({_id:{$in:requestIds.map(id)},status:LogisticsRequestStatus.READY,tripId:null,freightPaid:true,deliveryMethod:{$in:deliveryMethods},currencyCode:{$type:'string' as const,$ne:''},deliveryCodeNonce:{$type:'string' as const,$ne:''}}).lean().exec();
     if (rows.length!==requestIds.length||!(await Promise.all(rows.map(r=>this.canonicalReady(r)))).every(Boolean))
       throw new ConflictException('یک یا چند سفارش دیگر آماده تخصیص نیست؛ فهرست را تازه‌سازی کنید.');
     const loads=rows.map(r=>this.asLoad(r));
@@ -346,7 +392,7 @@ export class DispatchService {
     const trip=r?.tripId&&await this.trips.findById(r.tripId).lean().exec();
     const driver=trip&&await this.drivers.findById(trip.driverId).select('displayName mobile').lean().exec();
     const vehicle=trip&&await this.vehicles.findById(trip.vehicleId).select('plateNumber vehicleClass').lean().exec();
-    return {reason:p.reason,pickupOptions:p.pickupOptions,request:r?{status:r.status,weightKg:r.weightKg,volumeM3:r.volumeM3,pickup:r.pickup}:null,
+    return {reason:p.reason,pickupOptions:p.pickupOptions,shipmentNotReady:paidPlatformOrder(d)&&d.meta?.orderStatus==='ready_for_dispatch'&&d.meta?.shipmentStatus==='not_ready',request:r?{status:r.status,weightKg:r.weightKg,volumeM3:r.volumeM3,pickup:r.pickup,delivery:{provinceCode:r.delivery.provinceCode,cityCode:r.delivery.cityCode,province:r.delivery.province,city:r.delivery.city}}:null,
       trip:trip?{status:trip.status,driver,vehicle}:null};
   }
   async customerCode(customerId:string,orderCode:string) {

@@ -22,7 +22,7 @@ function setup(physical:any={standardDensityKgM3:500},allowed=true){
    if(name==='capability_grants')return {findOne:async()=>allowed?{}:null};
    return {};
  }};
- const requests={findOne:jest.fn((filter:any)=>chain(saved&&(!filter.status||saved.status===filter.status)?saved:null)),updateOne:jest.fn((_:any,update:any)=>({exec:async()=>{if(!saved)saved={...update.$setOnInsert,_id:new Types.ObjectId()};}}))};
+ const requests={findOne:jest.fn((filter:any)=>chain(saved&&(!filter.status||saved.status===filter.status)?saved:null)),updateOne:jest.fn((_:any,update:any)=>({exec:async()=>{if(!saved)saved={...update.$setOnInsert,_id:new Types.ObjectId()};else if(update.$set)Object.assign(saved,update.$set);}}))};
  const svc=new DispatchService(db as any,{} as any,{} as any,requests as any,{} as any,{getOrderDetail:async()=>detail()} as any,{} as any,{get:()=>undefined,getOrThrow:()=> 'test-key'} as any);
  return {svc,requests,get saved(){return saved;}};
 }
@@ -33,6 +33,19 @@ describe('canonical order publication',()=>{
    expect(published.request).toMatchObject({orderId:String(orderId),orderCode:d.order.orderCode,deliveryMethod:'platform_weekly',customerFreightMinor:0,currencyCode:'IRR',weightKg:20,volumeM3:.04});
    const duplicate=await (t.svc as any).publication(d);
    expect(duplicate.request._id).toBe(published.request._id);expect(t.requests.updateOne).toHaveBeenCalledTimes(1);
+ });
+ it('recovers the old unassigned request without duplicating it or changing its payload',async()=>{
+   const t=setup(),d=detail();await (t.svc as any).publication(d);const original=t.saved._id;
+   delete t.saved.deliveryMethod;delete t.saved.currencyCode;delete t.saved.deliveryCodeNonce;
+   const result=await (t.svc as any).publication(d);
+   expect(result.request).toMatchObject({_id:original,deliveryMethod:'platform_weekly',currencyCode:'IRR',customerFreightMinor:0,weightKg:20,volumeM3:.04});
+   expect(t.saved.deliveryCodeNonce).toBeTruthy();expect(t.requests.updateOne).toHaveBeenCalledTimes(2);
+   await (t.svc as any).publication(d);expect(t.requests.updateOne).toHaveBeenCalledTimes(2);
+ });
+ it('does not upgrade a stale or mismatched legacy request',async()=>{
+   const t=setup(),d=detail();await (t.svc as any).publication(d);delete t.saved.deliveryMethod;
+   t.saved.orderId=String(new Types.ObjectId());
+   expect((await (t.svc as any).publication(d)).request).toBeNull();expect(t.requests.updateOne).toHaveBeenCalledTimes(1);
  });
  it('does not publish an unpaid, pickup, cancelled or refund-requested order',async()=>{
    for (const change of [(d:any)=>d.meta.paymentStatus='pending',(d:any)=>d.order.shippingMethod='customer_pickup',
@@ -81,10 +94,11 @@ describe('driver board visibility and historical dossiers',()=>{
    jest.spyOn(svc,'ownedTrips').mockResolvedValue([]);
    svc.requests.find=()=>({sort:()=>({limit:()=>chain([r])})});
    svc.requests.countDocuments=()=>({exec:async()=>1});
-   svc.db.collection=(name:string)=>name==='orders'?{find:()=>({toArray:async()=>[d.order]})}:name==='orderMeta'?{find:()=>({toArray:async()=>[{...d.meta,orderCode:d.order.orderCode}]}),aggregate:()=>({toArray:async()=>[{count:1}]})}:null;
+   svc.requests.aggregate=()=>({exec:async()=>[{pickup:[{count:2}],capacity:[{count:1}]}]});
+   svc.db.collection=(name:string)=>name==='orders'?{find:()=>({toArray:async()=>[d.order]})}:name==='orderMeta'?{find:()=>({toArray:async()=>[{...d.meta,orderCode:d.order.orderCode}]}),aggregate:()=>({toArray:async()=>[{pending:[{count:1}],preparing:[{count:3}],shipmentNotReady:[{count:1}]}]})}:name==='provinces'?{find:()=>({toArray:async()=>[{code:'21',name:'مازندران'},{code:'22',name:'تهران'}]})}:null;
    const board=await svc.board(principal);
    expect(reconcile).toHaveBeenCalledWith(['21','22']);
-   expect(board).toMatchObject({origin:null,locationRequired:true,availability:{compatible:1,publishedInRegion:1,pendingPublication:1}});
+   expect(board).toMatchObject({origin:null,locationRequired:true,coverage:[{code:'21',name:'مازندران'},{code:'22',name:'تهران'}],availability:{compatible:1,publishedInRegion:1,pendingPublication:1,preparing:3,shipmentNotReady:1,blocked:{pickup:2,capacity:1}}});
    expect(board.requests[0]).toMatchObject({orderCode:d.order.orderCode,distanceKm:null});expect(board.suggestions).toEqual([]);
  });
  it('publishes an older order with no saved offer origin when it has exactly one approved pickup and known load',async()=>{
