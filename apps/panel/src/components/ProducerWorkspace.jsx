@@ -181,6 +181,7 @@ const paymentStatusLabels = {
   partially_refunded: 'بازپرداخت جزئی',
   refunded: 'بازپرداخت‌شده',
 };
+const producerSettlementLabels = { pending: 'در انتظار تسویه مالی', posted: 'تسویه‌شده', not_applicable: 'نیازمند بررسی مالی' };
 const shipmentStatusLabels = {
   not_ready: 'آماده ارسال نیست',
   ready: 'آماده ارسال',
@@ -442,7 +443,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         if (deliveredMilli <= 0) continue;
         const qualityCode = String(item.qualityCode ?? '0');
         const qualityLabel = String(item.qualityLabel ?? (qualityCode === '0' ? 'طبقه‌بندی‌نشده' : qualityCode));
-        const currencyCode = String(row.order?.currencyCode ?? row.currencyCode ?? 'KARSA');
+        const currencyCode = String(row.order?.currencyCode ?? row.currencyCode ?? 'IRR');
         const key = String(item.sourceProductId ?? item.productId ?? item.productSku ?? item.lineSku ?? item.productName) + ':' + qualityCode + ':' + currencyCode;
         const group = groups.get(key) ?? {
           productName: item.productName || item.productSku || 'محصول',
@@ -466,7 +467,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
   }, [orders]);
   const salesCurrencyCodes = [...new Set(salesByQuality.map(item => item.currencyCode))];
   const salesAmountLabel = salesCurrencyCodes.length <= 1
-    ? formatMoney(salesByQuality.reduce((sum,item)=>sum+item.salesMinor,0), salesCurrencyCodes[0] || 'KARSA')
+    ? formatMoney(salesByQuality.reduce((sum,item)=>sum+item.salesMinor,0), salesCurrencyCodes[0] || 'IRR')
     : 'چند ارز';
   const selectedOffer = offers.find(item => item.coreProductId === form.coreProductId) ?? null;
   const selectedQualityStock = findOfferQualityStock(selectedOffer, form.qualityCode);
@@ -772,6 +773,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
   async function requestWithdrawal(event) {
     event.preventDefault();
+    if (wallet?.currencyCode !== 'IRR') { setError('کیف پول ریالی در دسترس نیست.'); return; }
     const amountMinor = Number(withdrawalForm.amountMinor);
     if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) {
       setError('مبلغ برداشت باید عدد صحیح و بزرگ‌تر از صفر باشد.');
@@ -790,13 +792,14 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         method: 'POST',
         body: {
           organizationId,
+          currencyCode: 'IRR',
           amountMinor,
           destination: withdrawalForm.destination.trim(),
           customerNote: withdrawalForm.customerNote.trim(),
-          idempotencyKey: getOperationKey('withdrawal:' + amountMinor + ':' + withdrawalForm.destination + ':' + withdrawalForm.customerNote, 'dehaat-service:withdrawal'),
+          idempotencyKey: getOperationKey('withdrawal:IRR:' + amountMinor + ':' + withdrawalForm.destination + ':' + withdrawalForm.customerNote, 'dehaat-service:withdrawal'),
         },
       });
-      clearOperationKey('withdrawal:' + amountMinor + ':' + withdrawalForm.destination + ':' + withdrawalForm.customerNote);
+      clearOperationKey('withdrawal:IRR:' + amountMinor + ':' + withdrawalForm.destination + ':' + withdrawalForm.customerNote);
       setWithdrawalForm({ amountMinor: '', destination: '', customerNote: '' });
       setMessage('درخواست برداشت ثبت شد؛ مبلغ تا بررسی مالی در موجودی رزروشده قرار می‌گیرد.');
       await load();
@@ -942,7 +945,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         <article><span className="producer-stat-icon overview-stat-icon"><ClipboardList size={18}/></span><div><strong>{formatNumber(orders.length)}</strong><small>کل سفارش‌های بازارگاه</small></div></article>
         <article><span className="producer-stat-icon overview-stat-icon"><Clock3 size={18}/></span><div><strong>{formatNumber(pendingOrders.length)}</strong><small>در انتظار تأیید</small></div></article>
         <article><span className="producer-stat-icon overview-stat-icon"><Warehouse size={18}/></span><div><strong>{formatNumber(stockedOfferCount)}</strong><small>محصول دارای موجودی آزاد</small></div></article>
-        <article><span className="producer-stat-icon overview-stat-icon"><Wallet size={18}/></span><div><strong>{formatNumber(availableBalance)}</strong><small>اعتبار آزاد · KARSA</small></div></article>
+        <article><span className="producer-stat-icon overview-stat-icon"><Wallet size={18}/></span><div><strong>{formatNumber(availableBalance)}</strong><small>اعتبار آزاد · {wallet?.currencyCode || 'IRR'}</small></div></article>
       </div>
 
       {error && <div className="alert producer-feedback"><span>{error}</span><button type="button" onClick={() => setError('')}>بستن</button></div>}
@@ -954,7 +957,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           <button onClick={() => setActiveTab('orders')}><span><ClipboardList size={21}/></span><strong>پیگیری سفارش‌ها</strong><small>{formatNumber(pendingOrders.length)} سفارش منتظر اقدام</small><ChevronLeft size={17}/></button>
           <button onClick={() => setActiveTab('inventory')}><span><Warehouse size={21}/></span><strong>مدیریت انبار</strong><small>{formatNumber(zeroStockCount)} محصول بدون موجودی آزاد</small><ChevronLeft size={17}/></button>
           <button onClick={() => setActiveTab('pricing')}><span><CircleDollarSign size={21}/></span><strong>تغییر گروهی قیمت</strong><small>اعمال ضریب روی همه عرضه‌ها</small><ChevronLeft size={17}/></button>
-          <button onClick={() => setActiveTab('finance')}><span><Wallet size={21}/></span><strong>اعتبار و گردش حساب</strong><small>{formatMoney(availableBalance, 'KARSA')} موجودی آزاد</small><ChevronLeft size={17}/></button>
+          <button onClick={() => setActiveTab('finance')}><span><Wallet size={21}/></span><strong>اعتبار و گردش حساب</strong><small>{formatMoney(availableBalance, wallet?.currencyCode || 'IRR')} موجودی آزاد</small><ChevronLeft size={17}/></button>
         </div>
 
         <div className="producer-overview-grid">
@@ -1013,6 +1016,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                   <div><small>تعداد ردیف</small><strong>{formatNumber(row.items?.length ?? order.itemsCount)}</strong></div>
                   <div><small>پرداخت</small><strong>{paymentStatusLabels[meta.paymentStatus] || meta.paymentStatus || '—'}</strong></div>
                   <div><small>ارسال</small><strong>{shipmentStatusLabels[meta.shipmentStatus] || meta.shipmentStatus || '—'}</strong></div>
+                  {['delivered','closed'].includes(status) && <div><small>تسویه فروش</small><strong>{producerSettlementLabels[meta.producerSettlementStatus] || 'ثبت نشده'}</strong></div>}
                 </div>
                 <div className="producer-order-card-foot">
                   <button className="secondary small" onClick={() => openOrder(code)}><Eye size={14}/> جزئیات و پیگیری</button>
@@ -1035,6 +1039,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           <div className="producer-order-detail-summary">
             <span>وضعیت سفارش: <b>{orderStatusLabels[selectedOrder.meta?.orderStatus] || selectedOrder.meta?.orderStatus || '—'}</b></span>
             <span>وضعیت پرداخت: <b>{paymentStatusLabels[selectedOrder.meta?.paymentStatus] || selectedOrder.meta?.paymentStatus || '—'}</b></span>
+            {['delivered','closed'].includes(selectedOrder.meta?.orderStatus) && <span>تسویه فروش: <b>{producerSettlementLabels[selectedOrder.meta?.producerSettlementStatus] || 'ثبت نشده'}</b></span>}
             <span>{selectedOrder.order?.shippingMethod === 'customer_pickup'
               ? 'روش تحویل: حضوری'
               : <>وضعیت حمل: <b>{shipmentStatusLabels[selectedOrder.meta?.shipmentStatus] || selectedOrder.meta?.shipmentStatus || '—'}</b></>}</span>
@@ -1201,16 +1206,16 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
 
       {activeTab === 'finance' && <>
         <section className="producer-wallet-kpis">
-          <article className="wallet-primary-balance"><Wallet size={22}/><div><small>موجودی آزاد کیف پول</small><strong>{formatMoney(availableBalance, wallet?.currencyCode || 'KARSA')}</strong></div></article>
-          <article><Clock3 size={19}/><div><small>موجودی رزروشده</small><strong>{formatMoney(reservedBalance, wallet?.currencyCode || 'KARSA')}</strong></div></article>
-          <article><BadgeCheck size={19}/><div><small>سقف اعتبار</small><strong>{formatMoney(wallet?.creditLimitMinor, wallet?.currencyCode || 'KARSA')}</strong></div></article>
-          <article><CircleDollarSign size={19}/><div><small>اعتبار قابل استفاده</small><strong>{formatMoney(wallet?.creditAvailableMinor, wallet?.currencyCode || 'KARSA')}</strong></div></article>
+          <article className="wallet-primary-balance"><Wallet size={22}/><div><small>موجودی آزاد کیف پول</small><strong>{formatMoney(availableBalance, wallet?.currencyCode || 'IRR')}</strong></div></article>
+          <article><Clock3 size={19}/><div><small>موجودی رزروشده</small><strong>{formatMoney(reservedBalance, wallet?.currencyCode || 'IRR')}</strong></div></article>
+          <article><BadgeCheck size={19}/><div><small>سقف اعتبار</small><strong>{formatMoney(wallet?.creditLimitMinor, wallet?.currencyCode || 'IRR')}</strong></div></article>
+          <article><CircleDollarSign size={19}/><div><small>اعتبار قابل استفاده</small><strong>{formatMoney(wallet?.creditAvailableMinor, wallet?.currencyCode || 'IRR')}</strong></div></article>
         </section>
         <div className="producer-finance-layout">
           <section className="panel producer-section-panel">
             <div className="section-title"><div><h2>درخواست برداشت</h2><p>مبلغ از موجودی آزاد رزرو می‌شود و پس از بررسی مالی تسویه خواهد شد.</p></div><ArrowUpFromLine size={20}/></div>
             <form className="producer-movement-form" onSubmit={requestWithdrawal}>
-              <label>مبلغ برداشت (کارسا)
+              <label>مبلغ برداشت (ریال)
                 <input required type="number" min="1" step="1" max={Math.max(0, availableBalance)} value={withdrawalForm.amountMinor} onChange={event => setWithdrawalForm(current => ({ ...current, amountMinor: event.target.value }))} placeholder="مبلغ صحیح"/>
               </label>
               <label>شناسه مقصد تسویه
@@ -1220,7 +1225,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
               <label>توضیحات
                 <textarea rows="3" value={withdrawalForm.customerNote} onChange={event => setWithdrawalForm(current => ({ ...current, customerNote: event.target.value }))} placeholder="توضیحات اختیاری برای واحد مالی"/>
               </label>
-              <button className="primary" disabled={withdrawalSaving || !availableBalance}><Banknote size={16}/>{withdrawalSaving ? 'در حال ثبت...' : 'ثبت درخواست برداشت'}</button>
+              <button className="primary" disabled={withdrawalSaving || wallet?.currencyCode !== 'IRR' || !availableBalance}><Banknote size={16}/>{withdrawalSaving ? 'در حال ثبت...' : 'ثبت درخواست برداشت'}</button>
             </form>
           </section>
           <section className="panel producer-section-panel">
@@ -1228,7 +1233,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <div className="producer-wallet-status">
               <span className={'wallet-state ' + (wallet?.status || 'unknown')}>{wallet?.status === 'active' ? 'فعال' : wallet?.status === 'frozen' ? 'مسدود' : wallet?.status === 'closed' ? 'بسته' : 'نامشخص'}</span>
               <small>شناسه کیف پول: {wallet?._id || '—'}</small>
-              <small>واحد مالی: {wallet?.currencyCode || 'KARSA'}</small>
+              <small>واحد مالی: {wallet?.currencyCode || 'IRR'}</small>
               <p>سقف اعتبار توسط مدیریت مالی تعیین می‌شود. ثبت و تأیید واریزها و تسویه سفارش‌ها فقط از مسیر مجاز هسته مالی انجام می‌شود؛ این صفحه مانده، گردش حساب و درخواست برداشت را نمایش می‌دهد.</p>
             </div>
           </section>
@@ -1249,7 +1254,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             {withdrawals.length ? withdrawals.map(item => <article key={item._id}>
               <span className="wallet-transaction-icon debit"><ArrowUpFromLine size={16}/></span>
               <div><strong>درخواست برداشت · {item.status === 'pending' ? 'در انتظار بررسی' : item.status === 'approved' ? 'تأییدشده' : item.status === 'paid' ? 'پرداخت‌شده' : item.status === 'rejected' ? 'ردشده' : item.status}</strong><small>{item.destination || 'مقصد ثبت‌شده'} · {orderDate(item.requestedAt || item.createdAt)}</small><small>{item.reviewNote || item.customerNote || '—'}</small></div>
-              <b>{formatMoney(item.amountMinor, item.currencyCode || 'KARSA')}</b>
+              <b>{formatMoney(item.amountMinor, item.currencyCode || 'IRR')}</b>
             </article>) : <div className="producer-empty-inline"><History size={18}/> درخواست برداشتی ثبت نشده است.</div>}
           </div>
         </section>

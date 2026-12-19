@@ -198,7 +198,11 @@ export class UpdateProducerOrderStatusDto extends ProducerOfferScopeDto {
 }
 
 export class ProducerWalletWithdrawalDto extends ProducerOfferScopeDto {
-  @ApiProperty({ minimum: 1, description: 'Amount in KARSA minor units.' })
+  @ApiProperty({ example: 'IRR', description: 'Explicit rial denomination; legacy KARSA wallets are preserved.' })
+  @IsIn(['IRR'])
+  currencyCode!: 'IRR';
+
+  @ApiProperty({ minimum: 1, description: 'Amount in IRR minor units.' })
   @Type(() => Number)
   @IsInt()
   @Min(1)
