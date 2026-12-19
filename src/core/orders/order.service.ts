@@ -824,8 +824,9 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       recordType: OrderMetaRecordType.STATE,
     }).lean().exec();
     if (!currentState) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
-    if (sellerOrder.channel === OrderChannel.B2C && sellerOrder.sellerSnapshot?.type === 'producer' && sellerOrder.paymentTerms === OrderPaymentTerms.PREPAID && input.toStatus !== 'rejected' && currentState.paymentStatus !== OrderPaymentStatus.PAID) {
-      throw new ConflictException('سفارش پیش‌پرداخت تولیدکننده پیش از پرداخت کامل قابل آماده‌سازی نیست.');
+    if (sellerOrder.channel === OrderChannel.B2C && sellerOrder.sellerSnapshot?.type === 'producer' && sellerOrder.paymentTerms === OrderPaymentTerms.PREPAID && input.toStatus !== 'rejected') {
+      if (currentState.paymentStatus !== OrderPaymentStatus.PAID) throw new ConflictException('سفارش پیش‌پرداخت تولیدکننده پیش از پرداخت کامل قابل آماده‌سازی نیست.');
+      if(sellerOrder.paymentMethod===OrderPaymentMethod.WALLET) await this.wallet.verifiedMarketplacePayment(orderCode,String(sellerOrder.buyerId),sellerOrder.grandTotalMinor);
     }
 
     if (currentState.orderStatus !== input.toStatus) {
@@ -1183,6 +1184,16 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
     }).exec();
     if (!state) throw new ServiceUnavailableException('Order status snapshot is not initialized.');
 
+    // A trusted integration's status flag is not money. Verify the posted
+    // checkout debit before recording paid or final delivery of a wallet sale.
+    if ((event.scope===OrderMetaScope.PAYMENT&&event.toStatus===OrderPaymentStatus.PAID) || this.isProducerDeliveryEvent(event)) {
+      const order=await this.orders.findOne({orderCode:event.orderCode,creationStatus:OrderCreationStatus.READY}).lean().exec();
+      if(order?.channel===OrderChannel.B2C&&order.paymentMethod===OrderPaymentMethod.WALLET){
+        if(this.isProducerDeliveryEvent(event)&&state.paymentStatus!==OrderPaymentStatus.PAID) throw new ConflictException('تحویل نهایی پیش از پرداخت قطعی مجاز نیست.');
+        await this.wallet.verifiedMarketplacePayment(event.orderCode,String(order.buyerId),order.grandTotalMinor);
+      }
+    }
+
     const current = (state as any)[field] as string;
     if (current === event.toStatus) {
       const applied = await this.meta.findByIdAndUpdate(
@@ -1372,6 +1383,11 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       if ([OrderPaymentStatus.AUTHORIZED, OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID, OrderPaymentStatus.PARTIALLY_REFUNDED, OrderPaymentStatus.REFUNDED].includes(state.paymentStatus as OrderPaymentStatus)) {
         throw new ConflictException('A paid or authorized order requires a verified void/refund workflow before cancellation.');
       }
+      const marketplaceCharge = await this.wallet.getOperationStatus(`marketplace-order:${orderCode}:payment:v1`);
+      const legacyReserve = state.walletPaymentAttemptKey ? await this.wallet.getOperationStatus(`${state.walletPaymentAttemptKey}:reserve`) : null;
+      if ([marketplaceCharge,legacyReserve].some(status=>status==='pending'||status==='posted')) {
+        throw new ConflictException('A wallet debit or reservation exists; reconcile or refund it before cancellation.');
+      }
       const paymentEvidence = await this.listPaymentTransactions(orderCode);
       if (paymentEvidence.items.some(item => item.status === 'pending') || paymentEvidence.totals.approvedAmountMinor > 0) {
         throw new ConflictException('Review or reverse the recorded payment evidence before cancelling this order.');
@@ -1546,7 +1562,8 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
 
     try {
       if (state.paymentStatus === OrderPaymentStatus.PAID) {
-        return { orderCode, paymentStatus: OrderPaymentStatus.PAID, amountMinor: order.grandTotalMinor, currencyCode: order.currencyCode, duplicate: true };
+        const proof = await this.wallet.verifiedMarketplacePayment(orderCode, customerId, order.grandTotalMinor);
+        return { orderCode, paymentStatus: OrderPaymentStatus.PAID, amountMinor: order.grandTotalMinor, currencyCode: order.currencyCode, paymentDocumentId: String(proof.document._id), duplicate: true };
       }
       if (state.paymentStatus !== OrderPaymentStatus.PENDING) {
         throw new ConflictException('وضعیت فعلی سفارش امکان پرداخت کامل از کیف پول را نمی‌دهد.');
@@ -1555,80 +1572,54 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         throw new ConflictException('برای سفارش لغوشده یا بسته‌شده امکان پرداخت وجود ندارد.');
       }
 
-      const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
-      const walletId = String(wallet._id);
-      if (wallet.status !== 'active') throw new ConflictException('کیف پول فعال نیست.');
-      if (wallet.availableMinor < order.grandTotalMinor) {
-        throw new ConflictException('موجودی کیف پول برای پرداخت این سفارش کافی نیست.');
-      }
-
-      let attemptKey = state.walletPaymentAttemptKey || `wallet:order:${orderCode}:attempt:${new Types.ObjectId()}`;
-      let captureKey = state.walletPaymentCaptureKey || `${attemptKey}:capture`;
+      // Existing reserve/capture attempts may have already debited available funds.
+      // Complete only that attempt; all newly registered checkouts use a single
+      // debit against the order liability, so no intermediate reservation remains.
       if (state.walletPaymentAttemptKey) {
+        const attemptKey = state.walletPaymentAttemptKey;
         const reserveStatus = await this.wallet.getOperationStatus(`${attemptKey}:reserve`);
-        if (reserveStatus === 'failed') {
-          attemptKey = `wallet:order:${orderCode}:attempt:${new Types.ObjectId()}`;
-          captureKey = `${attemptKey}:capture`;
+        if (!reserveStatus || reserveStatus === 'failed') {
+          // No successful reserve exists. New order payment safely checks for
+          // any legacy financial documents before constructing a debit.
+          await this.wallet.chargeMarketplaceOrder({orderCode,buyerId:customerId,amountMinor:order.grandTotalMinor},actor);
+        } else {
+          const wallet = await this.wallet.getOrCreateWallet('customer',customerId,'IRR',actor);
+          const walletId=String(wallet._id);
+          let captureKey=state.walletPaymentCaptureKey || `${attemptKey}:capture`;
+          if(await this.wallet.getOperationStatus(captureKey)==='failed') {
+            captureKey=`${attemptKey}:capture:${new Types.ObjectId()}`;
+            await this.meta.updateOne({_id:state._id,paymentReviewLockId:lockId},{$set:{walletPaymentCaptureKey:captureKey}}).exec();
+          }
+          const reserve:any=await this.wallet.reserve({walletId,amountMinor:order.grandTotalMinor,idempotencyKey:`${attemptKey}:reserve`,
+            description:`رزرو وجه سفارش ${orderCode}`,referenceType:'marketplace_order',referenceId:orderCode,
+            metadata:{orderCode,checkoutGroupId:order.checkoutGroupId??null}},actor);
+          await this.wallet.capture({walletId,amountMinor:order.grandTotalMinor,idempotencyKey:captureKey,
+            description:`پرداخت سفارش ${orderCode} از کیف پول مشتری`,referenceType:'marketplace_order',referenceId:orderCode,
+            metadata:{orderCode,checkoutGroupId:order.checkoutGroupId??null,reserveOperationId:String(reserve?.operationId??'')}},actor);
         }
+      } else {
+        await this.wallet.chargeMarketplaceOrder({orderCode,buyerId:customerId,amountMinor:order.grandTotalMinor},actor);
       }
-      if (state.walletPaymentCaptureKey) {
-        const captureStatus = await this.wallet.getOperationStatus(state.walletPaymentCaptureKey);
-        if (captureStatus === 'failed') captureKey = `${attemptKey}:capture:${new Types.ObjectId()}`;
-      }
-      await this.meta.updateOne(
-        { _id: state._id, paymentReviewLockId: lockId },
-        { $set: { walletPaymentAttemptKey: attemptKey, walletPaymentCaptureKey: captureKey } },
-      ).exec();
 
-      const reserve: any = await this.wallet.reserve({
-        walletId,
-        amountMinor: order.grandTotalMinor,
-        idempotencyKey: `${attemptKey}:reserve`,
-        description: `رزرو وجه سفارش ${orderCode}`,
-        referenceType: 'marketplace_order',
-        referenceId: orderCode,
-        metadata: { orderCode, checkoutGroupId: order.checkoutGroupId ?? null },
-      }, actor);
-      const capture: any = await this.wallet.capture({
-        walletId,
-        amountMinor: order.grandTotalMinor,
-        idempotencyKey: captureKey,
-        description: `پرداخت سفارش ${orderCode} از کیف پول مشتری`,
-        referenceType: 'marketplace_order',
-        referenceId: orderCode,
-        metadata: { orderCode, checkoutGroupId: order.checkoutGroupId ?? null, reserveOperationId: String(reserve?.operationId ?? '') },
-      }, actor);
-
+      const proof = await this.wallet.verifiedMarketplacePayment(orderCode, customerId, order.grandTotalMinor);
       await this.applyMetaEvent(orderCode, {
         scope: OrderMetaScope.PAYMENT,
         eventType: 'wallet.payment.completed',
         toStatus: OrderPaymentStatus.PAID,
-        idempotencyKey: `wallet:order:${orderCode}:paid:v1`,
+        idempotencyKey: `wallet:order:${orderCode}:paid:v2`,
         reason: 'پرداخت کامل سفارش از کیف پول مشتری',
         metadata: {
           paymentMethod: OrderPaymentMethod.WALLET,
-          walletId,
+          walletId: proof.walletId,
           amountMinor: order.grandTotalMinor,
           currencyCode: order.currencyCode,
-          reserveOperationId: String(reserve?.operationId ?? ''),
-          captureOperationId: String(capture?.operationId ?? ''),
+          paymentDocumentId: String(proof.document._id),
+          paymentOperationId: String(proof.document.operationId),
         },
         sourceSystem: OrderSourceSystem.B2C,
       }, actor);
-
-      await this.meta.updateOne(
-        { _id: state._id, paymentReviewLockId: lockId },
-        { $set: { walletPaymentAttemptKey: null, walletPaymentCaptureKey: null } },
-      ).exec();
-      return { orderCode, paymentStatus: OrderPaymentStatus.PAID, amountMinor: order.grandTotalMinor, currencyCode: order.currencyCode, duplicate: false };
-    } catch (error: any) {
-      if (String(error?.message ?? '').includes('Insufficient available balance')) {
-        await this.meta.updateOne(
-          { _id: state._id, paymentReviewLockId: lockId },
-          { $set: { walletPaymentAttemptKey: null, walletPaymentCaptureKey: null } },
-        ).exec();
-      }
-      throw error;
+      await this.meta.updateOne({_id:state._id,paymentReviewLockId:lockId},{$set:{walletPaymentAttemptKey:null,walletPaymentCaptureKey:null}}).exec();
+      return {orderCode,paymentStatus:OrderPaymentStatus.PAID,amountMinor:order.grandTotalMinor,currencyCode:order.currencyCode,paymentDocumentId:String(proof.document._id),duplicate:false};
     } finally {
       await this.meta.updateOne(
         { _id: state._id, paymentReviewLockId: lockId },
@@ -1692,6 +1683,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       if ([OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.CLOSED].includes(state?.orderStatus as OrderStatus)) {
         throw new ConflictException('یکی از سفارش‌های این سبد لغو یا بسته شده است و قابل پرداخت نیست.');
       }
+      if (paymentStatus === OrderPaymentStatus.PAID) await this.wallet.verifiedMarketplacePayment(orderCode,customerId,created?.order?.grandTotalMinor);
       if (paymentStatus !== OrderPaymentStatus.PENDING && paymentStatus !== OrderPaymentStatus.PAID) {
         throw new ConflictException('وضعیت پرداخت یکی از سفارش‌های این سبد قابل تسویه نیست.');
       }
@@ -1739,6 +1731,9 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       const state = statesByCode.get(String(order.orderCode));
       return state?.paymentStatus !== OrderPaymentStatus.PAID;
     });
+    for(const order of orders.filter(order=>statesByCode.get(String(order.orderCode))?.paymentStatus===OrderPaymentStatus.PAID)) {
+      await this.wallet.verifiedMarketplacePayment(String(order.orderCode),customerId,order.grandTotalMinor);
+    }
     if (!unpaid.length) {
       const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
       return {
@@ -1765,10 +1760,8 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       }
       outstandingMinor += order.grandTotalMinor;
     }
-    const walletBeforePayment: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
-    if (!Number.isSafeInteger(walletBeforePayment.availableMinor) || walletBeforePayment.availableMinor < outstandingMinor) {
-      throw new ConflictException('موجودی کیف پول پس از تأیید درگاه برای تسویه سفارش‌های باقی‌مانده کافی نیست.');
-    }
+    // Verify each payment under its own order lock. A retry may already have
+    // debited the wallet, so the aggregate available balance is not proof of failure.
 
     const results: Array<Record<string, unknown>> = [];
     for (const order of unpaid) {

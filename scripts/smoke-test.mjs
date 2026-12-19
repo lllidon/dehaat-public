@@ -515,4 +515,59 @@ assert.equal(paymentSummary.totals.outstandingMinor, 0);
 const paymentMetaResponse = await fetch(baseUrl + '/panel/orders/' + paymentOrderCode + '/meta', { headers: financeAuthorization });
 assert.equal((await readJson(paymentMetaResponse)).paymentStatus, 'paid');
 
+
+ // Verify the actual checkout ledger and both wallet snapshots, not only order statuses.
+ const financeHeaders={'Content-Type':'application/json','x-core-integration-key':process.env.CORE_INTEGRATION_API_KEY || 'ci-core-integration-key-for-smoke-tests-2026'};
+ const testCustomerId=registeredCustomer.customer.id;
+ const producerOrgId='507f1f77bcf86cd799439099';
+ const testCookie=validCustomerOtpLoginResponse.headers.get('set-cookie')?.split(';')[0];
+ const customerHeaders={Cookie:testCookie,'Content-Type':'application/json'};
+ async function financeRequest(path,method='GET',body,headers=financeHeaders,expected=method==='GET'?200:201){
+   const response=await fetch(baseUrl+path,{method,headers,...(body===undefined?{}:{body:JSON.stringify(body)})});
+   const data=await readJson(response);
+   assert.equal(response.status,expected,path+': '+JSON.stringify(data));
+   return data;
+ }
+ await financeRequest('/customer/wallet','GET',undefined,customerHeaders);
+ const customerWallet=await financeRequest('/integration/wallets/owner/customer/'+testCustomerId+'/IRR');
+ const sellerWallet=await financeRequest('/integration/wallets','POST',{ownerType:'organization',ownerId:producerOrgId,currencyCode:'IRR'});
+ await financeRequest('/integration/wallets/'+customerWallet._id+'/deposits','POST',{amountMinor:5000,idempotencyKey:'ci:smoke:marketplace-fund',referenceType:'test',referenceId:'ci:smoke:marketplace-fund'});
+ const startingBalance=(await financeRequest('/integration/wallets/'+customerWallet._id)).availableMinor;
+ const sellerStart=sellerWallet.availableMinor;
+ const sale=await financeRequest('/integration/orders','POST',{
+   channel:'b2c',sourceSystem:'dehaat-b2c',idempotencyKey:'ci:smoke:marketplace-sale',
+   buyerType:'customer',buyerId:testCustomerId,buyerSnapshot:{name:'Customer Smoke'},
+   sellerOrganizationId:producerOrgId,sellerSnapshot:{id:producerOrgId,type:'producer',name:'CI producer'},
+   paymentMethod:'wallet',paymentTerms:'prepaid',currencyCode:'IRR',fulfillmentMode:'pickup',shippingMethod:'customer_pickup',
+   items:[{productName:'CI sale',quantityMilli:1000,unitCode:'EA',baseUnitCode:'EA',sellerOrganizationId:producerOrgId,sellerUnitPriceMinor:1500,customerUnitPriceMinor:1500}],
+ });
+ const saleCode=sale.order.orderCode;
+ const paymentPath='/customer/orders/'+saleCode+'/pay-wallet';
+ await financeRequest(paymentPath,'POST',{},customerHeaders);
+ await financeRequest(paymentPath,'POST',{},customerHeaders); // same order, no second debit
+ let paidWallet=await financeRequest('/integration/wallets/'+customerWallet._id);
+ assert.equal(paidWallet.availableMinor,startingBalance-1500,'Customer available balance must decrease exactly once.');
+ assert.equal(paidWallet.reservedMinor,customerWallet.reservedMinor,'Checkout must not leave funds reserved.');
+ assert.equal((await financeRequest('/integration/wallets/'+sellerWallet._id)).availableMinor,sellerStart,'Producer cannot be credited before delivery.');
+ for(const toStatus of ['accepted','preparing','ready_for_dispatch']){
+   await financeRequest('/integration/orders/seller/'+producerOrgId+'/'+saleCode+'/status','POST',{toStatus,idempotencyKey:saleCode+':ci:'+toStatus});
+ }
+ for(const [scope,toStatus] of [['order','in_fulfillment'],['fulfillment','fulfilled'],['order','delivered']]){
+   const body={scope,toStatus,eventType:'seller_pickup_confirmed',sourceSystem:'dehaat-service',idempotencyKey:saleCode+':ci:'+toStatus};
+   await financeRequest('/integration/orders/'+saleCode+'/meta/events','POST',body);
+   if(toStatus==='delivered')await financeRequest('/integration/orders/'+saleCode+'/meta/events','POST',body);
+ }
+ assert.equal((await financeRequest('/integration/wallets/'+sellerWallet._id)).availableMinor,sellerStart+1500,'Producer is credited exactly once at final delivery.');
+ assert.equal((await financeRequest('/integration/wallets/'+customerWallet._id)).availableMinor,startingBalance-1500);
+ const saleFinance=await financeRequest('/panel/orders/'+saleCode+'/financial','GET',undefined,authorization);
+ const debitDocs=saleFinance.documents.filter(d=>d.documentType==='marketplace_payment');
+ const creditDocs=saleFinance.documents.filter(d=>d.documentType==='producer_sale_settlement');
+ assert.equal(debitDocs.length,1);assert.equal(creditDocs.length,1);
+ assert.equal(debitDocs[0].lines.find(l=>l.accountKey==='system:marketplace-order:'+saleCode).creditMinor,1500);
+ assert.equal(creditDocs[0].lines.find(l=>l.accountKey==='system:marketplace-order:'+saleCode).debitMinor,1500);
+ for(const id of [customerWallet._id,sellerWallet._id]){
+   const reconciliation=await financeRequest('/panel/wallets/'+id+'/reconciliation','GET',undefined,authorization);
+   assert.equal(reconciliation.balanced,true,'Ledger and wallet snapshot must reconcile.');
+ }
+
 console.log('Core landing, Swagger, HTTP and MongoDB smoke tests passed.');

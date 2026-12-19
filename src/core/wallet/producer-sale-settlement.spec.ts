@@ -11,11 +11,12 @@ function setup() {
   service.findWallet = jest.fn().mockResolvedValue({ _id: buyerWalletId });
   service.getOrCreateWallet = jest.fn().mockResolvedValue({ _id: sellerWalletId, currencyCode: 'IRR' });
   service.wallets = { find: jest.fn().mockReturnValue({ select: () => query([{ _id: sellerWalletId }]) }) };
-  const capture = { _id: 'capture-document', operationId: 'capture-operation', documentType: WalletDocumentType.RESERVATION_CAPTURE, lines: [
-    { accountKey: 'wallet:' + buyerWalletId + ':reserved', currencyCode: 'IRR', debitMinor: 1200, creditMinor: 0 },
-    { accountKey: 'system:cash-clearing', currencyCode: 'IRR', debitMinor: 0, creditMinor: 1200 },
+  const capture = { _id: 'capture-document', operationId: 'capture-operation', documentType: WalletDocumentType.MARKETPLACE_PAYMENT, lines: [
+    { accountKey: 'wallet:' + buyerWalletId + ':available', currencyCode: 'IRR', debitMinor: 1200, creditMinor: 0 },
+    { accountKey: 'system:marketplace-order:' + order.orderCode, currencyCode: 'IRR', debitMinor: 0, creditMinor: 1200 },
   ] };
   service.documents = { find: jest.fn().mockReturnValue(query([capture])) };
+  service.transactions = { findOne: jest.fn().mockReturnValue(query({availableBeforeMinor:1500,availableAfterMinor:300})) };
   service.operation = jest.fn().mockResolvedValue({ _id: 'settlement' });
   return { service, capture };
 }
@@ -27,7 +28,7 @@ describe('producer sale settlement', () => {
     const [payload, key] = service.operation.mock.calls[0];
     expect(key).toBe('marketplace-order:' + order.orderCode + ':producer-sale:v1');
     expect(payload.deltas).toEqual([{walletId:sellerWalletId,availableDelta:1000,reservedDelta:0,amountMinor:1000,direction:'credit'}]);
-    expect(payload.journalLines).toMatchObject([{accountKey:'system:cash-clearing', debitMinor:1000, creditMinor:0,currencyCode:'IRR'}, {accountKey:'wallet:'+sellerWalletId+':available', debitMinor:0,creditMinor:1000,currencyCode:'IRR'}]);
+    expect(payload.journalLines).toMatchObject([{accountKey:'system:marketplace-order:'+order.orderCode, debitMinor:1000, creditMinor:0,currencyCode:'IRR'}, {accountKey:'wallet:'+sellerWalletId+':available', debitMinor:0,creditMinor:1000,currencyCode:'IRR'}]);
     expect(payload.referenceId).toBe(order.orderCode);
   });
   it('replays the persisted operation instead of constructing a second credit', async () => {
@@ -54,5 +55,36 @@ describe('producer sale settlement', () => {
     service.documents.find.mockReturnValue(query([capture,{documentType:'adjustment',lines:[{walletId:sellerWalletId,creditMinor:1000}]}]));
     await expect(service.settleProducerSale(order,{actorType:'system'})).rejects.toThrow(/existing order-linked producer credit/);
     expect(service.operation).not.toHaveBeenCalled();
+  });
+});
+
+describe('marketplace checkout debit',()=>{
+  it('moves available IRR to the order liability, not cash or seller, and uses a stable order key',async()=>{
+    const {service}=setup();
+    service.documents.find.mockReturnValue(query([]));
+    service.getOrCreateWallet.mockResolvedValue({_id:buyerWalletId,currencyCode:'IRR',status:'active',availableMinor:2000});
+    service.verifiedMarketplacePayment=jest.fn().mockResolvedValue({document:{_id:'paid'}});
+    await service.chargeMarketplaceOrder({orderCode:order.orderCode,buyerId:order.buyerId,amountMinor:1200},{actorType:'system'});
+    const [payload,key]=service.operation.mock.calls[0];
+    expect(key).toBe('marketplace-order:'+order.orderCode+':payment:v1');
+    expect(payload.deltas).toEqual([{walletId:buyerWalletId,availableDelta:-1200,reservedDelta:0,amountMinor:1200,direction:'debit'}]);
+    expect(payload.journalLines).toMatchObject([
+      {accountKey:'wallet:'+buyerWalletId+':available',debitMinor:1200,creditMinor:0},
+      {accountKey:'system:marketplace-order:'+order.orderCode,accountType:'liability',debitMinor:0,creditMinor:1200},
+    ]);
+  });
+  it('does not trust an order payment status without a verified customer debit transaction',async()=>{
+    const {service}=setup();
+    service.transactions.findOne.mockReturnValue(query(null));
+    await expect(service.verifiedMarketplacePayment(order.orderCode,order.buyerId,1200)).rejects.toThrow();
+  });
+  it('replays a posted payment even when available balance has already been spent',async()=>{
+    const {service}=setup();
+    const payload={metadata:{buyerId:order.buyerId,amountMinor:1200},operationType:WalletOperationType.MARKETPLACE_PAYMENT};
+    service.operations.findOne.mockReturnValue(query({status:WalletOperationStatus.POSTED,operationType:WalletOperationType.MARKETPLACE_PAYMENT,payload}));
+    service.verifiedMarketplacePayment=jest.fn().mockResolvedValue({document:{_id:'paid'}});
+    await service.chargeMarketplaceOrder({orderCode:order.orderCode,buyerId:order.buyerId,amountMinor:1200},{actorType:'system'});
+    expect(service.operation).toHaveBeenCalledWith(payload,'marketplace-order:'+order.orderCode+':payment:v1',{actorType:'system'});
+    expect(service.getOrCreateWallet).not.toHaveBeenCalled();
   });
 });

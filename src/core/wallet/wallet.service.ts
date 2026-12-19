@@ -57,13 +57,21 @@ export class WalletService implements OnModuleInit {
   const locked:string[]=[];let transientLockFailure=false;
   try{
    for(const id of walletIds){const w=await this.wallets.findOneAndUpdate({_id:this.oid(id),$or:[{lockOperationId:op._id},{lockOperationId:null}]},{$set:{lockOperationId:op._id}},{new:true}).exec();if(!w){transientLockFailure=true;throw new ConflictException('Wallet is busy with another financial operation. Retry with the same idempotency key.');}locked.push(id);}
+   // A concurrent retry may have posted while we acquired the wallet lock.
+   const fresh=await this.operations.findById(op._id).lean().exec();
+   if(!fresh)throw new ServiceUnavailableException('Wallet operation disappeared.');
+   if(fresh.status===WalletOperationStatus.POSTED){await this.wallets.updateMany({_id:{$in:walletIds.map(x=>this.oid(x))},lockOperationId:op._id},{$set:{lockOperationId:null}}).exec();return this.documents.findById(fresh.documentId).lean().exec();}
+   if(fresh.status===WalletOperationStatus.FAILED)throw new ConflictException(fresh.errorMessage||'Wallet operation failed.');
+   op=fresh;
    if(!Array.isArray(op.walletChanges)||op.walletChanges.length===0){
     const changes:any[]=[];
-    for(const delta of payload.deltas as Delta[]){const w=await this.wallets.findById(this.oid(delta.walletId)).exec();if(!w)throw new NotFoundException('Wallet not found.');if(w.status===WalletStatus.CLOSED)throw new ConflictException('Wallet is closed.');if(delta.availableDelta<0&&w.status!==WalletStatus.ACTIVE&&![WalletOperationType.RELEASE,WalletOperationType.CAPTURE].includes(payload.operationType))throw new ConflictException('Frozen wallets cannot spend or reserve funds.');if(w.currencyCode!==payload.walletCurrencyCodes[delta.walletId])throw new ConflictException('Wallet currency changed during the operation.');const availableAfter=w.availableMinor+delta.availableDelta,reservedAfter=w.reservedMinor+delta.reservedDelta;if(!Number.isSafeInteger(availableAfter)||!Number.isSafeInteger(reservedAfter))throw new BadRequestException('Wallet balance exceeds supported integer precision.');if(availableAfter < -w.creditLimitMinor)throw new ConflictException('Insufficient available balance and credit limit.');if(reservedAfter<0)throw new ConflictException('Reserved balance cannot become negative.');changes.push({walletId:delta.walletId,currencyCode:w.currencyCode,ownerType:w.ownerType,ownerId:String(w.ownerId),amountMinor:delta.amountMinor,direction:delta.direction,transactionType:payload.operationType,availableBeforeMinor:w.availableMinor,availableAfterMinor:availableAfter,reservedBeforeMinor:w.reservedMinor,reservedAfterMinor:reservedAfter});}
+    for(const delta of payload.deltas as Delta[]){const w=await this.wallets.findById(this.oid(delta.walletId)).exec();if(!w)throw new NotFoundException('Wallet not found.');if(w.status===WalletStatus.CLOSED)throw new ConflictException('Wallet is closed.');if(delta.availableDelta<0&&w.status!==WalletStatus.ACTIVE&&![WalletOperationType.RELEASE,WalletOperationType.CAPTURE].includes(payload.operationType))throw new ConflictException('Frozen wallets cannot spend or reserve funds.');if(w.currencyCode!==payload.walletCurrencyCodes[delta.walletId])throw new ConflictException('Wallet currency changed during the operation.');const availableAfter=w.availableMinor+delta.availableDelta,reservedAfter=w.reservedMinor+delta.reservedDelta;if(!Number.isSafeInteger(availableAfter)||!Number.isSafeInteger(reservedAfter))throw new BadRequestException('Wallet balance exceeds supported integer precision.');if(payload.operationType===WalletOperationType.MARKETPLACE_PAYMENT&&availableAfter<0)throw new ConflictException('موجودی کیف پول برای پرداخت این سفارش کافی نیست.');if(availableAfter < -w.creditLimitMinor)throw new ConflictException('Insufficient available balance and credit limit.');if(reservedAfter<0)throw new ConflictException('Reserved balance cannot become negative.');changes.push({walletId:delta.walletId,currencyCode:w.currencyCode,ownerType:w.ownerType,ownerId:String(w.ownerId),amountMinor:delta.amountMinor,direction:delta.direction,transactionType:payload.operationType,availableBeforeMinor:w.availableMinor,availableAfterMinor:availableAfter,reservedBeforeMinor:w.reservedMinor,reservedAfterMinor:reservedAfter});}
     await this.operations.updateOne({_id:op._id,status:WalletOperationStatus.PENDING,walletChanges:{$size:0}},{$set:{walletChanges:changes}}).exec();
-    op.walletChanges=changes;
+    const persisted=await this.operations.findById(op._id).lean().exec();
+    if(!persisted?.walletChanges?.length)throw new ServiceUnavailableException('Wallet operation changes were not persisted.');
+    op=persisted;
    }
-   for(const c of op.walletChanges){const current=await this.wallets.findById(this.oid(c.walletId)).select('+lastAppliedOperationId').exec();if(!current)throw new NotFoundException('Wallet not found.');if(String(current.lastAppliedOperationId??'')===String(op._id))continue;const result=await this.wallets.updateOne({_id:this.oid(c.walletId),lockOperationId:op._id,availableMinor:c.availableBeforeMinor,reservedMinor:c.reservedBeforeMinor},{$set:{availableMinor:c.availableAfterMinor,reservedMinor:c.reservedAfterMinor,lastAppliedOperationId:op._id},$inc:{revision:1}}).exec();if(result.modifiedCount!==1)throw new ConflictException('Wallet snapshot changed unexpectedly; operation remains pending for reconciliation.');}
+   for(const c of op.walletChanges){const current=await this.wallets.findById(this.oid(c.walletId)).select('+lastAppliedOperationId').exec();if(!current)throw new NotFoundException('Wallet not found.');if(String(current.lastAppliedOperationId??'')===String(op._id))continue;const result=await this.wallets.updateOne({_id:this.oid(c.walletId),lockOperationId:op._id,lastAppliedOperationId:{$ne:op._id},availableMinor:c.availableBeforeMinor,reservedMinor:c.reservedBeforeMinor},{$set:{availableMinor:c.availableAfterMinor,reservedMinor:c.reservedAfterMinor,lastAppliedOperationId:op._id},$inc:{revision:1}}).exec();if(result.modifiedCount!==1){const latestWallet=await this.wallets.findById(this.oid(c.walletId)).select('+lastAppliedOperationId').exec();if(String(latestWallet?.lastAppliedOperationId??'')!==String(op._id))throw new ConflictException('Wallet snapshot changed unexpectedly; operation remains pending for reconciliation.');}}
    const document=await this.postDocument(op);
    for(const c of op.walletChanges){await this.transactions.updateOne({walletId:this.oid(c.walletId),operationId:op._id},{$setOnInsert:{walletId:this.oid(c.walletId),operationId:op._id,documentId:document._id,transactionType:payload.operationType,currencyCode:c.currencyCode,amountMinor:c.amountMinor,direction:c.direction,availableBeforeMinor:c.availableBeforeMinor,availableAfterMinor:c.availableAfterMinor,reservedBeforeMinor:c.reservedBeforeMinor,reservedAfterMinor:c.reservedAfterMinor,description:payload.description??null,referenceType:payload.referenceType??null,referenceId:payload.referenceId??null,occurredAt:new Date()}},{upsert:true}).exec();}
    await this.operations.updateOne({_id:op._id,status:WalletOperationStatus.PENDING},{$set:{status:WalletOperationStatus.POSTED,documentId:document._id,postedAt:new Date()}}).exec();
@@ -90,11 +98,73 @@ export class WalletService implements OnModuleInit {
  private basePayload(operationType:WalletOperationType,documentType:WalletDocumentType,delta:Delta[],wallets:any[],journalLines:JournalInput[],extra:any={}){const walletCurrencyCodes:any={};for(const w of wallets)walletCurrencyCodes[String(w._id)]=w.currencyCode;return {operationType,documentType,deltas:delta,walletCurrencyCodes,journalLines,...extra};}
  async deposit(walletId:string,amountMinor:number,key:string,details:any,actor:Actor){this.positiveAmount(amountMinor);if(!details.referenceId?.trim())throw new BadRequestException('A payment or deposit referenceId is required.');const w=await this.getActiveWallet(walletId);const lines=[this.systemLine('cash-clearing','1000','وجوه نقد و درگاه‌های پرداخت',WalletAccountType.ASSET,'debit',w.currencyCode,amountMinor,0),this.walletLine(walletId,'available',w.currencyCode,0,amountMinor)];const p=this.basePayload(WalletOperationType.DEPOSIT,WalletDocumentType.DEPOSIT,[{walletId,availableDelta:amountMinor,reservedDelta:0,amountMinor,direction:'credit'}],[w],lines,{description:details.description,referenceType:details.referenceType??'payment',referenceId:details.referenceId,metadata:details.metadata});return this.operation(p,key,actor);}
 
- /**
-  * Reclassify the verified marketplace capture into the producer's rial wallet.
-  * This is not a new cash deposit. The clearing debit mirrors the account credited
-  * by capture(); only the producer's merchandise entitlement is credited.
-  */
+
+ /** A liability account scoped to the order; no cash has left the platform at checkout. */
+ private marketplaceClearing(orderCode:string,debitMinor:number,creditMinor:number):JournalInput{
+  return this.systemLine('marketplace-order:'+orderCode,'2120','وجوه دریافتی سفارش در انتظار تسویه',WalletAccountType.LIABILITY,'credit','IRR',debitMinor,creditMinor);
+ }
+ /** Return the actual posted payment (never a payment status flag). Legacy captures remain readable. */
+ async verifiedMarketplacePayment(orderCode:string,buyerId:string,amountMinor:number){
+  this.positiveAmount(amountMinor);
+  const customer=await this.findWallet('customer',buyerId,'IRR');
+  const walletId=String(customer._id);
+  const docs=await this.documents.find({referenceType:{$in:['marketplace_order','order']},referenceId:orderCode}).lean().exec();
+  const payments=docs.filter(d=>[WalletDocumentType.MARKETPLACE_PAYMENT,WalletDocumentType.RESERVATION_CAPTURE].includes(d.documentType));
+  if(payments.length!==1)throw new ConflictException('سند برداشت قطعی و یکتای مشتری برای سفارش یافت نشد.');
+  const document=payments[0],legacy=document.documentType===WalletDocumentType.RESERVATION_CAPTURE;
+  const debitKey=`wallet:${walletId}:${legacy?'reserved':'available'}`;
+  const creditKey=legacy?'system:cash-clearing':`system:marketplace-order:${orderCode}`;
+  if(document.lines.length!==2||
+   !document.lines.some(l=>l.accountKey===debitKey&&l.currencyCode==='IRR'&&l.debitMinor===amountMinor&&l.creditMinor===0)||
+   !document.lines.some(l=>l.accountKey===creditKey&&l.currencyCode==='IRR'&&l.creditMinor===amountMinor&&l.debitMinor===0)||
+   !await this.operations.exists({_id:document.operationId,status:WalletOperationStatus.POSTED,operationType:legacy?WalletOperationType.CAPTURE:WalletOperationType.MARKETPLACE_PAYMENT}))
+   throw new ConflictException('سند پرداخت با کیف پول مشتری یا مبلغ سفارش مطابقت ندارد.');
+  const transaction=await this.transactions.findOne({operationId:document.operationId,walletId:this.oid(walletId),documentId:document._id,direction:'debit',currencyCode:'IRR',amountMinor}).lean().exec();
+  if(!transaction || (legacy?transaction.reservedBeforeMinor-transaction.reservedAfterMinor:transaction.availableBeforeMinor-transaction.availableAfterMinor)!==amountMinor)
+   throw new ConflictException('گردش حساب برداشت مشتری هنوز قطعی نشده است.');
+  if(legacy){
+   const reservations=docs.filter(d=>d.documentType===WalletDocumentType.RESERVATION);
+   if(reservations.length!==1||!reservations[0].lines.some(l=>l.accountKey===`wallet:${walletId}:available`&&l.currencyCode==='IRR'&&l.debitMinor===amountMinor&&l.creditMinor===0)||
+      !await this.operations.exists({_id:reservations[0].operationId,status:WalletOperationStatus.POSTED,operationType:WalletOperationType.RESERVE}))
+    throw new ConflictException('رزرو اولیه پرداخت قدیمی قابل تطبیق نیست.');
+  }
+  return {document,legacy,documents:docs,walletId};
+ }
+ /** Charge a new checkout in one durable wallet operation; retries reuse the same order key. */
+ async chargeMarketplaceOrder(input:{orderCode:string;buyerId:string;amountMinor:number},actor:Actor){
+  const {orderCode,buyerId,amountMinor}=input;
+  this.positiveAmount(amountMinor);
+  const key=`marketplace-order:${orderCode}:payment:v1`;
+  const existing=await this.operations.findOne({idempotencyKey:key}).lean().exec();
+  if(existing){
+   const m=existing.payload.metadata;
+   if(existing.operationType!==WalletOperationType.MARKETPLACE_PAYMENT||m?.buyerId!==buyerId||m?.amountMinor!==amountMinor)throw new ConflictException('اطلاعات عملیات پرداخت با سفارش مطابقت ندارد.');
+   if(existing.status===WalletOperationStatus.FAILED&&!existing.walletChanges?.length){
+    await this.operations.updateOne({_id:existing._id,status:WalletOperationStatus.FAILED,walletChanges:{$size:0}},{$set:{status:WalletOperationStatus.PENDING},$unset:{errorMessage:1}}).exec();
+   }
+   await this.operation(existing.payload,key,actor);
+   return (await this.verifiedMarketplacePayment(orderCode,buyerId,amountMinor)).document;
+  }
+  const wallet=await this.getOrCreateWallet('customer',buyerId,'IRR',actor);
+  const walletId=String(wallet._id);
+  // Never start a second payment format over an old reserve/capture or existing debit.
+  const prior=await this.documents.find({referenceType:{$in:['marketplace_order','order']},referenceId:orderCode}).lean().exec();
+  if(prior.some(d=>[WalletDocumentType.MARKETPLACE_PAYMENT,WalletDocumentType.RESERVATION_CAPTURE].includes(d.documentType))){
+   return (await this.verifiedMarketplacePayment(orderCode,buyerId,amountMinor)).document;
+  }
+  if(prior.some(d=>d.documentType===WalletDocumentType.RESERVATION))
+   throw new ConflictException('رزرو مالی قدیمی سفارش باید قبل از برداشت جدید بررسی شود.');
+  if(wallet.status!=='active')throw new ConflictException('کیف پول فعال نیست.');
+  if(wallet.availableMinor<amountMinor)throw new ConflictException('موجودی کیف پول برای پرداخت این سفارش کافی نیست.');
+  const lines=[this.walletLine(walletId,'available','IRR',amountMinor,0),this.marketplaceClearing(orderCode,0,amountMinor)];
+  const payload=this.basePayload(WalletOperationType.MARKETPLACE_PAYMENT,WalletDocumentType.MARKETPLACE_PAYMENT,
+   [{walletId,availableDelta:-amountMinor,reservedDelta:0,amountMinor,direction:'debit'}],[wallet],lines,
+   {description:`پرداخت سفارش ${orderCode} از کیف پول مشتری`,referenceType:'marketplace_order',referenceId:orderCode,metadata:{orderCode,buyerId,amountMinor}});
+  await this.operation(payload,key,actor);
+  return (await this.verifiedMarketplacePayment(orderCode,buyerId,amountMinor)).document;
+ }
+
+ /** Credit the producer against the order liability, or the legacy verified cash-clearing capture. */
  async settleProducerSale(input:{orderCode:string;buyerId:string;producerId:string;paidMinor:number;amountMinor:number},actor:Actor){
   const {orderCode,buyerId,producerId,paidMinor,amountMinor}=input;
   this.positiveAmount(paidMinor);this.positiveAmount(amountMinor);
@@ -110,24 +180,14 @@ export class WalletService implements OnModuleInit {
    }
    return this.operation(existing.payload,key,actor);
   }
-  const customer=await this.findWallet('customer',buyerId,'IRR');
-  const customerWalletId=String(customer._id);
-  const documents=await this.documents.find({referenceType:{$in:['marketplace_order','order']},referenceId:orderCode}).lean().exec();
-  const captures=documents.filter(d=>d.documentType===WalletDocumentType.RESERVATION_CAPTURE);
-  if(captures.length!==1)throw new ConflictException('Exactly one marketplace capture document is required for producer settlement.');
-  const capture=captures[0];
-  const captured=await this.operations.exists({_id:capture.operationId,status:WalletOperationStatus.POSTED,operationType:WalletOperationType.CAPTURE});
-  if(!captured||capture.lines.length!==2||
-   !capture.lines.some(l=>l.accountKey===`wallet:${customerWalletId}:reserved`&&l.currencyCode==='IRR'&&l.debitMinor===paidMinor&&l.creditMinor===0)||
-   !capture.lines.some(l=>l.accountKey==='system:cash-clearing'&&l.currencyCode==='IRR'&&l.creditMinor===paidMinor&&l.debitMinor===0))
-   throw new ConflictException('The posted capture does not reconcile to the customer and order amount.');
+  const {document:capture,legacy,documents}=await this.verifiedMarketplacePayment(orderCode,buyerId,paidMinor);
   const producerWallets=await this.wallets.find({ownerType:WalletOwnerType.ORGANIZATION,ownerId:this.oid(producerId)}).select('_id').lean().exec();
   const producerWalletIds=new Set(producerWallets.map(x=>String(x._id)));
   if(documents.some(d=>d.lines.some(l=>l.walletId&&producerWalletIds.has(String(l.walletId))&&l.creditMinor>0)))
    throw new ConflictException('An existing order-linked producer credit requires finance reconciliation before settlement.');
   const wallet=await this.getOrCreateWallet('organization',producerId,'IRR',actor);
   const walletId=String(wallet._id);
-  const lines=[this.systemLine('cash-clearing','1000','وجوه نقد و درگاه‌های پرداخت',WalletAccountType.ASSET,'debit','IRR',amountMinor,0),
+  const lines=[legacy?this.systemLine('cash-clearing','1000','وجوه نقد و درگاه‌های پرداخت',WalletAccountType.ASSET,'debit','IRR',amountMinor,0):this.marketplaceClearing(orderCode,amountMinor,0),
    this.walletLine(walletId,'available','IRR',0,amountMinor)];
   const payload=this.basePayload(WalletOperationType.PRODUCER_SALE_SETTLEMENT,WalletDocumentType.PRODUCER_SALE_SETTLEMENT,
    [{walletId,availableDelta:amountMinor,reservedDelta:0,amountMinor,direction:'credit'}],[wallet],lines,
