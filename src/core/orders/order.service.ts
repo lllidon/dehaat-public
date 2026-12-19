@@ -1651,7 +1651,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         results.push({ orderCode, grandTotalMinor: created?.order?.grandTotalMinor ?? null, paymentStatus: OrderPaymentStatus.PENDING, paymentRequired: true });
       }
     }
-    const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', { actorType: 'service' });
+    const wallet: any = await this.wallet.getCustomerRialWallet(customerId, { actorType: 'service' });
     return {
       checkoutGroupId,
       orders: results,
@@ -1694,7 +1694,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         paymentRequired: paymentStatus !== OrderPaymentStatus.PAID,
       });
     }
-    const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', { actorType: 'service' });
+    const wallet: any = await this.wallet.getCustomerRialWallet(customerId, { actorType: 'service' });
     return {
       checkoutGroupId,
       orders: results,
@@ -1735,7 +1735,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       await this.wallet.verifiedMarketplacePayment(String(order.orderCode),customerId,order.grandTotalMinor);
     }
     if (!unpaid.length) {
-      const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
+      const wallet: any = await this.wallet.getCustomerRialWallet(customerId, actor);
       return {
         checkoutGroupId,
         orders: orders.map(order => ({ orderCode: order.orderCode, grandTotalMinor: order.grandTotalMinor, paymentStatus: OrderPaymentStatus.PAID, duplicate: true })),
@@ -1773,7 +1773,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         duplicate: payment.duplicate,
       });
     }
-    const wallet: any = await this.wallet.getOrCreateWallet('customer', customerId, 'IRR', actor);
+    const wallet: any = await this.wallet.getCustomerRialWallet(customerId, actor);
     const paidCodes = new Set(results.map(result => String(result.orderCode)));
     const allPaid = orders.every(order => {
       if (paidCodes.has(String(order.orderCode))) {

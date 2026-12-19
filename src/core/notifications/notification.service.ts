@@ -3,6 +3,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { InjectModel } from '@nestjs/mongoose';
 import { IsBoolean } from 'class-validator';
 import { Model } from 'mongoose';
+import { ownedProducerOrganizationIds } from '../identity/application/producer-owner-scope';
 
 export class NotificationPreferencesDto {
   @ApiProperty({ type: Boolean })
@@ -42,7 +43,13 @@ export class NotificationService {
     }
   }
 
-  async list(audience: string, reader: string, pageInput?: string, onlyUnread = false) {
+  async websiteAudiences(member: {id:string;customerId?:string|null}) {
+    const organizations = await ownedProducerOrganizationIds(this.notifications.db, member.id);
+    return [...(member.customerId ? ['customer:' + member.customerId.toLowerCase()] : []), ...organizations.map(id => 'org:' + id.toLowerCase())];
+  }
+
+  async list(audienceInput: string | string[], reader: string, pageInput?: string, onlyUnread = false) {
+    const audience = typeof audienceInput === 'string' ? audienceInput : { $in: audienceInput };
     const page = Math.min(100000, Math.max(1, Math.floor(Number(pageInput) || 1)));
     const limit = 20;
     const unread = { audience, readBy: { $ne: reader } };
@@ -54,21 +61,23 @@ export class NotificationService {
     ]);
     return {
       items: rows.map(row => ({
-        id: row._id, kind: row.kind, target: row.target, reference: row.reference,
+        id: row._id, audience: row.audience, kind: row.kind, target: row.target, reference: row.reference,
         occurredAt: row.occurredAt, summary: row.summary, read: (row.readBy ?? []).includes(reader),
       })),
       page, limit, total, unreadCount,
     };
   }
 
-  async markRead(audience: string, reader: string, id: string) {
+  async markRead(audienceInput: string | string[], reader: string, id: string) {
+    const audience = typeof audienceInput === 'string' ? audienceInput : { $in: audienceInput };
     if (!id || id.length > 250) throw new BadRequestException('Invalid notification ID.');
     const result = await this.notifications.updateOne({ _id: id, audience }, { $addToSet: { readBy: reader } }).exec();
     if (!result.matchedCount) throw new NotFoundException('Notification not found.');
     return { success: true };
   }
 
-  async markAllRead(audience: string, reader: string) {
+  async markAllRead(audienceInput: string | string[], reader: string) {
+    const audience = typeof audienceInput === 'string' ? audienceInput : { $in: audienceInput };
     await this.notifications.updateMany({ audience, readBy: { $ne: reader } }, { $addToSet: { readBy: reader } }).exec();
     return { success: true };
   }

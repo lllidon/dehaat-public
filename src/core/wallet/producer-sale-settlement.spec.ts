@@ -7,7 +7,8 @@ const sellerWalletId = '507f1f77bcf86cd799439014';
 const query = (value: any) => ({ lean: () => ({ exec: async () => value }) });
 function setup() {
   const service: any = Object.create(WalletService.prototype);
-  service.operations = { findOne: jest.fn().mockReturnValue(query(null)), exists: jest.fn().mockResolvedValue(true) };
+  service.operations = { findOne: jest.fn().mockImplementation((filter:any)=>query(filter._id ? {payload:{metadata:{buyerId:order.buyerId,amountMinor:1200}},walletChanges:[{walletId:buyerWalletId,ownerType:'customer',ownerId:order.buyerId,direction:'debit',currencyCode:'IRR',amountMinor:1200}]} : null)), exists: jest.fn().mockResolvedValue(true) };
+  service.getCustomerRialWallet = jest.fn().mockImplementation((id:any,actor:any)=>service.getOrCreateWallet('customer',id,'IRR',actor));
   service.findWallet = jest.fn().mockResolvedValue({ _id: buyerWalletId });
   service.getOrCreateWallet = jest.fn().mockResolvedValue({ _id: sellerWalletId, currencyCode: 'IRR' });
   service.wallets = { find: jest.fn().mockReturnValue({ select: () => query([{ _id: sellerWalletId }]) }) };
@@ -86,5 +87,34 @@ describe('marketplace checkout debit',()=>{
     await service.chargeMarketplaceOrder({orderCode:order.orderCode,buyerId:order.buyerId,amountMinor:1200},{actorType:'system'});
     expect(service.operation).toHaveBeenCalledWith(payload,'marketplace-order:'+order.orderCode+':payment:v1',{actorType:'system'});
     expect(service.getOrCreateWallet).not.toHaveBeenCalled();
+  });
+});
+
+describe('shared producer buyer wallet',()=>{
+  it('uses the original posted organization debit even if ownership subsequently changes',async()=>{
+    const {service}=setup();
+    service.operations.findOne.mockReturnValue(query({payload:{metadata:{buyerId:order.buyerId,walletId:buyerWalletId,amountMinor:1200}},walletChanges:[{walletId:buyerWalletId,ownerType:'organization',ownerId:order.producerId,direction:'debit',currencyCode:'IRR',amountMinor:1200}]}));
+    await expect(service.verifiedMarketplacePayment(order.orderCode,order.buyerId,1200)).resolves.toMatchObject({walletId:buyerWalletId});
+    await expect(service.verifiedMarketplacePayment(order.orderCode,order.producerId,1200)).rejects.toThrow();
+  });
+});
+
+describe('customer rial wallet selection',()=>{
+  const member='507f1f77bcf86cd799439015';
+  it('shares the single approved owned producer wallet and leaves other customers personal',async()=>{
+    const service:any=Object.create(WalletService.prototype);
+    const members={find:jest.fn().mockReturnValue({limit:()=>({toArray:async()=>[{_id:member}]})})};
+    const memberships={find:jest.fn().mockReturnValue({toArray:async()=>[{organizationId:order.producerId}]})};
+    const organizations={find:jest.fn().mockReturnValue({toArray:async()=>[{_id:order.producerId}]})};
+    service.wallets={db:{collection:(name:string)=>name==='member_accounts'?members:name==='organization_memberships'?memberships:organizations}};
+    service.getOrCreateWallet=jest.fn().mockResolvedValue({_id:sellerWalletId});
+    await service.getCustomerRialWallet(order.buyerId);
+    expect(service.getOrCreateWallet).toHaveBeenLastCalledWith('organization',order.producerId,'IRR',{actorType:'system'});
+    memberships.find.mockReturnValue({toArray:async()=>[]});
+    await service.getCustomerRialWallet(order.buyerId);
+    expect(service.getOrCreateWallet).toHaveBeenLastCalledWith('customer',order.buyerId,'IRR',{actorType:'system'});
+    memberships.find.mockReturnValue({toArray:async()=>[{organizationId:order.producerId}]});
+    organizations.find.mockReturnValue({toArray:async()=>[{_id:order.producerId},{_id:buyerWalletId}]});
+    await expect(service.getCustomerRialWallet(order.buyerId)).rejects.toThrow();
   });
 });

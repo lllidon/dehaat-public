@@ -129,14 +129,15 @@ export class CustomerProfileController {
   @ApiOperation({ summary: 'Get wallet balances for the authenticated customer only.' })
   async getWallet(@Req() request: Request) {
     const { customer } = await this.resolveCustomer(request);
-    await this.wallets.getOrCreateWallet('customer', String(customer._id), 'IRR', { actorType: 'system' });
+    const rial = await this.wallets.getCustomerRialWallet(String(customer._id));
     const [wallets, currencies] = await Promise.all([
       this.wallets.listWallets({ ownerType: 'customer', ownerId: String(customer._id), limit: 50 }),
       this.wallets.listCurrencies(),
     ]);
     const currencyByCode = new Map(currencies.map(currency => [currency.code, currency]));
     return {
-      items: wallets.map((wallet: any) => {
+      legacyRialWallet: wallets.find((wallet: any) => wallet.currencyCode === 'IRR' && String(wallet._id) !== String(rial._id) && (wallet.availableMinor !== 0 || wallet.reservedMinor !== 0 || wallet.creditLimitMinor !== 0)) ?? null,
+      items: [rial, ...wallets.filter((wallet: any) => wallet.currencyCode !== 'IRR')].map((wallet: any) => {
         const currency: any = currencyByCode.get(wallet.currencyCode);
         return {
           id: String(wallet._id),
