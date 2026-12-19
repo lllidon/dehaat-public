@@ -1,24 +1,19 @@
 'use client';
 
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import {
-  ArrowLeft, BadgePercent, CalendarDays, Check, ChevronDown, ChevronUp,
-  Clock3, Leaf, Minus, Package, Plus, ShoppingBasket, Sparkles, Trash2,
-} from 'lucide-react';
-import {
-  useStoreCart,
-} from '@/components/store-cart-provider';
-import {
-  useWeeklyBasket,
-  type WeeklyBasketItem,
-  type WeeklyBasketProduct,
-} from '@/components/weekly-basket-provider';
+import {ArrowLeft,ArrowRight,CalendarDays,ChevronDown,ChevronUp,Clock3,MapPin,Minus,Plus,Settings2,ShoppingBasket,ShoppingCart,Trash2,X} from 'lucide-react';
+import {useStoreCart} from '@/components/store-cart-provider';
+import {useWeeklyBasket,type WeeklyBasketItem,type WeeklyBasketProduct} from '@/components/weekly-basket-provider';
 import WeeklyBasketSubscription from '@/components/weekly-basket-subscription';
-import type {CatalogProduct} from '@/lib/catalog';
+import {catalogUnitName,type CatalogProduct} from '@/lib/catalog';
+import styles from './weekly-basket-page.module.css';
 
 const number=new Intl.NumberFormat('fa-IR');
+const dates=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',dateStyle:'medium',timeStyle:'short'});
+const days:Record<number,string>={1:'دوشنبه',2:'سه‌شنبه',3:'چهارشنبه',4:'پنجشنبه',5:'جمعه',6:'شنبه',7:'یکشنبه'};
+const frequencies:Record<string,string>={daily:'هر روز',weekly:'هفته‌ای یک‌بار',twice_weekly:'هفته‌ای دو بار'};
 
 function cartProduct(product:WeeklyBasketProduct):CatalogProduct {
   return {
@@ -29,9 +24,8 @@ function cartProduct(product:WeeklyBasketProduct):CatalogProduct {
   } as CatalogProduct;
 }
 
-function ProductTableRow({
-  item,selected,onSelect,onQuantity,onRemove,onAdd,busy,
-}:{
+
+function ProductRow({item,selected,onSelect,onQuantity,onRemove,onAdd,busy,cartReady}:{
   item:WeeklyBasketItem;
   selected:boolean;
   onSelect:(id:string,checked:boolean)=>void;
@@ -39,184 +33,156 @@ function ProductTableRow({
   onRemove:(item:WeeklyBasketItem)=>void;
   onAdd:(item:WeeklyBasketItem)=>void;
   busy:boolean;
+  cartReady:boolean;
 }) {
   const [detailsOpen,setDetailsOpen]=useState(false);
   const product=item.product;
-  return <>
-    <tr className={selected?'weekly-table-product is-selected':'weekly-table-product'}>
-      <td data-label="انتخاب" className="weekly-table-select">
-        <label className="weekly-select-control" aria-label={'انتخاب '+(product?.name||'محصول')}>
-          <input type="checkbox" checked={selected} onChange={event=>onSelect(item.productId,event.target.checked)}/>
-          <span><Check size={14}/></span>
-        </label>
-      </td>
-      <td data-label="محصول" className="weekly-table-product-cell">
-        <div className="weekly-table-product-info">
-          <Link href={product?'/products/'+encodeURIComponent(product.slug):'/products'} className="weekly-table-image">
-            <Image src={product?.imageUrl||'/images/hero-grocery.jpg'} alt={product?.imageAlt||product?.name||'محصول ناموجود'} width={72} height={72} unoptimized/>
-          </Link>
-          <div className="weekly-table-product-copy">
-            <span>{product?.categoryName||'محصول دهات'}</span>
-            <strong>{product?<Link href={'/products/'+encodeURIComponent(product.slug)}>{product.title||product.name}</Link>:'این محصول در کاتالوگ فعال نیست'}</strong>
-            <small>{product?.shortDescription||'مشاهده مشخصات و جزئیات محصول'}</small>
+  const name=product?.title||product?.name||'محصول غیرفعال';
+  const unit=product?.baseUnitCode?catalogUnitName(product.baseUnitCode):'—';
+  const available=item.isAvailable&&!!product;
+  const productHref=product?'/products/'+encodeURIComponent(product.slug):'/products';
+  return <article className={'dehaat-cart-item '+styles.line+(selected?' '+styles.selected:'')}>
+    <div className={styles.media}>
+      <input type="checkbox" className={styles.checkbox} checked={selected} disabled={!available||busy} onChange={event=>onSelect(item.productId,event.target.checked)} aria-label={'انتخاب '+name}/>
+      <Link href={productHref} className="dehaat-cart-item-image">
+        <Image src={product?.imageUrl||'/images/hero-grocery.jpg'} alt={product?.imageAlt||name} width={110} height={110} unoptimized/>
+      </Link>
+    </div>
+    <div className="dehaat-cart-item-main">
+      <div className="dehaat-cart-item-heading">
+        <div className="dehaat-cart-item-identity">
+          <span className="dehaat-cart-category">{product?.categoryName||'محصول دهات'}</span>
+          <h2>{product?<Link href={productHref}>{name}</Link>:name}</h2>
+          <div className="dehaat-cart-meta"><span>کد کالا: <bdi>{product?.sku||item.productId.slice(-8)}</bdi></span><span className={'weekly-stock-pill '+(available?'is-available':'is-unavailable')}>{available?'قابل سفارش':'نیازمند بررسی موجودی'}</span></div>
+        </div>
+        <button type="button" className="dehaat-cart-remove" disabled={busy} onClick={()=>onRemove(item)} aria-label={'حذف '+name}><Trash2 size={16}/></button>
+      </div>
+      <div className={styles.controls}>
+        <div className={styles.control}><span>واحد خرید</span><strong>{unit}</strong></div>
+        <div className={styles.control}><span>تعداد</span>
+          <div className={'dehaat-cart-quantity '+styles.quantity}>
+            <button type="button" disabled={busy||item.quantity<=1} onClick={()=>onQuantity(item,item.quantity-1)} aria-label={'کاهش تعداد '+name}><Minus size={15}/></button>
+            <output aria-label={'تعداد '+name}>{number.format(item.quantity)}</output>
+            <button type="button" disabled={busy||item.quantity>=9999} onClick={()=>onQuantity(item,item.quantity+1)} aria-label={'افزایش تعداد '+name}><Plus size={15}/></button>
           </div>
         </div>
-      </td>
-      <td data-label="کد کالا"><bdi className="weekly-table-sku">{product?.sku||item.productId.slice(-8)}</bdi></td>
-      <td data-label="وضعیت موجودی">
-        <span className={'weekly-stock-pill '+(item.isAvailable?'is-available':'is-unavailable')}>{item.isAvailable?'قابل سفارش':'نیازمند بررسی'}</span>
-      </td>
-      <td data-label="واحد"><span className="weekly-table-unit">{product?.baseUnitCode||'—'}</span></td>
-      <td data-label="تعداد">
-        <div className="weekly-product-quantity">
-          <button type="button" disabled={busy||item.quantity>=9999} onClick={()=>onQuantity(item,item.quantity+1)} aria-label="افزایش تعداد"><Plus size={14}/></button>
-          <output>{number.format(item.quantity)}</output>
-          <button type="button" disabled={busy||item.quantity<=1} onClick={()=>onQuantity(item,item.quantity-1)} aria-label="کاهش تعداد"><Minus size={14}/></button>
-        </div>
-      </td>
-      <td data-label="قیمت">
-        <div className="weekly-table-price"><strong>استعلام قیمت</strong><small>{product?.baseUnitCode?'برای هر '+product.baseUnitCode:'پس از انتخاب عرضه‌کننده'}</small></div>
-      </td>
-      <td data-label="عملیات" className="weekly-table-actions">
-        <button type="button" className="weekly-table-add" disabled={busy||!item.isAvailable||!product} onClick={()=>onAdd(item)}><ShoppingBasket size={14}/> افزودن به سبد</button>
-        <button type="button" className="weekly-table-details" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(value=>!value)}>{detailsOpen?'بستن جزئیات':'جزئیات'} {detailsOpen?<ChevronUp size={14}/>:<ChevronDown size={14}/>}</button>
-        <button type="button" className="weekly-table-remove" disabled={busy} onClick={()=>onRemove(item)} aria-label="حذف محصول"><Trash2 size={15}/></button>
-      </td>
-    </tr>
-    {detailsOpen&&<tr className="weekly-table-details-row"><td colSpan={8}>
-      <div className="weekly-table-details-content">
+        <div className={styles.control+' '+styles.price}><span>قیمت</span><strong>استعلام قیمت</strong><small>پس از انتخاب فروشنده</small></div>
+      </div>
+      <div className={styles.lineActions}>
+        <button type="button" className="weekly-table-details" aria-expanded={detailsOpen} onClick={()=>setDetailsOpen(open=>!open)}>{detailsOpen?'بستن جزئیات':'جزئیات'} {detailsOpen?<ChevronUp size={15}/>:<ChevronDown size={15}/>}</button>
+        <button type="button" className="weekly-table-add" disabled={busy||!available||!cartReady} onClick={()=>onAdd(item)}><ShoppingCart size={15}/> افزودن به سبد خرید</button>
+      </div>
+      {detailsOpen&&<div className="weekly-table-details-content">
         <p>{product?.description||product?.shortDescription||'توضیحات تکمیلی این محصول هنوز در کاتالوگ ثبت نشده است.'}</p>
         {product?.attributes?.length?product.attributes.map(attribute=><span key={attribute.key}>{attribute.label}: <b>{attribute.value}</b></span>):<small>مشخصات تکمیلی در دسترس نیست.</small>}
-      </div>
-    </td></tr>}
-  </>;
-}
-
-function DemoPanels() {
-  return <section className="weekly-demo-section" aria-label="پیش‌نمایش بخش‌های پیشنهادی">
-    <div className="weekly-demo-heading"><div><span>امکانات بازار دهات</span><h2>پیشنهادها و خدمات خرید</h2></div><small>بخش‌های در حال تکمیل با اطلاعات نمونه نمایش داده می‌شوند.</small></div>
-    <div className="weekly-demo-grid">
-      <article className="weekly-demo-card">
-        <div className="weekly-demo-card-top"><span className="weekly-demo-icon"><Leaf size={18}/></span><span className="weekly-demo-label">نمونه نمایشی</span></div>
-        <small>پیشنهادهای فصلی</small><h3>محصولات تازه فصل</h3>
-        <p>پیشنهاد میوه، سبزی و محصولات کشاورزی متناسب با فصل.</p>
-        <div className="weekly-demo-tags"><span>🍊 مرکبات</span><span>🥬 سبزیجات</span><span>🍎 میوه تازه</span></div>
-        <Link href="/products">مشاهده محصولات <ArrowLeft size={14}/></Link>
-      </article>
-      <article className="weekly-demo-card">
-        <div className="weekly-demo-card-top"><span className="weekly-demo-icon"><BadgePercent size={18}/></span><span className="weekly-demo-label">نمونه نمایشی</span></div>
-        <small>پیشنهادهای ویژه</small><h3>تخفیف‌های خرید هفتگی</h3>
-        <p>پیشنمایش تخفیف‌های حجمی و پیشنهادهای منتخب فروشندگان.</p>
-        <div className="weekly-demo-highlight"><strong>۵ تا ۱۰٪</strong><span>تخفیف نمونه؛ هنوز فعال نیست</span></div>
-        <Link href="/products">بررسی کالاها <ArrowLeft size={14}/></Link>
-      </article>
-      <article className="weekly-demo-card">
-        <div className="weekly-demo-card-top"><span className="weekly-demo-icon"><CalendarDays size={18}/></span><span className="weekly-demo-label">نمونه نمایشی</span></div>
-        <small>پیش‌نمایش برنامه تحویل</small><h3>خرید منظم، تحویل قابل‌برنامه‌ریزی</h3>
-        <p>نمونه‌ای از برنامه‌ای که پس از انتخاب روز و نشانی در اشتراک ثبت می‌شود.</p>
-        <div className="weekly-demo-schedule"><span><CalendarDays size={14}/> شنبه</span><span><Clock3 size={14}/> ۹ تا ۱۲</span><span><Package size={14}/> ارسال عادی</span></div>
-        <Link href="#weekly-subscription">تنظیم برنامه واقعی <ArrowLeft size={14}/></Link>
-      </article>
+      </div>}
     </div>
-    <p className="weekly-demo-disclaimer"><Sparkles size={14}/> اطلاعات این کارت‌ها صرفاً برای پیش‌نمایش رابط کاربری است و تخفیف، موجودی یا برنامه تحویل واقعی محسوب نمی‌شود.</p>
-  </section>;
+  </article>;
 }
 
 export default function WeeklyBasketPage() {
   const weekly=useWeeklyBasket();
   const {addItem,ready:cartReady}=useStoreCart();
   const [message,setMessage]=useState('');
+  const [error,setError]=useState('');
   const [busy,setBusy]=useState('');
+  const [confirmClear,setConfirmClear]=useState(false);
   const [selectedIds,setSelectedIds]=useState<string[]>([]);
+  const settingsDialog=useRef<HTMLDialogElement>(null);
   const items=weekly.items;
   const available=items.filter(item=>item.isAvailable&&item.product);
-  const selected=items.filter(item=>selectedIds.includes(item.productId));
-  const selectedAvailable=selected.filter(item=>item.isAvailable&&item.product);
+  const selectedAvailable=available.filter(item=>selectedIds.includes(item.productId));
   const selectOne=(id:string,checked:boolean)=>setSelectedIds(old=>checked?[...new Set([...old,id])]:old.filter(value=>value!==id));
   const selectAll=(checked:boolean)=>setSelectedIds(checked?available.map(item=>item.productId):[]);
   const change=async(item:WeeklyBasketItem,quantity:number)=>{
-    setBusy(item.productId);setMessage('');
+    setBusy(item.productId);setMessage('');setError('');
     try {
       if(quantity<1){await weekly.remove(item.productId);setSelectedIds(old=>old.filter(id=>id!==item.productId));}
       else await weekly.set(item.productId,quantity);
     } catch(error) {
-      setMessage(error instanceof Error?error.message:'تغییر سبد هفتگی انجام نشد.');
+      setError(error instanceof Error?error.message:'تغییر سبد هفتگی انجام نشد.');
     } finally {setBusy('');}
   };
   const clear=async()=>{
-    setBusy('all');setMessage('');
-    try {await weekly.clear();setSelectedIds([]);}
-    catch(error){setMessage(error instanceof Error?error.message:'خالی کردن سبد هفتگی انجام نشد.');}
+    setBusy('all');setMessage('');setError('');
+    try {await weekly.clear();setSelectedIds([]);setConfirmClear(false);}
+    catch(error){setError(error instanceof Error?error.message:'خالی کردن سبد هفتگی انجام نشد.');}
     finally {setBusy('');}
   };
   const addOne=(item:WeeklyBasketItem)=>{
     if(item.product&&item.isAvailable&&cartReady){
       addItem(cartProduct(item.product),item.product.baseUnitCode,item.quantity);
-      setMessage(item.product.name+' به سبد خرید اضافه شد.');
+      setError('');setMessage(item.product.name+' به سبد خرید اضافه شد.');
     }
   };
   const addMany=(list:WeeklyBasketItem[])=>{
-    if(!cartReady)return;
+    if(!cartReady||!list.length)return;
     list.forEach(item=>{if(item.product&&item.isAvailable)addItem(cartProduct(item.product),item.product.baseUnitCode,item.quantity);});
-    setMessage(number.format(list.length)+' قلم محصول به سبد خرید اضافه شد.');
+    setError('');setMessage(number.format(list.length)+' قلم محصول به سبد خرید اضافه شد.');
   };
   const allSelected=available.length>0&&selectedAvailable.length===available.length;
-  const totalQuantity=items.reduce((sum,item)=>sum+item.quantity,0);
+  const locked=!!busy||weekly.pending;
+  const sub=weekly.subscriptionSnapshot?.subscription;
+  const address=weekly.subscriptionSnapshot?.addresses.find(item=>item.id===sub?.delivery?.addressId);
+  const scheduleDays=(sub?.schedule?.weekdays||[]).map((day:number)=>days[day]).filter(Boolean).join('، ');
+  const status=sub?.status==='active'?'اشتراک فعال':sub?.status==='paused'?'متوقف‌شده':sub?.status==='cancelled'?'لغوشده':'بدون برنامه فعال';
 
-  if(!weekly.ready)return <main className="weekly-page" dir="rtl"><div className="weekly-wrap"><div className="weekly-loading">در حال دریافت سبد هفتگی...</div></div></main>;
-  if(!weekly.authenticated)return <main className="weekly-page" dir="rtl"><div className="weekly-wrap"><nav className="weekly-breadcrumb"><Link href="/">صفحه اصلی</Link><span>/</span><span>سبد هفتگی من</span></nav><section className="weekly-empty"><CalendarDays size={42}/><h1>سبد هفتگی من</h1><p>برای نگهداری فهرست خرید و تنظیم برنامه تحویل، ابتدا وارد حساب مشتری شوید.</p><Link className="weekly-primary-link" href="/login?returnTo=%2Fweekly-basket">ورود به حساب</Link></section></div></main>;
-
-  return <main className="weekly-page" dir="rtl">
-    <div className="weekly-wrap">
-      <nav className="weekly-breadcrumb"><Link href="/">صفحه اصلی</Link><span>/</span><span>سبد هفتگی من</span></nav>
-      <section className="weekly-hero">
-        <div className="weekly-hero-copy">
-          <span><CalendarDays size={16}/> برنامه‌ریزی خرید</span>
-          <h1>سبد هفتگی من</h1>
-          <p>محصولات موردنیازت را ذخیره کن، تعداد را تغییر بده و خرید هفتگی را در زمان مناسب انجام بده.</p>
-          <div className="weekly-hero-stats">
-            <div><strong>{number.format(items.length)}</strong><span>قلم محصول</span></div>
-            <div><strong>{number.format(available.length)}</strong><span>قابل سفارش</span></div>
-            <div><strong>{number.format(items.length-available.length)}</strong><span>نیازمند بررسی</span></div>
-            <div><strong>{number.format(totalQuantity)}</strong><span>مجموع تعداد</span></div>
-          </div>
-        </div>
-        <div className="weekly-hero-art"><ShoppingBasket size={58}/><span>خرید هفتگی، ساده‌تر از همیشه</span></div>
-      </section>
-
-      <section id="weekly-products" className="weekly-products-main">
-        <div className="weekly-section-heading weekly-products-heading">
-          <div><span>فهرست شخصی شما</span><h2>محصولات سبد هفتگی</h2></div>
-          <div className="weekly-list-actions">
-            <Link className="weekly-action-link" href="/products">افزودن محصول <Plus size={14}/></Link>
-            {!!items.length&&<button type="button" className="weekly-clear" disabled={!!busy||weekly.pending} onClick={()=>void clear()}><Trash2 size={15}/> خالی کردن سبد</button>}
-          </div>
-        </div>
-        {message&&<p className="weekly-status" role="status">{message}</p>}
-        {weekly.failed&&<p className="weekly-error" role="alert">ارتباط با سبد هفتگی برقرار نشد. دوباره تلاش کنید.</p>}
-        {!!items.length&&<div className="weekly-bulk-toolbar">
-          <label><input type="checkbox" checked={allSelected} onChange={event=>selectAll(event.target.checked)}/> انتخاب همه محصولات قابل سفارش</label>
-          <span>{number.format(selectedIds.length)} محصول انتخاب شده</span>
-          <button type="button" disabled={!selectedAvailable.length||!!busy||weekly.pending||!cartReady} onClick={()=>addMany(selectedAvailable)}><ShoppingBasket size={15}/> افزودن انتخاب‌شده‌ها</button>
-          <button type="button" className="is-secondary" disabled={!available.length||!!busy||weekly.pending||!cartReady} onClick={()=>addMany(available)}><Plus size={15}/> افزودن همه محصولات</button>
+  return <main className="dehaat-cart-page" dir="rtl">
+    <div className="dehaat-cart-wrap">
+      <nav className="store-breadcrumb" aria-label="مسیر صفحه"><Link href="/">صفحه اصلی</Link><span>/</span><Link href="/products">محصولات</Link><span>/</span><span aria-current="page">سبد هفتگی</span></nav>
+      <header className="dehaat-cart-hero">
+        <div><span className="dehaat-cart-kicker"><CalendarDays size={16}/> خرید برنامه‌ریزی‌شده</span><h1>سبد خرید هفتگی من</h1><p>فهرست خریدهای همیشگی خود را مدیریت کنید و در صورت نیاز به سبد خرید منتقل کنید.</p></div>
+        <div className="dehaat-cart-count"><strong>{number.format(items.length)}</strong><span>قلم کالا</span></div>
+      </header>
+      {!weekly.ready?<div className="dehaat-cart-empty" role="status">در حال دریافت سبد هفتگی...</div>:!weekly.authenticated?
+        <section className="dehaat-cart-empty"><span><CalendarDays size={36}/></span><h2>وارد حساب مشتری شوید</h2><p>برای ذخیره فهرست خرید و تنظیم برنامه تحویل، ابتدا وارد حساب خود شوید.</p><Link className="dehaat-cart-primary" href="/login?returnTo=%2Fweekly-basket">ورود به حساب <ArrowLeft size={16}/></Link></section>:
+        <div className={'dehaat-cart-layout '+styles.layout}>
+          <section className="dehaat-cart-panel" aria-labelledby="weekly-products-title">
+            <div className="dehaat-cart-panel-heading">
+              <div><h2 id="weekly-products-title">اقلام سبد هفتگی</h2><span>{number.format(items.length)} قلم</span></div>
+              {!!items.length&&<button type="button" className="dehaat-cart-clear" disabled={locked} onClick={()=>setConfirmClear(value=>!value)}><Trash2 size={15}/> حذف کل سبد</button>}
+            </div>
+            {confirmClear&&!!items.length&&<div className="dehaat-cart-confirm"><span>تمام اقلام سبد هفتگی حذف شوند؟</span><button type="button" disabled={locked} onClick={()=>void clear()}>بله، حذف شود</button><button type="button" disabled={locked} onClick={()=>setConfirmClear(false)}>انصراف</button></div>}
+            {error&&<p className="weekly-error" role="alert">{error}</p>}
+            {weekly.failed&&!error&&<p className="weekly-error" role="alert">ارتباط با سبد هفتگی برقرار نشد. دوباره تلاش کنید.</p>}
+            {message&&<div className={'weekly-status '+styles.notice} role="status"><span>{message}</span><Link href="/cart">مشاهده سبد خرید <ArrowLeft size={14}/></Link></div>}
+            {!!items.length?<><div className={styles.selection}>
+              <label><input type="checkbox" className={styles.checkbox} checked={allSelected} disabled={!available.length||locked} onChange={event=>selectAll(event.target.checked)}/> انتخاب همه اقلام قابل سفارش</label><span>{number.format(selectedAvailable.length)} انتخاب شده</span>
+            </div><div className="dehaat-cart-lines">{items.map(item=><ProductRow key={item.productId} item={item} selected={selectedAvailable.some(row=>row.productId===item.productId)} onSelect={selectOne} onQuantity={change} onRemove={row=>void change(row,0)} onAdd={addOne} busy={locked} cartReady={cartReady}/>)}</div></>:
+              <div className="weekly-empty"><ShoppingBasket size={36}/><h2>سبد هفتگی شما خالی است</h2><p>از صفحه محصولات، کالاهای موردنیازتان را به سبد هفتگی اضافه کنید.</p><Link className="weekly-primary-link" href="/products">مشاهده محصولات <ArrowLeft size={14}/></Link></div>}
+            <div className="dehaat-cart-continue"><Link href="/products"><ArrowRight size={16}/> ادامه خرید و افزودن کالا</Link></div>
+          </section>
+          <aside className={'dehaat-cart-checkout '+styles.sidebar}>
+            <section className="dehaat-cart-panel dehaat-cart-summary">
+              <div className={styles.sectionTitle}><ShoppingBasket size={19}/><h2>خلاصه سبد هفتگی</h2></div>
+              <dl><div><dt>تعداد کالاها</dt><dd>{number.format(items.length)}</dd></div><div><dt>قابل سفارش</dt><dd>{number.format(available.length)}</dd></div><div><dt>نیازمند بررسی</dt><dd>{number.format(items.length-available.length)}</dd></div><div className="dehaat-cart-total"><dt>قیمت نهایی</dt><dd>پس از استعلام</dd></div></dl>
+              <button type="button" className={'dehaat-cart-submit '+styles.submit} disabled={!selectedAvailable.length||locked||!cartReady} onClick={()=>addMany(selectedAvailable)}><ShoppingCart size={16}/> افزودن انتخاب‌شده‌ها ({number.format(selectedAvailable.length)})</button>
+              <button type="button" className={styles.secondary} disabled={!available.length||locked||!cartReady} onClick={()=>addMany(available)}><Plus size={16}/> افزودن همه اقلام قابل سفارش</button>
+              <Link href="/cart" className={styles.cartLink}>مشاهده سبد خرید عادی <ArrowLeft size={15}/></Link>
+              <p className="dehaat-cart-submit-hint">انتقال کالاها به سبد خرید، فهرست هفتگی شما را تغییر نمی‌دهد.</p>
+            </section>
+            <section id="weekly-subscription" className="dehaat-cart-panel">
+              <div className={styles.sectionTitle}><CalendarDays size={19}/><h2>تنظیمات خرید هفتگی</h2></div>
+              <div className={styles.schedule}>
+                <span className={'weekly-cart-sub-status '+styles.status+(sub?.status==='active'?' active':'')}>{weekly.subscriptionLoading?'در حال دریافت برنامه…':status}</span>
+                {sub&&sub.status!=='cancelled'&&<>
+                  <div><CalendarDays size={16}/><span>تناوب تحویل<strong>{frequencies[sub.schedule?.frequency]||'—'}{scheduleDays?' · '+scheduleDays:''}</strong></span></div>
+                  <div><Clock3 size={16}/><span>ساعت تحویل<strong>{sub.schedule?.deliveryTime||'—'}</strong></span></div>
+                  <div><MapPin size={16}/><span>نشانی تحویل<strong>{address?.title||address?.address||'—'}</strong></span></div>
+                  {sub.status==='active'&&sub.nextDeliveryAt&&<div><CalendarDays size={16}/><span>تحویل بعدی<strong>{dates.format(new Date(sub.nextDeliveryAt))}</strong></span></div>}
+                </>}
+                {!sub&&!weekly.subscriptionLoading&&<p>روز، ساعت و نشانی تحویل را برای خریدهای دوره‌ای تنظیم کنید.</p>}
+              </div>
+              <button type="button" className={styles.secondary} onClick={()=>settingsDialog.current?.showModal()}><Settings2 size={17}/> مدیریت برنامه و اشتراک</button>
+            </section>
+          </aside>
+          <dialog ref={settingsDialog} className={styles.dialog} aria-labelledby="weekly-settings-title" onClick={event=>{if(event.target===event.currentTarget)event.currentTarget.close();}}>
+            <div className={styles.dialogInner}>
+              <header className={styles.dialogHeader}><h2 id="weekly-settings-title"><Settings2 size={20}/> تنظیمات سبد هفتگی</h2><button type="button" aria-label="بستن تنظیمات" onClick={()=>settingsDialog.current?.close()}><X size={20}/></button></header>
+              <WeeklyBasketSubscription/>
+            </div>
+          </dialog>
         </div>}
-        {items.length?
-          <div className="weekly-table-wrap">
-            <table className="weekly-products-table">
-              <thead><tr>
-                <th scope="col" className="weekly-th-select">انتخاب</th>
-                <th scope="col">محصول</th><th scope="col">کد کالا</th><th scope="col">وضعیت موجودی</th>
-                <th scope="col">واحد</th><th scope="col">تعداد</th><th scope="col">قیمت</th><th scope="col">عملیات</th>
-              </tr></thead>
-              <tbody>{items.map(item=><ProductTableRow key={item.productId} item={item} selected={selectedIds.includes(item.productId)} onSelect={selectOne} onQuantity={change} onRemove={row=>void change(row,0)} onAdd={addOne} busy={!!busy||weekly.pending}/>)}</tbody>
-            </table>
-          </div>:
-          <section className="weekly-empty"><ShoppingBasket size={40}/><h2>سبد هفتگی شما خالی است</h2><p>از صفحه محصولات، با انتخاب «افزودن به سبد هفتگی» کالاهای موردنیازتان را ذخیره کنید.</p><Link className="weekly-primary-link" href="/products">مشاهده محصولات</Link></section>
-        }
-      </section>
-
-      <DemoPanels/>
-      <div id="weekly-subscription"><WeeklyBasketSubscription/></div>
     </div>
   </main>;
 }
