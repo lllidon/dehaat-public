@@ -55,3 +55,15 @@ Old integration projections lacking marketplace metadata or the delivery-code no
 The driver workspace now has a separate **unfiltered diagnostic** view (`GET /api/member/logistics/diagnostic?orderCode=D...`). It reads the canonical `orders`, `orderMeta` state, and `logistics_requests` collections independently of market eligibility; it does not call publication, claim or trip APIs. The optional exact order code also detects an orphaned state/request in explicitly enabled local mode. Without a code the newest 50 canonical orders are shown. Each criterion can be toggled locally in the browser, with all filters off by default. Raw province/city codes, canonical status, payment, shipment, publication presence and load compatibility are shown. No customer name, address, phone, exact coordinates, order totals, Mongo identifiers or delivery-code secrets are returned.
 
 The diagnostic route still requires an active `service.driver.access` grant and service audience. By default, it is scoped to the driver's own producer organizations with both an active membership and `service.listing.manage`. For private local testing across accounts, set `LOGISTICS_DIAGNOSTICS=true` in Core's environment and ensure `NODE_ENV` is not `production`, then restart Core. Do **not** enable this in a shared/deployed environment. Production ignores the flag. Remove the flag after testing. All market and actual acceptance rules remain unchanged.
+
+## کد تأیید تحویل سفارش مشتری
+
+در ارسال با ناوگان دهات، صفحه سفارش‌های مشتری کد شش‌رقمی را پس از شروع حمل (`in_transit`) نشان می‌دهد. Core مالکیت سفارش را هنگام نمایش کد و انتساب سفر را هنگام ثبت کد توسط راننده بررسی می‌کند. این زمان‌بندی با نمایش کد بلافاصله پس از تأیید سفارش متفاوت است. برای نمایش زودتر، صدور کد باید به تأیید سفارش و پرداخت منتقل شود و ثبت آن همچنان فقط هنگام تحویل مجاز باشد.
+
+برای تحویل حضوری (`customer_pickup`)، جریان پیشنهادی:
+
+1. پس از تأیید سفارش و پرداخت، Core برای همان سفارش کد شش‌رقمی صادر می‌کند و آن را فقط به خریدار سفارش نشان می‌دهد.
+2. هنگام دریافت کالا، مشتری کد را به تولیدکننده می‌دهد. تولیدکننده پس از آماده‌شدن سفارش، کد را از فضای کاری سازمان فروشنده ثبت می‌کند. Core عضویت و مجوز ثبت‌کننده و تعلق سفارش به همان سازمان را بررسی می‌کند.
+3. Core تعداد تلاش‌ها را محدود می‌کند. در صورت تطابق کد، مصرف کد و ثبت تحویل در یک عملیات انجام می‌شوند. کد اشتباه، کد سفارش دیگر و کد سفارش لغوشده نباید وضعیت سفارش را تغییر دهند.
+
+معیار پذیرش شامل نمایش کد به خریدار پس از تأیید برای هر دو روش، رد ثبت از حساب غیرمجاز، رد کد اشتباه و تکمیل سفارش فقط یک‌بار با کد معتبر است.
