@@ -9,6 +9,7 @@ import { MemberPrincipal } from '../identity/application/member-identity.service
 import { LogisticsService } from './logistics.service';
 import { LogisticsDriverRecord, LogisticsVehicleRecord, LogisticsRequestRecord, LogisticsTripRecord } from './infrastructure/persistence/logistics.schema';
 import { LogisticsDriverStatus, LogisticsRequestStatus, LogisticsTripStatus, ShipmentClass, VehicleClass } from './domain/logistics.enums';
+import { diagnosticRow } from './domain/dispatch-diagnostic';
 import { allowedClasses, Capacity, compatible, deliveryMethods, DispatchMethod, fits, km, Load, planRoute, Point, suggest, validPoint, vehicleClasses, normalizeVehicleType } from './domain/dispatch-planner';
 
 const active = [LogisticsTripStatus.PLANNED,LogisticsTripStatus.ACCEPTED,LogisticsTripStatus.LOADING,LogisticsTripStatus.IN_TRANSIT];
@@ -256,6 +257,49 @@ export class DispatchService {
       }));
       return {...t,requests};
     }));
+  }
+  // This route deliberately starts from the canonical order collection, not the
+  // dispatch board. The diagnostic view never publishes, assigns or changes an order.
+  async diagnostic(member:MemberPrincipal, orderCode?:string) {
+    const memberId=id(member.sub);
+    if(member.audience!=='dehaat-service-api'||!await this.grant(memberId,'service.driver.access'))
+      throw new ForbiddenException('دسترسی فعال راننده لازم است.');
+    if(orderCode!==undefined && (typeof orderCode!=='string'||!/^D\d{10}$/.test(orderCode)))
+      throw new BadRequestException('کد سفارش معتبر نیست.');
+    const unscoped=this.config.get<string>('LOGISTICS_DIAGNOSTICS')==='true' &&
+      String(this.config.get<string>('NODE_ENV')??'').trim().toLowerCase()!=='production';
+    const filter:Record<string,unknown>=orderCode?{orderCode}:{};
+    if(!unscoped) {
+      // In normal environments only the driver's own authorized producer organizations
+      // are inspectable. Other order existence is not disclosed.
+      const memberships=await this.db.collection('organization_memberships').find({userId:memberId,status:'active',
+        $or:[{expiresAt:null},{expiresAt:{$gt:new Date()}}]},{projection:{organizationId:1}}).toArray();
+      const orgIds=memberships.map(m=>m.organizationId).filter(Boolean);
+      const now=new Date();
+      const grants=await this.db.collection('capability_grants').find({subjectId:memberId,capability:'service.listing.manage',scopeType:'organization',status:'active',
+        organizationId:{$in:orgIds},validFrom:{$lte:now},$or:[{validUntil:null},{validUntil:{$gt:now}}]},{projection:{organizationId:1}}).toArray();
+      filter.sellerOrganizationId={$in:grants.map(g=>g.organizationId)};
+    }
+    const orders=await this.db.collection('orders').find(filter,{projection:{orderCode:1,creationStatus:1,channel:1,fulfillmentMode:1,shippingMethod:1,currencyCode:1,
+      'deliverySnapshot.provinceCode':1,'deliverySnapshot.cityCode':1,'deliverySnapshot.province':1,'deliverySnapshot.city':1}}).sort({createdAt:-1,_id:-1}).limit(50).toArray();
+    const codes=orders.map(o=>String(o.orderCode));
+    // In explicitly enabled local diagnostics, exact search can also detect orphaned
+    // state/transport records even when the canonical order is missing.
+    if(unscoped&&orderCode&&!codes.includes(orderCode)) codes.push(orderCode);
+    const [states,rows]=await Promise.all([
+      this.db.collection('orderMeta').find({recordType:'state',orderCode:{$in:codes}},{projection:{orderCode:1,orderStatus:1,shipmentStatus:1,paymentStatus:1,refundStatus:1}}).toArray(),
+      this.db.collection('logistics_requests').find({orderCode:{$in:codes}},{projection:{orderCode:1,orderId:1,status:1,tripId:1,freightPaid:1,deliveryMethod:1,currencyCode:1,deliveryCodeNonce:1,
+        'pickup.provinceCode':1,'pickup.cityCode':1,'pickup.province':1,'pickup.city':1,'pickup.coordinates':1,
+        'delivery.provinceCode':1,'delivery.cityCode':1,'delivery.province':1,'delivery.city':1,'delivery.coordinates':1,
+        weightKg:1,volumeM3:1,shipmentClass:1,requiresRefrigeration:1,temperatureMinC:1,temperatureMaxC:1}}).toArray(),
+    ]);
+    let cap:Capacity|null=null;
+    try {cap=(await this.driverContext(member)).cap;} catch(e) {if(!(e instanceof ForbiddenException || e instanceof ConflictException)) throw e;}
+    const orderByCode=new Map(orders.map(o=>[String(o.orderCode),o]));
+    const stateByCode=new Map(states.map(o=>[String(o.orderCode),o]));
+    const requestByCode=new Map(rows.map(o=>[String(o.orderCode),o]));
+    return {scope:unscoped?'all':'own',limit:50,criteriaAvailable:!!cap,orders:codes.filter(code=>orderByCode.has(code)||stateByCode.has(code)||requestByCode.has(code))
+      .map(code=>diagnosticRow(code,orderByCode.get(code),stateByCode.get(code),requestByCode.get(code),cap))};
   }
   async board(member: MemberPrincipal, start?:Point) {
     const ctx=await this.driverContext(member);

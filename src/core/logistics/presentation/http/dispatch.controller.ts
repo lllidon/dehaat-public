@@ -30,6 +30,8 @@ export class DispatchController {
     if(point&&!validPoint(point)) throw new BadRequestException('موقعیت معتبر نیست.');
     return this.dispatch.board(r.member,point);
   }
+  @Get('diagnostic') @Header('Cache-Control','no-store')
+  diagnostic(@Req() r:MemberRequest,@Query('orderCode') code?:string) {return this.dispatch.diagnostic(r.member,code);}
   @Post('trips/accept') accept(@Req() r:MemberRequest,@Body() b:AcceptDto) {return this.dispatch.accept(r.member,b.requestIds,b.start);}
   @Post('trips/:id/status') status(@Req() r:MemberRequest,@Param('id') id:string,@Body() b:TransitionDto) {return this.dispatch.transition(r.member,id,b.status);}
   @Post('trips/:id/deliveries/:orderId') confirm(@Req() r:MemberRequest,@Param('id') id:string,@Param('orderId') orderId:string,@Body() b:CodeDto) {
