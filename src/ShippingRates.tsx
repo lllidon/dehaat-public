@@ -56,6 +56,7 @@ export default function ShippingRates({token}:{token:string}) {
       setSaving(true); setMessage('');
       if (![values.base,values.km,values.kg,values.cubicMeter,values.unit].some(value=>Number(value)>0)) {
         setMessage('حداقل یکی از نرخ‌های پایه، مسافت، وزن، حجم یا واحد کالا باید بیشتر از صفر باشد.');
+        setSaving(false);
         return;
       }
       try {
