@@ -2252,3 +2252,19 @@
 @media(min-width:761px){.desktop-nav{justify-content:flex-start;gap:26px}.nav-link{padding-inline:0}}
 @media(max-width:850px){.support-contact-grid{grid-template-columns:repeat(2,1fr)}.support-layout{grid-template-columns:1fr}.support-hero-badge{min-width:145px}}
 @media(max-width:560px){.support-hero{padding:30px 0}.support-hero-inner{align-items:flex-start;flex-direction:column}.support-hero-badge{width:100%;grid-template-columns:auto 1fr;justify-items:start;padding:13px}.support-hero-badge svg{grid-row:span 2}.support-contact-grid{grid-template-columns:1fr}.support-panel{padding:16px}.support-form{grid-template-columns:1fr}.support-field-wide{grid-column:auto}.support-hero h1{font-size:25px}}
+
+.website-notice-wrap{position:relative;flex:none}
+.website-notice-button{position:relative;display:grid;place-items:center;width:40px;height:43px;background:transparent;border:0;color:var(--lime);cursor:pointer}
+.website-notice-button i{position:absolute;top:0;right:0;min-width:17px;padding:0 4px;line-height:16px;border-radius:12px;background:var(--lime);color:#15200a;font-size:10px;font-style:normal;font-weight:800}
+.website-notice-inbox{position:absolute;top:calc(100% + 14px);left:0;width:340px;max-width:calc(100vw - 24px);z-index:125;border:1px solid var(--line);border-radius:15px;background:var(--panel);color:var(--text);box-shadow:0 20px 55px #0008;overflow:hidden}
+.website-notice-inbox header{display:flex;align-items:center;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+.website-notice-inbox header strong{margin-inline-end:auto}
+.website-notice-inbox button{display:inline-flex;align-items:center;gap:4px;padding:5px;border:0;border-radius:6px;color:var(--lime);background:transparent;cursor:pointer;font-size:11px}
+.website-notice-inbox button:disabled{opacity:.5;cursor:default}
+.website-notice-inbox p{padding:10px 15px;color:var(--muted)}
+.website-notice-rows{max-height:min(420px,65vh);overflow-y:auto}
+.website-notice-rows article{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.website-notice-rows article.unread{background:var(--panel-2);border-inline-start:3px solid var(--lime)}
+.website-notice-rows article a{display:grid;gap:2px;flex:1;min-width:0}
+.website-notice-rows small{color:var(--muted);font-size:11px}
+@media(max-width:760px){.website-notice-button{width:32px;height:38px}.website-notice-inbox{position:fixed;top:75px;left:11px;right:11px;width:auto;max-width:none}}

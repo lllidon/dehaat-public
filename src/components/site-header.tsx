@@ -9,6 +9,7 @@ import {
   Building2, CircleUserRound, ClipboardList, LogOut, MapPinned, Wallet, Wheat,
 } from 'lucide-react';
 import Image from 'next/image';
+import WebsiteNotifications from '@/components/website-notifications';
 import { useStoreCart } from '@/components/store-cart-provider';
 import { useWeeklyBasket } from '@/components/weekly-basket-provider';
 import { coreRequest, type AccountUpgradeSnapshot } from '@/lib/core-api';
@@ -139,7 +140,7 @@ export default function SiteHeader() {
         if (alive) {
           setAccountUpgrade(snapshot);
           const walletItems = walletData.items || [];
-          setAccountWallet(walletItems.find(item => item.currency?.isBase) || walletItems[0] || null);
+          setAccountWallet(walletItems.find(item => item.currencyCode === 'IRR') || walletItems[0] || null);
         }
       })
       .catch(() => {
@@ -151,6 +152,17 @@ export default function SiteHeader() {
       .finally(() => { if (alive) setAccountLoading(false); });
     return () => { alive = false; };
   }, [authenticated]);
+
+  useEffect(() => {
+    if (!accountSession) return;
+    let alive = true;
+    const refresh = () => { if (!document.hidden) void coreRequest<{items:HeaderCustomerWallet[]}>('/customer/wallet').then(data => {
+      if (alive) setAccountWallet(data.items.find(item => item.currencyCode === 'IRR') || null);
+    }).catch(() => undefined); };
+    refresh();
+    const timer = window.setInterval(refresh, 15000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [accountSession, accountOpen]);
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -371,6 +383,7 @@ export default function SiteHeader() {
                 </>}
               </section>}
             </div>
+            {accountSession && <WebsiteNotifications key={accountSession.member.id} organizations={producerOrganizations} />}
             <div className="cart-popover-wrap" ref={cartMenuRef}>
               <button className="cart-button" type="button" aria-label="نمایش سبد خرید" aria-expanded={cartOpen} aria-controls="header-cart-popover" onClick={() => { setCartOpen(value => !value); setAccountOpen(false); setLocationOpen(false); }}>
                 <ShoppingCart size={23}/><i>{formatCount(count)}</i>

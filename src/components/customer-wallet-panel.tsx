@@ -40,12 +40,13 @@ const statusLabel: Record<string,string> = {
   initiating:'در حال ایجاد پرداخت', paid:'پرداخت موفق', failed:'ناموفق', cancelled:'لغو شده', expired:'منقضی شده',
 };
 const transactionLabel: Record<string,string> = {
-  deposit:'افزایش موجودی', reserve:'رزرو مبلغ سفارش', capture:'پرداخت سفارش',
+  marketplace_payment:'پرداخت سفارش', producer_sale_settlement:'تسویه فروش تولیدکننده', deposit:'افزایش موجودی', reserve:'رزرو مبلغ سفارش', capture:'پرداخت سفارش',
   release:'آزادسازی مبلغ', transfer:'انتقال', adjustment:'اصلاح موجودی', fx_transfer:'تبدیل ارز',
 };
 
 export default function CustomerWalletPanel({ onBalanceChanged }: { onBalanceChanged?: () => void } = {}) {
   const [wallet, setWallet] = useState<WalletItem|null>(null);
+  const [legacyRialWallet, setLegacyRialWallet] = useState<WalletItem|null>(null);
   const [config, setConfig] = useState<WalletConfig|null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [cardTransfers, setCardTransfers] = useState<CardTransfer[]>([]);
@@ -71,13 +72,14 @@ export default function CustomerWalletPanel({ onBalanceChanged }: { onBalanceCha
     setLoading(true); setError('');
     try {
       const [walletData, configData, transactionData, topupData] = await Promise.all([
-        coreRequest<{items:WalletItem[]}>('/customer/wallet'),
+        coreRequest<{items:WalletItem[];legacyRialWallet?:WalletItem|null}>('/customer/wallet'),
         coreRequest<WalletConfig>('/customer/wallet/config'),
         coreRequest<WalletTransaction[]>('/customer/wallet/transactions?limit=100'),
         coreRequest<{cardTransfers:CardTransfer[];gatewayPayments:GatewayPayment[]}>('/customer/wallet/topups'),
       ]);
       const items = walletData.items || [];
       setWallet(items.find(item => item.currencyCode === 'IRR') || null);
+      setLegacyRialWallet(walletData.legacyRialWallet || null);
       onBalanceChanged?.();
       setConfig(configData);
       setTransactions(Array.isArray(transactionData) ? transactionData : []);
@@ -175,6 +177,7 @@ export default function CustomerWalletPanel({ onBalanceChanged }: { onBalanceCha
         <button type="button" className="account-refresh-button" onClick={load} disabled={loading}><RefreshCw size={14}/> تازه‌سازی</button>
       </div>
       {error && <div className="account-panel-alert error">{error}</div>}
+      {legacyRialWallet && <div className="account-panel-alert">مانده کیف پول شخصی پیشین: {money(legacyRialWallet.availableMinor)} ریال (رزروشده: {money(legacyRialWallet.reservedMinor)} ریال). این مانده جداگانه محفوظ است؛ برای انتقال حسابداری به کیف پول مشترک با پشتیبانی تماس بگیرید.</div>}
       {notice && <div className="account-wallet-notice"><CheckCircle2 size={16}/>{notice}</div>}
       {wallet ? (
         <div className="customer-wallet-balance">
