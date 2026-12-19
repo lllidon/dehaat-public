@@ -12,6 +12,7 @@ const url = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')+'/
 
 export default function ShippingRates({token}:{token:string}) {
   const [values,setValues] = useState<Record<Key,string>>();
+  const [configured,setConfigured] = useState(false);
   const [message,setMessage] = useState('');
   const [saving,setSaving] = useState(false);
   useEffect(()=>{
@@ -19,8 +20,11 @@ export default function ShippingRates({token}:{token:string}) {
     fetch(url,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal})
       .then(async response=>{
         if (!response.ok) throw new Error();
-        const {rates} = await response.json();
-        if (!controller.signal.aborted) setValues(Object.fromEntries(keys.map(k=>[k,String(rates[k])])) as Record<Key,string>);
+        const {rates,configured: isConfigured} = await response.json();
+        if (!controller.signal.aborted) {
+          setValues(Object.fromEntries(keys.map(k=>[k,String(rates[k])])) as Record<Key,string>);
+          setConfigured(Boolean(isConfigured));
+        }
       }).catch(()=>{if(!controller.signal.aborted)setMessage('دریافت تعرفه‌ها ناموفق بود.');});
     return ()=>controller.abort();
   },[token]);
@@ -28,6 +32,10 @@ export default function ShippingRates({token}:{token:string}) {
     <h2>تعرفه ارسال سفارش مشتری</h2>
     <p>کرایه فوری برای هر فروشنده برابر مجموع مبلغ پایه، مسافت و مشخصات بار است. درصدهای بار خاص به این مبلغ اضافه می‌شوند. ضریب مسیر ۱۰۰ یعنی فاصله مستقیم.</p>
     <p>برای حذف اثر هر عامل هزینه، نرخ آن را صفر وارد کنید. نرخ مثبت وزن یا حجم به اطلاعات کامل کالا نیاز دارد. کرایه اشتراکی یک‌سوم فوری و تحویل هفتگی و حضوری رایگان است.</p>
+    <div role="status" style={{padding:14,borderRadius:10,margin:'16px 0',background:configured?'#edf7ef':'#fff4e5',color:configured?'#245b35':'#80520b',border:'1px solid '+(configured?'#c9e6d0':'#f0d7aa')}}>
+      <strong>{configured?'تعرفه معتبر حمل فعال است':'تعرفه معتبر حمل تنظیم نشده است'}</strong>
+      <div style={{marginTop:4,fontSize:13}}>{configured?'هسته از این تعرفه برای استعلام و ثبت سفارش‌های ارسال فوری و اشتراکی استفاده می‌کند.':'تا زمانی که نرخ معتبر ذخیره نشود، استعلام و ثبت سفارش ارسال پولی متوقف می‌ماند. مقادیر واقعی را وارد و ذخیره کنید.'}</div>
+    </div>
     {values && <form onSubmit={async e=>{
       e.preventDefault();
       setSaving(true); setMessage('');
@@ -43,8 +51,8 @@ export default function ShippingRates({token}:{token:string}) {
             style={{padding:10,width:'100%'}} value={values[k]} onChange={e=>{setMessage('');setValues({...values,[k]:e.target.value});}}/>
         </label>)}
       </fieldset>
-      <button className="primary" type="submit" disabled={saving}>{saving?'در حال ذخیره…':'ذخیره تعرفه‌ها'}</button>
+      <button className="primary" type="submit" disabled={saving || ![values.base,values.km,values.kg,values.cubicMeter,values.unit].some(value=>Number(value)>0)}>{saving?'در حال ذخیره…':'ذخیره و فعال‌سازی تعرفه'}</button>
     </form>}
-    <p role="status">{message}</p>
+    <p role="status" aria-live="polite">{message}</p>
   </section>;
 }
