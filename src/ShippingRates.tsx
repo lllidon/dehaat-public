@@ -39,11 +39,18 @@ export default function ShippingRates({token}:{token:string}) {
     {values && <form onSubmit={async e=>{
       e.preventDefault();
       setSaving(true); setMessage('');
+      if (![values.base,values.km,values.kg,values.cubicMeter,values.unit].some(value=>Number(value)>0)) {
+        setMessage('حداقل یکی از نرخ‌های پایه، مسافت، وزن، حجم یا واحد کالا باید بیشتر از صفر باشد.');
+        return;
+      }
       try {
         const response=await fetch(url,{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
-          body:JSON.stringify(Object.fromEntries(keys.map(k=>[k,Number(values[k])])))});
-        setMessage(response.ok ? 'تعرفه‌ها ذخیره شدند.' : 'ذخیره انجام نشد. مقادیر را بررسی کنید.');
-      } catch {setMessage('ارتباط با هسته برقرار نشد.');} finally {setSaving(false);}
+          body:JSON.stringify(Object.fromEntries(keys.map(k=>[k,Number(values[k])])))}); 
+        const payload=await response.json().catch(()=>({}));
+        if (!response.ok) throw new Error(Array.isArray(payload.message)?payload.message.join(' '):(payload.message||'ذخیره انجام نشد. مقادیر را بررسی کنید.'));
+        setConfigured(Boolean(payload.configured));
+        setMessage('تعرفه‌ها ذخیره و برای محاسبه سفارش‌های جدید فعال شدند.');
+      } catch (error) {setMessage(error instanceof Error?error.message:'ارتباط با هسته برقرار نشد.');} finally {setSaving(false);}
     }}>
       <fieldset disabled={saving} style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(210px,1fr))',gap:16,padding:16,border:0}}>
         {keys.map(k=><label key={k} style={{display:'grid',gap:6}}>{labels[k]}
