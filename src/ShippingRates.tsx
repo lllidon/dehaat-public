@@ -8,12 +8,17 @@ const labels = {
 };
 type Key = keyof typeof labels;
 const keys = Object.keys(labels) as Key[];
-const url = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')+'/panel/shipping-policy';
+const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
+const url = apiBase+'/panel/shipping-policy';
+const logisticsRequestsUrl = apiBase+'/panel/logistics/requests';
+type FreightRequest = { _id:string; orderCode:string; customerFreightMinor?:number; customerFreightKarsas?:number; currencyCode?:string; status:string; deliveryMethod?:string };
 
 export default function ShippingRates({token}:{token:string}) {
   const [values,setValues] = useState<Record<Key,string>>();
   const [configured,setConfigured] = useState(false);
   const [message,setMessage] = useState('');
+  const [requests,setRequests] = useState<FreightRequest[]>([]);
+  const [requestsMessage,setRequestsMessage] = useState('');
   const [saving,setSaving] = useState(false);
   useEffect(()=>{
     const controller = new AbortController();
@@ -26,6 +31,16 @@ export default function ShippingRates({token}:{token:string}) {
           setConfigured(Boolean(isConfigured));
         }
       }).catch(()=>{if(!controller.signal.aborted)setMessage('دریافت تعرفه‌ها ناموفق بود.');});
+    return ()=>controller.abort();
+  },[token]);
+  useEffect(()=>{
+    const controller = new AbortController();
+    fetch(logisticsRequestsUrl,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:controller.signal})
+      .then(async response=>{
+        if (!response.ok) throw new Error();
+        const rows = await response.json();
+        if (!controller.signal.aborted) setRequests(Array.isArray(rows)?rows:[]);
+      }).catch(()=>{if(!controller.signal.aborted)setRequestsMessage('دریافت درخواست‌های حمل ناموفق بود.');});
     return ()=>controller.abort();
   },[token]);
   return <section className="content" dir="rtl">
@@ -61,5 +76,30 @@ export default function ShippingRates({token}:{token:string}) {
       <button className="primary" type="submit" disabled={saving || ![values.base,values.km,values.kg,values.cubicMeter,values.unit].some(value=>Number(value)>0)}>{saving?'در حال ذخیره…':'ذخیره و فعال‌سازی تعرفه'}</button>
     </form>}
     <p role="status" aria-live="polite">{message}</p>
+    <div style={{marginTop:28}}>
+      <h3>کرایه ثبت‌شده در درخواست‌های لجستیک</h3>
+      <p>این مقادیر از درخواست‌های واقعی حمل در هسته خوانده می‌شوند؛ سفارش‌های قدیمی ممکن است فاقد مبلغ ریالی ثبت‌شده باشند.</p>
+      {requestsMessage && <p role="status">{requestsMessage}</p>}
+      <div style={{overflowX:'auto'}}>
+        <table style={{width:'100%',borderCollapse:'collapse',minWidth:520}}>
+          <thead><tr>{['کد سفارش','روش ارسال','کرایه مشتری','وضعیت درخواست'].map(label=><th key={label} style={{textAlign:'right',padding:10,borderBottom:'1px solid #ddd'}}>{label}</th>)}</tr></thead>
+          <tbody>
+            {requests.length===0
+              ? <tr><td colSpan={4} style={{padding:14,textAlign:'center',color:'#777'}}>درخواست حملی برای نمایش وجود ندارد.</td></tr>
+              : requests.map(request=>{
+                const hasRial=Number.isSafeInteger(request.customerFreightMinor);
+                const fare=hasRial?Number(request.customerFreightMinor).toLocaleString('fa-IR')+' ریال'
+                  :Number.isSafeInteger(request.customerFreightKarsas)?Number(request.customerFreightKarsas).toLocaleString('fa-IR')+' کارسا':'ثبت نشده';
+                return <tr key={request._id}>
+                  <td style={{padding:10,borderBottom:'1px solid #eee'}}>{request.orderCode}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #eee'}}>{request.deliveryMethod||'—'}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #eee',whiteSpace:'nowrap'}}>{fare}</td>
+                  <td style={{padding:10,borderBottom:'1px solid #eee'}}>{request.status}</td>
+                </tr>;
+              })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </section>;
 }
