@@ -7,7 +7,7 @@ import { coreRequest } from '@/lib/core-api';
 import CustomerInvoice, { type CustomerInvoiceData } from './customer-invoice';
 import './customer-orders.css';
 
-function DeliveryCode({orderCode}:{orderCode:string}) {
+function DeliveryCode({orderCode, pickup}:{orderCode:string; pickup:boolean}) {
   const [code,setCode]=useState('');
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -17,7 +17,7 @@ function DeliveryCode({orderCode}:{orderCode:string}) {
     catch(e){setError(e instanceof Error?e.message:'دریافت کد ناموفق بود.');}finally{setBusy(false);}
   }
   return <div className="account-order-wallet-action">
-    <small>کد تحویل را فقط پس از دریافت کامل سفارش به راننده بدهید.</small>
+    <small>کد تحویل را فقط پس از دریافت کامل سفارش به {pickup ? 'تولیدکننده' : 'راننده'} بدهید.</small>
     {code?<b dir="ltr" style={{letterSpacing:'0.2em',fontSize:'1.2rem'}}>{code}</b>:<button type="button" onClick={()=>void reveal()} disabled={busy}>{busy?'در حال دریافت…':'نمایش کد تحویل'}</button>}
     {error&&<small role="alert">{error}</small>}
   </div>;
@@ -286,7 +286,11 @@ export default function CustomerOrdersPanel() {
           <div className="customer-order-print-row"><button type="button" disabled={Boolean(invoiceBusy)} onClick={()=>void openInvoice(order.orderCode)}>
             {invoiceBusy===order.orderCode?<LoaderCircle className="spin" size={15}/>:<Printer size={15}/>} مشاهده و چاپ فاکتور
           </button></div>
-          {order.meta?.shipmentStatus==='in_transit'&&['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(order.shippingMethod??'')&&<DeliveryCode orderCode={order.orderCode}/>}
+          {order.meta?.paymentStatus === 'paid'
+            && ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment'].includes(status)
+            && !['requested', 'approved', 'processing', 'partially_refunded', 'refunded'].includes(order.meta?.refundStatus ?? '')
+            && ['customer_pickup', 'platform_express', 'platform_shared', 'platform_weekly', 'platform_logistics'].includes(order.shippingMethod ?? '')
+            && <DeliveryCode orderCode={order.orderCode} pickup={order.shippingMethod === 'customer_pickup'} />}
           {orderPurchases.length > 0 && (
             <div className="account-order-review-items">
               <div className="account-order-review-heading"><b>نظرات خریدهای تحویل‌شده</b><small>هر نظر فقط به فروشنده همان سفارش متصل می‌شود.</small></div>
