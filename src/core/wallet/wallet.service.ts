@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { WalletAccountType, WalletDocumentType, WalletOperationStatus, WalletOperationType, WalletOwnerType, WalletStatus, WalletWithdrawalStatus } from './domain/wallet.enums';
+import { ownedProducerOrganizationIds } from '../identity/application/producer-owner-scope';
 import { convertMinorUnits } from './domain/wallet-money';
 import { WalletAuditEventRecord, WalletCurrencyRecord, WalletExchangeRateRecord, WalletFinancialDocumentRecord, WalletLedgerAccountRecord, WalletOperationRecord, WalletRecord, WalletTransactionRecord, WalletWithdrawalRequestRecord, WalletDocumentCounterRecord } from './infrastructure/persistence/wallet.schema';
 
@@ -36,6 +37,13 @@ export class WalletService implements OnModuleInit {
  async createWallet(b:any,actor:Actor){const currencyCode=String(b.currencyCode).toUpperCase();const currency=await this.currencies.findOne({code:currencyCode,isActive:true}).lean().exec();if(!currency)throw new BadRequestException('Currency is unavailable.');const ownerId=this.oid(b.ownerId);try{const wallet=await this.wallets.create({ownerType:b.ownerType,ownerId,currencyCode,createdBy:actor.actorId?this.oid(actor.actorId):null});await this.ensureWalletAccounts(wallet as any);await this.auditEvent('wallet.created','wallet',String(wallet._id),actor,null,{ownerType:b.ownerType,ownerId:String(ownerId),currencyCode});return this.publicWallet(wallet);}catch(e:any){if(e?.code===11000)throw new ConflictException('A wallet for this owner and currency already exists.');throw e;}}
  async findWallet(ownerType:string,ownerId:string,currencyCode:string){const wallet=await this.wallets.findOne({ownerType:ownerType as WalletOwnerType,ownerId:this.oid(ownerId),currencyCode:currencyCode.toUpperCase()}).lean().exec();if(!wallet)throw new NotFoundException('Wallet not found.');return this.publicWallet(wallet);}
  async getOrCreateWallet(ownerType:string,ownerId:string,currencyCode:string,actor:Actor={actorType:'system'}){try{return await this.findWallet(ownerType,ownerId,currencyCode);}catch(error:any){if(!(error instanceof NotFoundException))throw error;}try{return await this.createWallet({ownerType,ownerId,currencyCode},{actorType:actor.actorType,actorId:actor.actorId??null});}catch(error:any){if(error instanceof ConflictException)return this.findWallet(ownerType,ownerId,currencyCode);throw error;}}
+ async getCustomerRialWallet(customerId:string,actor:Actor={actorType:'system'}){
+  const members=await this.wallets.db.collection('member_accounts').find({customerId:this.oid(customerId),status:'active'}).limit(2).toArray();
+  if(members.length>1)throw new ConflictException('چند حساب مرکزی به این مشتری متصل است.');
+  const organizations=members.length===1?await ownedProducerOrganizationIds(this.wallets.db,String(members[0]._id)):[];
+  if(organizations.length>1)throw new ConflictException('برای انتخاب کیف پول از بین چند سازمان تولیدکننده با پشتیبانی تماس بگیرید.');
+  return organizations.length===1?this.getOrCreateWallet('organization',organizations[0],'IRR',actor):this.getOrCreateWallet('customer',customerId,'IRR',actor);
+ }
  async getWallet(id:string){const w=await this.wallets.findById(this.oid(id)).lean().exec();if(!w)throw new NotFoundException('Wallet not found.');return this.publicWallet(w);}
  async listWallets(q:any={}){const filter:any={};if(q.ownerType)filter.ownerType=q.ownerType;if(q.ownerId)filter.ownerId=this.oid(q.ownerId);if(q.currencyCode)filter.currencyCode=String(q.currencyCode).toUpperCase();if(q.status)filter.status=q.status;return this.wallets.find(filter).sort({createdAt:-1}).limit(Math.min(500,Math.max(1,Number(q.limit)||100))).lean().exec().then(rows=>rows.map(x=>this.publicWallet(x)));}
  private publicWallet(w:any){const raw=typeof w?.toObject==='function'?w.toObject():w;const {lockOperationId,lastAppliedOperationId,...safe}=raw;return {...safe,totalMinor:safe.availableMinor+safe.reservedMinor,creditAvailableMinor:safe.availableMinor+safe.creditLimitMinor};}
@@ -106,12 +114,17 @@ export class WalletService implements OnModuleInit {
  /** Return the actual posted payment (never a payment status flag). Legacy captures remain readable. */
  async verifiedMarketplacePayment(orderCode:string,buyerId:string,amountMinor:number){
   this.positiveAmount(amountMinor);
-  const customer=await this.findWallet('customer',buyerId,'IRR');
-  const walletId=String(customer._id);
   const docs=await this.documents.find({referenceType:{$in:['marketplace_order','order']},referenceId:orderCode}).lean().exec();
   const payments=docs.filter(d=>[WalletDocumentType.MARKETPLACE_PAYMENT,WalletDocumentType.RESERVATION_CAPTURE].includes(d.documentType));
   if(payments.length!==1)throw new ConflictException('سند برداشت قطعی و یکتای مشتری برای سفارش یافت نشد.');
   const document=payments[0],legacy=document.documentType===WalletDocumentType.RESERVATION_CAPTURE;
+  const paymentOperation=await this.operations.findOne({_id:document.operationId,status:WalletOperationStatus.POSTED,operationType:legacy?WalletOperationType.CAPTURE:WalletOperationType.MARKETPLACE_PAYMENT}).lean().exec();
+  const change=paymentOperation?.walletChanges?.find((c:any)=>c.direction==='debit'&&c.currencyCode==='IRR'&&c.amountMinor===amountMinor);
+  const metadata=paymentOperation?.payload?.metadata;
+  const personal=change?.ownerType==='customer'&&String(change.ownerId)===buyerId;
+  const shared=!legacy&&change?.ownerType==='organization'&&metadata?.buyerId===buyerId&&metadata?.walletId===String(change.walletId)&&metadata?.amountMinor===amountMinor;
+  if(!change||(!personal&&!shared)||(!legacy&&metadata?.buyerId!==buyerId))throw new ConflictException('کیف پول پرداخت‌کننده با سفارش مطابقت ندارد.');
+  const walletId=String(change.walletId);
   const debitKey=`wallet:${walletId}:${legacy?'reserved':'available'}`;
   const creditKey=legacy?'system:cash-clearing':`system:marketplace-order:${orderCode}`;
   if(document.lines.length!==2||
@@ -145,7 +158,7 @@ export class WalletService implements OnModuleInit {
    await this.operation(existing.payload,key,actor);
    return (await this.verifiedMarketplacePayment(orderCode,buyerId,amountMinor)).document;
   }
-  const wallet=await this.getOrCreateWallet('customer',buyerId,'IRR',actor);
+  const wallet=await this.getCustomerRialWallet(buyerId,actor);
   const walletId=String(wallet._id);
   // Never start a second payment format over an old reserve/capture or existing debit.
   const prior=await this.documents.find({referenceType:{$in:['marketplace_order','order']},referenceId:orderCode}).lean().exec();
@@ -159,7 +172,7 @@ export class WalletService implements OnModuleInit {
   const lines=[this.walletLine(walletId,'available','IRR',amountMinor,0),this.marketplaceClearing(orderCode,0,amountMinor)];
   const payload=this.basePayload(WalletOperationType.MARKETPLACE_PAYMENT,WalletDocumentType.MARKETPLACE_PAYMENT,
    [{walletId,availableDelta:-amountMinor,reservedDelta:0,amountMinor,direction:'debit'}],[wallet],lines,
-   {description:`پرداخت سفارش ${orderCode} از کیف پول مشتری`,referenceType:'marketplace_order',referenceId:orderCode,metadata:{orderCode,buyerId,amountMinor}});
+   {description:`پرداخت سفارش ${orderCode} از کیف پول مشتری`,referenceType:'marketplace_order',referenceId:orderCode,metadata:{orderCode,buyerId,amountMinor,walletId}});
   await this.operation(payload,key,actor);
   return (await this.verifiedMarketplacePayment(orderCode,buyerId,amountMinor)).document;
  }

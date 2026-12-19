@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { createHash, createHmac } from 'node:crypto';
 import { Model, Types } from 'mongoose';
-import { WalletDepositRequestStatus, WalletGatewayPaymentStatus, WalletOwnerType } from './domain/wallet.enums';
+import { WalletDepositRequestStatus, WalletGatewayPaymentStatus } from './domain/wallet.enums';
 import {
   WalletAuditEventRecord,
   WalletCardTransferRequestRecord,
@@ -90,7 +90,8 @@ export class WalletTopUpService {
 
   private async ownedWallet(walletId: string, customerId: string) {
     const wallet: any = await this.wallets.getWallet(walletId);
-    if (wallet.ownerType !== WalletOwnerType.CUSTOMER || String(wallet.ownerId) !== customerId) {
+    const current = await this.wallets.getCustomerRialWallet(customerId);
+    if (String(current._id) !== walletId) {
       throw new NotFoundException('کیف پول پیدا نشد.');
     }
     if (wallet.currencyCode !== 'IRR') {
@@ -101,7 +102,7 @@ export class WalletTopUpService {
   }
 
   async getCustomerWallet(customerId: string) {
-    return this.wallets.getOrCreateWallet(WalletOwnerType.CUSTOMER, customerId, 'IRR', { actorType: 'system' });
+    return this.wallets.getCustomerRialWallet(customerId);
   }
 
   gatewayReturnUrl(status: 'success' | 'failed' | 'processing', paymentId?: string) {

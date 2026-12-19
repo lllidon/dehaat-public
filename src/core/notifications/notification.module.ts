@@ -8,7 +8,7 @@ import { AccountUpgradeRequestRecord, AccountUpgradeRequestSchema } from '../org
 import { ProductReviewRecord, ProductReviewSchema } from '../product-review/infrastructure/persistence/product-review.schema';
 import { ProducerCatalogRequestSchema } from '../producer/presentation/http/producer-catalog-request.controller';
 import { ProducerProfileRecord, ProducerProfileSchema } from '../producer/infrastructure/persistence/producer-profile.schema';
-import { AdminNotificationController, BusinessNotificationIntegrationController } from './notification.controller';
+import { AdminNotificationController, BusinessNotificationIntegrationController, CustomerNotificationController } from './notification.controller';
 import { NotificationProjector } from './notification-projector.service';
 import { NotificationService } from './notification.service';
 import { NotificationActivationSchema, NotificationPreferenceSchema, NotificationSchema } from './notification.schema';
@@ -26,7 +26,7 @@ import { NotificationActivationSchema, NotificationPreferenceSchema, Notificatio
     { name: 'ProducerCatalogRequest', schema: ProducerCatalogRequestSchema },
     { name: ProducerProfileRecord.name, schema: ProducerProfileSchema },
   ])],
-  controllers: [AdminNotificationController, BusinessNotificationIntegrationController],
+  controllers: [AdminNotificationController, BusinessNotificationIntegrationController, CustomerNotificationController],
   providers: [NotificationService, NotificationProjector, CoreIntegrationGuard, PanelAccessGuard],
 })
 export class NotificationModule {}

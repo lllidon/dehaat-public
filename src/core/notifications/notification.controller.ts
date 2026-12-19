@@ -1,4 +1,6 @@
-import { Body, Controller, Get, Header, Param, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Post, Put, Query, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
+import { MemberIdentityService } from '../identity/application/member-identity.service';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { CoreIntegrationGuard } from '../../platform/http/guards/core-integration.guard';
 import { ParseObjectIdPipe } from '../../platform/http/pipes/parse-object-id.pipe';
@@ -67,5 +69,39 @@ export class BusinessNotificationIntegrationController {
   @Post(':id/read')
   read(@Param('organizationId', ParseObjectIdPipe) org: string, @Param('readerId', ParseObjectIdPipe) reader: string, @Param('id') id: string) {
     return this.service.markRead('org:' + org.toLowerCase(), reader.toLowerCase(), id);
+  }
+}
+
+@ApiTags('Website / Notifications')
+@Controller('customer/notifications')
+export class CustomerNotificationController {
+  constructor(private readonly service: NotificationService, private readonly identity: MemberIdentityService) {}
+
+  private async scope(req: Request) {
+    const raw = req.headers.cookie?.split(';').map(value => value.trim()).find(value => value.startsWith('dehaat_customer_session='));
+    let token: string | undefined;
+    try { token = raw && decodeURIComponent(raw.slice('dehaat_customer_session='.length)); } catch {}
+    if (!token) throw new UnauthorizedException('ابتدا وارد حساب شوید.');
+    const member = await this.identity.getBrowserSession(token);
+    return { reader: member.id.toLowerCase(), audiences: await this.service.websiteAudiences(member) };
+  }
+
+  @Get()
+  @Header('Cache-Control', 'no-store')
+  async list(@Req() req: Request, @Query('page') page?: string, @Query('unread') unread?: string) {
+    const scope = await this.scope(req);
+    return this.service.list(scope.audiences, scope.reader, page, unread === 'true');
+  }
+
+  @Post('read-all')
+  async readAll(@Req() req: Request) {
+    const scope = await this.scope(req);
+    return this.service.markAllRead(scope.audiences, scope.reader);
+  }
+
+  @Post(':id/read')
+  async read(@Req() req: Request, @Param('id') id: string) {
+    const scope = await this.scope(req);
+    return this.service.markRead(scope.audiences, scope.reader, id);
   }
 }

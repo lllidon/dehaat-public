@@ -19,6 +19,8 @@ describe('notification targeting', () => {
     expect(classifyOrderEvent('refund', 'requested')).toBe('refund.requested');
     expect(classifyOrderEvent('shipment', 'failed')).toBe('shipment.failed');
     expect(classifyOrderEvent('order', 'delivered')).toBeUndefined();
+    expect(classifyOrderEvent('fulfillment', 'ready')).toBe('order.ready');
+    expect(classifyOrderEvent('order', 'accepted')).toBeUndefined();
     expect(classifyOrderEvent('payment', 'cancelled')).toBeUndefined();
   });
 });
@@ -44,6 +46,8 @@ describe('NotificationService', () => {
     const service = new NotificationService(notifications as any, {} as any);
     await expect(service.markRead(event.audience, reader, 'foreign-id')).rejects.toBeInstanceOf(NotFoundException);
     expect(notifications.updateOne).toHaveBeenCalledWith({ _id: 'foreign-id', audience: event.audience }, { $addToSet: { readBy: reader } });
+    await service.markRead([event.audience], reader, 'foreign-id').catch(() => undefined);
+    expect(notifications.updateOne).toHaveBeenLastCalledWith({ _id: 'foreign-id', audience: { $in: [event.audience] } }, { $addToSet: { readBy: reader } });
     await service.markAllRead(event.audience, reader);
     expect(notifications.updateMany).toHaveBeenCalledWith({ audience: event.audience, readBy: { $ne: reader } }, { $addToSet: { readBy: reader } });
   });

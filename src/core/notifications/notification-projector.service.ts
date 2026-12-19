@@ -18,6 +18,7 @@ export function classifyOrderEvent(scope: string, status: string): string | unde
   if (scope === 'payment' && status === 'failed') return 'payment.failed';
   if (scope === 'refund' && status === 'requested') return 'refund.requested';
   if (scope === 'refund' && status === 'failed') return 'refund.failed';
+  if (scope === 'fulfillment' && status === 'ready') return 'order.ready';
   if (scope === 'shipment' && status === 'failed') return 'shipment.failed';
   return undefined;
 }
@@ -67,10 +68,18 @@ export class NotificationProjector implements OnModuleInit, OnModuleDestroy {
           { scope: 'order', toStatus: { $in: ['cancelled', 'rejected', 'return_requested'] } },
           { scope: 'payment', toStatus: 'failed' },
           { scope: 'shipment', toStatus: 'failed' },
+          { scope: 'fulfillment', toStatus: 'ready' },
           { scope: 'refund', toStatus: { $in: ['requested', 'failed'] } },
         ] }, 'appliedAt', async row => {
           const kind = classifyOrderEvent(row.scope, row.toStatus);
           if (!kind) return;
+          if (kind === 'order.ready') {
+            const order = await this.orders.findById(row.orderId).select('channel buyerType buyerId sellerSnapshot').lean().exec();
+            if (order?.channel === 'b2c' && order.buyerType === 'customer' && order.sellerSnapshot?.type === 'producer' && /^[a-f0-9]{24}$/i.test(String(order.buyerId ?? ''))) {
+              await this.emit(row, kind, 'orders', row.orderCode, row.appliedAt, 'customer:' + String(order.buyerId).toLowerCase());
+            }
+            return;
+          }
           await this.emit(row, kind, 'orders', row.orderCode, row.appliedAt);
           if (row.scope === 'order') {
             const order = await this.orders.findById(row.orderId).select('sellerOrganizationId sellerTenantId').lean().exec();
