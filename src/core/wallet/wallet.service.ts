@@ -89,6 +89,52 @@ export class WalletService implements OnModuleInit {
  }
  private basePayload(operationType:WalletOperationType,documentType:WalletDocumentType,delta:Delta[],wallets:any[],journalLines:JournalInput[],extra:any={}){const walletCurrencyCodes:any={};for(const w of wallets)walletCurrencyCodes[String(w._id)]=w.currencyCode;return {operationType,documentType,deltas:delta,walletCurrencyCodes,journalLines,...extra};}
  async deposit(walletId:string,amountMinor:number,key:string,details:any,actor:Actor){this.positiveAmount(amountMinor);if(!details.referenceId?.trim())throw new BadRequestException('A payment or deposit referenceId is required.');const w=await this.getActiveWallet(walletId);const lines=[this.systemLine('cash-clearing','1000','وجوه نقد و درگاه‌های پرداخت',WalletAccountType.ASSET,'debit',w.currencyCode,amountMinor,0),this.walletLine(walletId,'available',w.currencyCode,0,amountMinor)];const p=this.basePayload(WalletOperationType.DEPOSIT,WalletDocumentType.DEPOSIT,[{walletId,availableDelta:amountMinor,reservedDelta:0,amountMinor,direction:'credit'}],[w],lines,{description:details.description,referenceType:details.referenceType??'payment',referenceId:details.referenceId,metadata:details.metadata});return this.operation(p,key,actor);}
+
+ /**
+  * Reclassify the verified marketplace capture into the producer's rial wallet.
+  * This is not a new cash deposit. The clearing debit mirrors the account credited
+  * by capture(); only the producer's merchandise entitlement is credited.
+  */
+ async settleProducerSale(input:{orderCode:string;buyerId:string;producerId:string;paidMinor:number;amountMinor:number},actor:Actor){
+  const {orderCode,buyerId,producerId,paidMinor,amountMinor}=input;
+  this.positiveAmount(paidMinor);this.positiveAmount(amountMinor);
+  if(amountMinor>paidMinor)throw new ConflictException('Producer settlement exceeds captured payment.');
+  const key=`marketplace-order:${orderCode}:producer-sale:v1`;
+  const existing=await this.operations.findOne({idempotencyKey:key}).lean().exec();
+  if(existing){
+   const m=existing.payload.metadata;
+   if(existing.operationType!==WalletOperationType.PRODUCER_SALE_SETTLEMENT||m?.producerId!==producerId||m?.buyerId!==buyerId||m?.paidMinor!==paidMinor||m?.amountMinor!==amountMinor)throw new ConflictException('Producer settlement payload differs from the original operation.');
+   // FAILED operations with no wallet changes never moved funds; replay is safe.
+   if(existing.status===WalletOperationStatus.FAILED&&!existing.walletChanges?.length){
+    await this.operations.updateOne({_id:existing._id,status:WalletOperationStatus.FAILED,walletChanges:{$size:0}},{$set:{status:WalletOperationStatus.PENDING},$unset:{errorMessage:1}}).exec();
+   }
+   return this.operation(existing.payload,key,actor);
+  }
+  const customer=await this.findWallet('customer',buyerId,'IRR');
+  const customerWalletId=String(customer._id);
+  const documents=await this.documents.find({referenceType:{$in:['marketplace_order','order']},referenceId:orderCode}).lean().exec();
+  const captures=documents.filter(d=>d.documentType===WalletDocumentType.RESERVATION_CAPTURE);
+  if(captures.length!==1)throw new ConflictException('Exactly one marketplace capture document is required for producer settlement.');
+  const capture=captures[0];
+  const captured=await this.operations.exists({_id:capture.operationId,status:WalletOperationStatus.POSTED,operationType:WalletOperationType.CAPTURE});
+  if(!captured||capture.lines.length!==2||
+   !capture.lines.some(l=>l.accountKey===`wallet:${customerWalletId}:reserved`&&l.currencyCode==='IRR'&&l.debitMinor===paidMinor&&l.creditMinor===0)||
+   !capture.lines.some(l=>l.accountKey==='system:cash-clearing'&&l.currencyCode==='IRR'&&l.creditMinor===paidMinor&&l.debitMinor===0))
+   throw new ConflictException('The posted capture does not reconcile to the customer and order amount.');
+  const producerWallets=await this.wallets.find({ownerType:WalletOwnerType.ORGANIZATION,ownerId:this.oid(producerId)}).select('_id').lean().exec();
+  const producerWalletIds=new Set(producerWallets.map(x=>String(x._id)));
+  if(documents.some(d=>d.lines.some(l=>l.walletId&&producerWalletIds.has(String(l.walletId))&&l.creditMinor>0)))
+   throw new ConflictException('An existing order-linked producer credit requires finance reconciliation before settlement.');
+  const wallet=await this.getOrCreateWallet('organization',producerId,'IRR',actor);
+  const walletId=String(wallet._id);
+  const lines=[this.systemLine('cash-clearing','1000','وجوه نقد و درگاه‌های پرداخت',WalletAccountType.ASSET,'debit','IRR',amountMinor,0),
+   this.walletLine(walletId,'available','IRR',0,amountMinor)];
+  const payload=this.basePayload(WalletOperationType.PRODUCER_SALE_SETTLEMENT,WalletDocumentType.PRODUCER_SALE_SETTLEMENT,
+   [{walletId,availableDelta:amountMinor,reservedDelta:0,amountMinor,direction:'credit'}],[wallet],lines,
+   {description:`تسویه فروش تولیدکننده بابت سفارش ${orderCode}`,referenceType:'marketplace_order',referenceId:orderCode,
+    metadata:{orderCode,producerId,buyerId,paidMinor,amountMinor,captureDocumentId:String(capture._id)}});
+  return this.operation(payload,key,actor);
+ }
  async transfer(b:any,actor:Actor){this.positiveAmount(b.amountMinor);if(b.fromWalletId===b.toWalletId)throw new BadRequestException('Source and destination wallets must differ.');const from=await this.getActiveWallet(b.fromWalletId),to=await this.getActiveWallet(b.toWalletId);if(from.currencyCode!==to.currencyCode)throw new BadRequestException('Use currency exchange transfer for different currencies.');const c=from.currencyCode,a=b.amountMinor;const lines=[this.walletLine(b.fromWalletId,'available',c,a,0),this.walletLine(b.toWalletId,'available',c,0,a)];const p=this.basePayload(WalletOperationType.TRANSFER,WalletDocumentType.TRANSFER,[{walletId:b.fromWalletId,availableDelta:-a,reservedDelta:0,amountMinor:a,direction:'debit'},{walletId:b.toWalletId,availableDelta:a,reservedDelta:0,amountMinor:a,direction:'credit'}],[from,to],lines,{description:b.description,referenceType:b.referenceType??'wallet_transfer',referenceId:b.referenceId,metadata:b.metadata});return this.operation(p,b.idempotencyKey,actor);}
  async reserve(b:any,actor:Actor){this.positiveAmount(b.amountMinor);const w=await this.getActiveWallet(b.walletId),a=b.amountMinor,c=w.currencyCode;const lines=[this.walletLine(b.walletId,'available',c,a,0),this.walletLine(b.walletId,'reserved',c,0,a)];const p=this.basePayload(WalletOperationType.RESERVE,WalletDocumentType.RESERVATION,[{walletId:b.walletId,availableDelta:-a,reservedDelta:a,amountMinor:a,direction:'move'}],[w],lines,{description:b.description,referenceType:b.referenceType??'order',referenceId:b.referenceId,metadata:b.metadata});return this.operation(p,b.idempotencyKey,actor);}
  async release(b:any,actor:Actor){this.positiveAmount(b.amountMinor);const w=await this.getActiveWallet(b.walletId),a=b.amountMinor,c=w.currencyCode;const lines=[this.walletLine(b.walletId,'reserved',c,a,0),this.walletLine(b.walletId,'available',c,0,a)];const p=this.basePayload(WalletOperationType.RELEASE,WalletDocumentType.RESERVATION_RELEASE,[{walletId:b.walletId,availableDelta:a,reservedDelta:-a,amountMinor:a,direction:'move'}],[w],lines,{description:b.description,referenceType:b.referenceType??'order',referenceId:b.referenceId,metadata:b.metadata});return this.operation(p,b.idempotencyKey,actor);}

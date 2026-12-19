@@ -156,6 +156,14 @@ export class PanelOrderController {
 
 
 
+  @Post(':orderCode/producer-settlement/retry')
+  @RequireAccess('order.payment.review')
+  @ApiOperation({ summary: 'Reconcile and idempotently settle a verified delivered producer sale, including historical orders.' })
+  async retryProducerSettlement(@Param('orderCode') orderCode: string, @Req() request: PanelRequest) {
+    if (!request.user.roles.includes(PlatformRole.PLATFORM_ADMIN)) throw new ForbiddenException('Platform admin access is required.');
+    return this.service.settleDeliveredProducerOrder(orderCode, { actorType: 'user', actorId: request.user.userId });
+  }
+
   @Get(':orderCode/payments')
   @RequireAccess('order.financial.read')
   @ApiOperation({ summary: 'List submitted payment transactions and the approved, pending and outstanding order balances.' })

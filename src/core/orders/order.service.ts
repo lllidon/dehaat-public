@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   OnModuleInit,
+  OnModuleDestroy,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -128,8 +129,10 @@ function objectId(value?: string | null): Types.ObjectId | null {
 }
 
 @Injectable()
-export class OrderService implements OnModuleInit {
+export class OrderService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OrderService.name);
+  private settlementTimer?: ReturnType<typeof setInterval>;
+  private recoveringSettlements = false;
   constructor(
     @InjectModel(OrderRecord.name) private readonly orders: Model<OrderRecord>,
     @InjectModel(OrderItemRecord.name) private readonly items: Model<OrderItemRecord>,
@@ -283,6 +286,109 @@ export class OrderService implements OnModuleInit {
       } catch (error: any) {
         this.logger.warn('Order meta event recovery is pending for ' + event.orderCode + ': ' + (error?.message ?? 'unknown error'));
       }
+    }
+    this.settlementTimer = setInterval(() => {
+      void this.recoverProducerSettlements().catch(error => this.logger.warn('Producer settlement recovery: ' + error?.message));
+    }, 60_000);
+    this.settlementTimer.unref();
+    void this.recoverProducerSettlements().catch(error => this.logger.warn('Producer settlement recovery: ' + error?.message));
+  }
+
+  onModuleDestroy() {
+    if (this.settlementTimer) clearInterval(this.settlementTimer);
+  }
+
+  private isProducerDeliveryEvent(event: any): boolean {
+    return event.scope === OrderMetaScope.ORDER && event.toStatus === OrderStatus.DELIVERED &&
+      ((event.sourceSystem === OrderSourceSystem.SERVICE_PROVIDER && event.eventType === 'seller_pickup_confirmed') ||
+       (event.sourceSystem === OrderSourceSystem.LOGISTICS && event.eventType === 'logistics_order_delivered'));
+  }
+
+  private async recoverProducerSettlements() {
+    if (this.recoveringSettlements) return;
+    this.recoveringSettlements = true;
+    try {
+      const states = await this.meta.find({
+        recordType: OrderMetaRecordType.STATE, producerSettlementStatus: 'pending',
+        $or: [{ producerSettlementAttemptAt: null }, { producerSettlementAttemptAt: { $lt: new Date(Date.now() - 60_000) } }],
+      }).sort({ producerSettlementAttemptAt: 1 }).limit(100).lean().exec();
+      for (const state of states) await this.tryProducerSettlement(state.orderCode);
+    } finally { this.recoveringSettlements = false; }
+  }
+
+  private async tryProducerSettlement(orderCode: string) {
+    try { await this.settleDeliveredProducerOrder(orderCode, { actorType: 'system' }, false); }
+    catch (error: any) { this.logger.warn('Producer settlement pending for ' + orderCode + ': ' + (error?.message ?? 'unknown error')); }
+  }
+
+  /**
+   * Retry a delivered producer sale; explicit finance retry also allows legacy
+   * deliveries before the settlement marker was introduced.
+   */
+  async settleDeliveredProducerOrder(orderCode: string, actor: OrderActor, explicit = true) {
+    const { order, meta } = await this.getOrderDetail(orderCode);
+    if (!meta) throw new ConflictException('Order state is missing.');
+    if (meta.producerSettlementStatus === 'posted') return { status: 'posted', documentId: meta.producerSettlementDocumentId, duplicate: true };
+    if (!explicit && meta.producerSettlementStatus !== 'pending') return { status: 'not_applicable' };
+    const eligible = order.channel === OrderChannel.B2C && order.sellerSnapshot?.type === 'producer' &&
+      order.buyerType === OrderBuyerType.CUSTOMER && order.paymentMethod === OrderPaymentMethod.WALLET &&
+      order.paymentTerms === OrderPaymentTerms.PREPAID && order.currencyCode === 'IRR';
+    if (!eligible) {
+      if (explicit) throw new ConflictException('Only prepaid rial producer wallet sales are supported.');
+      await this.meta.updateOne({ _id: meta._id, producerSettlementStatus: 'pending' }, { $set: { producerSettlementStatus: 'not_applicable' } }).exec();
+      return { status: 'not_applicable' };
+    }
+    const now = new Date(), lockId = new Types.ObjectId();
+    const state = await this.meta.findOneAndUpdate({
+      _id: meta._id, producerSettlementStatus: { $ne: 'posted' },
+      orderStatus: { $in: [OrderStatus.DELIVERED, OrderStatus.CLOSED] },
+      paymentStatus: OrderPaymentStatus.PAID, fulfillmentStatus: OrderFulfillmentStatus.FULFILLED,
+      refundStatus: { $in: [OrderRefundStatus.NOT_REQUESTED, OrderRefundStatus.REJECTED] },
+      $or: [{ producerSettlementLockId: null }, { producerSettlementLockAt: { $lt: new Date(+now - 5 * 60_000) } }],
+    }, { $set: { producerSettlementStatus: 'pending', producerSettlementLockId: lockId,
+      producerSettlementLockAt: now, producerSettlementAttemptAt: now } }, { new: true }).exec();
+    if (!state) {
+      if (explicit) throw new ConflictException('Order is not fully paid and delivered, is being refunded, or settlement is currently locked.');
+      // Avoid repeatedly selecting blocked/refunded orders at the head of the queue.
+      await this.meta.updateOne({ _id: meta._id, producerSettlementStatus: 'pending' }, { $set: { producerSettlementAttemptAt: now } }).exec();
+      return { status: 'pending' };
+    }
+    try {
+      const delivery = await this.meta.findOne({
+        orderCode, recordType: OrderMetaRecordType.EVENT, scope: OrderMetaScope.ORDER, toStatus: OrderStatus.DELIVERED,
+        processingStatus: OrderMetaProcessingStatus.APPLIED, $or: [
+          { sourceSystem: OrderSourceSystem.SERVICE_PROVIDER, eventType: 'seller_pickup_confirmed' },
+          { sourceSystem: OrderSourceSystem.LOGISTICS, eventType: 'logistics_order_delivered' },
+        ],
+      }).lean().exec();
+      if (!delivery) throw new ConflictException('A trusted final delivery event is required for producer settlement.');
+      const producerId = String(order.sellerOrganizationId ?? ''), buyerId = String(order.buyerId ?? '');
+      if (!Types.ObjectId.isValid(producerId) || !Types.ObjectId.isValid(buyerId)) throw new ConflictException('Order buyer or producer organization is missing.');
+      if (order.sellerSnapshot?.id && String(order.sellerSnapshot.id) !== producerId) throw new ConflictException('Producer snapshot and organization differ.');
+      const amountMinor = order.sellerSubtotalMinor;
+      // Seller amount is the immutable merchandise subtotal, not freight or tax.
+      // No policy for allocating discounts/platform fees is implemented here.
+      if (order.platformFeeMinor !== 0 || !Number.isSafeInteger(amountMinor) || amountMinor <= 0 ||
+          amountMinor > order.customerSubtotalMinor - order.discountMinor ||
+          amountMinor > order.grandTotalMinor - order.shippingMinor - order.taxMinor) {
+        throw new ConflictException('Producer entitlement requires manual finance reconciliation.');
+      }
+      const document = await this.wallet.settleProducerSale({ orderCode, producerId, buyerId,
+        paidMinor: order.grandTotalMinor, amountMinor }, actor);
+      if (!document?._id) throw new ServiceUnavailableException('Producer settlement document is not posted yet.');
+      await this.meta.updateOne({ _id: state._id, producerSettlementLockId: lockId }, { $set: {
+        producerSettlementStatus: 'posted', producerSettlementDocumentId: document._id, producerSettlementError: null,
+      } }).exec();
+      return { status: 'posted', documentId: document._id };
+    } catch (error: any) {
+      await this.meta.updateOne({ _id: state._id, producerSettlementLockId: lockId }, { $set: {
+        producerSettlementError: String(error?.message ?? 'Settlement failed').slice(0, 500),
+      } }).exec();
+      throw error;
+    } finally {
+      await this.meta.updateOne({ _id: state._id, producerSettlementLockId: lockId }, { $set: {
+        producerSettlementLockId: null, producerSettlementLockAt: null,
+      } }).exec();
     }
   }
 
@@ -1058,6 +1164,12 @@ export class OrderService implements OnModuleInit {
   }
 
   private async processMetaEvent(event: any) {
+    const result = await this.applyMetaEventState(event);
+    if (this.isProducerDeliveryEvent(event)) await this.tryProducerSettlement(event.orderCode);
+    return result;
+  }
+
+  private async applyMetaEventState(event: any) {
     if (event.processingStatus === OrderMetaProcessingStatus.APPLIED) {
       return { event, duplicate: true };
     }
@@ -1095,7 +1207,9 @@ export class OrderService implements OnModuleInit {
 
     const updatedState = await this.meta.findOneAndUpdate(
       { _id: state._id, [field]: event.fromStatus },
-      { $set: { [field]: event.toStatus, updatedAt: new Date() } },
+      { $set: { [field]: event.toStatus, updatedAt: new Date(),
+        ...(this.isProducerDeliveryEvent(event) ? { producerSettlementStatus: 'pending' } : {}),
+      } },
       { new: true },
     ).exec();
 
