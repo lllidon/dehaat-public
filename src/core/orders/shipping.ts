@@ -84,7 +84,7 @@ export class ShippingService {
     const rates = validateRates(input);
     const version = randomUUID();
     await this.policies().updateOne({_id:'current'}, {$set:{rates,version}}, {upsert:true});
-    return { rates, version };
+    return { rates, version, configured: true };
   }
   async quote(customerId:string, {orders}:CreateWalletCheckoutDto, apply=false) {
     const method = orders[0]?.shippingMethod;
