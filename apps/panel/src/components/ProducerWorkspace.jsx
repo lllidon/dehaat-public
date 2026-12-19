@@ -987,7 +987,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
             <span>وضعیت پرداخت: <b>{paymentStatusLabels[selectedOrder.meta?.paymentStatus] || selectedOrder.meta?.paymentStatus || '—'}</b></span>
             <span>وضعیت حمل: <b>{shipmentStatusLabels[selectedOrder.meta?.shipmentStatus] || selectedOrder.meta?.shipmentStatus || '—'}</b></span>
           </div>
-          {['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(selectedOrder.order?.shippingMethod)&&['ready_for_dispatch','in_fulfillment','delivered'].includes(selectedOrder.meta?.orderStatus)&&<ProducerDispatch key={selectedOrder.order.orderCode} token={token} orderCode={selectedOrder.order.orderCode} organizationId={organizationId}/>}
+          {['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(selectedOrder.order?.shippingMethod)&&['ready_for_dispatch','in_fulfillment','delivered'].includes(selectedOrder.meta?.orderStatus)&&<ProducerDispatch key={selectedOrder.order.orderCode} token={token} orderCode={selectedOrder.order.orderCode} organizationId={organizationId} onRetryReady={()=>changeOrderStatus(selectedOrder.order.orderCode,'ready_for_dispatch')}/>}
           <div className="producer-order-lines">
             {(selectedOrder.items ?? []).map(item => <div key={item._id || item.lineNo}>
               <div><strong>{item.productName}</strong><small>شناسه نهایی: {item.lineSku || ((item.productSku) ? item.productSku + (item.qualityCode || '0') : '—')} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>
