@@ -57,6 +57,56 @@ const normalizeIntegerInput = value => String(value ?? '')
   .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
   .replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
   .replace(/[^\d]/g, '');
+function canConfirmPickup(order, meta) {
+  return order?.shippingMethod === 'customer_pickup'
+    && meta?.paymentStatus === 'paid'
+    && ['ready_for_dispatch', 'in_fulfillment'].includes(meta.orderStatus)
+    && ['ready', 'fulfilled'].includes(meta.fulfillmentStatus)
+    && !['requested', 'approved', 'processing', 'partially_refunded', 'refunded'].includes(meta.refundStatus);
+}
+
+function PickupConfirmation({ token, organizationId, orderCode, onConfirmed }) {
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState('');
+
+  async function confirm(event) {
+    event.preventDefault();
+    if (busy || confirmed || code.length !== 6) return;
+    setBusy(true);
+    setError('');
+    try {
+      const path = '/member/logistics/seller-orders/' + encodeURIComponent(orderCode)
+        + '/pickup/confirm?organizationId=' + encodeURIComponent(organizationId);
+      await coreApi(path, token, { method: 'POST', body: { code } });
+      setConfirmed(true);
+      setCode('');
+    } catch (reason) {
+      setError(reason.message || 'ثبت تحویل حضوری ناموفق بود.');
+      return;
+    } finally {
+      setBusy(false);
+    }
+    await onConfirmed();
+  }
+
+  return <section className="dispatch-board">
+    <h3>تأیید تحویل حضوری</h3>
+    {confirmed ? <p role="status">تحویل حضوری ثبت شد.</p> : <form className="dispatch-code" onSubmit={confirm}>
+      <label>کد ۶ رقمی مشتری
+        <input type="text" dir="ltr" inputMode="numeric" autoComplete="off" required
+          pattern="[0-9]{6}" maxLength={6} value={code} disabled={busy}
+          onChange={event => setCode(normalizeIntegerInput(event.target.value).slice(0, 6))}/>
+      </label>
+      <button className="primary small" disabled={busy || code.length !== 6}>
+        {busy ? 'در حال ثبت…' : 'ثبت تحویل'}
+      </button>
+    </form>}
+    {error && <p className="dispatch-alert error" role="alert">{error}</p>}
+  </section>;
+}
+
 const formatGroupedInteger = value => normalizeIntegerInput(value).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 const formatMoney = (value, currency = 'IRR') => Number(value ?? 0).toLocaleString('fa-IR') + ' ' + currency;
 const normalizeCode = value => String(value ?? '').trim().toUpperCase();
@@ -622,7 +672,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
     }
   }
 
-  async function changeOrderStatus(orderCode, toStatus) {
+  async function changeOrderStatus(orderCode, toStatus, shippingMethod) {
     setSaving(true);
     setError('');
     setMessage('');
@@ -637,7 +687,7 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
         },
       });
       setMessage('وضعیت سفارش به‌روزرسانی شد.');
-      if(toStatus==='ready_for_dispatch') {
+      if(toStatus==='ready_for_dispatch' && shippingMethod !== 'customer_pickup') {
         try {
           const dispatch=await coreApi('/member/logistics/seller-orders/'+encodeURIComponent(orderCode)+'?organizationId='+encodeURIComponent(organizationId),token);
           if(dispatch.request) setMessage('سفارش در مرکز لجستیک برای رانندگان سازگار منتشر شد.');
@@ -971,9 +1021,9 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
                     <button className="danger small" disabled={saving} onClick={() => changeOrderStatus(code, 'rejected')}><X size={14}/> رد سفارش</button>
                   </>}
                   {status === 'accepted' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'preparing')}>شروع آماده‌سازی</button>}
-                  {status === 'preparing' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'ready_for_dispatch')}><Truck size={14}/> آماده تحویل به راننده</button>}
+                  {status === 'preparing' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'ready_for_dispatch', order.shippingMethod)}><Truck size={14}/> {order.shippingMethod === 'customer_pickup' ? 'آماده تحویل حضوری' : 'آماده تحویل به راننده'}</button>}
                   {status === 'ready_for_dispatch' && ['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(order.shippingMethod) && <button className="primary small" onClick={()=>openOrder(code)}><Truck size={14}/> {meta.shipmentStatus==='assigned'?'پیگیری راننده':'ثبت بار و پیگیری حمل'}</button>}
-                  {status === 'ready_for_dispatch' && order.shippingMethod==='customer_pickup' && <span className="producer-awaiting-driver">آماده دریافت حضوری مشتری</span>}
+                  {canConfirmPickup(order, meta) && <button className="primary small" onClick={() => openOrder(code)}>ثبت تحویل حضوری</button>}
                 </div>
               </article>;
             })}
@@ -985,9 +1035,19 @@ export default function ProducerWorkspace({ token, organization, onBack, onLogou
           <div className="producer-order-detail-summary">
             <span>وضعیت سفارش: <b>{orderStatusLabels[selectedOrder.meta?.orderStatus] || selectedOrder.meta?.orderStatus || '—'}</b></span>
             <span>وضعیت پرداخت: <b>{paymentStatusLabels[selectedOrder.meta?.paymentStatus] || selectedOrder.meta?.paymentStatus || '—'}</b></span>
-            <span>وضعیت حمل: <b>{shipmentStatusLabels[selectedOrder.meta?.shipmentStatus] || selectedOrder.meta?.shipmentStatus || '—'}</b></span>
+            <span>{selectedOrder.order?.shippingMethod === 'customer_pickup'
+              ? 'روش تحویل: حضوری'
+              : <>وضعیت حمل: <b>{shipmentStatusLabels[selectedOrder.meta?.shipmentStatus] || selectedOrder.meta?.shipmentStatus || '—'}</b></>}</span>
           </div>
           {['platform_express','platform_shared','platform_weekly','platform_logistics'].includes(selectedOrder.order?.shippingMethod)&&['ready_for_dispatch','in_fulfillment','delivered'].includes(selectedOrder.meta?.orderStatus)&&<ProducerDispatch key={selectedOrder.order.orderCode} token={token} orderCode={selectedOrder.order.orderCode} organizationId={organizationId} onRetryReady={()=>changeOrderStatus(selectedOrder.order.orderCode,'ready_for_dispatch')}/>}
+          {canConfirmPickup(selectedOrder.order, selectedOrder.meta) && <PickupConfirmation
+            key={organizationId + ':' + selectedOrder.order.orderCode} token={token}
+            organizationId={organizationId} orderCode={selectedOrder.order.orderCode}
+            onConfirmed={async () => {
+              setMessage('تحویل حضوری ثبت شد.');
+              await load();
+              await openOrder(selectedOrder.order.orderCode);
+            }}/>}
           <div className="producer-order-lines">
             {(selectedOrder.items ?? []).map(item => <div key={item._id || item.lineNo}>
               <div><strong>{item.productName}</strong><small>شناسه نهایی: {item.lineSku || ((item.productSku) ? item.productSku + (item.qualityCode || '0') : '—')} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>
