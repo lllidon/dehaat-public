@@ -98,6 +98,7 @@ export default function DriverLogistics({token,onOpenProfile}) {
       </div>
       <div className="dispatch-coverage"><ShieldCheck size={19}/><strong>محدوده مجاز حمل</strong><div>{(data.coverage??(data.vehicle.provinces??[]).map(code=>({code,name:code}))).map(p=><span key={p.code}>{p.name}</span>)}</div><a href="/account">بررسی مجوز <ChevronLeft size={14}/></a></div>
       <nav className="dispatch-tabs" aria-label="بخش‌های لجستیک">{counts.map(([key,title,Icon,n])=><button key={key} aria-pressed={tab===key} className={tab===key?'active':''} onClick={()=>{setTab(key);setSelected([]);}}><Icon size={18}/>{title}<b>{fmt(n)}</b></button>)}</nav>
+      {tripActive&&tab!=='trips'&&<div className="dispatch-alert" role="status"><Truck size={18}/><span>{fmt(data.trips.filter(t=>active.includes(t.status)).length)} سفر فعال نیاز به پیگیری دارد.</span><button type="button" className="primary small" onClick={()=>{setTab('trips');setSelected([]);}}>مشاهده سفرهای فعال</button></div>}
       {tripActive&&tab!=='trips'&&<div className="dispatch-alert"><Clock3 size={16}/> تا پایان یا لغو سفر جاری، پذیرش سفر جدید ممکن نیست.</div>}
       {tab!=='trips'&&<small className="dispatch-muted">پذیرش حمل به معنی تعیین مبلغ تسویه راننده نیست؛ تعرفه تسویه در مرحله بعد تنظیم می‌شود.</small>}
       {data.backlog&&<p className="dispatch-muted">بخشی از صف بررسی شد؛ برای دریافت سفارش‌های بیشتر تازه‌سازی کنید.</p>}
@@ -140,3 +141,4 @@ export default function DriverLogistics({token,onOpenProfile}) {
     </>}
   </section>;
 }
+
