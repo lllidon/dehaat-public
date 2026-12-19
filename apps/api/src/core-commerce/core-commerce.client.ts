@@ -58,7 +58,7 @@ export class CoreCommerceClient {
     );
   }
 
-  async getOrCreateOrganizationWallet(organizationId: string, currencyCode = 'KARSA') {
+  async getOrCreateOrganizationWallet(organizationId: string, currencyCode = 'IRR') {
     const path = '/integration/wallets/owner/organization/' + encodeURIComponent(organizationId) + '/' + encodeURIComponent(currencyCode);
     try {
       return await this.request(path);

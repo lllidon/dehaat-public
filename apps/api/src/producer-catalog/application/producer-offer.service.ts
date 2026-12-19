@@ -1160,7 +1160,7 @@ export class ProducerOfferService {
 
   async getWallet(subjectId: string, organizationId: string) {
     await this.assertProducer(subjectId, organizationId);
-    return this.commerce.getOrCreateOrganizationWallet(organizationId, 'KARSA');
+    return this.commerce.getOrCreateOrganizationWallet(organizationId, 'IRR');
   }
 
   async getWalletTransactions(subjectId: string, organizationId: string) {
@@ -1173,7 +1173,9 @@ export class ProducerOfferService {
   }
 
   async requestWalletWithdrawal(subjectId: string, input: ProducerWalletWithdrawalDto) {
+    if (input.currencyCode !== 'IRR') throw new BadRequestException('برداشت فقط از کیف پول ریالی مجاز است.');
     const wallet = await this.getWallet(subjectId, input.organizationId) as any;
+    if (wallet.currencyCode !== 'IRR') throw new BadRequestException('کیف پول ریالی در دسترس نیست.');
     if (Number(wallet.availableMinor ?? 0) < input.amountMinor) {
       throw new BadRequestException('موجودی آزاد کیف پول برای این درخواست برداشت کافی نیست.');
     }

@@ -91,7 +91,7 @@ export class ProducerOfferController {
   }
 
   @Get('wallet')
-  @ApiOperation({ summary: 'Get or provision the organization KARSA wallet snapshot.' })
+  @ApiOperation({ summary: 'Get or provision the organization IRR wallet snapshot.' })
   wallet(@Req() request: ServiceMemberRequest, @Query() query: ProducerOfferScopeDto) {
     return this.producerOffers.getWallet(request.member.sub, query.organizationId);
   }
