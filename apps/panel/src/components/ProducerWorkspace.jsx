@@ -272,6 +272,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
   const [warnings, setWarnings] = useState([]);
   const operationKeysRef = useRef({});
   const [orderFilter, setOrderFilter] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
   useEffect(()=>{if(selectedOrder?.order?.orderCode) requestAnimationFrame(()=>document.getElementById('producer-order-detail')?.scrollIntoView({behavior:'smooth',block:'start'}));},[selectedOrder?.order?.orderCode]);
   const [priceFactor, setPriceFactor] = useState('1.05');
@@ -487,7 +488,19 @@ export default function ProducerWorkspace({ token, organization, organizations, 
   const availableBalance = Number(wallet?.availableMinor ?? 0);
   const reservedBalance = Number(wallet?.reservedMinor ?? 0);
   const zeroStockCount = offers.filter(item => Number(item.physicalQuantity) - Number(item.reservedQuantity) <= 0).length;
-  const filteredOrders = orders.filter(row => orderFilter === 'all' || (orderFilter === 'pending' ? row.meta?.orderStatus === 'pending_acceptance' : orderFilter === 'active' ? ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(row.meta?.orderStatus) : ['delivered', 'rejected', 'cancelled', 'closed'].includes(row.meta?.orderStatus)));
+  const orderFilterGroups = [
+    { id: 'all', label: 'همه سفارش‌ها', count: orders.length },
+    { id: 'pending', label: 'در انتظار تأیید', count: pendingOrders.length },
+    { id: 'active', label: 'در حال انجام', count: activeOrders.length },
+    { id: 'closed', label: 'پایان‌یافته', count: orders.filter(row => ['delivered', 'rejected', 'cancelled', 'closed'].includes(row.meta?.orderStatus)).length },
+  ];
+  const normalizeOrderSearch = value => String(value ?? '').replace(/[۰-۹٠-٩]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.includes(digit) ? String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)) : String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).trim().toLocaleLowerCase('fa');
+  const orderSearchTerm = normalizeOrderSearch(orderSearch);
+  const filteredOrders = orders.filter(row => {
+    const status = row.meta?.orderStatus;
+    const inFilter = orderFilter === 'all' || (orderFilter === 'pending' ? status === 'pending_acceptance' : orderFilter === 'active' ? ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(status) : ['delivered', 'rejected', 'cancelled', 'closed'].includes(status));
+    return inFilter && (!orderSearchTerm || [row.order?.orderCode, orderBuyer(row.order ?? {})].some(value => normalizeOrderSearch(value).includes(orderSearchTerm)));
+  });
   const priceFactorNumber = Number(priceFactor);
   const priceFactorValid = Number.isFinite(priceFactorNumber) && priceFactorNumber >= 0.1 && priceFactorNumber <= 5;
   const pricePreview = offers.slice(0, 5).map(offer => ({
@@ -1006,22 +1019,20 @@ export default function ProducerWorkspace({ token, organization, organizations, 
 
       {activeTab === 'orders' && <>
         <section className="panel producer-section-panel">
-          <div className="section-title"><div><h2>سفارش‌های دریافتی بازارگاه</h2><p>سفارش‌های متعلق به همین سازمان از هسته مرکزی دریافت می‌شوند؛ وضعیت مالی و حمل مستقل نمایش داده می‌شود.</p></div><ClipboardList size={21}/></div>
-          <div className="producer-filter-row">
-            <label><Search size={16}/><select value={orderFilter} onChange={event => setOrderFilter(event.target.value)}>
-              <option value="all">همه سفارش‌ها</option><option value="pending">در انتظار تأیید</option><option value="active">در حال انجام</option><option value="closed">تکمیل‌شده و بسته</option>
-            </select></label>
-            <span>{formatNumber(filteredOrders.length)} سفارش</span>
-          </div>
+          <div className="producer-orders-heading"><div><span className="producer-orders-eyebrow">مدیریت سفارش‌ها</span><h2>سفارش‌های دریافتی</h2><p>سفارش‌ها را بررسی کنید و مرحله بعدی هر سفارش را انجام دهید.</p></div><span className="producer-orders-heading-icon"><ClipboardList size={23}/></span></div>
+          <nav className="producer-order-filter-tabs" aria-label="فیلتر وضعیت سفارش">
+            {orderFilterGroups.map(group => <button type="button" key={group.id} className={orderFilter === group.id ? 'active' : ''} aria-pressed={orderFilter === group.id} onClick={() => setOrderFilter(group.id)}>{group.label}<span>{formatNumber(group.count)}</span></button>)}
+          </nav>
+          <div className="producer-order-toolbar"><label className="producer-order-search"><Search size={18}/><input aria-label="جستجوی سفارش" placeholder="جستجوی شماره سفارش یا نام مشتری" value={orderSearch} onChange={event => setOrderSearch(event.target.value)}/></label><span>{formatNumber(filteredOrders.length)} سفارش</span>{(orderSearch || orderFilter !== 'all') && <button type="button" className="producer-order-clear" onClick={() => { setOrderSearch(''); setOrderFilter('all'); }}>پاک کردن فیلترها</button>}</div>
           {filteredOrders.length ? <div className="producer-order-list">
             {filteredOrders.map(row => {
               const order = row.order ?? {};
               const meta = row.meta ?? {};
               const code = order.orderCode;
               const status = meta.orderStatus ?? 'pending_acceptance';
-              return <article className="producer-order-card" key={code}>
+              return <article className={'producer-order-card' + (status === 'pending_acceptance' ? ' needs-action' : '') + (selectedOrder?.order?.orderCode === code ? ' is-selected' : '')} key={code}>
                 <div className="producer-order-card-head">
-                  <div><strong>{code}</strong><small>{orderBuyer(order)} · {orderDate(order.placedAt)}</small></div>
+                  <div><small>شماره سفارش</small><strong dir="ltr">{code}</strong><small>{orderBuyer(order)} · {orderDate(order.placedAt)}</small></div>
                   <span className={'producer-order-status status-' + status}>{orderStatusLabels[status] || status}</span>
                 </div>
                 <div className="producer-order-facts">
@@ -1031,11 +1042,12 @@ export default function ProducerWorkspace({ token, organization, organizations, 
                   <div><small>ارسال</small><strong>{shipmentStatusLabels[meta.shipmentStatus] || meta.shipmentStatus || '—'}</strong></div>
                   {['delivered','closed'].includes(status) && <div><small>تسویه فروش</small><strong>{producerSettlementLabels[meta.producerSettlementStatus] || 'ثبت نشده'}</strong></div>}
                 </div>
+                {status === 'pending_acceptance' && order.paymentTerms === 'prepaid' && meta.paymentStatus !== 'paid' && <p className="producer-order-payment-hint">تأیید سفارش پس از تکمیل پرداخت امکان‌پذیر است.</p>}
                 <div className="producer-order-card-foot">
-                  <button className="secondary small" onClick={() => openOrder(code)}><Eye size={14}/> جزئیات و پیگیری</button>
+                  <button className="secondary small producer-order-details-button" aria-label={'مشاهده جزئیات سفارش ' + code} onClick={() => openOrder(code)}><Eye size={16}/> جزئیات و پیگیری</button>
                   {status === 'pending_acceptance' && <>
                     <button className="primary small" disabled={saving || (order.paymentTerms === 'prepaid' && meta.paymentStatus !== 'paid')} onClick={() => changeOrderStatus(code, 'accepted')}><Check size={14}/> تأیید و رزرو موجودی</button>
-                    <button className="danger small" disabled={saving} onClick={() => changeOrderStatus(code, 'rejected')}><X size={14}/> رد سفارش</button>
+                    <button className="danger small producer-order-reject" disabled={saving} onClick={() => changeOrderStatus(code, 'rejected')}><X size={14}/> رد سفارش</button>
                   </>}
                   {status === 'accepted' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'preparing')}>شروع آماده‌سازی</button>}
                   {status === 'preparing' && <button className="primary small" disabled={saving} onClick={() => changeOrderStatus(code, 'ready_for_dispatch', order.shippingMethod)}><Truck size={14}/> {order.shippingMethod === 'customer_pickup' ? 'آماده تحویل حضوری' : 'آماده تحویل به راننده'}</button>}
@@ -1044,7 +1056,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
                 </div>
               </article>;
             })}
-          </div> : <div className="producer-empty-offers"><ClipboardList size={28}/><strong>سفارشی در این فیلتر وجود ندارد</strong><p>با ثبت سفارش جدید در بازارگاه، سفارش‌های مربوط به این سازمان در همین بخش نمایش داده می‌شوند.</p></div>}
+          </div> : <div className="producer-empty-offers"><ClipboardList size={28}/><strong>{catalogLoading ? 'در حال دریافت سفارش‌ها...' : orders.length ? 'سفارشی با این شرایط پیدا نشد' : 'سفارشی برای نمایش وجود ندارد'}</strong><p>{orders.length ? 'جستجو یا فیلتر وضعیت را تغییر دهید.' : 'سفارش‌های جدید این سازمان در این بخش نمایش داده می‌شوند.'}</p>{orders.length > 0 && <button type="button" className="secondary small" onClick={() => { setOrderSearch(''); setOrderFilter('all'); }}>نمایش همه سفارش‌ها</button>}</div>}
         </section>
 
         {selectedOrder && <section id="producer-order-detail" className="panel producer-order-detail">
@@ -1066,6 +1078,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
               await load();
               await openOrder(selectedOrder.order.orderCode);
             }}/>}
+          <h3 className="producer-order-detail-title">اقلام سفارش <span>{formatNumber(selectedOrder.items?.length ?? 0)}</span></h3>
           <div className="producer-order-lines">
             {(selectedOrder.items ?? []).map(item => <div key={item._id || item.lineNo}>
               <div><strong>{item.productName}</strong><small>شناسه نهایی: {item.lineSku || ((item.productSku) ? item.productSku + (item.qualityCode || '0') : '—')} · کیفیت {item.qualityLabel || item.qualityCode || '—'}</small></div>
@@ -1076,7 +1089,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
           <div className="producer-order-events">
             <h3><History size={16}/> تاریخچه سفارش</h3>
             {(selectedOrder.events ?? []).map(event => <div key={event._id}>
-              <i/><span><strong>{event.eventType || event.scope}</strong><small>{event.fromStatus || '—'} ← {event.toStatus || '—'} · {orderDate(event.occurredAt)}</small>{event.reason && <small>{event.reason}</small>}</span>
+              <i/><span><strong>{({'wallet.payment.completed': 'پرداخت سفارش', 'order.status.changed': 'تغییر وضعیت سفارش'})[event.eventType] || event.eventType || event.scope}</strong><small>{orderStatusLabels[event.fromStatus] || paymentStatusLabels[event.fromStatus] || shipmentStatusLabels[event.fromStatus] || event.fromStatus || '—'} ← {orderStatusLabels[event.toStatus] || paymentStatusLabels[event.toStatus] || shipmentStatusLabels[event.toStatus] || event.toStatus || '—'} · {orderDate(event.occurredAt)}</small>{event.reason && <small>{event.reason}</small>}</span>
             </div>)}
             {!selectedOrder.events?.length && <p>هنوز رویدادی برای این سفارش ثبت نشده است.</p>}
           </div>
