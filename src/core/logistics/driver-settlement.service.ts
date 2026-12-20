@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { OrderService } from '../orders/order.service';
 import { WalletService } from '../wallet/wallet.service';
+import { LogisticsRequestStatus } from './domain/logistics.enums';
 import { LogisticsDriverRecord, LogisticsRequestRecord, LogisticsTripRecord } from './infrastructure/persistence/logistics.schema';
 
 /** Settles only requests published after driver settlement was enabled. */
@@ -31,7 +32,7 @@ export class DriverSettlementService implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      const rows = await this.requests.find({ status: 'delivered', driverSettlementStatus: 'pending',
+      const rows = await this.requests.find({ status: LogisticsRequestStatus.DELIVERED, driverSettlementStatus: 'pending',
         $or: [{ driverSettlementAttemptAt: null }, { driverSettlementAttemptAt: { $lt: new Date(Date.now() - 60_000) } }],
       }).select('_id').sort({ driverSettlementAttemptAt: 1, _id: 1 }).limit(50).lean().exec();
       for (const row of rows) await this.trySettle(String(row._id));
@@ -40,8 +41,9 @@ export class DriverSettlementService implements OnModuleInit, OnModuleDestroy {
   }
 
   async trySettle(requestId: string) {
+    if (!Types.ObjectId.isValid(requestId)) throw new ConflictException('شناسه درخواست حمل معتبر نیست.');
     const lockId = new Types.ObjectId(), now = new Date();
-    const row = await this.requests.findOneAndUpdate({ _id: requestId, status: 'delivered', driverSettlementStatus: 'pending',
+    const row = await this.requests.findOneAndUpdate({ _id: new Types.ObjectId(requestId), status: LogisticsRequestStatus.DELIVERED, driverSettlementStatus: 'pending',
       $or: [{ driverSettlementLockId: null }, { driverSettlementLockAt: { $lt: new Date(+now - 5 * 60_000) } }],
     }, { $set: { driverSettlementLockId: lockId, driverSettlementLockAt: now, driverSettlementAttemptAt: now } }, { returnDocument: 'after' }).lean().exec();
     if (!row) return;
