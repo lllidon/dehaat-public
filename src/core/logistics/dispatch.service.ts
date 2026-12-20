@@ -190,7 +190,7 @@ export class DispatchService {
       shipmentClass:cold?ShipmentClass.PERISHABLE:weightKg<=15&&volumeM3<=0.06?ShipmentClass.SMALL_PARCEL:weightKg>3000?ShipmentClass.HEAVY:weightKg>500?ShipmentClass.BULK:ShipmentClass.PRODUCE,
       weightKg,volumeM3,requiresRefrigeration:cold,temperatureMinC:physical.low,temperatureMaxC:physical.high,
       deliveryMethod:order.shippingMethod,currencyCode:order.currencyCode,customerFreightMinor:order.shippingMinor??0,
-      customerFreightKarsas:0,freightPaid:true,organizationId:order.sellerOrganizationId,status:LogisticsRequestStatus.READY,
+      customerFreightKarsas:0,freightPaid:true,organizationId:order.sellerOrganizationId,status:LogisticsRequestStatus.READY,driverSettlementStatus:'pending',
       deliveryCodeNonce:nonce,deliveryCodeHash:await hash(this.code(orderId,nonce),10)};
     try { await this.requests.updateOne({orderId},{$setOnInsert:fields},{upsert:true,runValidators:true}).exec(); }
     catch (e:any) { if(e?.code!==11000) throw e; }
@@ -354,7 +354,7 @@ export class DispatchService {
       requests:result.eligible.map(l=>{
         const r=byId.get(l.id)!;
         return {id:l.id,orderCode:r.orderCode,method:l.method,weightKg:l.weightKg,volumeM3:l.volumeM3,requiresRefrigeration:l.requiresRefrigeration,
-          customerFreightMinor:r.customerFreightMinor ?? null,currencyCode:r.currencyCode ?? null,
+          customerFreightMinor:r.customerFreightMinor ?? null,currencyCode:r.currencyCode ?? null,driverSettlementStatus:r.driverSettlementStatus ?? null,
           pickup:{label:r.pickup.label,city:r.pickup.city,coordinates:r.pickup.coordinates},
           delivery:{city:r.delivery.city,coordinates:approx(r.delivery.coordinates)},distanceKm:origin?Math.round(km(origin,l.pickup)*10)/10:null,readyAt:l.readyAt};
       }),
@@ -507,5 +507,6 @@ export class DispatchService {
     throw new NotFoundException('کد تحویل هنوز در دسترس نیست.');
   }
 }
+
 
 

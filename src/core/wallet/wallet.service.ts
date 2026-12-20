@@ -208,6 +208,40 @@ export class WalletService implements OnModuleInit {
     metadata:{orderCode,producerId,buyerId,paidMinor,amountMinor,captureDocumentId:String(capture._id)}});
   return this.operation(payload,key,actor);
  }
+ /** Settle one verified delivered order's freight to the driver's account wallet. */
+ async settleDriverFreight(input:{orderCode:string;buyerId:string;driverCustomerId:string;driverMemberId:string;paidMinor:number;amountMinor:number},actor:Actor){
+  const {orderCode,buyerId,driverCustomerId,driverMemberId,paidMinor,amountMinor}=input;
+  this.positiveAmount(paidMinor);this.positiveAmount(amountMinor);
+  if(amountMinor>paidMinor)throw new ConflictException('Driver freight exceeds captured payment.');
+  const key=`marketplace-order:${orderCode}:driver-freight:v1`;
+  const existing=await this.operations.findOne({idempotencyKey:key}).lean().exec();
+  if(existing){
+   const m=existing.payload.metadata;
+   if(existing.operationType!==WalletOperationType.DRIVER_FREIGHT_SETTLEMENT||m?.buyerId!==buyerId||m?.driverCustomerId!==driverCustomerId||m?.driverMemberId!==driverMemberId||m?.paidMinor!==paidMinor||m?.amountMinor!==amountMinor)throw new ConflictException('Driver settlement payload differs from the original operation.');
+   if(existing.status===WalletOperationStatus.FAILED&&!existing.walletChanges?.length){
+    await this.operations.updateOne({_id:existing._id,status:WalletOperationStatus.FAILED,walletChanges:{$size:0}},{$set:{status:WalletOperationStatus.PENDING},$unset:{errorMessage:1}}).exec();
+   }
+   return this.operation(existing.payload,key,actor);
+  }
+  const {document:capture,legacy,documents}=await this.verifiedMarketplacePayment(orderCode,buyerId,paidMinor);
+  const allowedDocuments=[WalletDocumentType.MARKETPLACE_PAYMENT,WalletDocumentType.RESERVATION,WalletDocumentType.RESERVATION_CAPTURE,WalletDocumentType.PRODUCER_SALE_SETTLEMENT];
+  if(documents.some(d=>!allowedDocuments.includes(d.documentType)))throw new ConflictException('Order financial history requires reconciliation before driver settlement.');
+  if(!legacy){
+   const debited=documents.flatMap(d=>d.lines).filter(l=>l.accountKey===`system:marketplace-order:${orderCode}`&&l.currencyCode==='IRR').reduce((n,l)=>n+l.debitMinor,0);
+   if(!Number.isSafeInteger(debited)||debited+amountMinor>paidMinor)throw new ConflictException('Driver settlement exceeds remaining order funds.');
+  }
+  const wallet=await this.getCustomerRialWallet(driverCustomerId,actor);
+  const walletId=String(wallet._id);
+  if(documents.some(d=>d.lines.some(l=>l.walletId&&String(l.walletId)===walletId&&l.creditMinor>0)))
+   throw new ConflictException('An existing order-linked credit to this wallet requires finance reconciliation.');
+  const lines=[legacy?this.systemLine('cash-clearing','1000','وجوه نقد و درگاه‌های پرداخت',WalletAccountType.ASSET,'debit','IRR',amountMinor,0):this.marketplaceClearing(orderCode,amountMinor,0),
+   this.walletLine(walletId,'available','IRR',0,amountMinor)];
+  const payload=this.basePayload(WalletOperationType.DRIVER_FREIGHT_SETTLEMENT,WalletDocumentType.DRIVER_FREIGHT_SETTLEMENT,
+   [{walletId,availableDelta:amountMinor,reservedDelta:0,amountMinor,direction:'credit'}],[wallet],lines,
+   {description:`تسویه کرایه حمل سفارش ${orderCode}`,referenceType:'marketplace_order',referenceId:orderCode,
+    metadata:{orderCode,buyerId,driverCustomerId,driverMemberId,paidMinor,amountMinor,captureDocumentId:String(capture._id)}});
+  return this.operation(payload,key,actor);
+ }
  async transfer(b:any,actor:Actor){this.positiveAmount(b.amountMinor);if(b.fromWalletId===b.toWalletId)throw new BadRequestException('Source and destination wallets must differ.');const from=await this.getActiveWallet(b.fromWalletId),to=await this.getActiveWallet(b.toWalletId);if(from.currencyCode!==to.currencyCode)throw new BadRequestException('Use currency exchange transfer for different currencies.');const c=from.currencyCode,a=b.amountMinor;const lines=[this.walletLine(b.fromWalletId,'available',c,a,0),this.walletLine(b.toWalletId,'available',c,0,a)];const p=this.basePayload(WalletOperationType.TRANSFER,WalletDocumentType.TRANSFER,[{walletId:b.fromWalletId,availableDelta:-a,reservedDelta:0,amountMinor:a,direction:'debit'},{walletId:b.toWalletId,availableDelta:a,reservedDelta:0,amountMinor:a,direction:'credit'}],[from,to],lines,{description:b.description,referenceType:b.referenceType??'wallet_transfer',referenceId:b.referenceId,metadata:b.metadata});return this.operation(p,b.idempotencyKey,actor);}
  async reserve(b:any,actor:Actor){this.positiveAmount(b.amountMinor);const w=await this.getActiveWallet(b.walletId),a=b.amountMinor,c=w.currencyCode;const lines=[this.walletLine(b.walletId,'available',c,a,0),this.walletLine(b.walletId,'reserved',c,0,a)];const p=this.basePayload(WalletOperationType.RESERVE,WalletDocumentType.RESERVATION,[{walletId:b.walletId,availableDelta:-a,reservedDelta:a,amountMinor:a,direction:'move'}],[w],lines,{description:b.description,referenceType:b.referenceType??'order',referenceId:b.referenceId,metadata:b.metadata});return this.operation(p,b.idempotencyKey,actor);}
  async release(b:any,actor:Actor){this.positiveAmount(b.amountMinor);const w=await this.getActiveWallet(b.walletId),a=b.amountMinor,c=w.currencyCode;const lines=[this.walletLine(b.walletId,'reserved',c,a,0),this.walletLine(b.walletId,'available',c,0,a)];const p=this.basePayload(WalletOperationType.RELEASE,WalletDocumentType.RESERVATION_RELEASE,[{walletId:b.walletId,availableDelta:a,reservedDelta:-a,amountMinor:a,direction:'move'}],[w],lines,{description:b.description,referenceType:b.referenceType??'order',referenceId:b.referenceId,metadata:b.metadata});return this.operation(p,b.idempotencyKey,actor);}
@@ -231,4 +265,5 @@ export class WalletService implements OnModuleInit {
  async getOperationStatus(idempotencyKey:string){if(!idempotencyKey?.trim())throw new BadRequestException('idempotencyKey is required.');const operation=await this.operations.findOne({idempotencyKey}).select('status').lean().exec();return operation?.status??null;}
  async pendingOperations(){return this.operations.find({status:WalletOperationStatus.PENDING}).select('-payload').sort({createdAt:1}).limit(200).lean().exec();}
 }
+
 
