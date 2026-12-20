@@ -492,13 +492,14 @@ export default function ProducerWorkspace({ token, organization, organizations, 
     { id: 'all', label: 'همه سفارش‌ها', count: orders.length },
     { id: 'pending', label: 'در انتظار تأیید', count: pendingOrders.length },
     { id: 'active', label: 'در حال انجام', count: activeOrders.length },
-    { id: 'closed', label: 'پایان‌یافته', count: orders.filter(row => ['delivered', 'rejected', 'cancelled', 'closed'].includes(row.meta?.orderStatus)).length },
+    { id: 'closed', label: 'پایان‌یافته', count: orders.filter(row => ['delivered', 'rejected', 'closed'].includes(row.meta?.orderStatus)).length },
+    { id: 'cancelled', label: 'لغوشده', count: orders.filter(row => row.meta?.orderStatus === 'cancelled').length },
   ];
   const normalizeOrderSearch = value => String(value ?? '').replace(/[۰-۹٠-٩]/g, digit => '۰۱۲۳۴۵۶۷۸۹'.includes(digit) ? String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)) : String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit))).trim().toLocaleLowerCase('fa');
   const orderSearchTerm = normalizeOrderSearch(orderSearch);
   const filteredOrders = orders.filter(row => {
     const status = row.meta?.orderStatus;
-    const inFilter = orderFilter === 'all' || (orderFilter === 'pending' ? status === 'pending_acceptance' : orderFilter === 'active' ? ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(status) : ['delivered', 'rejected', 'cancelled', 'closed'].includes(status));
+    const inFilter = orderFilter === 'all' || (orderFilter === 'pending' ? status === 'pending_acceptance' : orderFilter === 'active' ? ['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered'].includes(status) : orderFilter === 'cancelled' ? status === 'cancelled' : ['delivered', 'rejected', 'closed'].includes(status));
     return inFilter && (!orderSearchTerm || [row.order?.orderCode, orderBuyer(row.order ?? {})].some(value => normalizeOrderSearch(value).includes(orderSearchTerm)));
   });
   const priceFactorNumber = Number(priceFactor);
@@ -1024,7 +1025,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
             {orderFilterGroups.map(group => <button type="button" key={group.id} className={orderFilter === group.id ? 'active' : ''} aria-pressed={orderFilter === group.id} onClick={() => setOrderFilter(group.id)}>{group.label}<span>{formatNumber(group.count)}</span></button>)}
           </nav>
           <div className="producer-order-toolbar"><label className="producer-order-search"><Search size={18}/><input aria-label="جستجوی سفارش" placeholder="جستجوی شماره سفارش یا نام مشتری" value={orderSearch} onChange={event => setOrderSearch(event.target.value)}/></label><span>{formatNumber(filteredOrders.length)} سفارش</span>{(orderSearch || orderFilter !== 'all') && <button type="button" className="producer-order-clear" onClick={() => { setOrderSearch(''); setOrderFilter('all'); }}>پاک کردن فیلترها</button>}</div>
-          {filteredOrders.length ? <div className="producer-order-list">
+          {filteredOrders.length ? <div className="producer-order-list" role="region" aria-label="فهرست سفارش‌ها؛ برای دیدن همه ستون‌ها به طرفین پیمایش کنید" tabIndex={0}>
             {filteredOrders.map(row => {
               const order = row.order ?? {};
               const meta = row.meta ?? {};
