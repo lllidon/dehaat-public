@@ -14,7 +14,17 @@ const active = ['planned','accepted','loading','in_transit'];
 const xy = point => [point[1],point[0]];
 const tooltip = text => {const node=document.createElement('span');node.textContent=text;return node;};
 
-function DispatchMap({origin,requests,selected,stops}) {
+const routeColors = ['#19764b', '#a94337', '#7950a1', '#a46306', '#187989', '#af4779', '#525cb0', '#6f742a'];
+const validPoint = point => Array.isArray(point) && point.length === 2 && point.every(value => typeof value === 'number' && Number.isFinite(value)) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90;
+const routeColor = index => routeColors[index % routeColors.length];
+const navigationUrl = request => {
+  const from = request.pickup?.coordinates, to = request.delivery?.coordinates;
+  if (!validPoint(from) || !validPoint(to)) return null;
+  const params = new URLSearchParams({ api: '1', origin: from[1] + ',' + from[0], destination: to[1] + ',' + to[0], travelmode: 'driving' });
+  return 'https://www.google.com/maps/dir/?' + params.toString();
+};
+
+function DispatchMap({origin,requests,selected,stops,onSelect}) {
   const ref=useRef(null), mapRef=useRef(null), layerRef=useRef(null);
   const [tileError,setTileError]=useState(false);
   useEffect(()=>{
@@ -30,24 +40,43 @@ function DispatchMap({origin,requests,selected,stops}) {
     const map=mapRef.current,layer=layerRef.current;if(!map||!layer)return;
     layer.clearLayers();
     const points=[];
-    const dot=(p,color,label,radius=7)=>{
-      if(!Array.isArray(p)||p.length!==2)return;
-      points.push(xy(p)); L.circleMarker(xy(p),{radius,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindTooltip(tooltip(label)).addTo(layer);
-    };
-    if(origin)dot(origin,'#2563eb','موقعیت راننده',9);
-    const chosen=selected?.length?requests.filter(r=>selected.includes(r.id)):requests;
-    for(const r of chosen){
-      dot(r.pickup?.coordinates,'#16834f','مبدأ '+r.orderCode);
-      dot(r.delivery?.coordinates,'#d97706','مقصد '+r.orderCode);
+    if(validPoint(origin)) {
+      points.push(xy(origin));
+      L.circleMarker(xy(origin),{radius:9,color:'#fff',weight:2,fillColor:'#2563eb',fillOpacity:1}).bindTooltip(tooltip('موقعیت راننده')).addTo(layer);
     }
+    requests.forEach((request,index)=>{
+      if(selected?.length && !selected.includes(request.id)) return;
+      const from=request.pickup?.coordinates, to=request.delivery?.coordinates;
+      const color=routeColor(index), number=fmt(index+1);
+      if(validPoint(from)&&validPoint(to)) L.polyline([xy(from),xy(to)],{color,weight:4,opacity:.85,dashArray:'8 7'}).bindTooltip(tooltip('سفارش '+request.orderCode)).addTo(layer);
+      [[from,'مبدأ','م'],[to,'مقصد','د']].forEach(([point,label,letter])=>{
+        if(!validPoint(point))return;
+        points.push(xy(point));
+        const icon=L.divIcon({className:'dispatch-route-marker',html:'<span style="background:'+color+'">'+number+' '+letter+'</span>',iconSize:[40,28],iconAnchor:[20,14]});
+        L.marker(xy(point),{icon,keyboard:true,title:label+' سفارش '+request.orderCode}).bindTooltip(tooltip(label+' سفارش '+request.orderCode)).addTo(layer);
+      });
+    });
     if(stops?.length){
-      const path=[...(origin?[xy(origin)]:[]),...stops.map(s=>xy(s.point))];
-      L.polyline(path,{color:'#218354',weight:3,dashArray:'7 7'}).addTo(layer);
-      stops.forEach((s,i)=>dot(s.point,s.kind==='pickup'?'#16834f':'#d97706',fmt(i+1)+' · '+(s.kind==='pickup'?'بارگیری':'تحویل'),6));
+      const path=[...(validPoint(origin)?[xy(origin)]:[]),...stops.filter(s=>validPoint(s.point)).map(s=>xy(s.point))];
+      if(path.length>1)L.polyline(path,{color:'#334155',weight:3,dashArray:'3 8',opacity:.8}).addTo(layer);
     }
     if(points.length)map.fitBounds(L.latLngBounds(points),{padding:[40,40],maxZoom:13});
   },[origin,requests,selected,stops]);
-  return <div className="dispatch-map-wrap"><div ref={ref} className="dispatch-map" aria-label="نقشه مبدأ و مقصد سفارش‌های حمل"/>{tileError&&<div className="dispatch-map-warning" role="status"><Info size={15}/> نقشه پایه در دسترس نیست؛ فهرست بار و نقاط ثبت‌شده قابل استفاده‌اند.</div>}<div className="dispatch-legend"><span><i style={{background:'#2563eb'}}/> راننده</span><span><i style={{background:'#16834f'}}/> مبدأ بار</span><span><i style={{background:'#d97706'}}/> مقصد</span><small>خطوط نمایش مسیر پیشنهادی هندسی‌اند، نه مسیریابی خیابانی.</small></div></div>;
+  return <div className="dispatch-map-wrap">
+    <div ref={ref} className="dispatch-map" aria-label="نقشه مبدأ و مقصد سفارش‌های حمل"/>
+    {tileError&&<div className="dispatch-map-warning" role="status"><Info size={15}/> نقشه پایه در دسترس نیست؛ فهرست بار و نقاط ثبت‌شده قابل استفاده‌اند.</div>}
+    <div className="dispatch-legend"><span><i style={{background:'#2563eb'}}/> راننده</span><span>م: مبدأ · د: مقصد</span><small>خطوط نقطه‌چین ارتباط مبدأ و مقصد را نشان می‌دهند و مسیر خیابانی نیستند.</small></div>
+    {requests.length>0&&<div className="dispatch-route-key" aria-label="راهنمای سفارش‌های نقشه">
+      <div className="dispatch-route-key-heading"><strong>راهنمای مسیرها</strong>{onSelect&&selected?.length>0&&<button type="button" className="secondary small" onClick={()=>onSelect([])}>نمایش همه</button>}</div>
+      {requests.map((request,index)=>{
+        const url=navigationUrl(request), isSelected=selected?.includes(request.id);
+        return <div className={'dispatch-route-key-row'+(isSelected?' selected':'')} key={request.id ?? request.orderCode}>
+          {onSelect?<button type="button" className="dispatch-route-key-order" onClick={()=>onSelect([request.id])} aria-pressed={Boolean(isSelected)}><span className="dispatch-route-key-number" style={{background:routeColor(index)}}>{fmt(index+1)}</span><b dir="ltr">{request.orderCode}</b></button>:<span className="dispatch-route-key-order"><span className="dispatch-route-key-number" style={{background:routeColor(index)}}>{fmt(index+1)}</span><b dir="ltr">{request.orderCode}</b></span>}
+          {url?<a href={url} target="_blank" rel="noopener noreferrer" aria-label={'مسیریابی خیابانی سفارش '+request.orderCode}>مسیریابی خیابانی ↗</a>:<small>موقعیت کامل نیست</small>}
+        </div>;
+      })}
+    </div>}
+  </div>;
 }
 
 export default function DriverLogistics({token,onOpenProfile}) {
@@ -109,13 +138,13 @@ export default function DriverLogistics({token,onOpenProfile}) {
         <div className="dispatch-list-head"><div><h3>بازار بار <span>{fmt(requests.length)}</span></h3><small>فقط سفارش‌های آماده و سازگار قابل پذیرش‌اند.</small></div><div className="dispatch-market-controls"><label className="dispatch-search"><Search size={17}/><input aria-label="جستجوی سفارش حمل" placeholder="کد سفارش، مبدأ یا مقصد" value={search} onChange={e=>{setSearch(e.target.value.replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))));setPage(1);setSelected([]);}}/></label><select aria-label="نوع ارسال" value={method} onChange={e=>{setMethod(e.target.value);setPage(1);setSelected([]);}}><option value="all">همه روش‌های ارسال</option>{Object.entries(methods).map(([key,title])=><option key={key} value={key}>{title}</option>)}</select></div></div>
         <div className="dispatch-market-layout"><div className="dispatch-market-list">
         {!requests.length?<div className="dispatch-empty"><Package size={28}/><strong>{data.requests.length?'نتیجه‌ای برای این فیلتر یا جستجو نیست':'فعلاً سفارش قابل پذیرش پیدا نشد'}</strong><small>{data.requests.length?'فیلتر ارسال یا کد جستجو را تغییر دهید.':availability?.pendingPublication>0?'تولیدکننده باید در جزئیات سفارش، اطلاعات حمل و ثبت بار را تکمیل کند.':availability?.shipmentNotReady>0?'تولیدکننده باید آمادگی تحویل به راننده را ثبت یا تکمیل کند.':availability?.preparing>0?'سفارش تأیید شده است اما هنوز در مرحله آماده‌سازی تولیدکننده قرار دارد.':availability?.publishedInRegion>0?'بار منتشر شده ولی با شرایط خودرو یا محدوده شما سازگار نیست؛ موانع بالا را بررسی کنید.':'بار آماده‌ای برای مقصدهای مجاز شما پیدا نشد. محدوده مجوز و روش تحویل سفارش را بررسی کنید.'}</small><div className="dispatch-actions"><button className="primary small" onClick={load} disabled={loading||busy}><RefreshCw size={15}/> بررسی دوباره</button>{!data.requests.length&&<a className="secondary small" href="/account">محدوده مجوز من</a>}</div></div>:<div className="dispatch-orders">{currentPage.map(r=><article key={r.id} className={'dispatch-order '+(selected.includes(r.id)?'chosen':'')}>
-          <div className="dispatch-order-top"><span className="dispatch-method">{methods[r.method]??r.method}</span><b dir="ltr">{r.orderCode}</b></div>
+          <div className="dispatch-order-top"><span className="dispatch-method">{methods[r.method]??r.method}</span><span className="dispatch-order-map-code"><span className="dispatch-route-key-number" style={{background:routeColor(requests.indexOf(r))}} aria-label={"شماره روی نقشه " + fmt(requests.indexOf(r)+1)}>{fmt(requests.indexOf(r)+1)}</span><b dir="ltr">{r.orderCode}</b></span></div>
           <strong>{r.pickup.label}</strong><div className="dispatch-route"><span><MapPin size={15}/> {r.pickup.city||'مبدأ ثبت‌شده'}</span><span> ← </span><span>{r.delivery.city||'مقصد ثبت‌شده'}</span></div>
           <div className="dispatch-order-meta"><span>{fmt(r.weightKg)} کیلوگرم</span><span>{fmt(r.volumeM3)} مترمکعب</span><span>{r.distanceKm==null?'فاصله تا مبدأ نامشخص':fmt(r.distanceKm)+' کیلومتر تا مبدأ'}</span>{r.requiresRefrigeration&&<span>زنجیره سرد</span>}</div>
           <div className="dispatch-actions"><button className="secondary small" onClick={()=>setSelected([r.id])}><MapPin size={15}/> نمایش روی نقشه</button><button className="primary small" disabled={busy||tripActive} onClick={()=>accept([r.id])}>پذیرش حمل <ChevronLeft size={15}/></button></div>
         </article>)}</div>}
         {requests.length>8&&<div className="dispatch-pagination"><button className="secondary small" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>قبلی</button><span>صفحه {fmt(page)} از {fmt(Math.ceil(requests.length/8))}</span><button className="secondary small" disabled={page*8>=requests.length} onClick={()=>setPage(p=>p+1)}>بعدی</button></div>}
-        </div><aside className="dispatch-market-map"><div className="dispatch-map-title"><div><Navigation size={19}/><strong>نقشه بارهای قابل حمل</strong></div><span>{fmt(requests.length)} بار</span></div><DispatchMap origin={data.origin} requests={requests} selected={selected}/></aside></div>
+        </div><aside className="dispatch-market-map"><div className="dispatch-map-title"><div><Navigation size={19}/><strong>نقشه بارهای قابل حمل</strong></div><span>{fmt(requests.length)} بار</span></div><DispatchMap origin={data.origin} requests={requests} selected={selected} onSelect={setSelected}/></aside></div>
       </>}
       {tab==='suggestions'&&<DispatchMap origin={data.origin} requests={data.requests} selected={selected} stops={proposal?.stops}/>}
       {tab==='suggestions'&&<><p className="dispatch-muted">پیشنهادها بر مبنای فاصله مستقیم، ظرفیت، محدوده، نوع ارسال و زنجیره سرد هستند. مبلغ تسویه راننده هنوز تعیین نشده است.</p>
