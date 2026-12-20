@@ -274,6 +274,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
   const [orderFilter, setOrderFilter] = useState('all');
   const [orderSearch, setOrderSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState(null);
+  const [orderHistoryOpen, setOrderHistoryOpen] = useState(false);
   useEffect(()=>{if(selectedOrder?.order?.orderCode) requestAnimationFrame(()=>document.getElementById('producer-order-detail')?.scrollIntoView({behavior:'smooth',block:'start'}));},[selectedOrder?.order?.orderCode]);
   const [priceFactor, setPriceFactor] = useState('1.05');
   const [priceApplying, setPriceApplying] = useState(false);
@@ -688,6 +689,7 @@ export default function ProducerWorkspace({ token, organization, organizations, 
   }
 
   async function openOrder(orderCode) {
+    setOrderHistoryOpen(false);
     setError('');
     try {
       const detail = await api('/producer-offers/me/orders/' + encodeURIComponent(orderCode) + '?organizationId=' + encodeURIComponent(organizationId), { token });
@@ -1087,13 +1089,15 @@ export default function ProducerWorkspace({ token, organization, organizations, 
               <b>{formatMoney(item.lineSellerSubtotalMinor, selectedOrder.order?.currencyCode)}</b>
             </div>)}
           </div>
-          <div className="producer-order-events">
-            <h3><History size={16}/> تاریخچه سفارش</h3>
-            {(selectedOrder.events ?? []).map(event => <div key={event._id}>
-              <i/><span><strong>{({'wallet.payment.completed': 'پرداخت سفارش', 'order.status.changed': 'تغییر وضعیت سفارش'})[event.eventType] || event.eventType || event.scope}</strong><small>{orderStatusLabels[event.fromStatus] || paymentStatusLabels[event.fromStatus] || shipmentStatusLabels[event.fromStatus] || event.fromStatus || '—'} ← {orderStatusLabels[event.toStatus] || paymentStatusLabels[event.toStatus] || shipmentStatusLabels[event.toStatus] || event.toStatus || '—'} · {orderDate(event.occurredAt)}</small>{event.reason && <small>{event.reason}</small>}</span>
-            </div>)}
-            {!selectedOrder.events?.length && <p>هنوز رویدادی برای این سفارش ثبت نشده است.</p>}
-          </div>
+          <div className="producer-order-history-action"><button type="button" className="secondary small" onClick={() => setOrderHistoryOpen(true)}><History size={16}/> مشاهده تاریخچه سفارش <span>{formatNumber(selectedOrder.events?.length ?? 0)}</span></button></div>
+          <HelpDialog open={orderHistoryOpen} onClose={() => setOrderHistoryOpen(false)} title={'تاریخچه سفارش ' + (selectedOrder.order?.orderCode || '')} description="مراحل ثبت‌شده، تغییر وضعیت‌ها و توضیحات این سفارش">
+            <div className="producer-order-events producer-order-history-dialog">
+              {(selectedOrder.events ?? []).map(event => <div key={event._id}>
+                <i/><span><strong>{({'wallet.payment.completed': 'پرداخت سفارش', 'order.status.changed': 'تغییر وضعیت سفارش', seller_shipment_ready: 'ثبت آمادگی ارسال', seller_fulfillment_status_changed: 'تغییر وضعیت آماده‌سازی', seller_order_status_changed: 'تغییر وضعیت سفارش'})[event.eventType] || event.eventType || event.scope}</strong><small>{orderStatusLabels[event.fromStatus] || paymentStatusLabels[event.fromStatus] || shipmentStatusLabels[event.fromStatus] || event.fromStatus || '—'} ← {orderStatusLabels[event.toStatus] || paymentStatusLabels[event.toStatus] || shipmentStatusLabels[event.toStatus] || event.toStatus || '—'} · {orderDate(event.occurredAt)}</small>{event.reason && <small>{event.reason}</small>}</span>
+              </div>)}
+              {!selectedOrder.events?.length && <p>هنوز رویدادی برای این سفارش ثبت نشده است.</p>}
+            </div>
+          </HelpDialog>
         </section>}
       </>}
 
