@@ -130,7 +130,7 @@ export default function DriverLogistics({token,onOpenProfile}) {
       <nav className="dispatch-tabs" aria-label="بخش‌های لجستیک">{counts.map(([key,title,Icon,n])=><button key={key} aria-pressed={tab===key} className={tab===key?'active':''} onClick={()=>{setTab(key);setSelected([]);}}><Icon size={18}/>{title}<b>{fmt(n)}</b></button>)}</nav>
       {tripActive&&tab!=='trips'&&<div className="dispatch-alert" role="status"><Truck size={18}/><span>{fmt(data.trips.filter(t=>active.includes(t.status)).length)} سفر فعال نیاز به پیگیری دارد.</span><button type="button" className="primary small" onClick={()=>{setTab('trips');setSelected([]);}}>مشاهده سفرهای فعال</button></div>}
       {tripActive&&tab!=='trips'&&<div className="dispatch-alert"><Clock3 size={16}/> تا پایان یا لغو سفر جاری، پذیرش سفر جدید ممکن نیست.</div>}
-      {tab!=='trips'&&<small className="dispatch-muted">پذیرش حمل به معنی تعیین مبلغ تسویه راننده نیست؛ تعرفه تسویه در مرحله بعد تنظیم می‌شود.</small>}
+      {tab!=='trips'&&<small className="dispatch-muted">در درخواست‌های جدید، تمام هزینه حمل پرداختی مشتری پس از تأیید تحویل به کیف پول حساب راننده واریز می‌شود.</small>}
       {data.backlog&&<p className="dispatch-muted">بخشی از صف بررسی شد؛ برای دریافت سفارش‌های بیشتر تازه‌سازی کنید.</p>}
       {tab==='market'&&<>
         {availability&&<section className="dispatch-funnel"><div className="dispatch-funnel-heading"><div><ClipboardList size={20}/><strong>وضعیت بار در محدوده مجاز مقصد</strong></div><small>آمار مراحل مستقل است</small></div><div className="dispatch-funnel-grid">
@@ -142,7 +142,7 @@ export default function DriverLogistics({token,onOpenProfile}) {
           <div className="dispatch-order-top"><span className="dispatch-method">{methods[r.method]??r.method}</span><span className="dispatch-order-map-code"><span className="dispatch-route-key-number" style={{background:routeColor(requests.indexOf(r))}} aria-label={"شماره روی نقشه " + fmt(requests.indexOf(r)+1)}>{fmt(requests.indexOf(r)+1)}</span><b dir="ltr">{r.orderCode}</b></span></div>
           <strong>{r.pickup.label}</strong><div className="dispatch-route"><span><MapPin size={15}/> {r.pickup.city||'مبدأ ثبت‌شده'}</span><span> ← </span><span>{r.delivery.city||'مقصد ثبت‌شده'}</span></div>
           <div className="dispatch-order-meta"><span>{fmt(r.weightKg)} کیلوگرم</span><span>{fmt(r.volumeM3)} مترمکعب</span><span>{r.distanceKm==null?'فاصله تا مبدأ نامشخص':fmt(r.distanceKm)+' کیلومتر تا مبدأ'}</span>{r.requiresRefrigeration&&<span>زنجیره سرد</span>}</div>
-          <div className="dispatch-fare"><div><small>هزینه حمل پرداختی مشتری</small><strong>{customerFreightLabel(r)}</strong></div><div><small>دستمزد راننده</small><strong>هنوز تعیین نشده</strong></div></div>
+          <div className="dispatch-fare"><div><small>هزینه حمل پرداختی مشتری</small><strong>{customerFreightLabel(r)}</strong></div><div><small>دستمزد راننده</small><strong>{r.driverSettlementStatus==='pending'?customerFreightLabel(r):'برای این درخواست مشخص نشده'}</strong></div></div>
           <div className="dispatch-actions"><button className="secondary small" onClick={()=>setSelected([r.id])}><MapPin size={15}/> نمایش روی نقشه</button><button className="primary small" disabled={busy||tripActive} onClick={()=>accept([r.id])}>پذیرش حمل <ChevronLeft size={15}/></button></div>
         </article>)}</div>}
         {requests.length>8&&<div className="dispatch-pagination"><button className="secondary small" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>قبلی</button><span>صفحه {fmt(page)} از {fmt(Math.ceil(requests.length/8))}</span><button className="secondary small" disabled={page*8>=requests.length} onClick={()=>setPage(p=>p+1)}>بعدی</button></div>}
@@ -159,9 +159,9 @@ export default function DriverLogistics({token,onOpenProfile}) {
           <div className="dispatch-actions"><button className="secondary small" onClick={()=>setSelected(p.requestIds)}>مشاهده مسیر</button><button className="primary small" disabled={busy||tripActive} onClick={()=>accept(p.requestIds)}>پذیرش سفر</button></div>
         </article>)}</div>}</>}
       {tab==='trips'&&<div className="dispatch-trip-list">{!data.trips.length?<div className="dispatch-empty"><Truck size={28}/> هنوز سفری نپذیرفته‌اید.</div>:data.trips.map(t=><article key={t._id} className="dispatch-trip">
-        <div className="dispatch-list-head"><div><strong>{statuses[t.status]??t.status}</strong><p className="dispatch-muted">{t.settlementStatus==='pending'?'تسویه: در انتظار تعیین تعرفه':''}</p></div>{t.status==='delivered'&&<CheckCircle2 size={22}/>}</div>
+        <div className="dispatch-list-head"><div><strong>{statuses[t.status]??t.status}</strong><p className="dispatch-muted">وضعیت تسویه هر سفارش در ادامه نمایش داده می‌شود.</p></div>{t.status==='delivered'&&<CheckCircle2 size={22}/>}</div>
         {active.includes(t.status)&&t.requests.length>0&&<DispatchMap origin={t.routePlan?.startsAtPickup?null:(t.routePlan?.start??data.origin)} requests={t.requests.map(r=>({...r,id:String(r._id)}))} stops={t.routePlan?.stops}/>}
-        {t.requests.map(r=><div className="dispatch-trip-request" key={r._id}><strong dir="ltr">{r.orderCode}</strong><span>بارگیری: {r.pickup.label} · {r.pickup.address}</span>{r.sellerPhone&&<a href={'tel:'+r.sellerPhone}>تماس تولیدکننده: {r.sellerPhone}</a>}
+        {t.requests.map(r=><div className="dispatch-trip-request" key={r._id}><strong dir="ltr">{r.orderCode}</strong><span>تسویه کرایه: {r.driverSettlementStatus==='posted'?'واریز به کیف پول':r.driverSettlementStatus==='zero'?'کرایه صفر':r.driverSettlementStatus==='pending'?'در انتظار تأیید تحویل و تسویه':'برای این درخواست فعال نیست'}{r.driverSettlementStatus && r.driverSettlementStatus!=='zero'?' · '+customerFreightLabel(r):''}</span><span>بارگیری: {r.pickup.label} · {r.pickup.address}</span>{r.sellerPhone&&<a href={'tel:'+r.sellerPhone}>تماس تولیدکننده: {r.sellerPhone}</a>}
           <span>مقصد: {r.delivery.address}</span>{r.recipientPhone&&<a href={'tel:'+r.recipientPhone}>تماس گیرنده: {r.recipientName} · {r.recipientPhone}</a>}
           {t.status==='in_transit'&&r.status!=='delivered'&&<form className="dispatch-code" onSubmit={e=>{e.preventDefault();mutate('/member/logistics/trips/'+t._id+'/deliveries/'+r.orderId,{code:codes[r.orderId]},'تحویل سفارش ثبت شد.');}}><input dir="ltr" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} required placeholder="کد شش رقمی مشتری" value={codes[r.orderId]??''} onChange={e=>setCodes(old=>({...old,[r.orderId]:e.target.value.replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g,'')}))}/><button className="primary small" disabled={busy}>تأیید تحویل</button></form>}
           {r.status==='delivered'&&<span className="dispatch-savings">تحویل ثبت شد</span>}</div>)}
@@ -172,4 +172,5 @@ export default function DriverLogistics({token,onOpenProfile}) {
     </>}
   </section>;
 }
+
 
