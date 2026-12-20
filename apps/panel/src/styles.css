@@ -1084,3 +1084,26 @@
 }
 
 .producer-order-payment-hint{margin:0 0 10px;color:#946d2d;font-size:11px;line-height:1.7}
+
+/* Compact, single-line order rows. The list scrolls horizontally on narrow screens. */
+.producer-order-list{display:block;max-width:100%;overflow-x:auto;border:1px solid #e3ebe2;border-radius:13px;background:#fff}
+.producer-order-card{display:grid;grid-template-columns:230px minmax(570px,1fr) max-content;align-items:center;gap:14px;min-width:1100px;margin:0;padding:10px 14px;border:0;border-bottom:1px solid #edf1ec;border-radius:0;box-shadow:none}
+.producer-order-card:last-child{border-bottom:0}
+.producer-order-card.needs-action{border-inline-start:3px solid #e7b554}
+.producer-order-card.is-selected{background:#f5faf4;box-shadow:inset 0 0 0 1px #8fbb96}
+.producer-order-card-head{align-items:center;gap:8px}
+.producer-order-card-head>div{gap:2px;min-width:0}
+.producer-order-card-head>div>small:first-child{display:none}
+.producer-order-card-head strong{font-size:13px}
+.producer-order-card-head small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}
+.producer-order-status{flex:none;padding:5px 8px;white-space:nowrap;font-size:10px}
+.producer-order-facts{display:flex;align-items:center;gap:0;min-width:0;margin:0}
+.producer-order-facts>div{display:grid;gap:2px;flex:1 1 0;min-width:0;padding:0 10px;border:0;border-inline-start:1px solid #e9eee7;border-radius:0;background:transparent}
+.producer-order-facts>div:last-child{border-inline-start:0}
+.producer-order-facts small{font-size:10px}
+.producer-order-facts strong{font-size:11px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
+.producer-order-card-foot{display:flex;flex-wrap:nowrap;gap:6px;padding:0;border:0}
+.producer-order-card-foot button{flex:none;min-height:34px;padding:6px 9px;white-space:nowrap;font-size:10px}
+.producer-order-payment-hint{grid-column:1 / -1;margin:0;color:#946d2d;font-size:10px}
+.producer-order-list:focus-visible{outline:2px solid #448952;outline-offset:2px}
+@media(max-width:600px){.producer-order-card-head{flex-direction:row}.producer-order-card-foot button{flex:none;font-size:10px}.producer-order-facts{display:flex}}
