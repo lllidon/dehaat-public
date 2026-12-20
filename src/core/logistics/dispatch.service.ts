@@ -354,6 +354,7 @@ export class DispatchService {
       requests:result.eligible.map(l=>{
         const r=byId.get(l.id)!;
         return {id:l.id,orderCode:r.orderCode,method:l.method,weightKg:l.weightKg,volumeM3:l.volumeM3,requiresRefrigeration:l.requiresRefrigeration,
+          customerFreightMinor:r.customerFreightMinor ?? null,currencyCode:r.currencyCode ?? null,
           pickup:{label:r.pickup.label,city:r.pickup.city,coordinates:r.pickup.coordinates},
           delivery:{city:r.delivery.city,coordinates:approx(r.delivery.coordinates)},distanceKm:origin?Math.round(km(origin,l.pickup)*10)/10:null,readyAt:l.readyAt};
       }),
@@ -506,3 +507,4 @@ export class DispatchService {
     throw new NotFoundException('کد تحویل هنوز در دسترس نیست.');
   }
 }
+
