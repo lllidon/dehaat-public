@@ -29,7 +29,7 @@ exports.AuthModule = AuthModule = __decorate([
             jwt_1.JwtModule.registerAsync({
                 inject: [config_1.ConfigService],
                 useFactory: (config) => ({
-                    secret: config.get('BUSINESS_JWT_SECRET') ?? 'AUTH_DISABLED_SET_BUSINESS_JWT_SECRET',
+                    secret: config.getOrThrow('BUSINESS_JWT_SECRET'),
                     signOptions: { algorithm: 'HS256' },
                 }),
             }),

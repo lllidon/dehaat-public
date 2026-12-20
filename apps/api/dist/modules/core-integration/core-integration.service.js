@@ -8,12 +8,14 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var CoreIntegrationService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.CoreIntegrationService = void 0;
 const common_1 = require("@nestjs/common");
 const config_1 = require("@nestjs/config");
-let CoreIntegrationService = class CoreIntegrationService {
+let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationService {
     config;
+    logger = new common_1.Logger(CoreIntegrationService_1.name);
     tenantCache = new Map();
     constructor(config) {
         this.config = config;
@@ -57,7 +59,7 @@ let CoreIntegrationService = class CoreIntegrationService {
                 return cached.value;
         }
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const serviceToken = this.config.get('CORE_SERVICE_TOKEN') ?? this.config.get('CORE_INTEGRATION_API_KEY');
+        const serviceToken = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
         if (!baseUrl || !serviceToken)
             throw new common_1.ServiceUnavailableException('اتصال امن به هسته دهات پیکربندی نشده است.');
         let response;
@@ -492,8 +494,8 @@ let CoreIntegrationService = class CoreIntegrationService {
     }
     async requestCatalog(collection, id, query) {
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
-        if (!baseUrl || !serviceToken)
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !integrationKey)
             throw new common_1.ServiceUnavailableException('اتصال امن به کاتالوگ دهات پیکربندی نشده است.');
         const path = '/internal/business-catalog/' + collection + (id ? '/' + encodeURIComponent(id) : '');
         const url = new URL(baseUrl + path);
@@ -505,13 +507,24 @@ let CoreIntegrationService = class CoreIntegrationService {
         }
         let response;
         try {
-            response = await fetch(url, { headers: { 'x-internal-service-token': serviceToken }, signal: AbortSignal.timeout(7000) });
+            response = await fetch(url, {
+                headers: { 'x-core-integration-key': integrationKey },
+                signal: AbortSignal.timeout(7000),
+                cache: 'no-store',
+            });
         }
         catch {
-            throw new common_1.ServiceUnavailableException('دریافت کاتالوگ دهات ناموفق بود.');
+            throw new common_1.ServiceUnavailableException('دریافت کاتالوگ دهات ناموفق بود؛ اتصال CORE_API_URL را بررسی کنید.');
         }
-        if (response.status === 404)
-            throw new common_1.ForbiddenException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException('کلید ارتباط امن Business با هسته معتبر نیست؛ CORE_INTEGRATION_API_KEY دو سامانه را بررسی کنید.');
+        if (response.status === 403)
+            throw new common_1.ForbiddenException('دسترسی سرویس Business به کاتالوگ مرکزی مجاز نیست.');
+        if (response.status === 404) {
+            if (id)
+                throw new common_1.NotFoundException('رکورد کاتالوگ دهات پیدا نشد یا غیرفعال است.');
+            throw new common_1.ServiceUnavailableException('مسیر دریافت کاتالوگ کسب‌وکار در Core پیدا نشد؛ هسته دهات را به آخرین نسخه main بروزرسانی و Restart کنید.');
+        }
         if (!response.ok)
             throw new common_1.ServiceUnavailableException('کاتالوگ دهات در دسترس نیست.');
         return response.json();
@@ -520,7 +533,7 @@ let CoreIntegrationService = class CoreIntegrationService {
         if (!this.isCoreIntegrationEnabled())
             throw new common_1.ServiceUnavailableException('ورود یکپارچه در حالت مستقل Business فعال نیست.');
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') ?? this.config.get('CORE_SERVICE_TOKEN');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
         if (!baseUrl || !integrationKey)
             throw new common_1.ServiceUnavailableException('اتصال هویت مرکزی Business پیکربندی نشده است.');
         let response;
@@ -545,8 +558,15 @@ let CoreIntegrationService = class CoreIntegrationService {
             throw new common_1.UnauthorizedException('نشست مرکزی معتبر نیست یا منقضی شده است.');
         if (response.status === 403)
             throw new common_1.ForbiddenException(typeof payload.message === 'string' ? payload.message : 'عضویت فعال در این کسب‌وکار ندارید.');
-        if (response.status === 404)
-            throw new common_1.NotFoundException('کسب‌وکار پیدا نشد.');
+        if (response.status === 404) {
+            const upstreamMessage = typeof payload.message === 'string' ? payload.message : 'No response message';
+            // Core's resolve-for-member controller returns 403 for an unknown/unapproved
+            // organization or inactive membership. A 404 therefore means the configured
+            // Core URL points to a process/version where this route is absent.
+            this.logger.error('Core tenant-resolution endpoint returned 404: url=' +
+                baseUrl + '/integration/business-tenants/resolve-for-member; upstreamMessage=' + upstreamMessage);
+            throw new common_1.ServiceUnavailableException('مسیر شناسایی فضای کاری در Core پیدا نشد. آدرس CORE_API_URL و نسخه در حال اجرای Core را بررسی و Core را به آخرین نسخه main بروزرسانی و Restart کنید.');
+        }
         if (!response.ok)
             throw new common_1.ServiceUnavailableException('دریافت فضای کاری از هسته دهات ناموفق بود.');
         const descriptor = payload;
@@ -559,7 +579,7 @@ let CoreIntegrationService = class CoreIntegrationService {
     }
     async assertCapability(subjectId, organizationId, capability) {
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') ?? this.config.get('CORE_SERVICE_TOKEN');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
         if (!baseUrl || !integrationKey)
             throw new common_1.ServiceUnavailableException('اتصال بررسی مجوز مرکزی پیکربندی نشده است.');
         let response;
@@ -580,7 +600,7 @@ let CoreIntegrationService = class CoreIntegrationService {
     }
     async producerProfileRequest(method, organizationId, subjectId, body) {
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') ?? this.config.get('CORE_SERVICE_TOKEN');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
         if (!baseUrl || !integrationKey)
             throw new common_1.ServiceUnavailableException('اتصال پروفایل تولیدکننده به هسته مرکزی پیکربندی نشده است.');
         const suffix = method === 'GET' ? '?subjectId=' + encodeURIComponent(subjectId) : method === 'POST' ? '/submit' : '';
@@ -615,7 +635,7 @@ let CoreIntegrationService = class CoreIntegrationService {
     }
 };
 exports.CoreIntegrationService = CoreIntegrationService;
-exports.CoreIntegrationService = CoreIntegrationService = __decorate([
+exports.CoreIntegrationService = CoreIntegrationService = CoreIntegrationService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [config_1.ConfigService])
 ], CoreIntegrationService);

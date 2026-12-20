@@ -29,6 +29,9 @@ let BusinessServiceRequestsController = class BusinessServiceRequestsController 
     create(request, input) {
         return this.integration.createRequest(request.tenant, input);
     }
+    acceptQuote(request, id, input) {
+        return this.integration.acceptQuote(request.tenant, id, input.assignmentId);
+    }
     get(request, id) {
         return this.integration.getRequest(request.tenant, id);
     }
@@ -44,6 +47,17 @@ __decorate([
     __metadata("design:paramtypes", [Object, service_request_dto_1.CreateBusinessServiceRequestDto]),
     __metadata("design:returntype", void 0)
 ], BusinessServiceRequestsController.prototype, "create", null);
+__decorate([
+    (0, common_1.Post)(':id/accept-quote'),
+    (0, access_1.RequirePermissions)('service.requests.create'),
+    openapi.ApiResponse({ status: 201, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('id')),
+    __param(2, (0, common_1.Body)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, service_request_dto_1.AcceptBusinessServiceQuoteDto]),
+    __metadata("design:returntype", void 0)
+], BusinessServiceRequestsController.prototype, "acceptQuote", null);
 __decorate([
     (0, common_1.Get)(':id'),
     (0, access_1.RequirePermissions)('service.requests.read'),

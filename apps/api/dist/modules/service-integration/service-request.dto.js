@@ -9,7 +9,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CreateBusinessServiceRequestDto = exports.BusinessServiceLocationDto = void 0;
+exports.AcceptBusinessServiceQuoteDto = exports.CreateBusinessServiceRequestDto = exports.BusinessServiceLocationDto = void 0;
 const openapi = require("@nestjs/swagger");
 const swagger_1 = require("@nestjs/swagger");
 const class_transformer_1 = require("class-transformer");
@@ -132,4 +132,16 @@ __decorate([
     (0, class_validator_1.IsDateString)(),
     __metadata("design:type", String)
 ], CreateBusinessServiceRequestDto.prototype, "scheduledTo", void 0);
+class AcceptBusinessServiceQuoteDto {
+    assignmentId;
+    static _OPENAPI_METADATA_FACTORY() {
+        return { assignmentId: { required: true, type: () => String } };
+    }
+}
+exports.AcceptBusinessServiceQuoteDto = AcceptBusinessServiceQuoteDto;
+__decorate([
+    (0, swagger_1.ApiProperty)({ description: 'Assignment ObjectId containing the selected provider quote.' }),
+    (0, class_validator_1.IsMongoId)(),
+    __metadata("design:type", String)
+], AcceptBusinessServiceQuoteDto.prototype, "assignmentId", void 0);
 //# sourceMappingURL=service-request.dto.js.map

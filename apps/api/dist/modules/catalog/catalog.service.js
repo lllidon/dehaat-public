@@ -426,9 +426,36 @@ let CatalogService = class CatalogService {
             await this.ensureKilogramUnit(request);
         const merged = { ...product.toObject(), ...normalizedInput };
         await this.validateProductReferences(request, merged);
+        if (normalizedInput.prices) {
+            if (normalizedInput.prices.length > 100)
+                throw new common_1.BadRequestException('حداکثر ۱۰۰ قاعده قیمت برای هر محصول مجاز است.');
+            const keys = normalizedInput.prices.map(price => [price.tierCode, price.minQuantity ?? 0, price.maxQuantity ?? '', price.customerId ?? '', price.warehouseId ?? '', price.effectiveFrom ?? '', price.effectiveTo ?? ''].join('|'));
+            if (new Set(keys).size !== keys.length)
+                throw new common_1.BadRequestException('قاعده قیمت تکراری است.');
+            for (const price of normalizedInput.prices) {
+                if (price.maxQuantity != null && price.minQuantity != null && price.minQuantity > price.maxQuantity)
+                    throw new common_1.BadRequestException('حداقل مقدار بازه قیمت نمی‌تواند از حداکثر آن بیشتر باشد.');
+                if (price.effectiveFrom && price.effectiveTo && new Date(price.effectiveFrom) >= new Date(price.effectiveTo))
+                    throw new common_1.BadRequestException('بازه اعتبار قیمت محصول معتبر نیست.');
+            }
+        }
         const normalizedAttributes = normalizedInput.attributes === undefined
             ? undefined
             : await this.normalizeProductAttributes(request, normalizedInput.attributes);
+        const previousPrices = (product.prices ?? []).map((price) => price.toObject ? price.toObject() : price);
+        const pricesChanged = normalizedInput.prices !== undefined && JSON.stringify(previousPrices) !== JSON.stringify(normalizedInput.prices);
+        const historyId = pricesChanged ? new mongoose_1.Types.ObjectId() : null;
+        if (historyId)
+            await request.tenantConnection.collection('product_price_history').insertOne({
+                _id: historyId,
+                productId: product._id,
+                previousPrices,
+                nextPrices: normalizedInput.prices,
+                currencyCode: product.currencyCode,
+                changedBy: request.actor.id,
+                status: 'pending',
+                createdAt: new Date(),
+            });
         const updatePayload = {
             ...normalizedInput,
             ...(normalizedAttributes !== undefined ? { attributes: normalizedAttributes } : {}),
@@ -436,13 +463,33 @@ let CatalogService = class CatalogService {
         product.set(Object.fromEntries(Object.entries(updatePayload).filter(([, value]) => value !== undefined)));
         try {
             const updated = await product.save();
+            if (historyId)
+                await request.tenantConnection.collection('product_price_history').updateOne({ _id: historyId, status: 'pending' }, { $set: { status: 'applied', appliedAt: new Date(), nextPrices: updated.prices?.map((price) => price.toObject ? price.toObject() : price) } });
             return updated;
         }
         catch (error) {
+            if (historyId)
+                await request.tenantConnection.collection('product_price_history').updateOne({ _id: historyId, status: 'pending' }, { $set: { status: 'failed', failedAt: new Date(), error: error instanceof Error ? error.message.slice(0, 500) : 'Unknown error' } });
             if (this.isDuplicateKey(error))
                 throw new common_1.ConflictException('SKU یا بارکد تکراری است.');
             throw error;
         }
+    }
+    async listProductPriceHistory(request, id, page = 1, limit = 50) {
+        if (!(0, mongoose_1.isObjectIdOrHexString)(id))
+            throw new common_1.NotFoundException('محصول پیدا نشد.');
+        const products = (0, tenant_model_1.tenantModel)(request.tenantConnection, 'BusinessProduct', catalog_schemas_1.BusinessProductSchema, 'business_products');
+        if (!await products.exists({ _id: id }))
+            throw new common_1.NotFoundException('محصول پیدا نشد.');
+        const safePage = Math.max(1, page);
+        const safeLimit = Math.min(100, Math.max(1, limit));
+        const collection = request.tenantConnection.collection('product_price_history');
+        const filter = { productId: new mongoose_1.Types.ObjectId(id) };
+        const [items, total] = await Promise.all([
+            collection.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).toArray(),
+            collection.countDocuments(filter),
+        ]);
+        return { items, total, page: safePage, limit: safeLimit };
     }
     async archiveProduct(request, id) {
         const products = (0, tenant_model_1.tenantModel)(request.tenantConnection, 'BusinessProduct', catalog_schemas_1.BusinessProductSchema, 'business_products');
@@ -475,8 +522,18 @@ let CatalogService = class CatalogService {
         if (normalizedInput.baseUnitCode === 'kg')
             await this.ensureKilogramUnit(request);
         await this.validateProductReferences(request, normalizedInput);
-        if (normalizedInput.prices && (normalizedInput.prices.length > 3 || new Set(normalizedInput.prices.map(price => price.tierCode)).size !== normalizedInput.prices.length)) {
-            throw new common_1.BadRequestException('حداکثر سه سطح قیمت غیرتکراری مجاز است.');
+        if (normalizedInput.prices) {
+            if (normalizedInput.prices.length > 100)
+                throw new common_1.BadRequestException('حداکثر ۱۰۰ قاعده قیمت برای هر محصول مجاز است.');
+            const keys = normalizedInput.prices.map(price => [price.tierCode, price.minQuantity ?? 0, price.maxQuantity ?? '', price.customerId ?? '', price.warehouseId ?? '', price.effectiveFrom ?? '', price.effectiveTo ?? ''].join('|'));
+            if (new Set(keys).size !== keys.length)
+                throw new common_1.BadRequestException('قاعده قیمت تکراری است.');
+            for (const price of normalizedInput.prices) {
+                if (price.maxQuantity != null && price.minQuantity != null && price.minQuantity > price.maxQuantity)
+                    throw new common_1.BadRequestException('حداقل مقدار بازه قیمت نمی‌تواند از حداکثر آن بیشتر باشد.');
+                if (price.effectiveFrom && price.effectiveTo && new Date(price.effectiveFrom) >= new Date(price.effectiveTo))
+                    throw new common_1.BadRequestException('بازه اعتبار قیمت محصول معتبر نیست.');
+            }
         }
         const categories = (0, tenant_model_1.tenantModel)(request.tenantConnection, 'BusinessCategory', catalog_schemas_1.BusinessCategorySchema, 'business_categories');
         const selectedCategory = await categories.findOne({ _id: normalizedInput.categoryId, isActive: true, archivedAt: null }).lean().exec();

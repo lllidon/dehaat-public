@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var TenantAccessGuard_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.TenantAccessGuard = void 0;
 const common_1 = require("@nestjs/common");
@@ -19,11 +20,12 @@ const core_integration_service_1 = require("../core-integration/core-integration
 const tenant_connection_manager_1 = require("../tenancy/services/tenant-connection.manager");
 const business_auth_schemas_1 = require("./business-auth.schemas");
 const access_1 = require("./access");
-let TenantAccessGuard = class TenantAccessGuard {
+let TenantAccessGuard = TenantAccessGuard_1 = class TenantAccessGuard {
     jwt;
     config;
     core;
     connections;
+    logger = new common_1.Logger(TenantAccessGuard_1.name);
     constructor(jwt, config, core, connections) {
         this.jwt = jwt;
         this.config = config;
@@ -42,7 +44,11 @@ let TenantAccessGuard = class TenantAccessGuard {
         try {
             claims = await this.jwt.verifyAsync(token, { secret, algorithms: ['HS256'] });
         }
-        catch {
+        catch (error) {
+            // Never log the token or secret. The JWT library error class/message is
+            // sufficient to distinguish an invalid signature from an expired token.
+            const reason = error instanceof Error ? error.name + ': ' + error.message : 'Unknown JWT verification error';
+            this.logger.error('Business access-token verification failed (' + reason + ').');
             throw new common_1.UnauthorizedException('توکن دسترسی معتبر نیست یا منقضی شده است.');
         }
         if (typeof claims.sub !== 'string' || !(0, mongoose_1.isObjectIdOrHexString)(claims.sub) ||
@@ -80,7 +86,7 @@ let TenantAccessGuard = class TenantAccessGuard {
     }
 };
 exports.TenantAccessGuard = TenantAccessGuard;
-exports.TenantAccessGuard = TenantAccessGuard = __decorate([
+exports.TenantAccessGuard = TenantAccessGuard = TenantAccessGuard_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [jwt_1.JwtService,
         config_1.ConfigService,

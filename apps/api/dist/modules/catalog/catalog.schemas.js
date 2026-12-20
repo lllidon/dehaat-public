@@ -50,6 +50,13 @@ exports.BusinessBrandSchema.index({ coreId: 1 }, { unique: true, sparse: true })
 const ProductPriceSchema = new mongoose_1.Schema({
     tierCode: { type: String, enum: ['retail', 'wholesale', 'contract'], required: true },
     amountMinor: { type: Number, required: true, min: 0, validate: Number.isSafeInteger },
+    minQuantity: { type: Number, min: 0, default: 0 },
+    maxQuantity: { type: Number, min: 0, default: null },
+    customerId: { type: mongoose_1.Schema.Types.ObjectId, default: null },
+    warehouseId: { type: mongoose_1.Schema.Types.ObjectId, default: null },
+    effectiveFrom: { type: Date, default: null },
+    effectiveTo: { type: Date, default: null },
+    priority: { type: Number, min: 0, max: 10000, default: 0 },
 }, { _id: false, strict: 'throw' });
 exports.BusinessProductSchema = new mongoose_1.Schema({
     source: { type: String, enum: ['core', 'custom'], required: true },

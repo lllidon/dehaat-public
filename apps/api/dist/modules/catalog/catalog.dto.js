@@ -114,8 +114,15 @@ __decorate([
 class ProductPriceDto {
     tierCode;
     amountMinor;
+    minQuantity;
+    maxQuantity;
+    customerId;
+    warehouseId;
+    effectiveFrom;
+    effectiveTo;
+    priority;
     static _OPENAPI_METADATA_FACTORY() {
-        return { tierCode: { required: true, enum: ["retail", "wholesale", "contract"], enum: ['retail', 'wholesale', 'contract'] }, amountMinor: { required: true, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER } };
+        return { tierCode: { required: true, enum: ["retail", "wholesale", "contract"], enum: ['retail', 'wholesale', 'contract'] }, amountMinor: { required: true, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, minQuantity: { required: false, type: () => Number, minimum: 0 }, maxQuantity: { required: false, type: () => Number, minimum: 0 }, customerId: { required: false, type: () => String }, warehouseId: { required: false, type: () => String }, effectiveFrom: { required: false, type: () => String }, effectiveTo: { required: false, type: () => String }, priority: { required: false, type: () => Number, minimum: 0, maximum: 10000 } };
     }
 }
 exports.ProductPriceDto = ProductPriceDto;
@@ -131,6 +138,54 @@ __decorate([
     (0, class_validator_1.Max)(Number.MAX_SAFE_INTEGER),
     __metadata("design:type", Number)
 ], ProductPriceDto.prototype, "amountMinor", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ minimum: 0, description: 'Minimum quantity in the product base unit.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(0),
+    __metadata("design:type", Number)
+], ProductPriceDto.prototype, "minQuantity", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ minimum: 0, description: 'Maximum quantity in the product base unit.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_transformer_1.Type)(() => Number),
+    (0, class_validator_1.IsNumber)(),
+    (0, class_validator_1.Min)(0),
+    __metadata("design:type", Number)
+], ProductPriceDto.prototype, "maxQuantity", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsMongoId)(),
+    __metadata("design:type", String)
+], ProductPriceDto.prototype, "customerId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsMongoId)(),
+    __metadata("design:type", String)
+], ProductPriceDto.prototype, "warehouseId", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'ISO 8601 start of price validity.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsDateString)(),
+    __metadata("design:type", String)
+], ProductPriceDto.prototype, "effectiveFrom", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ description: 'ISO 8601 end of price validity.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsDateString)(),
+    __metadata("design:type", String)
+], ProductPriceDto.prototype, "effectiveTo", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ minimum: 0, maximum: 10000 }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(0),
+    (0, class_validator_1.Max)(10000),
+    __metadata("design:type", Number)
+], ProductPriceDto.prototype, "priority", void 0);
 class ProductAttributeValueDto {
     code;
     value;
@@ -225,7 +280,7 @@ class ProductDto {
     prices;
     attributes;
     static _OPENAPI_METADATA_FACTORY() {
-        return { name: { required: true, type: () => String, minLength: 2, maxLength: 180 }, categoryId: { required: true, type: () => String }, brandId: { required: false, type: () => String }, baseUnitCode: { required: false, type: () => String, minLength: 1, maxLength: 30 }, secondaryUnitCode: { required: false, type: () => String, minLength: 1, maxLength: 30 }, secondaryToBaseNumerator: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, secondaryToBaseDenominator: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, barcode: { required: false, type: () => String, minLength: 1, maxLength: 64 }, description: { required: false, type: () => String, minLength: 1, maxLength: 5000 }, imageUrl: { required: false, type: () => String, minLength: 1, maxLength: 2048 }, gallery: { required: false, type: () => [String], maxItems: 20 }, purchasePriceMinor: { required: false, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, prices: { required: false, type: () => [require("./catalog.dto").ProductPriceDto], maxItems: 3 }, attributes: { required: false, type: () => [require("./catalog.dto").ProductAttributeValueDto], maxItems: 50 } };
+        return { name: { required: true, type: () => String, minLength: 2, maxLength: 180 }, categoryId: { required: true, type: () => String }, brandId: { required: false, type: () => String }, baseUnitCode: { required: false, type: () => String, minLength: 1, maxLength: 30 }, secondaryUnitCode: { required: false, type: () => String, minLength: 1, maxLength: 30 }, secondaryToBaseNumerator: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, secondaryToBaseDenominator: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, barcode: { required: false, type: () => String, minLength: 1, maxLength: 64 }, description: { required: false, type: () => String, minLength: 1, maxLength: 5000 }, imageUrl: { required: false, type: () => String, minLength: 1, maxLength: 2048 }, gallery: { required: false, type: () => [String], maxItems: 20 }, purchasePriceMinor: { required: false, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, prices: { required: false, type: () => [require("./catalog.dto").ProductPriceDto], maxItems: 100 }, attributes: { required: false, type: () => [require("./catalog.dto").ProductAttributeValueDto], maxItems: 50 } };
     }
 }
 exports.ProductDto = ProductDto;
@@ -313,10 +368,10 @@ __decorate([
     __metadata("design:type", Number)
 ], ProductDto.prototype, "purchasePriceMinor", void 0);
 __decorate([
-    (0, swagger_1.ApiPropertyOptional)({ type: [ProductPriceDto], maxItems: 3 }),
+    (0, swagger_1.ApiPropertyOptional)({ type: [ProductPriceDto], maxItems: 100 }),
     (0, class_validator_1.IsOptional)(),
     (0, class_validator_1.IsArray)(),
-    (0, class_validator_1.ArrayMaxSize)(3),
+    (0, class_validator_1.ArrayMaxSize)(100),
     (0, class_validator_1.ValidateNested)({ each: true }),
     (0, class_transformer_1.Type)(() => ProductPriceDto),
     __metadata("design:type", Array)

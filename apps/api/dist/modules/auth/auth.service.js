@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
+var AuthService_1;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuthService = void 0;
 const common_1 = require("@nestjs/common");
@@ -20,12 +21,13 @@ const tenant_connection_manager_1 = require("../tenancy/services/tenant-connecti
 const tenant_bootstrap_service_1 = require("../tenancy/tenant-bootstrap.service");
 const business_auth_schemas_1 = require("./business-auth.schemas");
 const password_1 = require("./password");
-let AuthService = class AuthService {
+let AuthService = AuthService_1 = class AuthService {
     jwt;
     config;
     core;
     connections;
     bootstrap;
+    logger = new common_1.Logger(AuthService_1.name);
     constructor(jwt, config, core, connections, bootstrap) {
         this.jwt = jwt;
         this.config = config;
@@ -39,8 +41,8 @@ let AuthService = class AuthService {
             sessions: (0, tenant_model_1.tenantModel)(connection, 'BusinessSession', business_auth_schemas_1.BusinessSessionSchema, 'business_sessions'),
         };
     }
-    accessTtl() { return this.config.get('BUSINESS_ACCESS_TOKEN_TTL', 900); }
-    refreshTtlDays() { return this.config.get('BUSINESS_REFRESH_TOKEN_TTL_DAYS', 30); }
+    accessTtl() { return this.config.get('BUSINESS_ACCESS_TOKEN_TTL', 604800); }
+    refreshTtlDays() { return this.config.get('BUSINESS_REFRESH_TOKEN_TTL_DAYS', 7); }
     async issueSession(descriptor, connection, user, authMethod, userAgent) {
         const { sessions } = this.models(connection);
         const secret = (0, node_crypto_1.randomBytes)(48).toString('base64url');
@@ -52,7 +54,10 @@ let AuthService = class AuthService {
         const accessToken = await this.jwt.signAsync({
             sub: String(user._id), businessId: descriptor.businessId,
             sid: String(session._id), ver: Number(user.tokenVersion ?? 0),
-        }, { expiresIn: this.accessTtl(), algorithm: 'HS256' });
+        }, {
+            secret: this.config.getOrThrow('BUSINESS_JWT_SECRET'),
+            expiresIn: this.accessTtl(), algorithm: 'HS256',
+        });
         return {
             accessToken, refreshToken: descriptor.businessId + '.' + String(session._id) + '.' + secret,
             tokenType: 'Bearer', expiresIn: this.accessTtl(), user: this.userView(user), business: descriptor.business,
@@ -133,34 +138,50 @@ let AuthService = class AuthService {
         return this.issueSession(descriptor, connection, user, 'core', userAgent);
     }
     async ssoSession(input, userAgent) {
-        const descriptor = await this.core.resolveTenantForMember(input.memberAccessToken, input.organizationCode);
-        const connection = await this.connections.getTenantConnection(descriptor);
-        await this.bootstrap.ensure(connection, descriptor.business.name, descriptor.business.code ?? descriptor.businessCode);
-        const { users } = this.models(connection);
-        const memberId = descriptor.member.id;
-        const role = descriptor.membership.businessRole;
-        let user = await users.findOne({ coreMemberId: memberId }).exec();
-        if (!user) {
-            user = await users.create({
-                coreMemberId: memberId, coreOrganizationId: descriptor.businessId,
-                username: 'member_' + memberId.slice(-10), name: descriptor.member.name || descriptor.business.name,
-                phone: descriptor.member.phone || descriptor.business.phone, email: descriptor.member.email || descriptor.business.email,
-                role, platformCapabilities: descriptor.capabilities ?? [], authMethod: 'sso', isActive: true,
-            });
+        let stage = 'resolve-core-member-and-organization';
+        try {
+            const descriptor = await this.core.resolveTenantForMember(input.memberAccessToken, input.organizationCode);
+            stage = 'connect-tenant-database';
+            const connection = await this.connections.getTenantConnection(descriptor);
+            stage = 'bootstrap-tenant';
+            await this.bootstrap.ensure(connection, descriptor.business.name, descriptor.business.code ?? descriptor.businessCode);
+            stage = 'resolve-or-create-business-member';
+            const { users } = this.models(connection);
+            const memberId = descriptor.member.id;
+            const role = descriptor.membership.businessRole;
+            let user = await users.findOne({ coreMemberId: memberId }).exec();
+            if (!user) {
+                user = await users.create({
+                    coreMemberId: memberId, coreOrganizationId: descriptor.businessId,
+                    username: 'member_' + memberId.slice(-10), name: descriptor.member.name || descriptor.business.name,
+                    phone: descriptor.member.phone || descriptor.business.phone, email: descriptor.member.email || descriptor.business.email,
+                    role, platformCapabilities: descriptor.capabilities ?? [], authMethod: 'sso', isActive: true,
+                });
+            }
+            else {
+                if (user.isActive === false)
+                    throw new common_1.ForbiddenException('دسترسی این عضو در کسب‌وکار غیرفعال شده است.');
+                user.coreOrganizationId = descriptor.businessId;
+                user.name = descriptor.member.name || descriptor.business.name;
+                user.phone = descriptor.member.phone || descriptor.business.phone;
+                user.email = descriptor.member.email || descriptor.business.email;
+                user.role = role;
+                user.platformCapabilities = descriptor.capabilities ?? [];
+                user.authMethod = 'sso';
+                await user.save();
+            }
+            stage = 'issue-business-session';
+            return await this.issueSession(descriptor, connection, user, 'sso', userAgent);
         }
-        else {
-            if (user.isActive === false)
-                throw new common_1.ForbiddenException('دسترسی این عضو در کسب‌وکار غیرفعال شده است.');
-            user.coreOrganizationId = descriptor.businessId;
-            user.name = descriptor.member.name || descriptor.business.name;
-            user.phone = descriptor.member.phone || descriptor.business.phone;
-            user.email = descriptor.member.email || descriptor.business.email;
-            user.role = role;
-            user.platformCapabilities = descriptor.capabilities ?? [];
-            user.authMethod = 'sso';
-            await user.save();
+        catch (error) {
+            const status = typeof error === 'object' && error !== null && 'getStatus' in error &&
+                typeof error.getStatus === 'function'
+                ? error.getStatus()
+                : 500;
+            const message = error instanceof Error ? error.message : 'Unknown error';
+            this.logger.error('SSO session failed at stage=' + stage + ' status=' + status + ': ' + message);
+            throw error;
         }
-        return this.issueSession(descriptor, connection, user, 'sso', userAgent);
     }
     async refresh(rawToken, userAgent) {
         const match = /^([a-f\d]{24})\.([a-f\d]{24})\.([A-Za-z0-9_-]{60,70})$/i.exec(rawToken);
@@ -188,7 +209,10 @@ let AuthService = class AuthService {
         const accessToken = await this.jwt.signAsync({
             sub: String(user._id), businessId: descriptor.businessId, sid: String(session._id),
             ver: Number(user.tokenVersion ?? 0),
-        }, { expiresIn: this.accessTtl(), algorithm: 'HS256' });
+        }, {
+            secret: this.config.getOrThrow('BUSINESS_JWT_SECRET'),
+            expiresIn: this.accessTtl(), algorithm: 'HS256',
+        });
         return {
             accessToken, refreshToken: businessId + '.' + sessionId + '.' + nextSecret,
             tokenType: 'Bearer', expiresIn: this.accessTtl(), user: this.userView(user), business: descriptor.business,
@@ -214,7 +238,7 @@ let AuthService = class AuthService {
     }
 };
 exports.AuthService = AuthService;
-exports.AuthService = AuthService = __decorate([
+exports.AuthService = AuthService = AuthService_1 = __decorate([
     (0, common_1.Injectable)(),
     __metadata("design:paramtypes", [jwt_1.JwtService,
         config_1.ConfigService,

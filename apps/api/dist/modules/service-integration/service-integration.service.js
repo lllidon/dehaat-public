@@ -52,6 +52,31 @@ let ServiceIntegrationService = class ServiceIntegrationService {
             throw new common_1.ServiceUnavailableException('ثبت درخواست خدمت ناموفق بود.');
         return payload;
     }
+    async acceptQuote(tenant, id, assignmentId) {
+        const { baseUrl, key } = this.settings();
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/requests/' + encodeURIComponent(id) + '/accept-quote', {
+                method: 'POST',
+                headers: { 'content-type': 'application/json', 'x-service-integration-key': key },
+                body: JSON.stringify({ assignmentId, requesterOrganizationId: tenant.businessId }),
+                signal: AbortSignal.timeout(8000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('سامانه سرویس‌دهندگان در دسترس نیست.');
+        }
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === 404)
+            throw new common_1.NotFoundException('درخواست یا پیشنهاد قیمت پیدا نشد.');
+        if (response.status === 409)
+            throw new common_1.ConflictException('این پیشنهاد دیگر قابل انتخاب نیست؛ وضعیت درخواست را تازه‌سازی کنید.');
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException('اعتبار اتصال Business به Service معتبر نیست.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('انتخاب پیشنهاد قیمت ناموفق بود.');
+        return payload;
+    }
     async getRequest(tenant, id) {
         const { baseUrl, key } = this.settings();
         let response;

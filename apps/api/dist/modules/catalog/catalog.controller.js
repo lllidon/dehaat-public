@@ -92,6 +92,9 @@ let CatalogController = class CatalogController {
         await this.assertProductCreationCapability(request);
         return this.catalog.importCoreProduct(request, id, overrides);
     }
+    priceHistory(request, id, page, limit) {
+        return this.catalog.listProductPriceHistory(request, id, Number(page) || 1, Number(limit) || 50);
+    }
     updateProduct(request, id, input) {
         return this.catalog.updateProduct(request, id, input);
     }
@@ -307,6 +310,20 @@ __decorate([
     __metadata("design:paramtypes", [Object, String, Object]),
     __metadata("design:returntype", Promise)
 ], CatalogController.prototype, "importProduct", null);
+__decorate([
+    openapi.ApiQuery({ name: "page", required: false }),
+    openapi.ApiQuery({ name: "limit", required: false }),
+    (0, common_1.Get)('products/:id/price-history'),
+    (0, access_1.RequirePermissions)('catalog.read'),
+    openapi.ApiResponse({ status: 200 }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('id')),
+    __param(2, (0, common_1.Query)('page')),
+    __param(3, (0, common_1.Query)('limit')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String, String]),
+    __metadata("design:returntype", void 0)
+], CatalogController.prototype, "priceHistory", null);
 __decorate([
     (0, common_1.Patch)('products/:id'),
     (0, access_1.RequirePermissions)('catalog.write'),
