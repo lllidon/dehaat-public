@@ -33,7 +33,7 @@ describe('canonical order publication',()=>{
  it('publishes a paid ready weekly order at zero IRR freight exactly once, with correct physical quantities',async()=>{
    const t=setup(), d=detail();
    const published=await (t.svc as any).publication(d);
-   expect(published.request).toMatchObject({orderId:String(orderId),orderCode:d.order.orderCode,deliveryMethod:'platform_weekly',customerFreightMinor:0,currencyCode:'IRR',weightKg:20,volumeM3:.04});
+   expect(published.request).toMatchObject({orderId:String(orderId),orderCode:d.order.orderCode,deliveryMethod:'platform_weekly',customerFreightMinor:0,currencyCode:'IRR',driverSettlementStatus:'pending',weightKg:20,volumeM3:.04});
    const duplicate=await (t.svc as any).publication(d);
    expect(duplicate.request._id).toBe(published.request._id);expect(t.requests.updateOne).toHaveBeenCalledTimes(1);
  });
@@ -184,3 +184,4 @@ describe('read-only unfiltered dispatch diagnostic',()=>{
    await expect(t.svc.diagnostic(principal,'invalid')).rejects.toThrow('کد سفارش معتبر نیست');
  });
 });
+
