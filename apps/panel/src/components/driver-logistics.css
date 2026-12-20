@@ -69,3 +69,10 @@ span.dispatch-route-key-order{cursor:default}
 .dispatch-legend small{flex-basis:100%;line-height:1.6}
 
 .dispatch-order-map-code{display:inline-flex;align-items:center;gap:7px}
+
+.dispatch-fare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px;border:1px solid #e1ece0;border-radius:12px;background:#f4f9f2}
+.dispatch-fare>div{display:grid;gap:6px;min-width:0}
+.dispatch-fare>div+div{padding-inline-start:12px;border-inline-start:1px solid #dfe9dd}
+.dispatch-fare small{color:#697e6d;font-size:.7rem}
+.dispatch-fare strong{color:#24623b;font-size:.82rem;overflow-wrap:anywhere}
+.dispatch-fare>div+div strong{color:#7a6a4b;font-size:.76rem}

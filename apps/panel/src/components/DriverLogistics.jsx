@@ -7,6 +7,7 @@ import DispatchDiagnostic from './DispatchDiagnostic';
 import { coreApi } from '../lib/api';
 
 const fmt = n => new Intl.NumberFormat('fa-IR', {maximumFractionDigits:2}).format(n ?? 0);
+const customerFreightLabel = request => typeof request.customerFreightMinor === 'number' && Number.isFinite(request.customerFreightMinor) && request.customerFreightMinor >= 0 && request.currencyCode ? fmt(request.customerFreightMinor) + ' ' + (request.currencyCode === 'IRR' ? 'ریال' : request.currencyCode) : 'نامشخص';
 const methods = {platform_express:'فوری',platform_shared:'اشتراکی (۳ تا ۵ روز)',platform_weekly:'هفتگی',platform_logistics:'حمل عادی'};
 const statuses = {planned:'برنامه‌ریزی‌شده',accepted:'پذیرفته‌شده',loading:'در حال بارگیری',in_transit:'در مسیر',delivered:'تحویل‌شده',cancelled:'لغوشده'};
 const types={motorcycle:'موتورسیکلت',car:'سواری',sedan:'سواری',pickup:'وانت',van:'ون',refrigerated_van:'ون یخچال‌دار',light_truck:'کامیونت',truck:'کامیون',semi_trailer:'تریلی',tractor_trailer:'تریلی',refrigerated_truck:'کامیون یخچال‌دار','refrigerated-truck':'کامیون یخچال‌دار'};
@@ -141,6 +142,7 @@ export default function DriverLogistics({token,onOpenProfile}) {
           <div className="dispatch-order-top"><span className="dispatch-method">{methods[r.method]??r.method}</span><span className="dispatch-order-map-code"><span className="dispatch-route-key-number" style={{background:routeColor(requests.indexOf(r))}} aria-label={"شماره روی نقشه " + fmt(requests.indexOf(r)+1)}>{fmt(requests.indexOf(r)+1)}</span><b dir="ltr">{r.orderCode}</b></span></div>
           <strong>{r.pickup.label}</strong><div className="dispatch-route"><span><MapPin size={15}/> {r.pickup.city||'مبدأ ثبت‌شده'}</span><span> ← </span><span>{r.delivery.city||'مقصد ثبت‌شده'}</span></div>
           <div className="dispatch-order-meta"><span>{fmt(r.weightKg)} کیلوگرم</span><span>{fmt(r.volumeM3)} مترمکعب</span><span>{r.distanceKm==null?'فاصله تا مبدأ نامشخص':fmt(r.distanceKm)+' کیلومتر تا مبدأ'}</span>{r.requiresRefrigeration&&<span>زنجیره سرد</span>}</div>
+          <div className="dispatch-fare"><div><small>هزینه حمل پرداختی مشتری</small><strong>{customerFreightLabel(r)}</strong></div><div><small>دستمزد راننده</small><strong>هنوز تعیین نشده</strong></div></div>
           <div className="dispatch-actions"><button className="secondary small" onClick={()=>setSelected([r.id])}><MapPin size={15}/> نمایش روی نقشه</button><button className="primary small" disabled={busy||tripActive} onClick={()=>accept([r.id])}>پذیرش حمل <ChevronLeft size={15}/></button></div>
         </article>)}</div>}
         {requests.length>8&&<div className="dispatch-pagination"><button className="secondary small" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>قبلی</button><span>صفحه {fmt(page)} از {fmt(Math.ceil(requests.length/8))}</span><button className="secondary small" disabled={page*8>=requests.length} onClick={()=>setPage(p=>p+1)}>بعدی</button></div>}
