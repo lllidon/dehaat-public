@@ -1107,3 +1107,9 @@
 .producer-order-payment-hint{grid-column:1 / -1;margin:0;color:#946d2d;font-size:10px}
 .producer-order-list:focus-visible{outline:2px solid #448952;outline-offset:2px}
 @media(max-width:600px){.producer-order-card-head{flex-direction:row}.producer-order-card-foot button{flex:none;font-size:10px}.producer-order-facts{display:flex}}
+
+.producer-order-history-action{display:flex;justify-content:flex-start;margin-top:16px}
+.producer-order-history-action button{display:inline-flex;align-items:center;gap:7px}
+.producer-order-history-action button span{padding:2px 7px;border-radius:20px;background:#dfece0;color:#366b3e;font-size:10px}
+.producer-order-history-dialog{margin-top:0}
+.producer-order-history-dialog>div:last-child{padding-bottom:0}
