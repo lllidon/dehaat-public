@@ -230,7 +230,7 @@ export class CatalogAdminController implements OnModuleInit {
     const document = await this.categories.findOneAndUpdate(
       { _id: id, archivedAt: null },
       { $set: changes },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).exec();
     if (!document) throw new NotFoundException('Category not found.');
     return document;
@@ -247,7 +247,7 @@ export class CatalogAdminController implements OnModuleInit {
       throw new ConflictException('Category contains active products.');
     }
     const document = await this.categories.findByIdAndUpdate(
-      id, { $set: { isActive: false, archivedAt: new Date() } }, { new: true },
+      id, { $set: { isActive: false, archivedAt: new Date() } }, { returnDocument: 'after' },
     ).exec();
     if (!document) throw new NotFoundException('Category not found.');
     return { success: true, id };
@@ -279,7 +279,7 @@ export class CatalogAdminController implements OnModuleInit {
     const changes: Record<string, unknown> = { ...body, updatedBy: new Types.ObjectId(request.user.userId) };
     if (body.slug) changes.slug = body.slug.toLowerCase();
     if (body.code) changes.code = body.code.toUpperCase();
-    const document = await this.brands.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
+    const document = await this.brands.findByIdAndUpdate(id, { $set: changes }, { returnDocument: 'after', runValidators: true }).exec();
     if (!document) throw new NotFoundException('Brand not found.');
     return document;
   }
@@ -552,7 +552,7 @@ export class CatalogAdminController implements OnModuleInit {
     };
     if (body.brandId) changes.brandId = new Types.ObjectId(body.brandId);
     if (body.slug) changes.slug = body.slug.toLowerCase();
-    const document = await this.products.findByIdAndUpdate(id, { $set: changes }, { new: true, runValidators: true }).exec();
+    const document = await this.products.findByIdAndUpdate(id, { $set: changes }, { returnDocument: 'after', runValidators: true }).exec();
     if (old.kind === ProductKind.MASTER && body.attributes) {
       const selectedCategory = await this.findCategory(categoryId);
       const rootCategoryId = Number(selectedCategory.level) === 1 ? selectedCategory._id : selectedCategory.ancestorIds?.[0];
@@ -574,7 +574,7 @@ export class CatalogAdminController implements OnModuleInit {
   @ApiOperation({ summary: 'Publish a product or variant in the master catalog.' })
   async publishProduct(@Param('id', ParseObjectIdPipe) id: string) {
     const document = await this.products.findByIdAndUpdate(
-      id, { $set: { isPublished: true, publishedAt: new Date(), isActive: true, archivedAt: null } }, { new: true, runValidators: true },
+      id, { $set: { isPublished: true, publishedAt: new Date(), isActive: true, archivedAt: null } }, { returnDocument: 'after', runValidators: true },
     ).exec();
     if (!document) throw new NotFoundException('Product not found.');
     return document;
@@ -584,7 +584,7 @@ export class CatalogAdminController implements OnModuleInit {
   @RequireAccess('catalog.product.publish')
   @ApiOperation({ summary: 'Unpublish a product without deleting its master record.' })
   async unpublishProduct(@Param('id', ParseObjectIdPipe) id: string) {
-    const document = await this.products.findByIdAndUpdate(id, { $set: { isPublished: false, publishedAt: null } }, { new: true }).exec();
+    const document = await this.products.findByIdAndUpdate(id, { $set: { isPublished: false, publishedAt: null } }, { returnDocument: 'after' }).exec();
     if (!document) throw new NotFoundException('Product not found.');
     return document;
   }
@@ -657,7 +657,7 @@ export class CatalogAdminController implements OnModuleInit {
     if (Number(ownerCategory.level) !== 1) throw new ConflictException('مشخصات دسته‌بندی باید به دسته‌بندی ریشه منتقل شوند.');
     this.validateAttributeDefinition(body);
     if (body.unitCode && !await this.units.exists({ code: body.unitCode, isActive: true })) throw new BadRequestException('Attribute unit not found.');
-    const document = await this.definitions.findByIdAndUpdate(id, { $set: body }, { new: true, runValidators: true }).exec();
+    const document = await this.definitions.findByIdAndUpdate(id, { $set: body }, { returnDocument: 'after', runValidators: true }).exec();
     if (!document) throw new NotFoundException('Attribute definition not found.');
     return document;
   }
@@ -670,7 +670,7 @@ export class CatalogAdminController implements OnModuleInit {
     if (!existingDefinition) throw new NotFoundException('Attribute definition not found.');
     const ownerCategory = await this.findCategory(String(existingDefinition.categoryId));
     if (Number(ownerCategory.level) !== 1) throw new ConflictException('مشخصات دسته‌بندی باید به دسته‌بندی ریشه منتقل شوند.');
-    const document = await this.definitions.findByIdAndUpdate(id, { $set: { isActive: false } }, { new: true }).exec();
+    const document = await this.definitions.findByIdAndUpdate(id, { $set: { isActive: false } }, { returnDocument: 'after' }).exec();
     if (!document) throw new NotFoundException('Attribute definition not found.');
     return document;
   }
@@ -729,7 +729,7 @@ export class CatalogAdminController implements OnModuleInit {
         throw new ConflictException('This unit is referenced by products, category attributes or derived units. Remove those references before deactivating it or changing its conversion factor.');
       }
     }
-    const document = await this.units.findOneAndUpdate({ code: unit.code }, { $set: body }, { new: true, runValidators: true }).exec();
+    const document = await this.units.findOneAndUpdate({ code: unit.code }, { $set: body }, { returnDocument: 'after', runValidators: true }).exec();
     return document;
   }
 
@@ -841,3 +841,4 @@ export class CatalogAdminController implements OnModuleInit {
     return validateCatalogProductAttributes(definitions, attributes, enforceRequired, variantOnly, masterOnly);
   }
 }
+

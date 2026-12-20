@@ -112,7 +112,7 @@ export class BranchNetworkService {
   }
   async updateZone(zoneId: string, input: UpdateZoneDto, actor: PanelPrincipal) {
     if (!actor.roles.includes(PlatformRole.PLATFORM_ADMIN)) throw new ForbiddenException('Only the platform administrator can update zones.');
-    const zone = await this.zones.findByIdAndUpdate(zoneId, { $set: { ...input, updatedBy: new Types.ObjectId(actor.userId) } }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
+    const zone = await this.zones.findByIdAndUpdate(zoneId, { $set: { ...input, updatedBy: new Types.ObjectId(actor.userId) } }, { returnDocument: 'after', runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
     if (!zone) throw new NotFoundException('Zone not found.');
     if (input.isActive === false) {
       await this.branches.updateMany({ zoneId: zone._id }, { $set: { isActive: false } }).exec();
@@ -152,7 +152,7 @@ export class BranchNetworkService {
   }
   async updateBranch(branchId: string, input: UpdateBranchDto, actor: PanelPrincipal) {
     await this.assertBranchAccess(actor, branchId, true);
-    const branch = await this.branches.findByIdAndUpdate(branchId, { $set: { ...input, updatedBy: new Types.ObjectId(actor.userId) } }, { new: true, runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
+    const branch = await this.branches.findByIdAndUpdate(branchId, { $set: { ...input, updatedBy: new Types.ObjectId(actor.userId) } }, { returnDocument: 'after', runValidators: true }).populate('managerUserId','firstName lastName email phone username').exec();
     if (!branch) throw new NotFoundException('Branch not found.');
     if (input.isActive === false) {
       const affected = await this.assignments.find({ branchId: branch._id, status: 'active' }).select('userId').lean().exec();
@@ -298,3 +298,4 @@ export class BranchNetworkService {
     await user.save();
   }
 }
+

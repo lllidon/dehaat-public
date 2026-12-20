@@ -40,7 +40,7 @@ export class MemberAccountsController {
   @Patch(':id')
   @RequireAccess('member.account.update')
   async update(@Param('id') id: string, @Body() input: UpdateMemberAccountDto) {
-    const updated = await this.members.findByIdAndUpdate(id, { $set: input, $inc: { tokenVersion: 1 } }, { new: true, runValidators: true })
+    const updated = await this.members.findByIdAndUpdate(id, { $set: input, $inc: { tokenVersion: 1 } }, { returnDocument: 'after', runValidators: true })
       .select('-passwordHash').lean().exec();
     if (!updated) throw new ConflictException('Member account not found.');
     return updated;
@@ -53,3 +53,4 @@ export class MemberAccountsController {
     return { success: Boolean(member), memberId: id };
   }
 }
+

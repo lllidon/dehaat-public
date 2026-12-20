@@ -379,7 +379,7 @@ export class DispatchService {
     // Approved qualification is authoritative; never reactivate a suspended registry entry.
     const driver=await this.drivers.findOneAndUpdate({userId:ctx.memberId},{$setOnInsert:{userId:ctx.memberId,status:LogisticsDriverStatus.ACTIVE},
       $set:{displayName:member.name||'راننده',mobile:member.phone,licenseNumber:d.driverLicenseNumber,
-        licenseExpiresAt:new Date(d.driverLicenseExpiresAt),qualifiedVehicleClasses:[ctx.vehicleClass]}},{upsert:true,new:true,runValidators:true}).exec();
+        licenseExpiresAt:new Date(d.driverLicenseExpiresAt),qualifiedVehicleClasses:[ctx.vehicleClass]}},{upsert:true,returnDocument: 'after',runValidators:true}).exec();
     if(driver.status!==LogisticsDriverStatus.ACTIVE) throw new ForbiddenException('راننده در رجیستری حمل فعال نیست.');
     const plate=String(d.plateNumber).trim();
     const plateKey=plate.normalize('NFKC').replace(/[۰-۹]/g,c=>String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/[٠-٩]/g,c=>String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[\s\-·]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک').toUpperCase();
@@ -390,7 +390,7 @@ export class DispatchService {
         {$setOnInsert:{plateNumber:plate,assignedDriverId:driver._id,isActive:true},$set:{plateKey,vehicleClass:ctx.vehicleClass,
           supportedShipmentClasses:ctx.cap.classes,capacityKg:ctx.cap.capacityKg,capacityM3:ctx.cap.capacityM3,refrigerated:ctx.cap.refrigerated,
           temperatureMinC:ctx.cap.temperatureMinC,temperatureMaxC:ctx.cap.temperatureMaxC}},
-        {upsert:true,new:true,runValidators:true}).exec();
+        {upsert:true,returnDocument: 'after',runValidators:true}).exec();
     } catch(e:any) {if(e?.code===11000) throw new ConflictException('پلاک خودرو به راننده دیگری تعلق دارد.');throw e;}
     if(!vehicle.isActive) throw new ForbiddenException('خودرو غیرفعال است.');
     if(await this.trips.exists({status:{$in:active},$or:[{driverId:driver._id},{vehicleId:vehicle._id}]}))
@@ -507,4 +507,5 @@ export class DispatchService {
     throw new NotFoundException('کد تحویل هنوز در دسترس نیست.');
   }
 }
+
 

@@ -360,7 +360,7 @@ export class ProductReviewService {
         },
       },
     };
-    const updated = await this.reviews.findOneAndUpdate({ _id: id }, update, { new: true, runValidators: true }).lean().exec();
+    const updated = await this.reviews.findOneAndUpdate({ _id: id }, update, { returnDocument: 'after', runValidators: true }).lean().exec();
     if (!updated) throw new NotFoundException('نظر موردنظر پیدا نشد.');
     return updated;
   }
@@ -382,9 +382,10 @@ export class ProductReviewService {
           },
         },
       },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean().exec();
     if (!updated) throw new NotFoundException('نظر موردنظر پیدا نشد.');
     return updated;
   }
 }
+

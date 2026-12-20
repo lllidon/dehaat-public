@@ -46,7 +46,7 @@ export class NotificationProjector implements OnModuleInit, OnModuleDestroy {
 
   private async activationDate(): Promise<Date> {
     try {
-      const row = await this.activation.findOneAndUpdate({ _id: 'v1' }, { $setOnInsert: { since: this.startedAt } }, { upsert: true, new: true }).lean().exec();
+      const row = await this.activation.findOneAndUpdate({ _id: 'v1' }, { $setOnInsert: { since: this.startedAt } }, { upsert: true, returnDocument: 'after' }).lean().exec();
       return row.since;
     } catch (error: any) {
       if (error?.code !== 11000) throw error;
@@ -129,3 +129,4 @@ export class NotificationProjector implements OnModuleInit, OnModuleDestroy {
     return this.notifications.publish(event);
   }
 }
+

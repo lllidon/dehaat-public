@@ -186,7 +186,7 @@ export class PanelProducerCatalogRequestController {
     }
     // Claim approval before publication. A failed publication is explicitly recoverable;
     // no product from this review is published before the approval decision is durable.
-    const updated = retry ? row : await this.requests.findOneAndUpdate({ _id: row._id, status: 'pending_review' }, { $set: { status: input.decision, productId, publicationPending: input.decision === 'approved', reviewedBy: oid(req.user.userId), reviewedAt: new Date(), reviewNote: input.note.trim() } }, { new: true, runValidators: true }).lean().exec();
+    const updated = retry ? row : await this.requests.findOneAndUpdate({ _id: row._id, status: 'pending_review' }, { $set: { status: input.decision, productId, publicationPending: input.decision === 'approved', reviewedBy: oid(req.user.userId), reviewedAt: new Date(), reviewNote: input.note.trim() } }, { returnDocument: 'after', runValidators: true }).lean().exec();
     if (!updated) throw new ConflictException('درخواست هم‌زمان بررسی شده است.');
     if (input.decision === 'approved') {
       const approvedProductId = productId;
@@ -194,7 +194,7 @@ export class PanelProducerCatalogRequestController {
       const product = await this.products.findOneAndUpdate(
         { _id: approvedProductId, categoryId: row.categoryId, kind: ProductKind.MASTER, isActive: true, archivedAt: null },
         { $set: { isPublished: true, publishedAt: new Date(), updatedBy: oid(req.user.userId) } },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).exec();
       if (!product) throw new ConflictException('انتشار محصول انجام نشد؛ وضعیت محصول را بررسی و انتشار را دوباره انجام دهید.');
       await this.requests.updateOne({ _id: row._id, status: 'approved', productId }, { $set: { publicationPending: false } }).exec();
@@ -203,3 +203,4 @@ export class PanelProducerCatalogRequestController {
     return updated;
   }
 }
+

@@ -560,7 +560,7 @@ export class AccountUpgradeService {
     return this.roles.findOneAndUpdate(
       { code },
       { $setOnInsert: { code, name: definition.name, description: 'نقش سیستمی دهات', isSystem: true, isActive: true, requiresApproval: true, allowedScopeTypes: definition.scopes } },
-      { upsert: true, new: true },
+      { upsert: true, returnDocument: 'after' },
     ).exec();
   }
 
@@ -574,7 +574,7 @@ export class AccountUpgradeService {
         $set: { status: 'active', assignedBy: reviewerId, approvedBy: reviewerId, approvedAt: now, validFrom: now, validUntil: null, revokedAt: null },
         $setOnInsert: { customerId, roleId: role._id, scopeType: 'self', scopeId: null },
       },
-      { upsert: true, new: true, runValidators: true },
+      { upsert: true, returnDocument: 'after', runValidators: true },
     ).exec();
     return true;
   }
@@ -590,7 +590,7 @@ export class AccountUpgradeService {
             grantedBy: reviewerId, reason: 'تأیید پرونده صلاحیت فعالیت توسط مدیریت کل',
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: 'after', runValidators: true },
       ).exec();
     }
   }
@@ -627,7 +627,7 @@ export class AccountUpgradeService {
             grantedBy: reviewerId, reason: 'تأیید درخواست ' + roleCode + ' توسط مدیریت کل',
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: 'after', runValidators: true },
       ).exec();
     }
   }
@@ -645,7 +645,7 @@ export class AccountUpgradeService {
             grantedBy: reviewerId, reason: 'تأیید پرونده تولیدکننده توسط مدیریت کل',
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: 'after', runValidators: true },
       ).exec();
     }
 
@@ -659,7 +659,7 @@ export class AccountUpgradeService {
             grantedBy: reviewerId, reason: 'تأیید پرونده تولیدکننده و سازمان مرتبط توسط مدیریت کل',
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: 'after', runValidators: true },
       ).exec();
     }
   }
@@ -675,7 +675,7 @@ export class AccountUpgradeService {
     const request = await this.requests.findOneAndUpdate(
       { _id: requestId, status: 'submitted' },
       { $set: { status: 'under_review' } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!request) throw new ConflictException('این درخواست قبلاً بررسی شده یا در صف بررسی نیست.');
 
@@ -720,7 +720,7 @@ export class AccountUpgradeService {
                 slug: 'dehaat-' + normalizedCode.toLowerCase(),
                 updatedBy: reviewerObjectId,
               } },
-              { new: true },
+              { returnDocument: 'after' },
             ).exec();
             if (!reserved) throw new ConflictException('رزرو کد و به‌روزرسانی سازمان ناموفق بود.');
             await this.businessTenantProvisioning.ensureProvisioned(reserved, normalizedCode, reviewerObjectId);
@@ -745,7 +745,7 @@ export class AccountUpgradeService {
               approvedBy: reviewerObjectId,
               updatedBy: reviewerObjectId,
             } },
-            { new: true },
+            { returnDocument: 'after' },
           ).exec();
           if (!organization) throw new ConflictException('تأیید نهایی سازمان ناموفق بود.');
 
@@ -782,7 +782,7 @@ export class AccountUpgradeService {
         await this.organizations.findOneAndUpdate(
           { _id: organizationId, ownerUserId: request.memberId, status: OrganizationStatus.DRAFT },
           { $set: { status: OrganizationStatus.REJECTED, rejectedAt: now, rejectedBy: reviewerObjectId, rejectionReason: reviewNote!.trim(), updatedBy: reviewerObjectId } },
-          { new: true },
+          { returnDocument: 'after' },
         ).exec();
         await this.organizationReviews.create({
           organizationId, submittedBy: request.memberId, reviewerId: reviewerObjectId,
@@ -811,7 +811,7 @@ export class AccountUpgradeService {
           },
           $unset: { activeRequestKey: 1, activeRoleKeys: 1 },
         },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (!reviewed) throw new ConflictException('ثبت نتیجه بررسی درخواست ناموفق بود.');
       return reviewed;
@@ -825,3 +825,4 @@ export class AccountUpgradeService {
     }
   }
 }
+
