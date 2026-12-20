@@ -281,7 +281,7 @@ export class WalletTopUpService {
         gatewayEnabled: Boolean(input.gatewayEnabled),
         updatedBy: this.objectId(actor.actorId),
       } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).exec();
     await this.audit.create({
       action: 'wallet.payment_settings.updated',
@@ -403,7 +403,7 @@ export class WalletTopUpService {
     const locked = await this.cardRequests.findOneAndUpdate({
       _id: requestId, status: WalletDepositRequestStatus.PENDING,
       $or: [{ reviewLockId: null }, { reviewLockAt: { $lt: staleBefore } }],
-    }, { $set: { reviewLockId: lockId, reviewLockAt: new Date() } }, { new: true }).exec();
+    }, { $set: { reviewLockId: lockId, reviewLockAt: new Date() } }, { returnDocument: 'after' }).exec();
     if (!locked) throw new ConflictException('درخواست توسط مدیر دیگری در حال بررسی است. کمی بعد دوباره تلاش کنید.');
     try {
       if (decision === 'rejected') {
@@ -416,7 +416,7 @@ export class WalletTopUpService {
         const rejected = await this.cardRequests.findOneAndUpdate(
           { _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId },
           { $set: { status: WalletDepositRequestStatus.REJECTED, reviewNote: reviewNote.trim(), reviewedBy: this.objectId(actor.actorId), reviewedAt: new Date(), reviewLockId: null, reviewLockAt: null } },
-          { new: true },
+          { returnDocument: 'after' },
         ).lean().exec();
         if (!rejected) throw new ConflictException('وضعیت درخواست هم‌زمان تغییر کرده است.');
         await this.audit.create({
@@ -444,7 +444,7 @@ export class WalletTopUpService {
       const approved = await this.cardRequests.findOneAndUpdate(
         { _id: requestId, status: WalletDepositRequestStatus.PENDING, reviewLockId: lockId },
         { $set: { status: WalletDepositRequestStatus.APPROVED, reviewNote: reviewNote.trim(), reviewedBy: this.objectId(actor.actorId), reviewedAt: new Date(), walletOperationId: this.objectId(document?.operationId), reviewLockId: null, reviewLockAt: null } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (!approved) {
         const latest = await this.cardRequests.findById(requestId).lean().exec();
@@ -573,7 +573,7 @@ export class WalletTopUpService {
       payment = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
         { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec() ?? payment;
     }
 
@@ -583,7 +583,7 @@ export class WalletTopUpService {
         payment = await this.gatewayPayments.findOneAndUpdate(
           { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
           { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
-          { new: true },
+          { returnDocument: 'after' },
         ).lean().exec() ?? payment;
       }
     }
@@ -625,7 +625,7 @@ export class WalletTopUpService {
       const expired = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
         { $set: { status: WalletGatewayPaymentStatus.EXPIRED, failureCode: 'EXPIRED', failureMessage: 'مهلت پرداخت به پایان رسیده است.' } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       return { status: expired?.status ?? WalletGatewayPaymentStatus.EXPIRED, duplicate: false, paymentId: String(payment._id) };
     }
@@ -634,7 +634,7 @@ export class WalletTopUpService {
       const cancelled = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING },
         { $set: { status: WalletGatewayPaymentStatus.CANCELLED, failureCode: 'CUSTOMER_CANCELLED', failureMessage: 'پرداخت توسط کاربر لغو شد.' } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       if (cancelled) {
         await this.audit.create({
@@ -659,7 +659,7 @@ export class WalletTopUpService {
       const locked = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: WalletGatewayPaymentStatus.PENDING, expiresAt: { $gt: new Date() } },
         { $set: { status: WalletGatewayPaymentStatus.INITIATING, initiatedAt: new Date(), walletDepositAttemptKey: depositKey } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       if (!locked) {
         const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
@@ -681,7 +681,7 @@ export class WalletTopUpService {
       const rotated: any = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING, walletDepositAttemptKey: previousKey },
         { $set: { walletDepositAttemptKey: nextKey } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       if (!rotated) {
         const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
@@ -717,7 +717,7 @@ export class WalletTopUpService {
           failureCode: null,
           failureMessage: null,
         } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (!updated) {
         const latest: any = await this.gatewayPayments.findById(payment._id).lean().exec();
@@ -743,7 +743,7 @@ export class WalletTopUpService {
         const updated: any = await this.gatewayPayments.findOneAndUpdate(
           { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
           { $set: { status: WalletGatewayPaymentStatus.PAID, verifiedAt: new Date(), failureCode: null, failureMessage: null } },
-          { new: true },
+          { returnDocument: 'after' },
         ).lean().exec();
         if (updated) return { status: WalletGatewayPaymentStatus.PAID, duplicate: true, paymentId: String(payment._id) };
       }
@@ -848,7 +848,7 @@ export class WalletTopUpService {
       const updated = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: WalletGatewayPaymentStatus.INITIATING },
         { $set: { authority, redirectUrl: redirectBase + encodeURIComponent(authority), status: WalletGatewayPaymentStatus.PENDING, initiatedAt: new Date() } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (!updated) throw new ServiceUnavailableException('ثبت پاسخ درگاه ناموفق بود.');
       return { id: String(updated._id), status: updated.status, redirectUrl: updated.redirectUrl };
@@ -1031,7 +1031,7 @@ export class WalletTopUpService {
       const failed = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: { $in: [WalletGatewayPaymentStatus.PENDING, WalletGatewayPaymentStatus.INITIATING] } },
         { $set: { status: WalletGatewayPaymentStatus.FAILED, failureCode: 'CUSTOMER_CANCELLED', failureMessage: 'پرداخت توسط کاربر تکمیل نشد.' } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       return { success: false, duplicate: false, payment: failed ?? payment.toObject() };
     }
@@ -1064,7 +1064,7 @@ export class WalletTopUpService {
       const rotated: any = await this.gatewayPayments.findOneAndUpdate(
         { _id: payment._id, status: { $ne: WalletGatewayPaymentStatus.PAID }, walletDepositAttemptKey: previousKey },
         { $set: { walletDepositAttemptKey: nextKey, status: WalletGatewayPaymentStatus.INITIATING } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       if (rotated) {
         payment = rotated;
@@ -1090,7 +1090,7 @@ export class WalletTopUpService {
           ],
         },
         { $set: { walletDepositAttemptKey: depositKey, status: WalletGatewayPaymentStatus.INITIATING } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       if (!claimed) {
         const latest: any = await this.gatewayPayments.findById(payment._id).exec();
@@ -1130,7 +1130,7 @@ export class WalletTopUpService {
         failureCode: null,
         failureMessage: null,
       } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean().exec();
     return { success: true, duplicate: false, payment: updated };
   }
@@ -1146,3 +1146,4 @@ export class WalletTopUpService {
     };
   }
 }
+

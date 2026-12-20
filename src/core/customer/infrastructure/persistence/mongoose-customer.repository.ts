@@ -89,7 +89,7 @@ export class MongooseCustomerRepository implements CustomerRepository {
         .findOneAndUpdate(
           { _id: id, status: { $ne: CustomerStatus.ARCHIVED } },
           { $set: input },
-          { new: true, runValidators: true },
+          { returnDocument: 'after', runValidators: true },
         )
         .exec();
 
@@ -111,7 +111,7 @@ export class MongooseCustomerRepository implements CustomerRepository {
             updatedBy: actorId,
           },
         },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       )
       .exec();
 
@@ -154,3 +154,4 @@ export class MongooseCustomerRepository implements CustomerRepository {
     }
   }
 }
+

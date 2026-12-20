@@ -58,10 +58,11 @@ export class MemberOrganizationsController {
     const organization = await this.organizations.findOneAndUpdate(
       { _id: id, ownerUserId: ownerId, status: { $in: [OrganizationStatus.DRAFT, OrganizationStatus.REJECTED] }, archivedAt: null },
       { $set: { status: OrganizationStatus.PENDING_REVIEW, submittedAt: new Date(), updatedBy: ownerId, rejectionReason: null, rejectedAt: null, rejectedBy: null } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!organization) throw new ConflictException('سازمان در وضعیت قابل ارسال نیست.');
     await this.reviews.create({ organizationId: organization._id, submittedBy: ownerId, decision: 'submitted', documentStorageKeys: organization.documents.map(item => item.storageKey), occurredAt: new Date() });
     return { id: String(organization._id), status: organization.status };
   }
 }
+

@@ -165,7 +165,7 @@ export class MemberIdentityService {
       throw new BadRequestException('شناسه حساب یا پروفایل مشتری معتبر نیست.');
     }
     const member = await this.members.findByIdAndUpdate(
-      memberId, { $set: { customerId: new Types.ObjectId(customerId) } }, { new: true, runValidators: true },
+      memberId, { $set: { customerId: new Types.ObjectId(customerId) } }, { returnDocument: 'after', runValidators: true },
     ).select('_id name email phone customerId').lean().exec();
     if (!member) throw new NotFoundException('حساب عضو پیدا نشد.');
     return {
@@ -187,7 +187,7 @@ export class MemberIdentityService {
           $set: { name: input.name.trim(), ...(email ? { email } : {}) },
           ...(!email ? { $unset: { email: 1 } } : {}),
         },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).select('_id name email phone customerId').lean().exec();
       if (!member) throw new UnauthorizedException('حساب کاربری فعال نیست.');
       return {
@@ -377,3 +377,4 @@ export class MemberIdentityService {
     return member;
   }
 }
+

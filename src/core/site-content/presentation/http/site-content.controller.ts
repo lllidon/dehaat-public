@@ -108,8 +108,9 @@ export class PanelSiteContentController {
     const saved = await this.content.findOneAndUpdate(
       { key: 'homepage' },
       { $set: { slides, updatedBy } },
-      { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true },
+      { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true },
     ).lean().exec();
     return { success: true, slides: saved?.slides ?? slides, updatedAt: saved?.updatedAt ?? new Date() };
   }
 }
+

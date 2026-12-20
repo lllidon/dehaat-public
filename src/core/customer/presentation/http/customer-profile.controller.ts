@@ -310,7 +310,7 @@ export class CustomerProfileController {
     const updated = await this.addresses.findOneAndUpdate(
       { _id: id, customerId: customer._id, isActive: true, deletedAt: null },
       { $set: addressInput },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).exec();
     if (!updated) throw new NotFoundException('نشانی موردنظر پیدا نشد.');
     if (input.isDefault === false && existing.isDefault) {
@@ -335,7 +335,7 @@ export class CustomerProfileController {
     const updated = await this.addresses.findOneAndUpdate(
       { _id: id, customerId: customer._id, isActive: true, deletedAt: null },
       { $set: { isDefault: true } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     return this.serializeAddress(updated);
   }
@@ -390,3 +390,4 @@ export class CustomerProfileController {
     return { ...input, province: province.name, city: city.name };
   }
 }
+

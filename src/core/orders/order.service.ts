@@ -158,7 +158,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
           $inc: { value: 1 },
           $setOnInsert: { key, jalaliYear: period.year, jalaliMonth: Number(period.month), prefix },
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true },
+        { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
       ).exec();
     } catch (error: any) {
       // Concurrent first writers can race on the unique period key; retry against the winner.
@@ -166,7 +166,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       counter = await this.counters.findOneAndUpdate(
         { key },
         { $inc: { value: 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
     }
     if (!counter || counter.value > 999999) {
@@ -346,7 +346,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       refundStatus: { $in: [OrderRefundStatus.NOT_REQUESTED, OrderRefundStatus.REJECTED] },
       $or: [{ producerSettlementLockId: null }, { producerSettlementLockAt: { $lt: new Date(+now - 5 * 60_000) } }],
     }, { $set: { producerSettlementStatus: 'pending', producerSettlementLockId: lockId,
-      producerSettlementLockAt: now, producerSettlementAttemptAt: now } }, { new: true }).exec();
+      producerSettlementLockAt: now, producerSettlementAttemptAt: now } }, { returnDocument: 'after' }).exec();
     if (!state) {
       if (explicit) throw new ConflictException('Order is not fully paid and delivered, is being refunded, or settlement is currently locked.');
       // Avoid repeatedly selecting blocked/refunded orders at the head of the queue.
@@ -680,7 +680,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
           occurredAt: now,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     ).exec();
 
     try {
@@ -1047,7 +1047,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       updatedOrder = await this.orders.findOneAndUpdate(
         { _id: order._id, $and: attachConditions },
         { $set: update },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).lean().exec();
     } catch (error: any) {
       if (error?.code === 11000) throw new ConflictException('The Business order code or source order ID is already linked to another Dehaat order.');
@@ -1199,7 +1199,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       const applied = await this.meta.findByIdAndUpdate(
         event._id,
         { $set: { processingStatus: OrderMetaProcessingStatus.APPLIED, appliedAt: new Date() } },
-        { new: true },
+        { returnDocument: 'after' },
       ).exec();
       return { event: applied, duplicate: true };
     }
@@ -1221,7 +1221,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       { $set: { [field]: event.toStatus, updatedAt: new Date(),
         ...(this.isProducerDeliveryEvent(event) ? { producerSettlementStatus: 'pending' } : {}),
       } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
 
     if (!updatedState) {
@@ -1234,7 +1234,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
     const applied = await this.meta.findByIdAndUpdate(
       event._id,
       { $set: { processingStatus: OrderMetaProcessingStatus.APPLIED, appliedAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     return { event: applied, duplicate: false };
   }
@@ -1303,7 +1303,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
       },
       { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!state) throw new ConflictException('Another payment registration or review is in progress for this order. Retry shortly.');
 
@@ -1372,7 +1372,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
       },
       { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!state) throw new ConflictException('A payment registration or review is in progress for this order. Retry shortly.');
 
@@ -1424,7 +1424,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       const rejected = await this.paymentTransactions.findOneAndUpdate(
         { _id: paymentObjectId, orderCode, status: 'pending' },
         { $set: { status: 'rejected', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (!rejected) throw new ConflictException('The payment transaction was concurrently reviewed.');
       return { payment: rejected, duplicate: false };
@@ -1440,7 +1440,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
       },
       { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!state) throw new ConflictException('Another payment review is in progress for this order. Retry shortly.');
 
@@ -1471,7 +1471,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         const recoveredPayment = await this.paymentTransactions.findOneAndUpdate(
           { _id: paymentObjectId, orderCode, status: 'pending' },
           { $set: { status: 'approved', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
-          { new: true },
+          { returnDocument: 'after' },
         ).lean().exec();
         if (!recoveredPayment) throw new ConflictException('The interrupted payment approval could not be recovered.');
         return { payment: recoveredPayment, paymentStatus: OrderPaymentStatus.PAID, approvedAmountMinor: recoveredAmount, outstandingMinor: 0, duplicate: true };
@@ -1511,7 +1511,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
       const approvedPayment = await this.paymentTransactions.findOneAndUpdate(
         { _id: paymentObjectId, orderCode, status: 'pending' },
         { $set: { status: 'approved', reviewedBy: reviewerId, reviewedAt: new Date(), reviewNote: dto.reviewNote.trim() } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (!approvedPayment) {
         const latest = await this.paymentTransactions.findById(paymentObjectId).lean().exec();
@@ -1556,7 +1556,7 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
         $or: [{ paymentReviewLockId: null }, { paymentReviewLockAt: { $lt: staleBefore } }],
       },
       { $set: { paymentReviewLockId: lockId, paymentReviewLockAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!state) throw new ConflictException('پرداخت یا بررسی مالی این سفارش در حال انجام است. کمی بعد دوباره تلاش کنید.');
 
@@ -1814,3 +1814,4 @@ export class OrderService implements OnModuleInit, OnModuleDestroy {
     };
   }
 }
+

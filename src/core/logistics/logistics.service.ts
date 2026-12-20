@@ -106,7 +106,7 @@ export class LogisticsService {
     const lock=new Types.ObjectId();
     const trip=await this.trips.findOneAndUpdate({_id:tripId,status:{$in:[LogisticsTripStatus.PLANNED,LogisticsTripStatus.ACCEPTED,LogisticsTripStatus.LOADING]},
       $or:[{operationLock:null},{operationLockedAt:{$lt:new Date(Date.now()-5*60*1000)}}]},
-      {$set:{operationLock:lock,operationLockedAt:new Date()}},{new:true}).exec();
+      {$set:{operationLock:lock,operationLockedAt:new Date()}},{returnDocument: 'after'}).exec();
     if(!trip) return;
     try {
       const current=await this.orders.getOrderDetail(orderCode);
@@ -195,7 +195,15 @@ export class LogisticsService {
 
   async ensureAllocationIndexes() {
     // Refuse to allocate if the database cannot guarantee the invariant.
-    this.indexReady ??= Promise.all([this.trips.createIndexes(),this.requests.createIndexes(),this.drivers.createIndexes(),this.vehicles.createIndexes()]);
+    this.indexReady ??= (async () => {
+      const activeStatuses = [LogisticsTripStatus.PLANNED, LogisticsTripStatus.ACCEPTED, LogisticsTripStatus.LOADING, LogisticsTripStatus.IN_TRANSIT];
+      const finalStatuses = [LogisticsTripStatus.DELIVERED, LogisticsTripStatus.CANCELLED];
+      // Clear terminal slots first, then build the unique indexes before backfilling active trips.
+      // Any legacy duplicates fail closed: allocations remain blocked until they are resolved.
+      await this.trips.updateMany({status:{$in:finalStatuses},isActive:{$ne:false}},{$set:{isActive:false}}).exec();
+      await Promise.all([this.trips.createIndexes(),this.requests.createIndexes(),this.drivers.createIndexes(),this.vehicles.createIndexes()]);
+      await this.trips.updateMany({status:{$in:activeStatuses},isActive:{$ne:true}},{$set:{isActive:true}}).exec();
+    })();
     try {await this.indexReady;} catch(error) {
       this.indexReady=undefined;
       this.logger.error('Logistics unique indexes are unavailable',error);
@@ -283,6 +291,7 @@ export class LogisticsService {
         
         allocationBasis,
         status: dispatch ? LogisticsTripStatus.ACCEPTED : LogisticsTripStatus.PLANNED,
+        isActive: true,
         ...(dispatch ? { acceptedAt: new Date(), routePlan: dispatch.routePlan, settlementStatus: 'pending' } : { settlementStatus: 'priced', carrierCostKarsas: dto.carrierCostKarsas, platformMarginKarsas: totalFare-dto.carrierCostKarsas }),
         createdBy: new Types.ObjectId(actorId),
       });
@@ -304,7 +313,7 @@ export class LogisticsService {
   async transitionTrip(id: string, status: LogisticsTripStatus) {
     const lock=new Types.ObjectId();
     const trip=await this.trips.findOneAndUpdate({_id:id,$or:[{operationLock:null},{operationLockedAt:{$lt:new Date(Date.now()-5*60*1000)}}]},
-      {$set:{operationLock:lock,operationLockedAt:new Date()}},{new:true}).exec();
+      {$set:{operationLock:lock,operationLockedAt:new Date()}},{returnDocument: 'after'}).exec();
     if (!trip) throw new ConflictException('سفر یافت نشد یا عملیات دیگری در جریان است.');
     try { return await this.executeTransition(trip,status); }
     finally {await this.trips.updateOne({_id:id,operationLock:lock},{$unset:{operationLock:1,operationLockedAt:1}}).exec();}
@@ -362,6 +371,7 @@ export class LogisticsService {
       trip.departedAt = new Date();
     }
     trip.status = status;
+    trip.isActive = status !== LogisticsTripStatus.CANCELLED && status !== LogisticsTripStatus.DELIVERED;
     await trip.save();
     return trip;
   }
@@ -372,7 +382,7 @@ export class LogisticsService {
     if (request.status === LogisticsRequestStatus.DELIVERED) {
       await this.syncOrderDelivered(request.orderCode, String(tripId));
       const remaining=await this.requests.countDocuments({tripId,status:{$ne:LogisticsRequestStatus.DELIVERED}});
-      if(!remaining) await this.trips.findByIdAndUpdate(tripId,{$set:{status:LogisticsTripStatus.DELIVERED,deliveredAt:new Date()}}).exec();
+      if(!remaining) await this.trips.findByIdAndUpdate(tripId,{$set:{status:LogisticsTripStatus.DELIVERED,isActive:false,deliveredAt:new Date()}}).exec();
       return { success: true, alreadyDelivered: true, tripCompleted:!remaining };
     }
     if (request.status !== LogisticsRequestStatus.IN_TRANSIT) {
@@ -392,9 +402,10 @@ export class LogisticsService {
     const remaining = await this.requests.countDocuments({ tripId, status: { $ne: LogisticsRequestStatus.DELIVERED } });
     if (remaining === 0) {
       await this.trips.findByIdAndUpdate(tripId, {
-        $set: { status: LogisticsTripStatus.DELIVERED, deliveredAt: new Date() },
+        $set: { status: LogisticsTripStatus.DELIVERED, isActive: false, deliveredAt: new Date() },
       }).exec();
     }
     return { success: true, orderId, tripCompleted: remaining === 0 };
   }
 }
+

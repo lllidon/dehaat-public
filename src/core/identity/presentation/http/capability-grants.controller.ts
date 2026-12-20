@@ -43,7 +43,8 @@ export class CapabilityGrantsController {
   async revoke(@Param('id') id: string, @Req() request: PanelRequest) {
     const grant = await this.grants.findOneAndUpdate({ _id: id, status: 'active' }, {
       $set: { status: 'revoked', revokedAt: new Date(), revokedBy: new Types.ObjectId(request.user.userId) },
-    }, { new: true }).lean().exec();
+    }, { returnDocument: 'after' }).lean().exec();
     return { success: Boolean(grant), grant };
   }
 }
+

@@ -145,7 +145,7 @@ export class CustomerWeeklyBasketService {
       const updated = await this.baskets.findOneAndUpdate(
         { customerId: owner, revision: current.revision ?? 0 },
         { $set: { items, revision: (current.revision ?? 0) + 1 } },
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       ).lean().exec();
       if (updated) return this.serializeBasket(updated);
     }
@@ -160,7 +160,7 @@ export class CustomerWeeklyBasketService {
       const updated = await this.baskets.findOneAndUpdate(
         { customerId: owner, revision: current.revision ?? 0 },
         { $set: { items: [], revision: (current.revision ?? 0) + 1 } },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean().exec();
       if (updated) return this.serializeBasket(updated);
     }
@@ -298,7 +298,7 @@ export class CustomerWeeklyBasketService {
         delivery: { addressId: normalized.addressId, method: normalized.deliveryMethod, slot: normalized.deliverySlot },
         basketRevision: basket.revision ?? 0, updatedAt: now,
       } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean().exec();
     if (!updated) throw new ConflictException('اشتراک هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.');
     await this.refreshOccurrences(updated, now);
@@ -431,3 +431,4 @@ export class CustomerWeeklyBasketService {
     };
   }
 }
+

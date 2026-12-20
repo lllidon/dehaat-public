@@ -87,7 +87,7 @@ export class AddressController {
     const document = await this.addresses.findOneAndUpdate(
       { _id: id, customerId, isActive: true, deletedAt: null },
       { $set: addressInput },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).exec();
     if (!document) throw new NotFoundException('Address not found.');
     return document;
@@ -110,7 +110,7 @@ export class AddressController {
     const document = await this.addresses.findOneAndUpdate(
       { _id: id, customerId, isActive: true, deletedAt: null },
       { $set: { isDefault: true } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!document) throw new NotFoundException('Address not found.');
     return document;
@@ -131,7 +131,7 @@ export class AddressController {
     const document = await this.addresses.findOneAndUpdate(
       { _id: id, customerId, isActive: true, deletedAt: null },
       { $set: { isActive: false, isDefault: false, deletedAt: new Date() } },
-      { new: true },
+      { returnDocument: 'after' },
     ).exec();
     if (!document) throw new NotFoundException('Address not found.');
     if (wasDefault) {
@@ -175,3 +175,4 @@ export class AddressController {
     if (!await this.customers.findOne(filter).select('_id').lean().exec()) throw new NotFoundException('Customer not found.');
   }
 }
+
