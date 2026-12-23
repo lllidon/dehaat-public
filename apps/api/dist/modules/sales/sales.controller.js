@@ -44,12 +44,28 @@ let SalesController = class SalesController {
     convertCart(request, id, key) {
         return this.sales.convertCart(request, id, key ?? '');
     }
+    notifications(request) { return this.sales.businessNotifications(request); }
+    readAllNotifications(request) { return this.sales.readBusinessNotifications(request); }
+    readNotification(request, id) { return this.sales.readBusinessNotifications(request, id); }
     marketplaceOrderDiagnostics(request, orderNumber) {
         const value = orderNumber?.trim();
         if (value && !/^[a-zA-Z0-9-]{1,80}$/.test(value)) {
             throw new common_1.BadRequestException('شماره سفارش برای ردیابی معتبر نیست.');
         }
         return this.sales.marketplaceOrderDiagnostics(request, value);
+    }
+    syncCoreFinance(request) { return this.sales.syncCoreFinancialOrders(request); }
+    coreMarketplaceOrders(request) {
+        return this.sales.listCoreMarketplaceOrders(request);
+    }
+    coreMarketplaceOrder(request, orderCode) {
+        return this.sales.getCoreMarketplaceOrder(request, orderCode);
+    }
+    updateCoreMarketplaceOrder(request, orderCode, toStatus) {
+        return this.sales.updateCoreMarketplaceOrder(request, orderCode, toStatus);
+    }
+    confirmCoreMarketplacePickup(request, orderCode, code) {
+        return this.sales.confirmCoreMarketplacePickup(request, orderCode, code);
     }
     updateMarketplaceFulfillment(request, orderId, input) {
         return this.sales.updateMarketplaceFulfillment(request, orderId, input.status, input.status === 'accepted'
@@ -141,6 +157,34 @@ __decorate([
     __metadata("design:returntype", void 0)
 ], SalesController.prototype, "convertCart", null);
 __decorate([
+    (0, common_1.Get)('notifications'),
+    (0, access_1.RequirePermissions)('invoices.read'),
+    openapi.ApiResponse({ status: 200 }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "notifications", null);
+__decorate([
+    (0, common_1.Post)('notifications/read-all'),
+    (0, access_1.RequirePermissions)('invoices.read'),
+    openapi.ApiResponse({ status: 201 }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "readAllNotifications", null);
+__decorate([
+    (0, common_1.Post)('notifications/:id/read'),
+    (0, access_1.RequirePermissions)('invoices.read'),
+    openapi.ApiResponse({ status: 201 }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "readNotification", null);
+__decorate([
     openapi.ApiQuery({ name: "orderNumber", required: false }),
     (0, common_1.Get)('marketplace-orders/diagnostics'),
     (0, access_1.RequirePermissions)('invoices.read'),
@@ -151,6 +195,56 @@ __decorate([
     __metadata("design:paramtypes", [Object, String]),
     __metadata("design:returntype", void 0)
 ], SalesController.prototype, "marketplaceOrderDiagnostics", null);
+__decorate([
+    (0, common_1.Post)('marketplace-orders/core/finance-sync'),
+    (0, access_1.RequirePermissions)('accounting.write'),
+    openapi.ApiResponse({ status: 201 }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "syncCoreFinance", null);
+__decorate([
+    (0, common_1.Get)('marketplace-orders/core'),
+    (0, access_1.RequirePermissions)('invoices.read'),
+    openapi.ApiResponse({ status: 200, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "coreMarketplaceOrders", null);
+__decorate([
+    (0, common_1.Get)('marketplace-orders/core/:orderCode'),
+    (0, access_1.RequirePermissions)('invoices.read'),
+    openapi.ApiResponse({ status: 200, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('orderCode')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "coreMarketplaceOrder", null);
+__decorate([
+    (0, common_1.Patch)('marketplace-orders/core/:orderCode/status'),
+    (0, access_1.RequirePermissions)('invoices.issue'),
+    openapi.ApiResponse({ status: 200, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('orderCode')),
+    __param(2, (0, common_1.Body)('toStatus')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "updateCoreMarketplaceOrder", null);
+__decorate([
+    (0, common_1.Post)('marketplace-orders/core/:orderCode/pickup/confirm'),
+    (0, access_1.RequirePermissions)('invoices.issue'),
+    openapi.ApiResponse({ status: 201, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('orderCode')),
+    __param(2, (0, common_1.Body)('code')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:returntype", void 0)
+], SalesController.prototype, "confirmCoreMarketplacePickup", null);
 __decorate([
     (0, common_1.Patch)('marketplace-orders/:orderId/fulfillment'),
     (0, swagger_1.ApiOperation)({ summary: 'به‌روزرسانی مرحله آماده‌سازی سفارش بازارگاه' }),

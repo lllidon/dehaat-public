@@ -45,9 +45,10 @@ class CartItemDto {
     quantity;
     unitCode;
     priceTierCode;
+    manualBasePriceMinor;
     discountMinor;
     static _OPENAPI_METADATA_FACTORY() {
-        return { productId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, priceTierCode: { required: false, enum: ["retail", "wholesale", "contract"], enum: ['retail', 'wholesale', 'contract'] }, discountMinor: { required: false, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER } };
+        return { productId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, priceTierCode: { required: false, enum: ["retail", "wholesale", "contract"], enum: ['retail', 'wholesale', 'contract'] }, manualBasePriceMinor: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, discountMinor: { required: false, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER } };
     }
 }
 exports.CartItemDto = CartItemDto;
@@ -75,6 +76,14 @@ __decorate([
     (0, class_validator_1.IsIn)(['retail', 'wholesale', 'contract']),
     __metadata("design:type", String)
 ], CartItemDto.prototype, "priceTierCode", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ minimum: 1, description: 'Initial retail price per product base unit, in currency minor units, for an unpriced product.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(Number.MAX_SAFE_INTEGER),
+    __metadata("design:type", Number)
+], CartItemDto.prototype, "manualBasePriceMinor", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ minimum: 0 }),
     (0, class_validator_1.IsOptional)(),
@@ -128,7 +137,7 @@ class InvoicePaymentDto {
     idempotencyKey;
     reference;
     static _OPENAPI_METADATA_FACTORY() {
-        return { amountMinor: { required: true, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, method: { required: true, enum: ["cash", "bank_transfer", "card", "cheque", "other"], enum: ['cash', 'bank_transfer', 'card', 'cheque', 'other'] }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 }, reference: { required: false, type: () => String, minLength: 1, maxLength: 120 } };
+        return { amountMinor: { required: true, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, method: { required: true, enum: ["other", "cash", "cheque", "bank_transfer", "card"], enum: ['cash', 'bank_transfer', 'card', 'cheque', 'other'] }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 }, reference: { required: false, type: () => String, minLength: 1, maxLength: 120 } };
     }
 }
 exports.InvoicePaymentDto = InvoicePaymentDto;

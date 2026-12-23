@@ -104,6 +104,13 @@ export class InventoryReceiptDto {
 }
 
 export class InventoryAdjustmentDto {
+  @ApiPropertyOptional({ minimum: 1 })
+  @IsOptional()
+  @IsNumber({maxDecimalPlaces:0})
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  unitCostMinor?:number;
+
   @ApiProperty()
   @IsMongoId()
   productId!: string;

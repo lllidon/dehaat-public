@@ -1,3 +1,4 @@
+import { TreasuryService } from '../accounting/treasury.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { tenantModel } from '../../common/tenant-model';
@@ -11,7 +12,7 @@ import { PurchaseInvoiceSchema } from './procurement.schemas';
 
 @Injectable()
 export class ProcurementService {
-  constructor(private readonly inventory: InventoryService) {}
+  constructor(private readonly inventory: InventoryService, private readonly treasury: TreasuryService) {}
 
   async createPurchaseInvoice(request: TenantRequest, input: CreatePurchaseInvoiceDto) {
     if (!input.idempotencyKey || input.idempotencyKey.length < 8 || input.idempotencyKey.length > 180) {
@@ -126,7 +127,10 @@ export class ProcurementService {
     const invoices = tenantModel<any>(request.tenantConnection, 'BusinessPurchaseInvoice', PurchaseInvoiceSchema, 'purchase_invoices');
     let invoice = await invoices.findById(id).exec();
     if (!invoice) throw new NotFoundException('فاکتور خرید پیدا نشد.');
-    if (invoice.status === 'received') return invoice;
+    if (invoice.status === 'received') { await this.treasury.postPurchase(request, invoice); return invoice; }
+    await this.treasury.assertLocalPosting(request);
+    if(Number(invoice.unpricedItemCount)>0)
+      throw new ConflictException('برای دریافت خرید، بهای همه اقلام را در پیش‌نویس مشخص کنید.');
     if (invoice.status === 'draft') {
       await invoices.updateOne(
         { _id: invoice._id, status: 'draft' },
@@ -148,14 +152,16 @@ export class ProcurementService {
         unitCostMinor: Number(item.unitCostMinor ?? 0),
         idempotencyKey: 'purchase-invoice:' + String(invoice._id) + ':' + String(item._id),
         reason: 'ورود کالا از فاکتور خرید ' + invoice.number,
-      });
+      },String(invoice._id));
     }
 
     await invoices.updateOne(
       { _id: invoice._id, status: 'receiving' },
       { $set: { status: 'received', receivedAt: new Date(), receivedBy: request.actor.id } },
     );
-    return invoices.findById(id).lean().exec();
+    const received = await invoices.findById(id).lean().exec();
+    if (received) await this.treasury.postPurchase(request, received);
+    return received;
   }
 
   async getPurchaseInvoice(request: TenantRequest, id: string) {

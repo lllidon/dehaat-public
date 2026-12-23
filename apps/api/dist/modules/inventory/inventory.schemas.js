@@ -45,6 +45,7 @@ exports.InventoryBalanceSchema = new mongoose_1.Schema({
 exports.InventoryBalanceSchema.index({ productId: 1, warehouseId: 1 }, { unique: true });
 exports.InventoryBalanceSchema.index({ warehouseId: 1, quantityBase: 1 });
 exports.InventoryMovementSchema = new mongoose_1.Schema({
+    financialPostingRequired: { type: Boolean, default: false },
     productId: { type: mongoose_1.Schema.Types.ObjectId, required: true, index: true },
     warehouseId: { type: mongoose_1.Schema.Types.ObjectId, required: true, index: true },
     type: { type: String, enum: ['opening', 'receipt', 'adjustment', 'sale', 'return', 'transfer_in', 'transfer_out', 'reversal', 'reserve', 'release'], required: true },

@@ -10,6 +10,7 @@ var __metadata = (this && this.__metadata) || function (k, v) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProcurementService = void 0;
+const treasury_service_1 = require("../accounting/treasury.service");
 const common_1 = require("@nestjs/common");
 const mongoose_1 = require("mongoose");
 const tenant_model_1 = require("../../common/tenant-model");
@@ -19,8 +20,10 @@ const inventory_schemas_1 = require("../inventory/inventory.schemas");
 const procurement_schemas_1 = require("./procurement.schemas");
 let ProcurementService = class ProcurementService {
     inventory;
-    constructor(inventory) {
+    treasury;
+    constructor(inventory, treasury) {
         this.inventory = inventory;
+        this.treasury = treasury;
     }
     async createPurchaseInvoice(request, input) {
         if (!input.idempotencyKey || input.idempotencyKey.length < 8 || input.idempotencyKey.length > 180) {
@@ -134,8 +137,13 @@ let ProcurementService = class ProcurementService {
         let invoice = await invoices.findById(id).exec();
         if (!invoice)
             throw new common_1.NotFoundException('فاکتور خرید پیدا نشد.');
-        if (invoice.status === 'received')
+        if (invoice.status === 'received') {
+            await this.treasury.postPurchase(request, invoice);
             return invoice;
+        }
+        await this.treasury.assertLocalPosting(request);
+        if (Number(invoice.unpricedItemCount) > 0)
+            throw new common_1.ConflictException('برای دریافت خرید، بهای همه اقلام را در پیش‌نویس مشخص کنید.');
         if (invoice.status === 'draft') {
             await invoices.updateOne({ _id: invoice._id, status: 'draft' }, { $set: { status: 'receiving' } });
             invoice = await invoices.findById(id).exec();
@@ -154,10 +162,13 @@ let ProcurementService = class ProcurementService {
                 unitCostMinor: Number(item.unitCostMinor ?? 0),
                 idempotencyKey: 'purchase-invoice:' + String(invoice._id) + ':' + String(item._id),
                 reason: 'ورود کالا از فاکتور خرید ' + invoice.number,
-            });
+            }, String(invoice._id));
         }
         await invoices.updateOne({ _id: invoice._id, status: 'receiving' }, { $set: { status: 'received', receivedAt: new Date(), receivedBy: request.actor.id } });
-        return invoices.findById(id).lean().exec();
+        const received = await invoices.findById(id).lean().exec();
+        if (received)
+            await this.treasury.postPurchase(request, received);
+        return received;
     }
     async getPurchaseInvoice(request, id) {
         if (!(0, mongoose_1.isObjectIdOrHexString)(id))
@@ -218,6 +229,6 @@ let ProcurementService = class ProcurementService {
 exports.ProcurementService = ProcurementService;
 exports.ProcurementService = ProcurementService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [inventory_service_1.InventoryService])
+    __metadata("design:paramtypes", [inventory_service_1.InventoryService, treasury_service_1.TreasuryService])
 ], ProcurementService);
 //# sourceMappingURL=procurement.service.js.map

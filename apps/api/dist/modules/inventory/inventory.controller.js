@@ -23,6 +23,9 @@ const inventory_dto_1 = require("./inventory.dto");
 const inventory_service_1 = require("./inventory.service");
 let InventoryController = class InventoryController {
     inventory;
+    async postFinance(r, id) {
+        return this.inventory.retryFinancePosting(r, id);
+    }
     constructor(inventory) {
         this.inventory = inventory;
     }
@@ -44,6 +47,9 @@ let InventoryController = class InventoryController {
     runMarketplaceSync(request) {
         return this.inventory.ensureMarketplaceSync(request, 'manual');
     }
+    marketplaceAvailability(request) {
+        return this.inventory.listMarketplaceAvailability(request);
+    }
     marketplaceSyncStatus(request, productId) {
         return this.inventory.listMarketplaceSyncStatuses(request, productId);
     }
@@ -64,6 +70,16 @@ let InventoryController = class InventoryController {
     }
 };
 exports.InventoryController = InventoryController;
+__decorate([
+    (0, common_1.Post)('inventory/movements/:id/post-finance'),
+    (0, access_1.RequirePermissions)('inventory.write', 'accounting.write'),
+    openapi.ApiResponse({ status: 201, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Param)('id')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String]),
+    __metadata("design:returntype", Promise)
+], InventoryController.prototype, "postFinance", null);
 __decorate([
     (0, common_1.Get)('warehouses'),
     (0, access_1.RequirePermissions)('warehouses.read'),
@@ -122,6 +138,15 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], InventoryController.prototype, "runMarketplaceSync", null);
+__decorate([
+    (0, common_1.Get)('inventory/marketplace-availability'),
+    (0, access_1.RequirePermissions)('inventory.read'),
+    openapi.ApiResponse({ status: 200 }),
+    __param(0, (0, common_1.Req)()),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object]),
+    __metadata("design:returntype", void 0)
+], InventoryController.prototype, "marketplaceAvailability", null);
 __decorate([
     openapi.ApiQuery({ name: "productId", required: false }),
     (0, common_1.Get)('inventory/marketplace-sync/status'),

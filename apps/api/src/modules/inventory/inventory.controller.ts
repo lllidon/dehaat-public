@@ -12,6 +12,11 @@ import { InventoryService } from './inventory.service';
 @Controller()
 @UseGuards(TenantAccessGuard, BusinessPermissionsGuard)
 export class InventoryController {
+  @Post('inventory/movements/:id/post-finance')
+  @RequirePermissions('inventory.write','accounting.write')
+  async postFinance(@Req() r:TenantRequest,@Param('id') id:string){
+    return this.inventory.retryFinancePosting(r,id);
+  }
   constructor(private readonly inventory: InventoryService) {}
 
   @Get('warehouses')
@@ -48,6 +53,12 @@ export class InventoryController {
   @RequirePermissions('inventory.read')
   runMarketplaceSync(@Req() request: TenantRequest) {
     return this.inventory.ensureMarketplaceSync(request, 'manual');
+  }
+
+  @Get('inventory/marketplace-availability')
+  @RequirePermissions('inventory.read')
+  marketplaceAvailability(@Req() request: TenantRequest) {
+    return this.inventory.listMarketplaceAvailability(request);
   }
 
   @Get('inventory/marketplace-sync/status')

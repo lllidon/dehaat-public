@@ -8,14 +8,20 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AuditModule = void 0;
 const common_1 = require("@nestjs/common");
-/**
- * Business and security audit trail.
- * Domain logic and tenant-scoped repositories will be added in this module.
- */
+const core_1 = require("@nestjs/core");
+const auth_module_1 = require("../auth/auth.module");
+const core_integration_module_1 = require("../core-integration/core-integration.module");
+const tenancy_module_1 = require("../tenancy/tenancy.module");
+const audit_interceptor_1 = require("./audit.interceptor");
+const audit_controller_1 = require("./audit.controller");
 let AuditModule = class AuditModule {
 };
 exports.AuditModule = AuditModule;
 exports.AuditModule = AuditModule = __decorate([
-    (0, common_1.Module)({})
+    (0, common_1.Module)({
+        imports: [auth_module_1.AuthModule, core_integration_module_1.CoreIntegrationModule, tenancy_module_1.TenancyModule],
+        controllers: [audit_controller_1.AuditController],
+        providers: [{ provide: core_1.APP_INTERCEPTOR, useClass: audit_interceptor_1.AuditInterceptor }],
+    })
 ], AuditModule);
 //# sourceMappingURL=audit.module.js.map

@@ -9,6 +9,20 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.BusinessProfileService = void 0;
 const common_1 = require("@nestjs/common");
 let BusinessProfileService = class BusinessProfileService {
+    async getStorefront(request) {
+        const db = request.tenantConnection.db;
+        if (!db)
+            throw new Error('Tenant database is not connected.');
+        const settings = await db.collection('business_settings').findOne({ _id: 'default' });
+        return settings?.storefront ?? { name: settings?.businessName ?? '', logoUrl: '', address: '', phone: '', description: '', theme: 'sabz', sliders: [], banners: [] };
+    }
+    async updateStorefront(request, input) {
+        const db = request.tenantConnection.db;
+        if (!db)
+            throw new Error('Tenant database is not connected.');
+        await db.collection('business_settings').updateOne({ _id: 'default' }, { $set: { storefront: input, updatedAt: new Date() }, $setOnInsert: { createdAt: new Date() } }, { upsert: true });
+        return input;
+    }
     async get(request) {
         const db = request.tenantConnection.db;
         if (!db)

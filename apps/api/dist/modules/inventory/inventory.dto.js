@@ -158,6 +158,7 @@ __decorate([
     __metadata("design:type", String)
 ], InventoryReceiptDto.prototype, "reason", void 0);
 class InventoryAdjustmentDto {
+    unitCostMinor;
     productId;
     warehouseId;
     quantityDelta;
@@ -165,10 +166,18 @@ class InventoryAdjustmentDto {
     reason;
     idempotencyKey;
     static _OPENAPI_METADATA_FACTORY() {
-        return { productId: { required: true, type: () => String }, warehouseId: { required: true, type: () => String }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, reason: { required: true, type: () => String, minLength: 3, maxLength: 500 }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 } };
+        return { unitCostMinor: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, productId: { required: true, type: () => String }, warehouseId: { required: true, type: () => String }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, reason: { required: true, type: () => String, minLength: 3, maxLength: 500 }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 } };
     }
 }
 exports.InventoryAdjustmentDto = InventoryAdjustmentDto;
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ minimum: 1 }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsNumber)({ maxDecimalPlaces: 0 }),
+    (0, class_validator_1.Min)(1),
+    (0, class_validator_1.Max)(Number.MAX_SAFE_INTEGER),
+    __metadata("design:type", Number)
+], InventoryAdjustmentDto.prototype, "unitCostMinor", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)(),
     (0, class_validator_1.IsMongoId)(),

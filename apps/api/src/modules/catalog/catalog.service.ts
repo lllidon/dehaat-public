@@ -24,6 +24,16 @@ export class CatalogService {
     private readonly config: ConfigService,
   ) {}
 
+  async setCatalogActive(request: TenantRequest, type: 'products'|'categories', id: string, active: boolean) {
+    if (!isObjectIdOrHexString(id) || typeof active !== 'boolean') throw new BadRequestException('درخواست معتبر نیست.');
+    const model = type === 'products'
+      ? tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products')
+      : tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const item = await model.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: { isActive: active, updatedAt: new Date() } }, { new: true }).exec();
+    if (!item) throw new NotFoundException('رکورد پیدا نشد.');
+    return { success: true, isActive: item.isActive };
+  }
+
   async listCore(collection: string, page = 1, limit = 25, search?: string) {
     if (!['products', 'categories', 'brands'].includes(collection)) throw new BadRequestException('نوع کاتالوگ معتبر نیست.');
     return this.core.listCoreCatalog(collection as CoreCatalogCollection, Math.max(1, page), Math.min(100, Math.max(1, limit)), search);
@@ -48,9 +58,10 @@ export class CatalogService {
     if (input.parentId) {
       parent = await categories.findOne({ _id: input.parentId, archivedAt: null, isActive: true }).lean().exec();
       if (!parent) throw new BadRequestException('دسته‌بندی والد پیدا نشد.');
+      if (parent.parentId || Number(parent.level) !== 1) throw new BadRequestException('فقط دسته‌بندی ریشه می‌تواند والد باشد.');
     }
     const level = parent ? Number(parent.level) + 1 : 1;
-    if (level > 3) throw new BadRequestException('دسته‌بندی اختصاصی حداکثر دو لایه فرزند می‌تواند داشته باشد.');
+    if (level > 2) throw new BadRequestException('دسته‌بندی حداکثر دو سطح دارد.');
     try {
       const created = await categories.create({ ...input, source: 'custom', parentId: parent?._id ?? null, level });
       return this.ensureCategoryCode(request, created.toObject());
@@ -61,7 +72,7 @@ export class CatalogService {
   }
 
   async importCoreCategory(request: TenantRequest, id: string, depth = 0): Promise<any> {
-    if (!isObjectIdOrHexString(id) || depth > 2) throw new BadRequestException('شناسه یا عمق دسته‌بندی معتبر نیست.');
+    if (!isObjectIdOrHexString(id) || depth > 1) throw new BadRequestException('شناسه یا عمق دسته‌بندی معتبر نیست.');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const existing = await categories.findOne({ coreId: id }).lean().exec();
     if (existing) return this.ensureCategoryCode(request, existing);
@@ -69,6 +80,7 @@ export class CatalogService {
     let parentId: unknown = null;
     if (item.parentId) {
       const parent = await this.importCoreCategory(request, String(item.parentId), depth + 1);
+      if (parent.parentId || Number(parent.level) !== 1) throw new BadRequestException('دسته‌بندی حداکثر دو سطح دارد.');
       parentId = parent._id;
     }
     try {
@@ -78,7 +90,7 @@ export class CatalogService {
         name: item.name,
         slug: item.slug,
         parentId,
-        level: Number(item.level ?? 1),
+        level: parentId ? 2 : 1,
         imageUrl: item.imageUrl,
         thumbnailUrl: item.thumbnailUrl,
         description: item.description,
@@ -100,8 +112,22 @@ export class CatalogService {
     const category = await categories.findOne({ _id: id, archivedAt: null }).exec();
     if (!category) throw new NotFoundException('دسته‌بندی پیدا نشد.');
     if (category.source === 'core') throw new ConflictException('دسته‌بندی مرکزی دهات فقط از هسته به‌روزرسانی می‌شود.');
-    if (input.parentId !== undefined && String(input.parentId ?? '') !== String(category.parentId ?? '')) {
-      throw new BadRequestException('انتقال دسته‌بندی پس از ایجاد، برای حفظ ساختار درختی مجاز نیست.');
+    if (input.parentId !== undefined) {
+      const currentParent = category.parentId ? String(category.parentId) : '';
+      const nextParent = input.parentId || '';
+      if (currentParent !== nextParent) {
+        if (nextParent) {
+          if (!isObjectIdOrHexString(nextParent) || nextParent === String(category._id)) throw new BadRequestException('والد معتبر نیست.');
+          const parent = await categories.findOne({ _id: nextParent, parentId: null, isActive: true, archivedAt: null }).lean().exec();
+          if (!parent || Number(parent.level) !== 1) throw new BadRequestException('فقط دسته‌بندی ریشه می‌تواند والد باشد.');
+          if (await categories.exists({ parentId: category._id, archivedAt: null })) throw new BadRequestException('دسته دارای زیرمجموعه نمی‌تواند فرزند شود.');
+          category.parentId = parent._id;
+          category.level = 2;
+        } else {
+          category.parentId = null;
+          category.level = 1;
+        }
+      }
     }
     category.set(Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== 'parentId' && value !== undefined)));
     try {
@@ -283,7 +309,7 @@ export class CatalogService {
     return { success: true };
   }
 
-  async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string) {
+  async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string, includeInactive = false) {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     tenantModel<any>(request.tenantConnection, 'BusinessBrand', BusinessBrandSchema, 'business_brands');
@@ -295,10 +321,17 @@ export class CatalogService {
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
+    let categoryFilter: Record<string, unknown> = {};
+    if (categoryId) {
+      if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('دسته‌بندی معتبر نیست.');
+      const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+      const children = await categories.find({ parentId: categoryId, archivedAt: null }).select('_id').lean().exec();
+      categoryFilter = { categoryId: { $in: [new Types.ObjectId(categoryId), ...children.map((c:any)=>c._id)] } };
+    }
     const filter = {
       archivedAt: null,
-      isActive: true,
-      ...(categoryId && { categoryId }),
+      ...(includeInactive ? {} : { isActive: true }),
+      ...categoryFilter,
       ...(brandId && { brandId }),
       ...(pattern && { $or: [{ name: pattern }, { sku: pattern }, { barcode: pattern }] }),
     };
@@ -314,18 +347,77 @@ export class CatalogService {
     return this.saveProduct(request, input, 'custom');
   }
 
+  async coreProductSalesUnits(id: string) {
+    if (!isObjectIdOrHexString(id)) throw new BadRequestException('شناسه محصول دهات معتبر نیست.');
+    const product = await this.core.getCoreCatalogItem('products', id) as {
+      baseUnitCode: string;
+      baseSalesUnit?: { code: string; label: string; symbol: string; dimension: string } | null;
+      salesUnits?: Array<{ code: string; label: string; symbol: string; dimension: string; conversionMode: string }>;
+    };
+    return {
+      baseUnitCode: product.baseUnitCode,
+      baseSalesUnit: product.baseSalesUnit ?? null,
+      salesUnits: Array.isArray(product.salesUnits) ? product.salesUnits : [],
+    };
+  }
+
+  private async applyCoreSalesUnits(request: TenantRequest, coreId: string, baseCode: string, secondaryCode?: string | null) {
+    const policy = await this.coreProductSalesUnits(coreId);
+    if (baseCode !== policy.baseUnitCode) throw new BadRequestException('واحد پایه این کالا باید مطابق کاتالوگ دهات باشد.');
+    const secondary = secondaryCode ? policy.salesUnits.find(unit => unit.code === secondaryCode) : undefined;
+    if (secondaryCode && !secondary) throw new BadRequestException('واحد فرعی در فهرست مجاز محصول دهات نیست.');
+    const units = [policy.baseSalesUnit, secondary].filter(unit => unit != null);
+    for (const unit of units) {
+      const dimension = 'conversionMode' in unit && unit.conversionMode === 'seller' ? 'package' : unit.dimension;
+      await request.tenantConnection.collection('units').updateOne({ code: unit.code }, {
+        $setOnInsert: { code: unit.code, name: unit.label, symbol: unit.symbol, dimension, isSystem: true, isActive: true, createdAt: new Date() },
+      }, { upsert: true });
+    }
+  }
+
+  async matchCoreProduct(request: TenantRequest, id: string, coreId: string, qualityCode: string) {
+    if (!isObjectIdOrHexString(id) || !isObjectIdOrHexString(coreId)) {
+      throw new BadRequestException('شناسه محصول کسب‌وکار یا دهات معتبر نیست.');
+    }
+    if (!['1', '2', '3', '4'].includes(String(qualityCode))) {
+      throw new BadRequestException('کیفیت محصول دهات باید عالی، خوب، متوسط یا مخصوص آبگیری باشد.');
+    }
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
+    const product = await products.findOne({ _id: id, archivedAt: null }).exec();
+    if (!product) throw new NotFoundException('محصول کسب‌وکار پیدا نشد.');
+    if (product.coreProductId && String(product.coreProductId) !== coreId) {
+      throw new ConflictException('این محصول قبلاً با محصول دیگری در دهات تطابق داده شده است.');
+    }
+    const duplicate = await products.findOne({ coreProductId: coreId, coreQualityCode: qualityCode, _id: { $ne: product._id } }).lean().exec();
+    if (duplicate) throw new ConflictException('این کیفیت محصول دهات قبلاً با محصول دیگری تطابق داده شده است.');
+    const coreProduct = await this.core.getCoreCatalogItem('products', coreId) as any;
+    if (!coreProduct) throw new NotFoundException('محصول دهات پیدا نشد.');
+    await this.applyCoreSalesUnits(request, coreId, product.baseUnitCode, product.secondaryUnitCode);
+    const indexes = await products.collection.indexes();
+    if (indexes.some((index: any) => index.name === 'coreProductId_1')) {
+      await products.collection.dropIndex('coreProductId_1');
+    }
+    await products.collection.createIndex(
+      { coreProductId: 1, coreQualityCode: 1 },
+      { name: 'coreProductId_1_coreQualityCode_1', unique: true,
+        partialFilterExpression: { coreProductId: { $type: 'string' }, coreQualityCode: { $type: 'string' } } },
+    );
+    product.coreProductId = coreId;
+    product.coreQualityCode = qualityCode;
+    product.coreSku = String(coreProduct.sku ?? '');
+    try {
+      return await product.save();
+    } catch (error) {
+      if (this.isDuplicateKey(error)) throw new ConflictException('این محصول دهات قبلاً تطابق داده شده است.');
+      throw error;
+    }
+  }
+
   async importCoreProduct(request: TenantRequest, id: string, overrides: Partial<ProductDto> = {}) {
     if (!isObjectIdOrHexString(id)) throw new BadRequestException('شناسه محصول دهات معتبر نیست.');
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const existing = await products.findOne({ coreProductId: id }).lean().exec();
-    if (existing) {
-      if (!String(existing.baseUnitCode ?? '').trim()) {
-        await this.ensureKilogramUnit(request);
-        await products.updateOne({ _id: existing._id }, { $set: { baseUnitCode: 'kg', updatedAt: new Date() } }).exec();
-        return { ...existing, baseUnitCode: 'kg' };
-      }
-      return existing;
-    }
+    if (existing) return existing;
     const item = await this.core.getCoreCatalogItem('products', id) as any;
     let category: any;
     if (overrides.categoryId) {
@@ -370,7 +462,7 @@ export class CatalogService {
       name: overrides.name ?? item.name,
       categoryId: String(category._id),
       brandId: overrides.brandId ?? brandId,
-      baseUnitCode: overrides.baseUnitCode ?? 'kg',
+      baseUnitCode: item.baseUnitCode,
       secondaryUnitCode: overrides.secondaryUnitCode,
       secondaryToBaseNumerator: overrides.secondaryToBaseNumerator,
       secondaryToBaseDenominator: overrides.secondaryToBaseDenominator,
@@ -386,11 +478,19 @@ export class CatalogService {
     return { ...result.toObject(), importedFrom: 'دهات', currencyCode: settings?.currencyCode ?? 'IRR' };
   }
 
-  async updateProduct(request: TenantRequest, id: string, input: Partial<ProductDto>) {
+  async updateProduct(request: TenantRequest, id: string, input: Partial<ProductDto>, initializePriceOnly = false) {
     if (!isObjectIdOrHexString(id)) throw new NotFoundException('محصول پیدا نشد.');
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    if (initializePriceOnly && (product.prices ?? []).length) {
+      const current = product.prices[0];
+      if (product.prices.length === 1 && current.tierCode === 'retail' &&
+          Number(current.amountMinor) === input.prices?.[0]?.amountMinor &&
+          !current.customerId && !current.warehouseId && !current.effectiveFrom && !current.effectiveTo &&
+          !current.maxQuantity && !current.minQuantity) return product;
+      throw new ConflictException('قیمت محصول قبلاً تعریف شده است. فهرست را تازه‌سازی کنید.');
+    }
     if (input.categoryId && String(input.categoryId) !== String(product.categoryId)) {
       throw new BadRequestException('دسته‌بندی محصول پس از ایجاد قابل تغییر نیست تا شناسه اختصاصی آن معتبر بماند.');
     }
@@ -399,8 +499,15 @@ export class CatalogService {
       baseUnitCode: this.normalizeBaseUnitCode(input.baseUnitCode ?? product.baseUnitCode),
     };
     if (normalizedInput.baseUnitCode === 'kg') await this.ensureKilogramUnit(request);
+    if (input.secondaryUnitCode === null) {
+      Object.assign(normalizedInput, { secondaryToBaseNumerator: null, secondaryToBaseDenominator: null });
+    }
     const merged = { ...product.toObject(), ...normalizedInput };
-    await this.validateProductReferences(request, merged);
+    if (product.coreProductId) {
+      if (merged.baseUnitCode !== product.baseUnitCode) throw new BadRequestException('واحد پایه کالای دارای سابقه باید پیش از تغییر با موجودی و اسناد قبلی تطبیق داده شود.');
+      await this.applyCoreSalesUnits(request, String(product.coreProductId), merged.baseUnitCode, merged.secondaryUnitCode);
+    }
+    await this.validateProductReferences(request, merged, Boolean(product.coreProductId));
     if (normalizedInput.prices) {
       if (normalizedInput.prices.length > 100) throw new BadRequestException('حداکثر ۱۰۰ قاعده قیمت برای هر محصول مجاز است.');
       const keys = normalizedInput.prices.map(price => [price.tierCode, price.minQuantity ?? 0, price.maxQuantity ?? '', price.customerId ?? '', price.warehouseId ?? '', price.effectiveFrom ?? '', price.effectiveTo ?? ''].join('|'));
@@ -428,6 +535,7 @@ export class CatalogService {
     });
     const updatePayload = {
       ...normalizedInput,
+      ...(input.imageUrl !== undefined && input.imageUrl !== product.imageUrl ? { thumbnailUrl: input.imageUrl || null } : {}),
       ...(normalizedAttributes !== undefined ? { attributes: normalizedAttributes } : {}),
     };
     product.set(Object.fromEntries(Object.entries(updatePayload).filter(([, value]) => value !== undefined)));
@@ -493,7 +601,8 @@ export class CatalogService {
       baseUnitCode: this.normalizeBaseUnitCode(input.baseUnitCode),
     };
     if (normalizedInput.baseUnitCode === 'kg') await this.ensureKilogramUnit(request);
-    await this.validateProductReferences(request, normalizedInput);
+    if (coreProductId) await this.applyCoreSalesUnits(request, coreProductId, this.normalizeBaseUnitCode(normalizedInput.baseUnitCode), normalizedInput.secondaryUnitCode);
+    await this.validateProductReferences(request, normalizedInput, Boolean(coreProductId));
     if (normalizedInput.prices) {
       if (normalizedInput.prices.length > 100) throw new BadRequestException('حداکثر ۱۰۰ قاعده قیمت برای هر محصول مجاز است.');
       const keys = normalizedInput.prices.map(price => [price.tierCode, price.minQuantity ?? 0, price.maxQuantity ?? '', price.customerId ?? '', price.warehouseId ?? '', price.effectiveFrom ?? '', price.effectiveTo ?? ''].join('|'));
@@ -567,7 +676,7 @@ export class CatalogService {
     );
   }
 
-  private async validateProductReferences(request: TenantRequest, input: any) {
+  private async validateProductReferences(request: TenantRequest, input: any, coreLinked = false) {
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const brands = tenantModel<any>(request.tenantConnection, 'BusinessBrand', BusinessBrandSchema, 'business_brands');
     const category = await categories.findOne({ _id: input.categoryId, isActive: true, archivedAt: null }).lean().exec();
@@ -583,7 +692,7 @@ export class CatalogService {
       if (input.secondaryUnitCode === input.baseUnitCode) throw new BadRequestException('واحد اصلی و واحد دوم باید متفاوت باشند.');
       const base = units.find(unit => unit.code === input.baseUnitCode);
       const secondary = units.find(unit => unit.code === input.secondaryUnitCode);
-      if (!base || !secondary || !areUnitDimensionsCompatible(base.dimension, secondary.dimension)) {
+      if (!base || !secondary || (!coreLinked && !areUnitDimensionsCompatible(base.dimension, secondary.dimension))) {
         throw new BadRequestException('واحدهای انتخاب‌شده قابل تبدیل به یکدیگر نیستند. واحدهای هم‌بُعد یا واحد بسته‌بندی با نسبت مخصوص همان محصول قابل استفاده‌اند.');
       }
       if (!Number.isSafeInteger(input.secondaryToBaseNumerator) || input.secondaryToBaseNumerator < 1 ||

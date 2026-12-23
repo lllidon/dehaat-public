@@ -120,14 +120,14 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
         if (!baseUrl || !serviceToken) {
             throw new common_1.ServiceUnavailableException('اتصال امن به فهرست کسب‌وکارهای دهات پیکربندی نشده است.');
         }
-        const url = new URL(baseUrl + '/internal/business-tenants/active');
+        const url = new URL(baseUrl + '/integration/business-tenants/active');
         url.searchParams.set('limit', String(Math.min(500, Math.max(1, Math.trunc(limit) || 100))));
         if (afterId)
             url.searchParams.set('afterId', afterId);
         let response;
         try {
             response = await fetch(url, {
-                headers: { 'x-internal-service-token': serviceToken },
+                headers: { 'x-core-integration-key': this.config.get('CORE_INTEGRATION_API_KEY') || serviceToken },
                 signal: AbortSignal.timeout(7000),
             });
         }
@@ -312,6 +312,118 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
             throw new common_1.ServiceUnavailableException('ساختار سفارش‌های بازارگاه دهات معتبر نیست.');
         return payload.items;
     }
+    async sellerOrderRequest(businessId, suffix = '', body) {
+        if (!/^[a-f\d]{24}$/i.test(businessId))
+            throw new common_1.BadRequestException('شناسه کسب‌وکار معتبر نیست.');
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const key = this.config.get('CORE_INTEGRATION_API_KEY');
+        if (!baseUrl || !key)
+            throw new common_1.ServiceUnavailableException('اتصال سفارش‌های دهات پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/orders/seller/' + encodeURIComponent(businessId) + suffix, {
+                method: body ? 'POST' : 'GET',
+                headers: { 'x-core-integration-key': key, ...(body ? { 'content-type': 'application/json' } : {}) },
+                ...(body ? { body: JSON.stringify(body) } : {}),
+                signal: AbortSignal.timeout(12000), cache: 'no-store',
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('ارتباط با سفارش‌های دهات برقرار نشد.');
+        }
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === 400)
+            throw new common_1.BadRequestException(payload?.message ?? 'درخواست سفارش معتبر نیست.');
+        if (response.status === 401)
+            throw new common_1.UnauthorizedException('اتصال امن سفارش‌های دهات تأیید نشد.');
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(payload?.message ?? 'دسترسی سفارش مجاز نیست.');
+        if (response.status === 404)
+            throw new common_1.NotFoundException(payload?.message ?? 'سفارش پیدا نشد.');
+        if (response.status === 409)
+            throw new common_1.ConflictException(payload?.message ?? 'وضعیت سفارش تغییر کرده است.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(payload?.message ?? 'دریافت سفارش ناموفق بود.');
+        return payload;
+    }
+    listCoreSellerOrders(businessId, skip = 0, limit = 100) {
+        return this.sellerOrderRequest(businessId, '?limit=' + limit + '&skip=' + skip);
+    }
+    getCoreSellerOrder(businessId, orderCode) {
+        return this.sellerOrderRequest(businessId, '/' + encodeURIComponent(orderCode));
+    }
+    /** Read the organization's actual Core wallet and its posted transactions. */
+    async getBusinessWalletStatement(businessId, page = 1, limit = 50) {
+        if (!/^[a-f\d]{24}$/i.test(businessId))
+            throw new common_1.BadRequestException('شناسه کسب‌وکار معتبر نیست.');
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const key = this.config.get('CORE_INTEGRATION_API_KEY');
+        if (!baseUrl || !key)
+            throw new common_1.ServiceUnavailableException('اتصال کیف پول دهات پیکربندی نشده است.');
+        const read = async (path) => {
+            try {
+                return await fetch(baseUrl + '/integration/wallets/' + path, {
+                    headers: { 'x-core-integration-key': key }, cache: 'no-store', signal: AbortSignal.timeout(10000),
+                });
+            }
+            catch {
+                throw new common_1.ServiceUnavailableException('دریافت گردش کیف پول از دهات انجام نشد.');
+            }
+        };
+        const response = await read('owner/organization/' + encodeURIComponent(businessId) + '/IRR');
+        const wallet = await response.json().catch(() => null);
+        if (response.status === 404 && wallet?.message === 'Wallet not found.')
+            return { wallet: null, items: [], page: 1, hasMore: false };
+        if (!response.ok || !wallet?._id)
+            throw new common_1.ServiceUnavailableException('دریافت کیف پول کسب‌وکار ناموفق بود.');
+        const safePage = Math.max(1, Math.min(100000, Math.trunc(page) || 1));
+        const safeLimit = Math.max(1, Math.min(100, Math.trunc(limit) || 50));
+        const statement = await read(encodeURIComponent(String(wallet._id)) + '/transactions?limit=' + (safeLimit + 1) + '&skip=' + ((safePage - 1) * safeLimit));
+        const rows = await statement.json().catch(() => null);
+        if (!statement.ok || !Array.isArray(rows))
+            throw new common_1.ServiceUnavailableException('دریافت گردش کیف پول ناموفق بود.');
+        return {
+            wallet: { currencyCode: wallet.currencyCode, status: wallet.status, availableMinor: wallet.availableMinor,
+                reservedMinor: wallet.reservedMinor, creditLimitMinor: wallet.creditLimitMinor, creditAvailableMinor: wallet.creditAvailableMinor },
+            items: rows.slice(0, safeLimit).map(row => ({
+                id: String(row._id), transactionType: row.transactionType, direction: row.direction, amountMinor: row.amountMinor,
+                currencyCode: row.currencyCode, occurredAt: row.occurredAt, description: row.description,
+                referenceId: row.referenceId, availableAfterMinor: row.availableAfterMinor,
+            })),
+            page: safePage, hasMore: rows.length > safeLimit,
+        };
+    }
+    updateCoreSellerOrderStatus(businessId, orderCode, input) {
+        return this.sellerOrderRequest(businessId, '/' + encodeURIComponent(orderCode) + '/status', input);
+    }
+    async confirmBusinessPickup(businessId, orderCode, code) {
+        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const key = this.config.get('CORE_INTEGRATION_API_KEY');
+        if (!baseUrl || !key)
+            throw new common_1.ServiceUnavailableException('اتصال امن تحویل حضوری پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(baseUrl + '/integration/business-pickup/' + encodeURIComponent(businessId) + '/' + encodeURIComponent(orderCode) + '/confirm', {
+                method: 'POST', headers: { 'content-type': 'application/json', 'x-core-integration-key': key },
+                body: JSON.stringify({ code }), signal: AbortSignal.timeout(12000),
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('ارتباط با تأیید تحویل دهات برقرار نشد.');
+        }
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === 400)
+            throw new common_1.BadRequestException(payload?.message ?? 'کد تحویل معتبر نیست.');
+        if (response.status === 403)
+            throw new common_1.ForbiddenException(payload?.message ?? 'دسترسی تحویل مجاز نیست.');
+        if (response.status === 404)
+            throw new common_1.NotFoundException(payload?.message ?? 'سفارش پیدا نشد.');
+        if (response.status === 409)
+            throw new common_1.ConflictException(payload?.message ?? 'تحویل سفارش در این مرحله مجاز نیست.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException(payload?.message ?? 'ثبت تحویل ناموفق بود.');
+        return payload;
+    }
     async listPendingBusinessMarketplaceSettlements(businessId) {
         if (!/^[a-f\d]{24}$/i.test(businessId ?? ''))
             throw new common_1.BadRequestException('شناسه کسب‌وکار برای دریافت تسویه‌ها معتبر نیست.');
@@ -346,43 +458,28 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
         if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-zA-Z0-9-]{1,80}$/.test(orderNumber ?? '')) {
             throw new common_1.BadRequestException('شناسه کسب‌وکار یا شماره سفارش برای ردیابی معتبر نیست.');
         }
-        const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
-        if (!baseUrl || !serviceToken)
-            throw new common_1.ServiceUnavailableException('اتصال امن به ردیابی سفارش‌های دهات پیکربندی نشده است.');
-        const url = new URL(baseUrl + '/internal/business-orders/' + encodeURIComponent(businessId) + '/diagnostics');
-        url.searchParams.set('orderNumber', orderNumber);
-        let response;
         try {
-            response = await fetch(url, {
-                headers: { 'x-internal-service-token': serviceToken },
-                signal: AbortSignal.timeout(12_000),
-            });
+            const detail = await this.getCoreSellerOrder(businessId, orderNumber);
+            const lines = Array.isArray(detail.items) ? detail.items : [];
+            return {
+                available: true, found: true,
+                orderStatus: String(detail.meta?.orderStatus ?? 'pending_acceptance'),
+                paymentStatus: String(detail.meta?.paymentStatus ?? 'unknown'),
+                totalLineCount: lines.length,
+                sellerLineCount: lines.length,
+                businessCandidateLineCount: lines.length,
+                mappedItemCount: lines.filter((line) => line.offerId && line.qualityCode).length,
+                businessSyncStatus: 'direct_core_order',
+                eligibleForCoreSync: true,
+                businessAccountingPayloadReady: false,
+                coreReasons: [], payloadReasons: [],
+            };
         }
-        catch {
-            throw new common_1.ServiceUnavailableException('ردیابی سفارش در هسته دهات ناموفق بود.');
+        catch (error) {
+            if (error instanceof common_1.NotFoundException)
+                return { available: true, found: false };
+            throw error;
         }
-        let payload = {};
-        try {
-            payload = await response.json();
-        }
-        catch {
-            payload = {};
-        }
-        const message = typeof payload.message === 'string' ? payload.message : 'ردیابی سفارش در هسته دهات ناموفق بود.';
-        if (response.status === 400)
-            throw new common_1.BadRequestException(message);
-        if (response.status === 401)
-            throw new common_1.UnauthorizedException(message);
-        if (response.status === 403)
-            throw new common_1.ForbiddenException(message);
-        if (response.status === 404)
-            throw new common_1.NotFoundException(message);
-        if (response.status === 409)
-            throw new common_1.ConflictException(message);
-        if (!response.ok)
-            throw new common_1.ServiceUnavailableException(message);
-        return payload;
     }
     async reserveBusinessMarketplaceOrder(businessId, orderId) {
         if (!/^[a-f\d]{24}$/i.test(businessId ?? '') || !/^[a-f\d]{64}$/i.test(orderId ?? '')) {

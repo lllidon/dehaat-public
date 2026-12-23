@@ -32,6 +32,9 @@ exports.PurchaseInvoiceSchema = new mongoose_1.Schema({
     createdBy: { type: String, required: true },
     receivedBy: { type: String },
     receivedAt: { type: Date },
+    returnedQuantities: { type: mongoose_1.Schema.Types.Mixed },
+    returnAppliedIds: { type: [String], default: undefined },
+    returnLock: { type: String },
 }, { collection: 'purchase_invoices', timestamps: true, strict: 'throw', optimisticConcurrency: true });
 exports.PurchaseInvoiceSchema.index({ status: 1, createdAt: -1 });
 exports.PurchaseInvoiceSchema.index({ supplierName: 1, createdAt: -1 });

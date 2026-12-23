@@ -8,6 +8,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppModule = void 0;
 const common_1 = require("@nestjs/common");
+const data_exchange_module_1 = require("./modules/data-exchange/data-exchange.module");
 const config_1 = require("@nestjs/config");
 const environment_1 = require("./config/environment");
 const accounting_module_1 = require("./modules/accounting/accounting.module");
@@ -28,6 +29,7 @@ const inventory_module_1 = require("./modules/inventory/inventory.module");
 const procurement_module_1 = require("./modules/procurement/procurement.module");
 const reports_module_1 = require("./modules/reports/reports.module");
 const sales_module_1 = require("./modules/sales/sales.module");
+const tax_module_1 = require("./modules/tax/tax.module");
 const settings_module_1 = require("./modules/settings/settings.module");
 const suppliers_module_1 = require("./modules/suppliers/suppliers.module");
 const tenancy_module_1 = require("./modules/tenancy/tenancy.module");
@@ -39,6 +41,7 @@ exports.AppModule = AppModule;
 exports.AppModule = AppModule = __decorate([
     (0, common_1.Module)({
         imports: [
+            data_exchange_module_1.DataExchangeModule,
             config_1.ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'], validate: environment_1.validateEnvironment }),
             core_integration_module_1.CoreIntegrationModule,
             service_integration_module_1.ServiceIntegrationModule,
@@ -59,6 +62,7 @@ exports.AppModule = AppModule = __decorate([
             roles_module_1.BusinessRolesModule,
             suppliers_module_1.SuppliersModule,
             procurement_module_1.ProcurementModule,
+            tax_module_1.TaxModule,
             settings_module_1.SettingsModule,
             audit_module_1.AuditModule,
             integrations_module_1.IntegrationsModule,

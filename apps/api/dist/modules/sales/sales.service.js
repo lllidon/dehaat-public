@@ -15,6 +15,7 @@ const node_crypto_1 = require("node:crypto");
 const mongoose_1 = require("mongoose");
 const tenant_model_1 = require("../../common/tenant-model");
 const accounting_service_1 = require("../accounting/accounting.service");
+const catalog_service_1 = require("../catalog/catalog.service");
 const catalog_schemas_1 = require("../catalog/catalog.schemas");
 const customer_schema_1 = require("../customers/customer.schema");
 const inventory_service_1 = require("../inventory/inventory.service");
@@ -22,13 +23,284 @@ const core_integration_service_1 = require("../core-integration/core-integration
 const inventory_schemas_1 = require("../inventory/inventory.schemas");
 const sales_schemas_1 = require("./sales.schemas");
 let SalesService = class SalesService {
+    catalog;
     inventory;
     accounting;
     core;
-    constructor(inventory, accounting, core) {
+    constructor(catalog, inventory, accounting, core) {
+        this.catalog = catalog;
         this.inventory = inventory;
         this.accounting = accounting;
         this.core = core;
+    }
+    async businessNotifications(request) {
+        const inbox = request.tenantConnection.collection('business_notifications');
+        let sourceAvailable = true;
+        try {
+            const orders = await this.core.listCoreSellerOrders(String(request.tenant.businessId));
+            const operations = [];
+            const add = (code, kind, occurredAt) => {
+                const date = new Date(String(occurredAt || ''));
+                const id = code + ':' + kind;
+                operations.push({ updateOne: { filter: { _id: id }, update: { $setOnInsert: {
+                                orderCode: code, kind, occurredAt: Number.isFinite(date.getTime()) ? date : new Date(), readBy: [],
+                            } }, upsert: true } });
+            };
+            for (const row of orders.items ?? []) {
+                const code = String(row.order?.orderCode ?? '');
+                if (!/^[A-Za-z0-9-]{1,80}$/.test(code))
+                    continue;
+                add(code, 'order.created', row.order?.placedAt);
+                const status = String(row.meta?.orderStatus ?? '');
+                if (['accepted', 'preparing', 'ready_for_dispatch', 'in_fulfillment', 'partially_delivered', 'delivered', 'closed', 'rejected', 'cancelled', 'return_requested', 'returned'].includes(status)) {
+                    add(code, 'order.' + status, row.meta?.updatedAt || row.meta?.occurredAt);
+                }
+                if (row.meta?.paymentStatus === 'paid')
+                    add(code, 'order.paid', row.meta?.updatedAt || row.order?.placedAt);
+            }
+            if (operations.length)
+                await inbox.bulkWrite(operations, { ordered: false });
+        }
+        catch (error) {
+            // Another request may insert the same immutable notification concurrently.
+            if (error?.code !== 11000)
+                sourceAvailable = false;
+        }
+        const actorId = String(request.actor.id);
+        const [rows, unreadCount] = await Promise.all([
+            inbox.find({}).sort({ occurredAt: -1, _id: -1 }).limit(100).toArray(),
+            inbox.countDocuments({ readBy: { $ne: actorId } }),
+        ]);
+        return { sourceAvailable, unreadCount, items: rows.map(row => ({
+                id: String(row._id), orderCode: row.orderCode, kind: row.kind, occurredAt: row.occurredAt,
+                read: (row.readBy ?? []).includes(actorId),
+            })) };
+    }
+    async readBusinessNotifications(request, id) {
+        if (id && !/^[A-Za-z0-9-]{1,80}:order\.[a-z_]+$/.test(id))
+            throw new common_1.BadRequestException('شناسه اعلان معتبر نیست.');
+        const inbox = request.tenantConnection.collection('business_notifications');
+        const actorId = String(request.actor.id);
+        await inbox.updateMany({ ...(id ? { _id: id } : {}), readBy: { $ne: actorId } }, { $addToSet: { readBy: actorId } });
+        return { ok: true };
+    }
+    async listCoreMarketplaceOrders(request) {
+        const businessId = String(request.tenant.businessId);
+        const result = await this.core.listCoreSellerOrders(businessId);
+        // The table filters the complete seller order list.
+        while (result.items.length < Number(result.total || 0) && result.items.length < 100000) {
+            const page = await this.core.listCoreSellerOrders(businessId, result.items.length);
+            if (!page.items?.length)
+                break;
+            result.items.push(...page.items);
+        }
+        for (const row of result.items ?? []) {
+            if (!['delivered', 'closed'].includes(String(row.meta?.orderStatus)) ||
+                row.meta?.fulfillmentStatus !== 'fulfilled')
+                continue;
+            try {
+                await this.reconcileCoreDeliveredInventory(request, row);
+            }
+            catch (error) {
+                row.inventoryReconciliationError = error instanceof Error ? error.message : 'تطبیق موجودی ناموفق بود.';
+            }
+        }
+        return result;
+    }
+    async reconcileCoreDeliveredInventory(request, detail) {
+        if (!['delivered', 'closed'].includes(String(detail.meta?.orderStatus)) ||
+            detail.meta?.fulfillmentStatus !== 'fulfilled')
+            return;
+        const code = String(detail.order?.orderCode ?? '');
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(code))
+            throw new common_1.BadRequestException('شماره سفارش معتبر نیست.');
+        const balances = request.tenantConnection.collection('inventory_balances');
+        const movements = request.tenantConnection.collection('inventory_movements');
+        for (const line of detail.items ?? []) {
+            const productId = String(line.offerId ?? '');
+            const lineNo = String(line.lineNo ?? '');
+            if (!(0, mongoose_1.isObjectIdOrHexString)(productId) || !/^\d+$/.test(lineNo)) {
+                throw new common_1.ConflictException('شناسه قلم سفارش برای مصرف رزرو معتبر نیست.');
+            }
+            const key = 'core-order:' + code + ':' + lineNo;
+            const idempotencyKey = key + ':consume';
+            if (await movements.findOne({ idempotencyKey, status: 'applied' }))
+                continue;
+            const balance = await balances.findOne({ productId: new mongoose_1.Types.ObjectId(productId), reservationKeys: key });
+            if (!balance)
+                throw new common_1.ConflictException('رزرو این قلم پیدا نشد؛ تطبیق گردش انبار لازم است.');
+            const quantity = Math.round(Number(line.quantityMilli) / 1000 *
+                Number(line.unitConversionNumerator ?? 1) / Number(line.unitConversionDenominator ?? 1) * 1e6) / 1e6;
+            if (!Number.isFinite(quantity) || quantity <= 0)
+                throw new common_1.ConflictException('مقدار قلم سفارش معتبر نیست.');
+            await this.inventory.postMovement(request, {
+                productId, warehouseId: String(balance.warehouseId), type: 'sale',
+                quantityDeltaBase: -quantity, reservedDeltaBase: -quantity, reservationKey: key,
+                unitCostMinor: 0, idempotencyKey, referenceType: 'marketplace_order', referenceId: code,
+                reason: 'خروج موجودی سفارش تحویل‌شده دهات ' + code, actorId: String(request.actor.id),
+            });
+        }
+        if (detail.meta?.paymentStatus === 'paid') {
+            const journals = request.tenantConnection.collection('journal_entries');
+            const sale = await journals.findOne({ sourceType: 'core_marketplace_sale', sourceId: code, sourceEvent: 'issue' });
+            if (sale && (detail.meta?.producerSettlementStatus !== 'posted' ||
+                await journals.findOne({ sourceType: 'core_marketplace_settlement', sourceId: code, sourceEvent: 'posted' })))
+                return;
+            const applied = await movements.find({ referenceType: 'marketplace_order', referenceId: code, type: 'sale', status: 'applied' }).toArray();
+            if (applied.length !== (detail.items || []).length || !applied.length)
+                throw new common_1.ConflictException('گردش خروج کالا برای سند فروش کامل نیست.');
+            let cogs = 0;
+            for (const movement of applied) {
+                const cost = Number(movement.unitCostMinor), qty = Math.abs(Number(movement.quantityDeltaBase));
+                if (!Number.isSafeInteger(cost) || cost <= 0 || !Number.isFinite(qty) || qty <= 0)
+                    throw new common_1.ConflictException('بهای تمام‌شده یکی از اقلام مشخص نیست؛ ابتدا بهای موجودی را اصلاح کنید.');
+                cogs += Math.round(cost * qty);
+            }
+            if (!Number.isSafeInteger(cogs))
+                throw new common_1.ConflictException('بهای تمام‌شده معتبر نیست.');
+            await this.accounting.postCoreMarketplaceSale(request, detail, cogs);
+        }
+    }
+    async syncCoreFinancialOrders(request) {
+        const businessId = String(request.tenant.businessId), warnings = request.tenantConnection.collection('finance_sync_warnings');
+        let skip = 0, checked = 0, failed = 0;
+        while (true) {
+            const page = await this.core.listCoreSellerOrders(businessId, skip, 100);
+            for (const row of page.items || []) {
+                if (!['delivered', 'closed'].includes(String(row.meta?.orderStatus)) || row.meta?.fulfillmentStatus !== 'fulfilled' || row.meta?.paymentStatus !== 'paid')
+                    continue;
+                const code = String(row.order?.orderCode || '');
+                if (!/^[A-Za-z0-9-]{1,80}$/.test(code))
+                    continue;
+                checked++;
+                try {
+                    await this.reconcileCoreDeliveredInventory(request, row);
+                    await warnings.deleteOne({ _id: code });
+                }
+                catch (error) {
+                    failed++;
+                    await warnings.updateOne({ _id: code }, { $set: { orderCode: code, message: error instanceof Error ? error.message : 'خطای تطبیق مالی', updatedAt: new Date() } }, { upsert: true });
+                }
+            }
+            const count = page.items?.length || 0;
+            skip += count;
+            if (!count || skip >= Number(page.total || 0))
+                break;
+        }
+        return { checked, failed };
+    }
+    getCoreMarketplaceOrder(request, orderCode) {
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(orderCode))
+            throw new common_1.BadRequestException('شماره سفارش معتبر نیست.');
+        return this.core.getCoreSellerOrder(String(request.tenant.businessId), orderCode);
+    }
+    async confirmCoreMarketplacePickup(request, orderCode, code) {
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(orderCode) || !/^\d{6}$/.test(code)) {
+            throw new common_1.BadRequestException('شماره سفارش یا کد شش‌رقمی تحویل معتبر نیست.');
+        }
+        const businessId = String(request.tenant.businessId);
+        const detail = await this.core.getCoreSellerOrder(businessId, orderCode);
+        if (detail.order?.shippingMethod !== 'customer_pickup' || detail.meta?.paymentStatus !== 'paid' ||
+            !['ready_for_dispatch', 'in_fulfillment'].includes(String(detail.meta?.orderStatus)) ||
+            !['ready', 'fulfilled'].includes(String(detail.meta?.fulfillmentStatus))) {
+            throw new common_1.ConflictException('این سفارش هنوز آماده تحویل حضوری نیست.');
+        }
+        const result = await this.core.confirmBusinessPickup(businessId, orderCode, code);
+        // Delivery is already confirmed in Core. A failed inventory reconciliation
+        // can be retried safely when the order list is refreshed.
+        try {
+            await this.reconcileCoreDeliveredInventory(request, await this.core.getCoreSellerOrder(businessId, orderCode));
+        }
+        catch (error) {
+            return { ...result, inventoryReconciliationError: error instanceof Error ? error.message : 'تطبیق موجودی ناموفق بود.' };
+        }
+        return result;
+    }
+    async updateCoreMarketplaceOrder(request, orderCode, toStatus) {
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(orderCode) || !['accepted', 'rejected', 'preparing', 'ready_for_dispatch'].includes(toStatus)) {
+            throw new common_1.BadRequestException('شماره یا مرحله سفارش معتبر نیست.');
+        }
+        const businessId = String(request.tenant.businessId);
+        const detail = await this.core.getCoreSellerOrder(businessId, orderCode);
+        const currentStatus = String(detail.meta?.orderStatus ?? 'pending_acceptance');
+        const allowed = {
+            pending_acceptance: ['accepted', 'rejected'], accepted: ['preparing'], preparing: ['ready_for_dispatch'],
+        };
+        if (!allowed[currentStatus]?.includes(toStatus))
+            throw new common_1.ConflictException('مرحله فعلی سفارش اجازه این تغییر را نمی‌دهد.');
+        if (toStatus === 'accepted' && detail.order?.paymentTerms === 'prepaid' && detail.meta?.paymentStatus !== 'paid') {
+            throw new common_1.ConflictException('پرداخت مشتری هنوز کامل نشده است.');
+        }
+        const reserved = [];
+        if (toStatus === 'accepted') {
+            const productCollection = request.tenantConnection.collection('business_products');
+            const balanceCollection = request.tenantConnection.collection('inventory_balances');
+            const warehouseCollection = request.tenantConnection.collection('warehouses');
+            try {
+                for (const line of detail.items ?? []) {
+                    const productId = String(line.offerId ?? '');
+                    const product = (0, mongoose_1.isObjectIdOrHexString)(productId)
+                        ? await productCollection.findOne({ _id: new mongoose_1.Types.ObjectId(productId), coreProductId: String(line.productId),
+                            coreQualityCode: String(line.qualityCode), isActive: true, archivedAt: null }) : null;
+                    if (!product)
+                        throw new common_1.ConflictException('محصول یا کیفیت سفارش با کالای کسب‌وکار تطابق ندارد.');
+                    const numerator = Number(line.unitConversionNumerator ?? 1);
+                    const denominator = Number(line.unitConversionDenominator ?? 1);
+                    const quantity = Number(line.quantityMilli) / 1000 * numerator / denominator;
+                    if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(numerator) || denominator <= 0 ||
+                        String(line.baseUnitCode ?? '').toLowerCase() !== String(product.baseUnitCode ?? '').toLowerCase()) {
+                        throw new common_1.ConflictException('واحد یا مقدار سفارش با محصول کسب‌وکار سازگار نیست.');
+                    }
+                    const balances = await balanceCollection.find({ productId: product._id }).toArray();
+                    let selected = null;
+                    for (const balance of balances) {
+                        const warehouse = await warehouseCollection.findOne({ _id: balance.warehouseId, isActive: true, archivedAt: null });
+                        if (warehouse && Number(balance.quantityBase ?? 0) - Number(balance.reservedQuantityBase ?? 0) + 0.000001 >= quantity) {
+                            selected = balance;
+                            break;
+                        }
+                    }
+                    if (!selected)
+                        throw new common_1.ConflictException('موجودی آزاد این کالا برای پذیرش سفارش کافی نیست.');
+                    const key = 'core-order:' + orderCode + ':' + String(line.lineNo);
+                    await this.inventory.postMovement(request, { productId, warehouseId: String(selected.warehouseId), type: 'reserve',
+                        quantityDeltaBase: 0, reservedDeltaBase: quantity, reservationKey: key, unitCostMinor: 0,
+                        idempotencyKey: key + ':reserve', referenceType: 'marketplace_order', referenceId: orderCode,
+                        reason: 'رزرو سفارش دهات ' + orderCode, actorId: request.actor.id });
+                    reserved.push({ productId, warehouseId: String(selected.warehouseId), quantity, key });
+                }
+            }
+            catch (error) {
+                for (const item of reserved.reverse())
+                    await this.inventory.postMovement(request, {
+                        productId: item.productId, warehouseId: item.warehouseId, type: 'release', quantityDeltaBase: 0,
+                        reservedDeltaBase: -item.quantity, reservationKey: item.key, unitCostMinor: 0,
+                        idempotencyKey: item.key + ':release', referenceType: 'marketplace_order', referenceId: orderCode,
+                        reason: 'بازگشت رزرو سفارش ناموفق دهات', actorId: request.actor.id,
+                    }).catch(() => undefined);
+                throw error;
+            }
+        }
+        try {
+            return await this.core.updateCoreSellerOrderStatus(businessId, orderCode, {
+                toStatus, idempotencyKey: 'business:' + businessId + ':' + orderCode + ':' + toStatus,
+            });
+        }
+        catch (error) {
+            if (reserved.length) {
+                const latest = await this.core.getCoreSellerOrder(businessId, orderCode).catch(() => null);
+                if (latest?.meta?.orderStatus === 'pending_acceptance') {
+                    for (const item of reserved.reverse())
+                        await this.inventory.postMovement(request, {
+                            productId: item.productId, warehouseId: item.warehouseId, type: 'release', quantityDeltaBase: 0,
+                            reservedDeltaBase: -item.quantity, reservationKey: item.key, unitCostMinor: 0,
+                            idempotencyKey: item.key + ':release', referenceType: 'marketplace_order', referenceId: orderCode,
+                            reason: 'بازگشت رزرو سفارش ردشده', actorId: request.actor.id,
+                        }).catch(() => undefined);
+                }
+            }
+            throw error;
+        }
     }
     async createCart(request, input) {
         const customers = (0, tenant_model_1.tenantModel)(request.tenantConnection, 'BusinessCustomer', customer_schema_1.CustomerSchema, 'customers');
@@ -93,12 +365,30 @@ let SalesService = class SalesService {
         const cart = await this.getCartDocument(request, cartId);
         this.assertOpenCart(cart);
         const products = (0, tenant_model_1.tenantModel)(request.tenantConnection, 'BusinessProduct', catalog_schemas_1.BusinessProductSchema, 'business_products');
-        const product = await products.findOne({ _id: input.productId, isActive: true, archivedAt: null }).lean().exec();
+        let product = await products.findOne({ _id: input.productId, isActive: true, archivedAt: null }).lean().exec();
         if (!product)
             throw new common_1.NotFoundException('محصول فعال پیدا نشد.');
+        if (!await request.tenantConnection.collection('business_categories').findOne({ _id: product.categoryId, isActive: true, archivedAt: null }))
+            throw new common_1.NotFoundException('دسته‌بندی محصول فعال نیست.');
         const quantity = Number(input.quantity);
         const baseQuantity = this.inventory.toBaseQuantity(product, quantity, input.unitCode);
         const tierCode = input.priceTierCode ?? 'retail';
+        if (input.manualBasePriceMinor != null) {
+            if (tierCode !== 'retail' || !Number.isSafeInteger(input.manualBasePriceMinor) || input.manualBasePriceMinor < 1) {
+                throw new common_1.BadRequestException('قیمت پایه دستی معتبر نیست.');
+            }
+            const proposedUnitPrice = Math.round(input.manualBasePriceMinor * baseQuantity / quantity);
+            const proposedGross = Math.round(quantity * proposedUnitPrice);
+            const discount = Number(input.discountMinor ?? 0);
+            if (!Number.isSafeInteger(proposedUnitPrice) || !Number.isSafeInteger(proposedGross) ||
+                !Number.isSafeInteger(discount) || discount < 0 || discount > proposedGross) {
+                throw new common_1.BadRequestException('مبلغ یا تخفیف ردیف معتبر نیست.');
+            }
+            const updated = await this.catalog.updateProduct(request, input.productId, {
+                prices: [{ tierCode: 'retail', amountMinor: input.manualBasePriceMinor, minQuantity: 0 }],
+            }, true);
+            product = updated.toObject();
+        }
         const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
         if (!tier)
             throw new common_1.BadRequestException('برای این محصول در سطح قیمت انتخاب‌شده قیمت تعریف نشده است.');
@@ -154,6 +444,8 @@ let SalesService = class SalesService {
         const product = await products.findOne({ _id: item.productId, isActive: true, archivedAt: null }).lean().exec();
         if (!product)
             throw new common_1.NotFoundException('محصول فعال پیدا نشد.');
+        if (!await request.tenantConnection.collection('business_categories').findOne({ _id: product.categoryId, isActive: true, archivedAt: null }))
+            throw new common_1.NotFoundException('دسته‌بندی محصول فعال نیست.');
         const quantity = input.quantity ?? Number(item.quantity);
         const unitCode = input.unitCode ?? item.unitCode;
         const tierCode = input.priceTierCode ?? item.priceTierCode;
@@ -278,7 +570,7 @@ let SalesService = class SalesService {
         if (!db)
             throw new common_1.ConflictException('پایگاه داده کسب‌وکار آماده نیست.');
         const filter = orderNumber ? { orderNumber } : {};
-        const [state, logs, invoices] = await Promise.all([
+        const [state, logs, invoices, liveOrders] = await Promise.all([
             db.collection('marketplaceOrderSyncState').findOne({ _id: 'default' }),
             db.collection('marketplaceOrderSyncLogs')
                 .find(filter).sort({ occurredAt: -1, _id: -1 }).limit(30).toArray(),
@@ -288,6 +580,7 @@ let SalesService = class SalesService {
                 ...(orderNumber ? { 'marketplaceSource.orderNumber': orderNumber } : {}),
             }, { projection: { number: 1, status: 1, createdAt: 1, totalMinor: 1, currencyCode: 1, marketplaceSource: 1 } })
                 .sort({ createdAt: -1, _id: -1 }).limit(orderNumber ? 3 : 10).toArray(),
+            this.core.listCoreSellerOrders(String(request.tenant.businessId)).catch(() => null),
         ]);
         let core = null;
         if (orderNumber) {
@@ -305,18 +598,18 @@ let SalesService = class SalesService {
             ? invoices.find(invoice => String(invoice.marketplaceSource?.orderNumber ?? '') === orderNumber) ?? null
             : null;
         return {
-            state: state ? {
-                status: state.status ?? 'unknown',
-                lastStartedAt: state.lastStartedAt ?? null,
-                lastCompletedAt: state.lastCompletedAt ?? null,
-                lastFetchedAt: state.lastFetchedAt ?? null,
-                lastFetchedCount: Number(state.lastFetchedCount ?? 0),
-                lastImportedCount: Number(state.lastImportedCount ?? 0),
-                lastSettledCount: Number(state.lastSettledCount ?? 0),
-                pendingSettlementCount: Number(state.pendingSettlementCount ?? 0),
-                lastFailedCount: Number(state.lastFailedCount ?? 0),
-                lastError: state.lastError ?? null,
-                updatedAt: state.updatedAt ?? null,
+            state: state || liveOrders ? {
+                status: liveOrders ? 'success' : state?.status ?? 'unknown',
+                lastStartedAt: state?.lastStartedAt ?? null,
+                lastCompletedAt: state?.lastCompletedAt ?? null,
+                lastFetchedAt: state?.lastFetchedAt ?? null,
+                lastFetchedCount: Number(liveOrders?.total ?? liveOrders?.items?.length ?? state?.lastFetchedCount ?? 0),
+                lastImportedCount: Number(state?.lastImportedCount ?? 0),
+                lastSettledCount: Number(state?.lastSettledCount ?? 0),
+                pendingSettlementCount: Number(state?.pendingSettlementCount ?? 0),
+                lastFailedCount: Number(state?.lastFailedCount ?? 0),
+                lastError: state?.lastError ?? null,
+                updatedAt: state?.updatedAt ?? null,
             } : null,
             logs: logs.map(log => ({
                 orderNumber: log.orderNumber ?? null,
@@ -612,6 +905,9 @@ let SalesService = class SalesService {
             }).lean().exec();
             if (!product)
                 throw new common_1.NotFoundException('محصول متصل به دهات در پنل کسب‌وکار پیدا نشد: ' + businessProductId);
+            if (!product.coreQualityCode || String(line.qualityCode ?? '') !== String(product.coreQualityCode)) {
+                throw new common_1.ConflictException('کیفیت سفارش دهات با کیفیت محصول تطابق‌داده‌شده در کسب‌وکار یکسان نیست.');
+            }
             const warehouse = await warehouses.findOne({
                 _id: warehouseId, isActive: true, archivedAt: null,
             }).lean().exec();
@@ -853,6 +1149,8 @@ let SalesService = class SalesService {
             return invoice;
         if (invoice.status === 'void')
             throw new common_1.ConflictException('فاکتور باطل‌شده قابل صدور نیست.');
+        if (invoice.marketplaceSource?.provider !== 'dehaat')
+            await this.accounting.assertLocalPosting(request);
         if (invoice.status === 'draft') {
             const attemptId = (0, node_crypto_1.randomUUID)();
             await invoices.updateOne({ _id: invoice._id, status: 'draft' }, { $set: { status: 'issuing', issueAttemptId: attemptId, issuedBy: request.actor.id } });
@@ -907,6 +1205,7 @@ let SalesService = class SalesService {
             await this.accounting.postPayment(request, invoice, existing);
             return invoices.findById(id).lean().exec();
         }
+        await this.accounting.assertLocalPosting(request);
         if (input.amountMinor > Number(invoice.dueMinor))
             throw new common_1.BadRequestException('مبلغ دریافتی از مانده فاکتور بیشتر است.');
         const payment = {
@@ -923,6 +1222,7 @@ let SalesService = class SalesService {
             _id: invoice._id,
             status: { $in: ['issued', 'partially_paid', 'paid'] },
             dueMinor: { $gte: input.amountMinor },
+            returnLock: null,
             'payments.idempotencyKey': { $ne: input.idempotencyKey },
         }, [
             { $set: {
@@ -1112,7 +1412,8 @@ let SalesService = class SalesService {
 exports.SalesService = SalesService;
 exports.SalesService = SalesService = __decorate([
     (0, common_1.Injectable)(),
-    __metadata("design:paramtypes", [inventory_service_1.InventoryService,
+    __metadata("design:paramtypes", [catalog_service_1.CatalogService,
+        inventory_service_1.InventoryService,
         accounting_service_1.AccountingService,
         core_integration_service_1.CoreIntegrationService])
 ], SalesService);

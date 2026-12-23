@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { DataExchangeModule } from './modules/data-exchange/data-exchange.module';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnvironment } from './config/environment';
 import { AccountingModule } from './modules/accounting/accounting.module';
@@ -19,6 +20,7 @@ import { InventoryModule } from './modules/inventory/inventory.module';
 import { ProcurementModule } from './modules/procurement/procurement.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { SalesModule } from './modules/sales/sales.module';
+import { TaxModule } from './modules/tax/tax.module';
 import { SettingsModule } from './modules/settings/settings.module';
 import { SuppliersModule } from './modules/suppliers/suppliers.module';
 import { TenancyModule } from './modules/tenancy/tenancy.module';
@@ -27,6 +29,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
 
 @Module({
   imports: [
+    DataExchangeModule,
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '../../.env'], validate: validateEnvironment }),
     CoreIntegrationModule,
     ServiceIntegrationModule,
@@ -47,6 +50,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     BusinessRolesModule,
     SuppliersModule,
     ProcurementModule,
+    TaxModule,
     SettingsModule,
     AuditModule,
     IntegrationsModule,

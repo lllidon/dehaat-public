@@ -53,10 +53,12 @@
 | POST | `/catalog/brands/import-core/{id}` | واردکردن برند از Core |
 | PATCH, DELETE | `/catalog/brands/{id}` | ویرایش و بایگانی برند |
 | GET, POST | `/catalog/products` | فهرست و ایجاد محصول |
-| POST | `/catalog/products/import-core/{id}` | واردکردن محصول از Core |
+| POST | `/catalog/products/{id}/match-core/{coreId}` | تطابق محصول محلی با محصول دهات و کیفیت آن؛ بدنه: `qualityCode` یکی از `1` تا `4`، بدون کپی اطلاعات و قیمت |
 | PATCH, DELETE | `/catalog/products/{id}` | ویرایش و بایگانی محصول |
 
 ## واحدها و انبار — `/units`، `/warehouses` و `/inventory`
+
+وب‌سایت عرضه‌های معتبر کسب‌وکار را از `GET /integration/marketplace/business-offers/{coreProductId}` با کلید `x-service-integration-key` می‌خواند. پاسخ فقط تطابق‌های دارای کیفیت، قیمت خرده‌فروشی مثبت، موجودی آزاد و انبار فعال را شامل می‌شود. نبود مختصات انبار مانع نمایش فروشنده نیست؛ قابلیت تحویل باید جداگانه بررسی شود.
 
 | Method | Path | شرح |
 |---|---|---|
@@ -74,6 +76,8 @@
 | GET | `/inventory/marketplace-sync/status` | وضعیت همگام‌سازی |
 
 ## فروش — `/carts`، `/invoices` و `/marketplace-orders`
+
+سفارش‌های فعلی دهات مستقیماً از Core برای سازمان همین tenant خوانده می‌شوند: `GET /marketplace-orders/core` و `GET /marketplace-orders/core/{orderCode}`. مرحله فروشنده با `PATCH /marketplace-orders/core/{orderCode}/status` و بدنهٔ `toStatus` از میان `accepted`، `rejected`، `preparing` و `ready_for_dispatch` ثبت می‌شود. در پذیرش، پرداخت، تطابق محصول و کیفیت و موجودی آزاد بررسی و موجودی رزرو می‌شود.
 
 | Method | Path | شرح |
 |---|---|---|

@@ -31,6 +31,9 @@ export const PurchaseInvoiceSchema = new Schema({
   createdBy: { type: String, required: true },
   receivedBy: { type: String },
   receivedAt: { type: Date },
+  returnedQuantities: { type: Schema.Types.Mixed },
+  returnAppliedIds: { type: [String], default: undefined },
+  returnLock: { type: String },
 }, { collection: 'purchase_invoices', timestamps: true, strict: 'throw', optimisticConcurrency: true });
 
 PurchaseInvoiceSchema.index({ status: 1, createdAt: -1 });

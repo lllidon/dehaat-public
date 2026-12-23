@@ -1,3 +1,5 @@
+import { marketplaceAvailability } from './marketplace-availability';
+import { AccountingService } from '../accounting/accounting.service';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
@@ -14,7 +16,7 @@ export class InventoryService {
   private readonly marketplaceSyncQueues = new Map<string, Promise<void>>();
   private readonly marketplaceBackfillRuns = new Map<string, Promise<void>>();
 
-  constructor(private readonly core: CoreIntegrationService) {}
+  constructor(private readonly core: CoreIntegrationService,private readonly accounting:AccountingService) {}
 
   async ensureMarketplaceSync(
     request: TenantRequest,
@@ -124,6 +126,31 @@ export class InventoryService {
     }
   }
 
+  async listMarketplaceAvailability(request: TenantRequest) {
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
+    const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
+    const warehouses = tenantModel<any>(request.tenantConnection, 'BusinessWarehouse', WarehouseSchema, 'warehouses');
+    const [rows, activeWarehouses] = await Promise.all([
+      products.find({ archivedAt: null }).select('_id isActive archivedAt coreProductId coreQualityCode currencyCode prices').lean().exec(),
+      warehouses.find({ isActive: true, archivedAt: null }).select('_id').lean().exec(),
+    ]);
+    const stockRows = await balances.find({
+      productId: { $in: rows.map(row => row._id) },
+      warehouseId: { $in: activeWarehouses.map(row => row._id) },
+    }).select('productId quantityBase reservedQuantityBase').lean().exec();
+    const stock = new Map<string, number>();
+    for (const row of stockRows) {
+      const id = String(row.productId);
+      const quantity = Math.max(0, Number(row.quantityBase ?? 0) - Number(row.reservedQuantityBase ?? 0));
+      if (Number.isFinite(quantity)) stock.set(id, (stock.get(id) ?? 0) + quantity);
+    }
+    const now = new Date();
+    return { items: rows.map(row => ({
+      productId: String(row._id),
+      ...marketplaceAvailability(row, stock.get(String(row._id)) ?? 0, now),
+    })), checkedAt: now };
+  }
+
   async listMarketplaceSyncStatuses(request: TenantRequest, productId?: string) {
     if (productId && !isObjectIdOrHexString(productId)) throw new NotFoundException('محصول پیدا نشد.');
     const db = request.tenantConnection.db;
@@ -161,8 +188,8 @@ export class InventoryService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findById(productId).lean().exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
-    if (!product.coreProductId) {
-      return { status: 'skipped', reason: 'این محصول از کاتالوگ دهات وارد نشده و شناسه محصول مرکزی ندارد.' };
+    if (!product.coreProductId || !product.coreQualityCode) {
+      return { status: 'skipped', reason: 'تطابق محصول و کیفیت دهات برای این کالا ثبت نشده است.' };
     }
 
     const unitRow = await request.tenantConnection.collection<{ name?: string }>('units').findOne(
@@ -179,6 +206,7 @@ export class InventoryService {
         coreMemberId,
         businessProductId: String(product._id),
         coreProductId: String(product.coreProductId),
+        qualityCode: String(product.coreQualityCode),
         priceMinor: 0,
         currencyCode,
         stock: 0,
@@ -265,6 +293,7 @@ export class InventoryService {
       coreMemberId,
       businessProductId: String(product._id),
       coreProductId: String(product.coreProductId),
+      qualityCode: String(product.coreQualityCode),
       priceMinor: Number(retailPrice.amountMinor),
       currencyCode,
       stock,
@@ -531,7 +560,7 @@ export class InventoryService {
     return { items, total, page: safePage, limit: safeLimit };
   }
 
-  async receive(request: TenantRequest, input: InventoryReceiptDto) {
+  async receive(request: TenantRequest, input: InventoryReceiptDto, purchaseInvoiceId?:string) {
     const product = await this.getProduct(request, input.productId);
     await this.getWarehouse(request, input.warehouseId);
     const quantityBase = this.toBaseQuantity(product, input.quantity, input.unitCode);
@@ -544,6 +573,8 @@ export class InventoryService {
       quantityDeltaBase: quantityBase,
       unitCostMinor: unitCostBase,
       idempotencyKey: input.idempotencyKey,
+      referenceType:purchaseInvoiceId?'purchase_invoice':undefined,
+      referenceId:purchaseInvoiceId,
       reason: input.reason,
       actorId: request.actor.id,
     });
@@ -554,12 +585,16 @@ export class InventoryService {
     await this.getWarehouse(request, input.warehouseId);
     const quantityBase = this.toBaseQuantity(product, Math.abs(input.quantityDelta), input.unitCode) * Math.sign(input.quantityDelta);
     if (!quantityBase) throw new BadRequestException('مقدار اصلاح موجودی نمی‌تواند صفر باشد.');
+    const balance=await request.tenantConnection.db!.collection<any>('inventory_balances').findOne({
+      productId:new Types.ObjectId(input.productId),warehouseId:new Types.ObjectId(input.warehouseId)});
+    const factor=Math.abs(quantityBase/input.quantityDelta);
+    const cost=quantityBase>0&&input.unitCostMinor?Math.round(input.unitCostMinor/factor):Number(balance?.averageCostMinor||0);
     return this.postMovement(request, {
       productId: input.productId,
       warehouseId: input.warehouseId,
       type: 'adjustment',
       quantityDeltaBase: quantityBase,
-      unitCostMinor: 0,
+      unitCostMinor: cost,
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
       actorId: request.actor.id,
@@ -601,6 +636,58 @@ export class InventoryService {
   }
 
   async postMovement(
+    request:TenantRequest,input:Parameters<InventoryService['applyMovement']>[1]
+  ){
+    const financial=['opening','adjustment'].includes(input.type)||(input.type==='receipt'&&input.referenceType!=='purchase_invoice');
+    if(financial){
+      await this.accounting.assertLocalPosting(request);
+      if(input.quantityDeltaBase>0&&input.unitCostMinor<=0)
+        throw new BadRequestException('برای افزایش موجودی بهای واحد معتبر لازم است.');
+      if(input.quantityDeltaBase<0){
+        const db=request.tenantConnection.db!;
+        const balance=await db.collection<any>('inventory_balances').findOne({
+          productId:new Types.ObjectId(input.productId),warehouseId:new Types.ObjectId(input.warehouseId)});
+        if(Number(balance?.averageCostMinor||0)<=0)throw new ConflictException('بهای موجودی برای ثبت مالی مشخص نیست.');
+      }
+    }
+    const movement=await this.applyMovement(request,input);
+    if(financial&&movement&&(String(movement.productId)!==input.productId||String(movement.warehouseId)!==input.warehouseId||
+      movement.type!==input.type||Number(movement.quantityDeltaBase)!==this.roundQuantity(input.quantityDeltaBase)))
+      throw new ConflictException('شناسه عملیات با اطلاعات دیگری ثبت شده است.');
+    if(financial&&movement)await this.postInventoryJournal(request,movement);
+    return movement;
+  }
+
+  async retryFinancePosting(request:TenantRequest,id:string){
+    if(!isObjectIdOrHexString(id))throw new BadRequestException('شناسه گردش معتبر نیست.');
+    const movement=await request.tenantConnection.db!.collection<any>('inventory_movements').findOne({_id:new Types.ObjectId(id)});
+    if(!movement)throw new NotFoundException('گردش پیدا نشد.');
+    return this.postInventoryJournal(request,movement);
+  }
+  async postInventoryJournal(request:TenantRequest,movement:any){
+    if(!movement.financialPostingRequired)throw new ConflictException('این گردش برای ثبت مالی خودکار علامت‌گذاری نشده است.');
+    if(movement.status!=='applied')throw new ConflictException('گردش هنوز نهایی نشده است.');
+    const delta=Number(movement.quantityDeltaBase),value=Math.round(Math.abs(delta)*Number(movement.unitCostMinor));
+    if(!Number.isSafeInteger(value)||value<=0)throw new ConflictException('بهای گردش برای ثبت مالی معتبر نیست.');
+    const receipt=movement.type==='receipt'||movement.type==='opening';
+    const contra=receipt?'2150':'5302',name=receipt?'کالای دریافت‌شده در انتظار صورتحساب':'کسری و اضافات موجودی';
+    const chart=request.tenantConnection.db!.collection<any>('chart_of_accounts');
+    for(const a of [{code:'1300',name:'موجودی کالا',type:'asset'},
+      {code:contra,name,type:receipt?'liability':'expense'}]){
+      await chart.updateOne({code:a.code},{$setOnInsert:{...a,isSystem:true,isActive:true,createdAt:new Date()}},{upsert:true});
+      const actual=await chart.findOne({code:a.code});
+      if(!actual||actual.type!==a.type||!actual.isActive||!actual.isSystem)
+        throw new ConflictException('سرفصل کنترل موجودی نیازمند بررسی است.');
+    }
+    return this.accounting.insertBalancedJournal(request,{sourceType:'inventory_movement',sourceId:String(movement._id),
+      sourceEvent:'posted',description:String(movement.reason||'گردش موجودی'),currencyCode:'IRR',
+      effectiveAt:new Date(movement.createdAt),localFiscalControl:true,lines:[
+        {accountCode:'1300',accountName:'موجودی کالا',debitMinor:delta>0?value:0,creditMinor:delta<0?value:0},
+        {accountCode:contra,accountName:name,debitMinor:delta<0?value:0,creditMinor:delta>0?value:0}
+      ]});
+  }
+
+  private async applyMovement(
     request: TenantRequest,
     input: {
       productId: string;
@@ -615,6 +702,8 @@ export class InventoryService {
       referenceId?: string;
       reason?: string;
       actorId: string;
+      localOnly?: boolean;
+      expectedVersion?: number;
     },
   ) {
     const balances = tenantModel<any>(request.tenantConnection, 'InventoryBalance', InventoryBalanceSchema, 'inventory_balances');
@@ -626,7 +715,7 @@ export class InventoryService {
     if (input.reservationKey && input.reservationKey.length > 180) throw new BadRequestException('شناسه رزرو معتبر نیست.');
     const existing = await movements.findOne({ idempotencyKey: input.idempotencyKey }).exec();
     if (existing?.status === 'applied') {
-      this.scheduleProductMarketplaceSync(request, input.productId);
+      if (!input.localOnly) this.scheduleProductMarketplaceSync(request, input.productId);
       return existing;
     }
     const balance = await balances.findOneAndUpdate(
@@ -658,16 +747,17 @@ export class InventoryService {
 
       const retry = await movements.findOne({ idempotencyKey: input.idempotencyKey }).exec();
       if (retry?.status === 'applied') {
-        this.scheduleProductMarketplaceSync(request, input.productId);
+        if (!input.localOnly) this.scheduleProductMarketplaceSync(request, input.productId);
         return retry;
       }
       if (retry?.status === 'pending') {
         await this.applyPending(retry, current, balances, movements, lockToken);
         const applied = await movements.findById(retry._id).lean().exec();
-        this.scheduleProductMarketplaceSync(request, input.productId);
+        if (!input.localOnly) this.scheduleProductMarketplaceSync(request, input.productId);
         return applied;
       }
 
+      if (input.expectedVersion !== undefined && Number(current.version) !== input.expectedVersion) throw new ConflictException('موجودی تغییر کرده است؛ قلم را دوباره شمارش کنید.');
       const delta = this.roundQuantity(input.quantityDeltaBase);
       const nextQuantity = this.roundQuantity(Number(current.quantityBase) + delta);
       const currentReserved = this.roundQuantity(Number(current.reservedQuantityBase ?? 0));
@@ -681,6 +771,8 @@ export class InventoryService {
 
       const currentQuantity = Math.max(0, Number(current.quantityBase));
       let averageCostMinor = Number(current.averageCostMinor ?? 0);
+      if(input.type==='sale'&&delta<0&&averageCostMinor<=0)
+        throw new ConflictException('پیش از فروش، بهای موجودی کالا را مشخص کنید.');
       if (delta > 0 && input.unitCostMinor > 0) {
         averageCostMinor = Math.round(
           ((currentQuantity * averageCostMinor) + (delta * input.unitCostMinor)) / Math.max(nextQuantity, 0.000001),
@@ -688,6 +780,7 @@ export class InventoryService {
       }
 
       const movement = await movements.create({
+        financialPostingRequired:['opening','adjustment'].includes(input.type)||(input.type==='receipt'&&input.referenceType!=='purchase_invoice'),
         productId: input.productId,
         warehouseId: input.warehouseId,
         type: input.type,
@@ -706,13 +799,13 @@ export class InventoryService {
       });
       await this.applyPending(movement, current, balances, movements, lockToken, averageCostMinor);
       const applied = await movements.findById(movement._id).lean().exec();
-      this.scheduleProductMarketplaceSync(request, input.productId);
+      if (!input.localOnly) this.scheduleProductMarketplaceSync(request, input.productId);
       return applied;
     } catch (error) {
       if (this.isDuplicateKey(error)) {
         const duplicate = await movements.findOne({ idempotencyKey: input.idempotencyKey }).lean().exec();
         if (duplicate?.status === 'applied') {
-          this.scheduleProductMarketplaceSync(request, input.productId);
+          if (!input.localOnly) this.scheduleProductMarketplaceSync(request, input.productId);
           return duplicate;
         }
       }

@@ -120,6 +120,12 @@ let MarketplaceOrderSyncScheduler = MarketplaceOrderSyncScheduler_1 = class Mark
                             lastStartedAt: new Date(),
                             lastError: null,
                         });
+                        try {
+                            await this.sales.syncCoreFinancialOrders(request);
+                        }
+                        catch (error) {
+                            this.logger.warn('Core financial sync failed for ' + tenant.businessId + ': ' + (error instanceof Error ? error.message : 'unknown'));
+                        }
                         const orders = await this.core.listBusinessMarketplaceOrders(tenant.businessId);
                         await this.recordState(request, {
                             lastFetchedAt: new Date(),

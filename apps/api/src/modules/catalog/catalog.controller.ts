@@ -1,4 +1,9 @@
-import { Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { UploadedFile, UseInterceptors } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { Types } from 'mongoose';
+import { IsBoolean } from 'class-validator';
+class CatalogActiveDto { @IsBoolean() isActive!: boolean; }
+import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { TenantRequest } from '../../common/tenant-request';
 import { RequirePermissions } from '../auth/access';
@@ -14,6 +19,31 @@ import { CoreIntegrationService } from '../core-integration/core-integration.ser
 @UseGuards(TenantAccessGuard, BusinessPermissionsGuard)
 export class CatalogController {
   constructor(private readonly catalog: CatalogService, private readonly core: CoreIntegrationService) {}
+
+  @Post('product-images')
+  @RequirePermissions('catalog.write')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  async uploadProductImage(@Req() request: TenantRequest, @UploadedFile() file: { buffer: Buffer }) {
+    const b = file?.buffer;
+    if (!b?.length) throw new BadRequestException('فایل تصویر لازم است.');
+    const mime = b.length >= 8 && b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) ? 'image/png'
+      : b.length >= 3 && b[0] === 255 && b[1] === 216 && b[2] === 255 ? 'image/jpeg'
+      : b.length >= 12 && b.toString('ascii',0,4) === 'RIFF' && b.toString('ascii',8,12) === 'WEBP' ? 'image/webp' : '';
+    if (!mime) throw new BadRequestException('تصویر باید PNG، JPEG یا WebP باشد.');
+    const db = request.tenantConnection.db;
+    if (!db) throw new Error('Database unavailable');
+    const id = new Types.ObjectId();
+    await db.collection('product_images').insertOne({ _id: id, mime, bytes: b, createdAt: new Date() });
+    const code = request.tenant.businessCode || request.tenant.business?.code || 'LOCAL';
+    return { imageUrl: '/api/storefront/' + encodeURIComponent(code) + '/product-images/' + String(id) };
+  }
+
+  @Patch(':type/:id/active')
+  @RequirePermissions('catalog.write')
+  setActive(@Req() request: TenantRequest, @Param('type') type: string, @Param('id') id: string, @Body() input: CatalogActiveDto) {
+    if (type !== 'products' && type !== 'categories') throw new BadRequestException('نوع کاتالوگ معتبر نیست.');
+    return this.catalog.setCatalogActive(request, type, id, input.isActive);
+  }
 
   private async assertProductCreationCapability(request: TenantRequest) {
     if (request.actor.authMethod === 'sso') {
@@ -31,6 +61,12 @@ export class CatalogController {
     @Query('search') search?: string,
   ) {
     return this.catalog.listCore(collection, Number(page) || 1, Number(limit) || 25, search);
+  }
+
+  @Get('core/products/:id/sales-units')
+  @RequirePermissions('catalog.read')
+  coreProductSalesUnits(@Param('id') id: string) {
+    return this.catalog.coreProductSalesUnits(id);
   }
 
   @Get('categories')
@@ -126,8 +162,9 @@ export class CatalogController {
     @Query('search') search?: string,
     @Query('categoryId') categoryId?: string,
     @Query('brandId') brandId?: string,
+    @Query('includeInactive') includeInactive?: string,
   ) {
-    return this.catalog.listProducts(request, Number(page) || 1, Number(limit) || 25, search, categoryId, brandId);
+    return this.catalog.listProducts(request, Number(page) || 1, Number(limit) || 25, search, categoryId, brandId, includeInactive === 'true');
   }
 
   @Post('products')
@@ -137,11 +174,10 @@ export class CatalogController {
     return this.catalog.createProduct(request, input);
   }
 
-  @Post('products/import-core/:id')
+  @Post('products/:id/match-core/:coreId')
   @RequirePermissions('catalog.write')
-  async importProduct(@Req() request: TenantRequest, @Param('id') id: string, @Body() overrides: Partial<ProductDto>) {
-    await this.assertProductCreationCapability(request);
-    return this.catalog.importCoreProduct(request, id, overrides);
+  matchProduct(@Req() request: TenantRequest, @Param('id') id: string, @Param('coreId') coreId: string, @Body('qualityCode') qualityCode: string) {
+    return this.catalog.matchCoreProduct(request, id, coreId, qualityCode);
   }
 
   @Get('products/:id/price-history')

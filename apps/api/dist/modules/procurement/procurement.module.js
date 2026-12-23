@@ -7,6 +7,9 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.ProcurementModule = void 0;
+const purchase_return_controller_1 = require("./purchase-return.controller");
+const purchase_return_service_1 = require("./purchase-return.service");
+const accounting_module_1 = require("../accounting/accounting.module");
 const common_1 = require("@nestjs/common");
 const core_integration_module_1 = require("../core-integration/core-integration.module");
 const tenancy_module_1 = require("../tenancy/tenancy.module");
@@ -18,9 +21,9 @@ let ProcurementModule = class ProcurementModule {
 exports.ProcurementModule = ProcurementModule;
 exports.ProcurementModule = ProcurementModule = __decorate([
     (0, common_1.Module)({
-        imports: [core_integration_module_1.CoreIntegrationModule, tenancy_module_1.TenancyModule, inventory_module_1.InventoryModule],
-        controllers: [procurement_controller_1.ProcurementController],
-        providers: [procurement_service_1.ProcurementService],
+        imports: [accounting_module_1.AccountingModule, core_integration_module_1.CoreIntegrationModule, tenancy_module_1.TenancyModule, inventory_module_1.InventoryModule],
+        controllers: [procurement_controller_1.ProcurementController, purchase_return_controller_1.PurchaseReturnController],
+        providers: [procurement_service_1.ProcurementService, purchase_return_service_1.PurchaseReturnService],
         exports: [procurement_service_1.ProcurementService],
     })
 ], ProcurementModule);

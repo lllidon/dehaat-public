@@ -1,6 +1,8 @@
+import { FiscalYearService } from './fiscal-year.service';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { TenantRequest } from '../../common/tenant-request';
+import { CoreIntegrationService } from '../core-integration/core-integration.service';
 
 interface JournalLine {
   accountCode: string;
@@ -8,11 +10,20 @@ interface JournalLine {
   debitMinor: number;
   creditMinor: number;
   customerId?: string;
+  supplierId?: string;
   description?: string;
 }
 
 @Injectable()
 export class AccountingService {
+  constructor(private readonly core: CoreIntegrationService, private readonly fiscal: FiscalYearService) {}
+
+  assertLocalPosting(request: TenantRequest) { return this.fiscal.assertOpen(request); }
+
+  walletStatement(request: TenantRequest, page = 1, limit = 50) {
+    return this.core.getBusinessWalletStatement(String(request.tenant.businessId), page, limit);
+  }
+
   async postInvoiceIssue(request: TenantRequest, invoice: any, cogsMinor: number) {
     const db = request.tenantConnection.db;
     if (!db) throw new Error('Tenant database is not connected.');
@@ -45,6 +56,7 @@ export class AccountingService {
 
     return this.insertBalancedJournal(request, {
       sourceType: 'sales_invoice',
+      localFiscalControl: invoice.marketplaceSource?.provider !== 'dehaat',
       sourceId,
       sourceEvent: 'issue',
       description: 'صدور فاکتور ' + invoice.number,
@@ -182,13 +194,14 @@ export class AccountingService {
     if (amount <= 0) throw new BadRequestException('مبلغ پرداخت باید بیشتر از صفر باشد.');
     return this.insertBalancedJournal(request, {
       sourceType: 'invoice_payment',
+      localFiscalControl: invoice.marketplaceSource?.provider !== 'dehaat',
       sourceId,
       sourceEvent: 'received',
       description: 'دریافت وجه فاکتور ' + invoice.number,
       customerId: String(invoice.customerId),
       currencyCode: invoice.currencyCode,
       lines: [
-        { accountCode: '1100', accountName: 'صندوق و بانک', debitMinor: amount, creditMinor: 0, customerId: String(invoice.customerId) },
+        { accountCode: payment.bankCode || '1100', accountName: payment.bankName || 'صندوق و بانک', debitMinor: amount, creditMinor: 0, customerId: String(invoice.customerId) },
         { accountCode: '1200', accountName: 'حساب‌های دریافتنی', debitMinor: 0, creditMinor: amount, customerId: String(invoice.customerId) },
       ],
     });
@@ -262,6 +275,7 @@ export class AccountingService {
       debitMinor: this.money(line.debitMinor),
       creditMinor: this.money(line.creditMinor),
       customerId: line.customerId ? String(line.customerId) : null,
+      supplierId: line.supplierId ? String(line.supplierId) : null,
     })).sort((a, b) => a.accountCode.localeCompare(b.accountCode) ||
       a.debitMinor - b.debitMinor || a.creditMinor - b.creditMinor ||
       String(a.customerId ?? '').localeCompare(String(b.customerId ?? '')));
@@ -272,15 +286,57 @@ export class AccountingService {
     }
   }
 
-  private async insertBalancedJournal(
+  async postCoreMarketplaceSale(request: TenantRequest, detail: any, cogsMinor: number) {
+    const order=detail.order, meta=detail.meta;
+    const code=String(order?.orderCode||'');
+    if(!/^[A-Za-z0-9-]{1,80}$/.test(code)||order.currencyCode!=='IRR'||
+      !['delivered','closed'].includes(meta?.orderStatus)||meta?.fulfillmentStatus!=='fulfilled'||meta?.paymentStatus!=='paid')
+      throw new BadRequestException('سفارش برای ثبت مالی تأیید نشده است.');
+    const gross=this.money(order.sellerSubtotalMinor);
+    const lineGross=(detail.items||[]).reduce((sum:number,l:any)=>sum+Number(l.lineSellerSubtotalMinor||0),0);
+    if(!Number.isSafeInteger(lineGross)||lineGross!==gross)
+      throw new ConflictException('جمع اقلام فروش با سهم کسب‌وکار مطابقت ندارد.');
+    if(gross<=0||!Number.isSafeInteger(cogsMinor)||cogsMinor<0)throw new BadRequestException('مبلغ فروش معتبر نیست.');
+    const db=request.tenantConnection.db!;
+    // Older marketplace invoices have their own posting flow.
+    if(await db.collection<any>('invoices').findOne({$or:[
+      {'marketplaceSource.orderNumber':code},{'marketplaceSource.orderId':String(order._id)}
+    ]})) return;
+    const lines:JournalLine[]=[
+      {accountCode:'1200',accountName:'حساب‌های دریافتنی',debitMinor:gross,creditMinor:0},
+      {accountCode:'4100',accountName:'فروش کالا',debitMinor:0,creditMinor:gross},
+    ];
+    if(cogsMinor>0)lines.push(
+      {accountCode:'5100',accountName:'بهای تمام‌شده کالای فروش‌رفته',debitMinor:cogsMinor,creditMinor:0},
+      {accountCode:'1300',accountName:'موجودی کالا',debitMinor:0,creditMinor:cogsMinor});
+    const date=new Date(meta.updatedAt||order.placedAt);
+    await this.insertBalancedJournal(request,{sourceType:'core_marketplace_sale',sourceId:code,sourceEvent:'issue',
+      description:'فروش دهات '+code,currencyCode:'IRR',effectiveAt:Number.isFinite(+date)?date:new Date(),lines});
+    if(meta.producerSettlementStatus!=='posted')return;
+    const commission=this.money(order.commissionSnapshot?.commissionMinor??0);
+    if(commission>gross||order.commissionSnapshot&&Number(order.commissionSnapshot.grossMinor)!==gross)
+      throw new BadRequestException('پورسانت سفارش با مبلغ فروش مطابقت ندارد.');
+    const payout=gross-commission;
+    await this.ensureMarketplaceAccounts(request);
+    const settlement:JournalLine[]=[];
+    if(payout)settlement.push({accountCode:'1110',accountName:'کیف پول ریالی دهات',debitMinor:payout,creditMinor:0});
+    if(commission)settlement.push({accountCode:'5300',accountName:'هزینه پورسانت بازارگاه دهات',debitMinor:commission,creditMinor:0});
+    settlement.push({accountCode:'1200',accountName:'حساب‌های دریافتنی',debitMinor:0,creditMinor:gross});
+    await this.insertBalancedJournal(request,{sourceType:'core_marketplace_settlement',sourceId:code,sourceEvent:'posted',
+      description:'تسویه دهات '+code,currencyCode:'IRR',effectiveAt:new Date(),lines:settlement});
+  }
+
+  async insertBalancedJournal(
     request: TenantRequest,
     input: {
       sourceType: string;
+      localFiscalControl?: boolean;
       sourceId: string;
       sourceEvent: string;
       description: string;
       customerId?: string;
       currencyCode: string;
+      effectiveAt?: Date;
       lines: JournalLine[];
     },
   ) {
@@ -303,6 +359,7 @@ export class AccountingService {
     }
 
     const now = new Date();
+    const save = async () => {
     const entry = {
       _id: new Types.ObjectId(),
       journalNumber: 'JRN-' + new Types.ObjectId().toString().slice(-10).toUpperCase(),
@@ -315,6 +372,7 @@ export class AccountingService {
       lines: input.lines,
       totalDebitMinor: debit,
       totalCreditMinor: credit,
+      effectiveAt: input.effectiveAt ?? now,
       createdBy: request.actor.id,
       createdAt: now,
       updatedAt: now,
@@ -336,6 +394,9 @@ export class AccountingService {
       }
       throw error;
     }
+    };
+    const local = input.localFiscalControl || ['treasury_operation','treasury_reversal','supplier_payment','purchase_invoice'].includes(input.sourceType);
+    return local ? this.fiscal.withPosting(request, input.effectiveAt ?? now, save) : save();
   }
 
   private money(value: unknown): number {

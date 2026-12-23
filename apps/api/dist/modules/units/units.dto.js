@@ -20,7 +20,7 @@ class UnitDto {
     dimension;
     symbol;
     static _OPENAPI_METADATA_FACTORY() {
-        return { code: { required: true, type: () => String, minLength: 1, maxLength: 30, pattern: "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,29}$" }, name: { required: true, type: () => String, minLength: 1, maxLength: 60 }, dimension: { required: true, enum: ["length", "count", "mass", "volume", "package", "time", "area", "other"], enum: dimensions }, symbol: { required: false, type: () => String, minLength: 1, maxLength: 12 } };
+        return { code: { required: true, type: () => String, minLength: 1, maxLength: 30, pattern: "^[a-zA-Z0-9][a-zA-Z0-9_-]{0,29}$" }, name: { required: true, type: () => String, minLength: 1, maxLength: 60 }, dimension: { required: true, enum: ["length", "count", "mass", "volume", "package", "area", "time", "other"], enum: dimensions }, symbol: { required: false, type: () => String, minLength: 1, maxLength: 12 } };
     }
 }
 exports.UnitDto = UnitDto;

@@ -5,11 +5,26 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
     else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
     return c > 3 && r && Object.defineProperty(target, key, r), r;
 };
+var __metadata = (this && this.__metadata) || function (k, v) {
+    if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.AccountingService = void 0;
+const fiscal_year_service_1 = require("./fiscal-year.service");
 const common_1 = require("@nestjs/common");
 const mongoose_1 = require("mongoose");
+const core_integration_service_1 = require("../core-integration/core-integration.service");
 let AccountingService = class AccountingService {
+    core;
+    fiscal;
+    constructor(core, fiscal) {
+        this.core = core;
+        this.fiscal = fiscal;
+    }
+    assertLocalPosting(request) { return this.fiscal.assertOpen(request); }
+    walletStatement(request, page = 1, limit = 50) {
+        return this.core.getBusinessWalletStatement(String(request.tenant.businessId), page, limit);
+    }
     async postInvoiceIssue(request, invoice, cogsMinor) {
         const db = request.tenantConnection.db;
         if (!db)
@@ -43,6 +58,7 @@ let AccountingService = class AccountingService {
         }
         return this.insertBalancedJournal(request, {
             sourceType: 'sales_invoice',
+            localFiscalControl: invoice.marketplaceSource?.provider !== 'dehaat',
             sourceId,
             sourceEvent: 'issue',
             description: 'صدور فاکتور ' + invoice.number,
@@ -174,13 +190,14 @@ let AccountingService = class AccountingService {
             throw new common_1.BadRequestException('مبلغ پرداخت باید بیشتر از صفر باشد.');
         return this.insertBalancedJournal(request, {
             sourceType: 'invoice_payment',
+            localFiscalControl: invoice.marketplaceSource?.provider !== 'dehaat',
             sourceId,
             sourceEvent: 'received',
             description: 'دریافت وجه فاکتور ' + invoice.number,
             customerId: String(invoice.customerId),
             currencyCode: invoice.currencyCode,
             lines: [
-                { accountCode: '1100', accountName: 'صندوق و بانک', debitMinor: amount, creditMinor: 0, customerId: String(invoice.customerId) },
+                { accountCode: payment.bankCode || '1100', accountName: payment.bankName || 'صندوق و بانک', debitMinor: amount, creditMinor: 0, customerId: String(invoice.customerId) },
                 { accountCode: '1200', accountName: 'حساب‌های دریافتنی', debitMinor: 0, creditMinor: amount, customerId: String(invoice.customerId) },
             ],
         });
@@ -251,6 +268,7 @@ let AccountingService = class AccountingService {
             debitMinor: this.money(line.debitMinor),
             creditMinor: this.money(line.creditMinor),
             customerId: line.customerId ? String(line.customerId) : null,
+            supplierId: line.supplierId ? String(line.supplierId) : null,
         })).sort((a, b) => a.accountCode.localeCompare(b.accountCode) ||
             a.debitMinor - b.debitMinor || a.creditMinor - b.creditMinor ||
             String(a.customerId ?? '').localeCompare(String(b.customerId ?? '')));
@@ -259,6 +277,49 @@ let AccountingService = class AccountingService {
             JSON.stringify(normalize(existing.lines)) !== JSON.stringify(normalize(input.lines))) {
             throw new common_1.ConflictException('کلید تکراری سند حسابداری با مبلغ یا اقلام متفاوت استفاده شده است.');
         }
+    }
+    async postCoreMarketplaceSale(request, detail, cogsMinor) {
+        const order = detail.order, meta = detail.meta;
+        const code = String(order?.orderCode || '');
+        if (!/^[A-Za-z0-9-]{1,80}$/.test(code) || order.currencyCode !== 'IRR' ||
+            !['delivered', 'closed'].includes(meta?.orderStatus) || meta?.fulfillmentStatus !== 'fulfilled' || meta?.paymentStatus !== 'paid')
+            throw new common_1.BadRequestException('سفارش برای ثبت مالی تأیید نشده است.');
+        const gross = this.money(order.sellerSubtotalMinor);
+        const lineGross = (detail.items || []).reduce((sum, l) => sum + Number(l.lineSellerSubtotalMinor || 0), 0);
+        if (!Number.isSafeInteger(lineGross) || lineGross !== gross)
+            throw new common_1.ConflictException('جمع اقلام فروش با سهم کسب‌وکار مطابقت ندارد.');
+        if (gross <= 0 || !Number.isSafeInteger(cogsMinor) || cogsMinor < 0)
+            throw new common_1.BadRequestException('مبلغ فروش معتبر نیست.');
+        const db = request.tenantConnection.db;
+        // Older marketplace invoices have their own posting flow.
+        if (await db.collection('invoices').findOne({ $or: [
+                { 'marketplaceSource.orderNumber': code }, { 'marketplaceSource.orderId': String(order._id) }
+            ] }))
+            return;
+        const lines = [
+            { accountCode: '1200', accountName: 'حساب‌های دریافتنی', debitMinor: gross, creditMinor: 0 },
+            { accountCode: '4100', accountName: 'فروش کالا', debitMinor: 0, creditMinor: gross },
+        ];
+        if (cogsMinor > 0)
+            lines.push({ accountCode: '5100', accountName: 'بهای تمام‌شده کالای فروش‌رفته', debitMinor: cogsMinor, creditMinor: 0 }, { accountCode: '1300', accountName: 'موجودی کالا', debitMinor: 0, creditMinor: cogsMinor });
+        const date = new Date(meta.updatedAt || order.placedAt);
+        await this.insertBalancedJournal(request, { sourceType: 'core_marketplace_sale', sourceId: code, sourceEvent: 'issue',
+            description: 'فروش دهات ' + code, currencyCode: 'IRR', effectiveAt: Number.isFinite(+date) ? date : new Date(), lines });
+        if (meta.producerSettlementStatus !== 'posted')
+            return;
+        const commission = this.money(order.commissionSnapshot?.commissionMinor ?? 0);
+        if (commission > gross || order.commissionSnapshot && Number(order.commissionSnapshot.grossMinor) !== gross)
+            throw new common_1.BadRequestException('پورسانت سفارش با مبلغ فروش مطابقت ندارد.');
+        const payout = gross - commission;
+        await this.ensureMarketplaceAccounts(request);
+        const settlement = [];
+        if (payout)
+            settlement.push({ accountCode: '1110', accountName: 'کیف پول ریالی دهات', debitMinor: payout, creditMinor: 0 });
+        if (commission)
+            settlement.push({ accountCode: '5300', accountName: 'هزینه پورسانت بازارگاه دهات', debitMinor: commission, creditMinor: 0 });
+        settlement.push({ accountCode: '1200', accountName: 'حساب‌های دریافتنی', debitMinor: 0, creditMinor: gross });
+        await this.insertBalancedJournal(request, { sourceType: 'core_marketplace_settlement', sourceId: code, sourceEvent: 'posted',
+            description: 'تسویه دهات ' + code, currencyCode: 'IRR', effectiveAt: new Date(), lines: settlement });
     }
     async insertBalancedJournal(request, input) {
         const db = request.tenantConnection.db;
@@ -280,40 +341,45 @@ let AccountingService = class AccountingService {
             return existing;
         }
         const now = new Date();
-        const entry = {
-            _id: new mongoose_1.Types.ObjectId(),
-            journalNumber: 'JRN-' + new mongoose_1.Types.ObjectId().toString().slice(-10).toUpperCase(),
-            sourceType: input.sourceType,
-            sourceId: input.sourceId,
-            sourceEvent: input.sourceEvent,
-            description: input.description,
-            customerId: input.customerId,
-            currencyCode: input.currencyCode,
-            lines: input.lines,
-            totalDebitMinor: debit,
-            totalCreditMinor: credit,
-            createdBy: request.actor.id,
-            createdAt: now,
-            updatedAt: now,
-        };
-        try {
-            await collection.insertOne(entry);
-            return entry;
-        }
-        catch (error) {
-            if (this.isDuplicateKey(error)) {
-                const duplicate = await collection.findOne({
-                    sourceType: input.sourceType,
-                    sourceId: input.sourceId,
-                    sourceEvent: input.sourceEvent,
-                });
-                if (duplicate) {
-                    this.assertIdempotentJournal(duplicate, input, debit, credit);
-                    return duplicate;
-                }
+        const save = async () => {
+            const entry = {
+                _id: new mongoose_1.Types.ObjectId(),
+                journalNumber: 'JRN-' + new mongoose_1.Types.ObjectId().toString().slice(-10).toUpperCase(),
+                sourceType: input.sourceType,
+                sourceId: input.sourceId,
+                sourceEvent: input.sourceEvent,
+                description: input.description,
+                customerId: input.customerId,
+                currencyCode: input.currencyCode,
+                lines: input.lines,
+                totalDebitMinor: debit,
+                totalCreditMinor: credit,
+                effectiveAt: input.effectiveAt ?? now,
+                createdBy: request.actor.id,
+                createdAt: now,
+                updatedAt: now,
+            };
+            try {
+                await collection.insertOne(entry);
+                return entry;
             }
-            throw error;
-        }
+            catch (error) {
+                if (this.isDuplicateKey(error)) {
+                    const duplicate = await collection.findOne({
+                        sourceType: input.sourceType,
+                        sourceId: input.sourceId,
+                        sourceEvent: input.sourceEvent,
+                    });
+                    if (duplicate) {
+                        this.assertIdempotentJournal(duplicate, input, debit, credit);
+                        return duplicate;
+                    }
+                }
+                throw error;
+            }
+        };
+        const local = input.localFiscalControl || ['treasury_operation', 'treasury_reversal', 'supplier_payment', 'purchase_invoice'].includes(input.sourceType);
+        return local ? this.fiscal.withPosting(request, input.effectiveAt ?? now, save) : save();
     }
     money(value) {
         const amount = Number(value ?? 0);
@@ -327,6 +393,7 @@ let AccountingService = class AccountingService {
 };
 exports.AccountingService = AccountingService;
 exports.AccountingService = AccountingService = __decorate([
-    (0, common_1.Injectable)()
+    (0, common_1.Injectable)(),
+    __metadata("design:paramtypes", [core_integration_service_1.CoreIntegrationService, fiscal_year_service_1.FiscalYearService])
 ], AccountingService);
 //# sourceMappingURL=accounting.service.js.map

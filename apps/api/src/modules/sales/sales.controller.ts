@@ -52,6 +52,18 @@ export class SalesController {
     return this.sales.convertCart(request, id, key ?? '');
   }
 
+  @Get('notifications')
+  @RequirePermissions('invoices.read')
+  notifications(@Req() request: TenantRequest) { return this.sales.businessNotifications(request); }
+
+  @Post('notifications/read-all')
+  @RequirePermissions('invoices.read')
+  readAllNotifications(@Req() request: TenantRequest) { return this.sales.readBusinessNotifications(request); }
+
+  @Post('notifications/:id/read')
+  @RequirePermissions('invoices.read')
+  readNotification(@Req() request: TenantRequest, @Param('id') id: string) { return this.sales.readBusinessNotifications(request, id); }
+
   @Get('marketplace-orders/diagnostics')
   @RequirePermissions('invoices.read')
   marketplaceOrderDiagnostics(@Req() request: TenantRequest, @Query('orderNumber') orderNumber?: string) {
@@ -60,6 +72,34 @@ export class SalesController {
       throw new BadRequestException('شماره سفارش برای ردیابی معتبر نیست.');
     }
     return this.sales.marketplaceOrderDiagnostics(request, value);
+  }
+
+  @Post('marketplace-orders/core/finance-sync')
+  @RequirePermissions('accounting.write')
+  syncCoreFinance(@Req() request: TenantRequest) { return this.sales.syncCoreFinancialOrders(request); }
+
+  @Get('marketplace-orders/core')
+  @RequirePermissions('invoices.read')
+  coreMarketplaceOrders(@Req() request: TenantRequest) {
+    return this.sales.listCoreMarketplaceOrders(request);
+  }
+
+  @Get('marketplace-orders/core/:orderCode')
+  @RequirePermissions('invoices.read')
+  coreMarketplaceOrder(@Req() request: TenantRequest, @Param('orderCode') orderCode: string) {
+    return this.sales.getCoreMarketplaceOrder(request, orderCode);
+  }
+
+  @Patch('marketplace-orders/core/:orderCode/status')
+  @RequirePermissions('invoices.issue')
+  updateCoreMarketplaceOrder(@Req() request: TenantRequest, @Param('orderCode') orderCode: string, @Body('toStatus') toStatus: string) {
+    return this.sales.updateCoreMarketplaceOrder(request, orderCode, toStatus);
+  }
+
+  @Post('marketplace-orders/core/:orderCode/pickup/confirm')
+  @RequirePermissions('invoices.issue')
+  confirmCoreMarketplacePickup(@Req() request: TenantRequest, @Param('orderCode') orderCode: string, @Body('code') code: string) {
+    return this.sales.confirmCoreMarketplacePickup(request, orderCode, code);
   }
 
   @Patch('marketplace-orders/:orderId/fulfillment')

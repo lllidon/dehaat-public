@@ -28,6 +28,9 @@ let AccountingController = class AccountingController {
     financialSummary(request) {
         return this.accounting.financialSummary(request);
     }
+    walletStatement(request, page, limit) {
+        return this.accounting.walletStatement(request, Number(page) || 1, Number(limit) || 50);
+    }
     accounts(request) {
         return this.accounting.accounts(request);
     }
@@ -51,6 +54,19 @@ __decorate([
     __metadata("design:paramtypes", [Object]),
     __metadata("design:returntype", void 0)
 ], AccountingController.prototype, "financialSummary", null);
+__decorate([
+    openapi.ApiQuery({ name: "page", required: false }),
+    openapi.ApiQuery({ name: "limit", required: false }),
+    (0, common_1.Get)('wallet-statement'),
+    (0, access_1.RequirePermissions)('accounting.read'),
+    openapi.ApiResponse({ status: 200, type: Object }),
+    __param(0, (0, common_1.Req)()),
+    __param(1, (0, common_1.Query)('page')),
+    __param(2, (0, common_1.Query)('limit')),
+    __metadata("design:type", Function),
+    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:returntype", void 0)
+], AccountingController.prototype, "walletStatement", null);
 __decorate([
     (0, common_1.Get)('accounts'),
     (0, access_1.RequirePermissions)('accounting.read'),

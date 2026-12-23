@@ -19,6 +19,12 @@ export class AccountingController {
     return this.accounting.financialSummary(request);
   }
 
+  @Get('wallet-statement')
+  @RequirePermissions('accounting.read')
+  walletStatement(@Req() request: TenantRequest, @Query('page') page?: string, @Query('limit') limit?: string) {
+    return this.accounting.walletStatement(request, Number(page) || 1, Number(limit) || 50);
+  }
+
   @Get('accounts')
   @RequirePermissions('accounting.read')
   accounts(@Req() request: TenantRequest) {

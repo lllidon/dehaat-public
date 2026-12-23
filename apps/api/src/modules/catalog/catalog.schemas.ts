@@ -64,6 +64,7 @@ const ProductPriceSchema = new Schema({
 export const BusinessProductSchema = new Schema({
   source: { type: String, enum: ['core', 'custom'], required: true },
   coreProductId: { type: String },
+  coreQualityCode: { type: String, enum: ['1', '2', '3', '4'] },
   coreSku: { type: String, trim: true },
   name: { type: String, required: true, trim: true, maxlength: 180 },
   sku: { type: String, required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ },
@@ -106,7 +107,7 @@ export const BusinessProductSchema = new Schema({
 }, { collection: 'business_products', timestamps: true, strict: 'throw', optimisticConcurrency: true });
 BusinessProductSchema.index({ sku: 1 }, { unique: true });
 BusinessProductSchema.index({ barcode: 1 }, { unique: true, sparse: true });
-BusinessProductSchema.index({ coreProductId: 1 }, { unique: true, sparse: true });
+BusinessProductSchema.index({ coreProductId: 1, coreQualityCode: 1 }, { unique: true, partialFilterExpression: { coreProductId: { $type: 'string' }, coreQualityCode: { $type: 'string' } } });
 BusinessProductSchema.index({ categoryId: 1, isActive: 1 });
 BusinessProductSchema.index({ brandId: 1, isActive: 1 });
 BusinessProductSchema.index({ name: 1, isActive: 1 });

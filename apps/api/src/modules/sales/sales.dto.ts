@@ -39,6 +39,13 @@ export class CartItemDto {
   @IsIn(['retail', 'wholesale', 'contract'])
   priceTierCode?: 'retail' | 'wholesale' | 'contract';
 
+  @ApiPropertyOptional({ minimum: 1, description: 'Initial retail price per product base unit, in currency minor units, for an unpriced product.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  manualBasePriceMinor?: number;
+
   @ApiPropertyOptional({ minimum: 0 })
   @IsOptional()
   @IsInt()

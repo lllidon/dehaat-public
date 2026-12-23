@@ -61,6 +61,7 @@ const ProductPriceSchema = new mongoose_1.Schema({
 exports.BusinessProductSchema = new mongoose_1.Schema({
     source: { type: String, enum: ['core', 'custom'], required: true },
     coreProductId: { type: String },
+    coreQualityCode: { type: String, enum: ['1', '2', '3', '4'] },
     coreSku: { type: String, trim: true },
     name: { type: String, required: true, trim: true, maxlength: 180 },
     sku: { type: String, required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ },
@@ -103,7 +104,7 @@ exports.BusinessProductSchema = new mongoose_1.Schema({
 }, { collection: 'business_products', timestamps: true, strict: 'throw', optimisticConcurrency: true });
 exports.BusinessProductSchema.index({ sku: 1 }, { unique: true });
 exports.BusinessProductSchema.index({ barcode: 1 }, { unique: true, sparse: true });
-exports.BusinessProductSchema.index({ coreProductId: 1 }, { unique: true, sparse: true });
+exports.BusinessProductSchema.index({ coreProductId: 1, coreQualityCode: 1 }, { unique: true, partialFilterExpression: { coreProductId: { $type: 'string' }, coreQualityCode: { $type: 'string' } } });
 exports.BusinessProductSchema.index({ categoryId: 1, isActive: 1 });
 exports.BusinessProductSchema.index({ brandId: 1, isActive: 1 });
 exports.BusinessProductSchema.index({ name: 1, isActive: 1 });
