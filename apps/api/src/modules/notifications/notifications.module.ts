@@ -1,13 +1,17 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { BusinessPermissionsGuard } from '../auth/business-permissions.guard';
+import { TenantAccessGuard } from '../auth/tenant-access.guard';
 import { CoreIntegrationModule } from '../core-integration/core-integration.module';
+import { TenancyModule } from '../tenancy/tenancy.module';
 import { NotificationsController } from './notifications.controller';
 
 @Module({
-  // Reuse the guards exported by AuthModule. Registering another local
-  // TenantAccessGuard here creates a provider in this module's DI scope,
-  // where its TenancyModule dependencies are not guaranteed to be visible.
-  imports: [AuthModule, CoreIntegrationModule],
+  // Guards are instantiated in the module scope of the controller using them.
+  // Import every module that owns their constructor dependencies and register
+  // the guards here so TenantConnectionManager is resolvable in this scope.
+  imports: [AuthModule, CoreIntegrationModule, TenancyModule],
   controllers: [NotificationsController],
+  providers: [TenantAccessGuard, BusinessPermissionsGuard],
 })
 export class NotificationsModule {}
