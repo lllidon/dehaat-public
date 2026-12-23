@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMinSize, IsArray, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Length, Max, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Length, Matches, Max, Min, ValidateNested } from 'class-validator';
 
 export class PurchaseInvoiceItemDto {
   @ApiProperty()
@@ -17,6 +17,12 @@ export class PurchaseInvoiceItemDto {
   @IsString()
   @Length(1, 30)
   unitCode!: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
 
   @ApiPropertyOptional({ minimum: 1, description: 'Optional purchase cost per selected unit, in tenant currency.' })
   @IsOptional()

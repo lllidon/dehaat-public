@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { DataExchangeModule } from './modules/data-exchange/data-exchange.module';
+import { NotificationsModule } from './modules/notifications/notifications.module';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
+import { CoreMediaUrlInterceptor } from './common/core-media-url.interceptor';
 import { validateEnvironment } from './config/environment';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -16,6 +19,7 @@ import { ProducerIntegrationModule } from './modules/producer-integration/produc
 import { CustomersModule } from './modules/customers/customers.module';
 import { HealthModule } from './modules/health/health.module';
 import { IntegrationsModule } from './modules/integrations/integrations.module';
+import { MarketplaceModule } from './modules/marketplace/marketplace.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { ProcurementModule } from './modules/procurement/procurement.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -45,6 +49,7 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     InventoryModule,
     WarehousesModule,
     SalesModule,
+    NotificationsModule,
     AccountingModule,
     BusinessUsersModule,
     BusinessRolesModule,
@@ -54,7 +59,9 @@ import { WarehousesModule } from './modules/warehouses/warehouses.module';
     SettingsModule,
     AuditModule,
     IntegrationsModule,
+    MarketplaceModule,
     ReportsModule,
   ],
+  providers: [{ provide: APP_INTERCEPTOR, useClass: CoreMediaUrlInterceptor }],
 })
 export class AppModule {}

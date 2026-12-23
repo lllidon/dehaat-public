@@ -18,9 +18,10 @@ class PurchaseInvoiceItemDto {
     productId;
     quantity;
     unitCode;
+    qualityCode;
     unitCostMinor;
     static _OPENAPI_METADATA_FACTORY() {
-        return { productId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, unitCostMinor: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER } };
+        return { productId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, qualityCode: { required: false, type: () => String, pattern: "^[A-Z0-9]$" }, unitCostMinor: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER } };
     }
 }
 exports.PurchaseInvoiceItemDto = PurchaseInvoiceItemDto;
@@ -42,6 +43,13 @@ __decorate([
     (0, class_validator_1.Length)(1, 30),
     __metadata("design:type", String)
 ], PurchaseInvoiceItemDto.prototype, "unitCode", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '1' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[A-Z0-9]$/i),
+    __metadata("design:type", String)
+], PurchaseInvoiceItemDto.prototype, "qualityCode", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ minimum: 1, description: 'Optional purchase cost per selected unit, in tenant currency.' }),
     (0, class_validator_1.IsOptional)(),

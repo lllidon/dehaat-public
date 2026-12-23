@@ -69,8 +69,13 @@ export class InventoryController {
 
   @Get('inventory/balances')
   @RequirePermissions('inventory.read')
-  balances(@Req() request: TenantRequest, @Query('warehouseId') warehouseId?: string, @Query('productId') productId?: string) {
-    return this.inventory.listBalances(request, warehouseId, productId);
+  balances(
+    @Req() request: TenantRequest,
+    @Query('warehouseId') warehouseId?: string,
+    @Query('productId') productId?: string,
+    @Query('qualityCode') qualityCode?: string,
+  ) {
+    return this.inventory.listBalances(request, warehouseId, productId, qualityCode);
   }
 
   @Get('inventory/movements')
@@ -81,8 +86,9 @@ export class InventoryController {
     @Query('warehouseId') warehouseId?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
+    @Query('qualityCode') qualityCode?: string,
   ) {
-    return this.inventory.listMovements(request, productId, warehouseId, Number(page) || 1, Number(limit) || 50);
+    return this.inventory.listMovements(request, productId, warehouseId, Number(page) || 1, Number(limit) || 50, qualityCode);
   }
 
   @Post('inventory/receipts')

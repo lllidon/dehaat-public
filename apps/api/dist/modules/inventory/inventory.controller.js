@@ -53,11 +53,11 @@ let InventoryController = class InventoryController {
     marketplaceSyncStatus(request, productId) {
         return this.inventory.listMarketplaceSyncStatuses(request, productId);
     }
-    balances(request, warehouseId, productId) {
-        return this.inventory.listBalances(request, warehouseId, productId);
+    balances(request, warehouseId, productId, qualityCode) {
+        return this.inventory.listBalances(request, warehouseId, productId, qualityCode);
     }
-    movements(request, productId, warehouseId, page, limit) {
-        return this.inventory.listMovements(request, productId, warehouseId, Number(page) || 1, Number(limit) || 50);
+    movements(request, productId, warehouseId, page, limit, qualityCode) {
+        return this.inventory.listMovements(request, productId, warehouseId, Number(page) || 1, Number(limit) || 50, qualityCode);
     }
     receive(request, input) {
         return this.inventory.receive(request, input);
@@ -161,14 +161,16 @@ __decorate([
 __decorate([
     openapi.ApiQuery({ name: "warehouseId", required: false }),
     openapi.ApiQuery({ name: "productId", required: false }),
+    openapi.ApiQuery({ name: "qualityCode", required: false }),
     (0, common_1.Get)('inventory/balances'),
     (0, access_1.RequirePermissions)('inventory.read'),
     openapi.ApiResponse({ status: 200, type: [Object] }),
     __param(0, (0, common_1.Req)()),
     __param(1, (0, common_1.Query)('warehouseId')),
     __param(2, (0, common_1.Query)('productId')),
+    __param(3, (0, common_1.Query)('qualityCode')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, String, String]),
+    __metadata("design:paramtypes", [Object, String, String, String]),
     __metadata("design:returntype", void 0)
 ], InventoryController.prototype, "balances", null);
 __decorate([
@@ -176,6 +178,7 @@ __decorate([
     openapi.ApiQuery({ name: "warehouseId", required: false }),
     openapi.ApiQuery({ name: "page", required: false }),
     openapi.ApiQuery({ name: "limit", required: false }),
+    openapi.ApiQuery({ name: "qualityCode", required: false }),
     (0, common_1.Get)('inventory/movements'),
     (0, access_1.RequirePermissions)('inventory.read'),
     openapi.ApiResponse({ status: 200 }),
@@ -184,8 +187,9 @@ __decorate([
     __param(2, (0, common_1.Query)('warehouseId')),
     __param(3, (0, common_1.Query)('page')),
     __param(4, (0, common_1.Query)('limit')),
+    __param(5, (0, common_1.Query)('qualityCode')),
     __metadata("design:type", Function),
-    __metadata("design:paramtypes", [Object, String, String, String, String]),
+    __metadata("design:paramtypes", [Object, String, String, String, String, String]),
     __metadata("design:returntype", void 0)
 ], InventoryController.prototype, "movements", null);
 __decorate([

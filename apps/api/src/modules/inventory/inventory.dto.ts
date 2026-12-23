@@ -85,6 +85,12 @@ export class InventoryReceiptDto {
   @Length(1, 30)
   unitCode!: string;
 
+  @ApiPropertyOptional({ example: '1', description: 'One-character quality code defined by the root category; 0 means unclassified.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
+
   @ApiProperty({ minimum: 0, description: 'Purchase cost per selected unit, in the tenant currency unit.' })
   @IsNumber({ maxDecimalPlaces: 0 })
   @Min(0)
@@ -130,6 +136,12 @@ export class InventoryAdjustmentDto {
   @Length(1, 30)
   unitCode!: string;
 
+  @ApiPropertyOptional({ example: '1', description: 'One-character quality code defined by the root category; 0 means unclassified.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
+
   @ApiProperty()
   @IsString()
   @Length(3, 500)
@@ -164,6 +176,12 @@ export class InventoryTransferDto {
   @IsString()
   @Length(1, 30)
   unitCode!: string;
+
+  @ApiPropertyOptional({ example: '1', description: 'One-character quality code defined by the root category; 0 means unclassified.' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
 
   @ApiProperty()
   @IsString()

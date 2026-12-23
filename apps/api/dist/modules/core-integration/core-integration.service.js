@@ -59,7 +59,7 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
                 return cached.value;
         }
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const serviceToken = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
+        const serviceToken = this.config.get('CORE_INTEGRATION_API_KEY');
         if (!baseUrl || !serviceToken)
             throw new common_1.ServiceUnavailableException('اتصال امن به هسته دهات پیکربندی نشده است.');
         let response;
@@ -116,7 +116,7 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
     }
     async listActiveBusinessTenants(afterId, limit = 100) {
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
-        const serviceToken = this.config.get('CORE_SERVICE_TOKEN');
+        const serviceToken = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
         if (!baseUrl || !serviceToken) {
             throw new common_1.ServiceUnavailableException('اتصال امن به فهرست کسب‌وکارهای دهات پیکربندی نشده است.');
         }
@@ -695,6 +695,43 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
         if (result.allowed !== true)
             throw new common_1.ForbiddenException('برای این عملیات مجوز پلتفرمی معتبر ندارید.');
     }
+    async getProducerAuthorization(subjectId, organizationId) {
+        const baseUrl = this.config.get('CORE_API_URL')?.trim().replace(/\/+$/, '');
+        const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
+        if (!baseUrl || !integrationKey)
+            throw new common_1.ServiceUnavailableException('اتصال مجوز تولیدکننده به هسته مرکزی پیکربندی نشده است.');
+        const url = baseUrl + '/integration/account-upgrades/producer-authorization/' +
+            encodeURIComponent(organizationId) + '?memberId=' + encodeURIComponent(subjectId);
+        let response;
+        try {
+            response = await fetch(url, {
+                headers: { 'x-core-integration-key': integrationKey },
+                signal: AbortSignal.timeout(7000),
+                cache: 'no-store',
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('دریافت دسته‌بندی‌های مجاز تولیدکننده از هسته مرکزی ناموفق بود.');
+        }
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === 400)
+            throw new common_1.BadRequestException(typeof payload.message === 'string' ? payload.message : 'درخواست بررسی مجوز تولیدکننده معتبر نیست.');
+        if (response.status === 401 || response.status === 403)
+            throw new common_1.ForbiddenException(typeof payload.message === 'string' ? payload.message : 'دسترسی به اطلاعات مجوز تولیدکننده مجاز نیست.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('دریافت مجوز تولیدکننده از هسته مرکزی ناموفق بود.');
+        return {
+            isProducer: payload.isProducer === true,
+            approved: payload.approved === true,
+            requestStatus: typeof payload.requestStatus === 'string' ? payload.requestStatus : null,
+            productCategoryCodes: Array.isArray(payload.productCategoryCodes)
+                ? payload.productCategoryCodes.map((code) => String(code).toUpperCase())
+                : [],
+            productCategories: Array.isArray(payload.productCategories)
+                ? payload.productCategories.map((item) => ({ code: String(item.code ?? ''), name: String(item.name ?? item.code ?? '') }))
+                : [],
+        };
+    }
     async producerProfileRequest(method, organizationId, subjectId, body) {
         const baseUrl = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
         const integrationKey = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
@@ -729,6 +766,34 @@ let CoreIntegrationService = CoreIntegrationService_1 = class CoreIntegrationSer
     }
     submitProducerProfile(subjectId, organizationId) {
         return this.producerProfileRequest('POST', organizationId, subjectId, { subjectId });
+    }
+    /** The caller provides only identities derived from TenantAccessGuard. */
+    async businessNotificationRequest(businessId, readerId, suffix, method, body) {
+        if (!/^[a-f0-9]{24}$/i.test(businessId) || !/^[a-f0-9]{24}$/i.test(readerId)) {
+            throw new common_1.BadRequestException('شناسه کسب‌وکار یا کاربر معتبر نیست.');
+        }
+        const base = this.config.get('CORE_API_URL')?.replace(/\/+$/, '');
+        const credential = this.config.get('CORE_INTEGRATION_API_KEY') || this.config.get('CORE_SERVICE_TOKEN');
+        if (!base || !credential)
+            throw new common_1.ServiceUnavailableException('اتصال امن اعلان‌ها به هسته مرکزی پیکربندی نشده است.');
+        let response;
+        try {
+            response = await fetch(base + '/integration/notifications/' + businessId + '/' + readerId + suffix, {
+                method, headers: { 'x-core-integration-key': credential, 'Content-Type': 'application/json' },
+                ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+                signal: AbortSignal.timeout(7000), cache: 'no-store',
+            });
+        }
+        catch {
+            throw new common_1.ServiceUnavailableException('مرکز اعلان‌ها در دسترس نیست.');
+        }
+        if (response.status === 404)
+            throw new common_1.NotFoundException('اعلان پیدا نشد.');
+        if (response.status === 400)
+            throw new common_1.BadRequestException('درخواست اعلان معتبر نیست.');
+        if (!response.ok)
+            throw new common_1.ServiceUnavailableException('ارتباط با مرکز اعلان‌ها ناموفق بود.');
+        return response.json();
     }
 };
 exports.CoreIntegrationService = CoreIntegrationService;

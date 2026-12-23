@@ -61,6 +61,7 @@ __decorate([
 ], BusinessProfileController.prototype, "uploadLogo", null);
 __decorate([
     (0, common_2.Get)('storefront'),
+    (0, common_2.Header)('Cache-Control', 'no-store'),
     openapi.ApiResponse({ status: 200 }),
     __param(0, (0, common_2.Req)()),
     __metadata("design:type", Function),

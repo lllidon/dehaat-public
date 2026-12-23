@@ -96,9 +96,10 @@ class UpdateCartItemDto {
     quantity;
     unitCode;
     priceTierCode;
+    qualityCode;
     discountMinor;
     static _OPENAPI_METADATA_FACTORY() {
-        return { quantity: { required: false, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: false, type: () => String, minLength: 1, maxLength: 30 }, priceTierCode: { required: false, enum: ["retail", "wholesale", "contract"], enum: ['retail', 'wholesale', 'contract'] }, discountMinor: { required: false, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER } };
+        return { quantity: { required: false, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: false, type: () => String, minLength: 1, maxLength: 30 }, priceTierCode: { required: false, enum: ["retail", "wholesale", "contract"], enum: ['retail', 'wholesale', 'contract'] }, qualityCode: { required: false, type: () => String, pattern: "^[A-Z0-9]$" }, discountMinor: { required: false, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER } };
     }
 }
 exports.UpdateCartItemDto = UpdateCartItemDto;
@@ -123,6 +124,13 @@ __decorate([
     (0, class_validator_1.IsIn)(['retail', 'wholesale', 'contract']),
     __metadata("design:type", String)
 ], UpdateCartItemDto.prototype, "priceTierCode", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '1' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[A-Z0-9]$/i),
+    __metadata("design:type", String)
+], UpdateCartItemDto.prototype, "qualityCode", void 0);
 __decorate([
     (0, swagger_1.ApiPropertyOptional)({ minimum: 0 }),
     (0, class_validator_1.IsOptional)(),

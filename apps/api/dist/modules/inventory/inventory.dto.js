@@ -106,11 +106,12 @@ class InventoryReceiptDto {
     warehouseId;
     quantity;
     unitCode;
+    qualityCode;
     unitCostMinor;
     idempotencyKey;
     reason;
     static _OPENAPI_METADATA_FACTORY() {
-        return { productId: { required: true, type: () => String }, warehouseId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, unitCostMinor: { required: true, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 }, reason: { required: false, type: () => String, minLength: 1, maxLength: 500 } };
+        return { productId: { required: true, type: () => String }, warehouseId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, qualityCode: { required: false, type: () => String, pattern: "^[A-Z0-9]$" }, unitCostMinor: { required: true, type: () => Number, minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 }, reason: { required: false, type: () => String, minLength: 1, maxLength: 500 } };
     }
 }
 exports.InventoryReceiptDto = InventoryReceiptDto;
@@ -138,6 +139,13 @@ __decorate([
     __metadata("design:type", String)
 ], InventoryReceiptDto.prototype, "unitCode", void 0);
 __decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '1', description: 'One-character quality code defined by the root category; 0 means unclassified.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[A-Z0-9]$/i),
+    __metadata("design:type", String)
+], InventoryReceiptDto.prototype, "qualityCode", void 0);
+__decorate([
     (0, swagger_1.ApiProperty)({ minimum: 0, description: 'Purchase cost per selected unit, in the tenant currency unit.' }),
     (0, class_validator_1.IsNumber)({ maxDecimalPlaces: 0 }),
     (0, class_validator_1.Min)(0),
@@ -163,10 +171,11 @@ class InventoryAdjustmentDto {
     warehouseId;
     quantityDelta;
     unitCode;
+    qualityCode;
     reason;
     idempotencyKey;
     static _OPENAPI_METADATA_FACTORY() {
-        return { unitCostMinor: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, productId: { required: true, type: () => String }, warehouseId: { required: true, type: () => String }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, reason: { required: true, type: () => String, minLength: 3, maxLength: 500 }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 } };
+        return { unitCostMinor: { required: false, type: () => Number, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }, productId: { required: true, type: () => String }, warehouseId: { required: true, type: () => String }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, qualityCode: { required: false, type: () => String, pattern: "^[A-Z0-9]$" }, reason: { required: true, type: () => String, minLength: 3, maxLength: 500 }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 } };
     }
 }
 exports.InventoryAdjustmentDto = InventoryAdjustmentDto;
@@ -202,6 +211,13 @@ __decorate([
     __metadata("design:type", String)
 ], InventoryAdjustmentDto.prototype, "unitCode", void 0);
 __decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '1', description: 'One-character quality code defined by the root category; 0 means unclassified.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[A-Z0-9]$/i),
+    __metadata("design:type", String)
+], InventoryAdjustmentDto.prototype, "qualityCode", void 0);
+__decorate([
     (0, swagger_1.ApiProperty)(),
     (0, class_validator_1.IsString)(),
     (0, class_validator_1.Length)(3, 500),
@@ -219,10 +235,11 @@ class InventoryTransferDto {
     toWarehouseId;
     quantity;
     unitCode;
+    qualityCode;
     idempotencyKey;
     reason;
     static _OPENAPI_METADATA_FACTORY() {
-        return { productId: { required: true, type: () => String }, fromWarehouseId: { required: true, type: () => String }, toWarehouseId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 }, reason: { required: false, type: () => String, minLength: 1, maxLength: 500 } };
+        return { productId: { required: true, type: () => String }, fromWarehouseId: { required: true, type: () => String }, toWarehouseId: { required: true, type: () => String }, quantity: { required: true, type: () => Number, minimum: 0.000001, maximum: 1000000000 }, unitCode: { required: true, type: () => String, minLength: 1, maxLength: 30 }, qualityCode: { required: false, type: () => String, pattern: "^[A-Z0-9]$" }, idempotencyKey: { required: true, type: () => String, minLength: 8, maxLength: 180 }, reason: { required: false, type: () => String, minLength: 1, maxLength: 500 } };
     }
 }
 exports.InventoryTransferDto = InventoryTransferDto;
@@ -254,6 +271,13 @@ __decorate([
     (0, class_validator_1.Length)(1, 30),
     __metadata("design:type", String)
 ], InventoryTransferDto.prototype, "unitCode", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ example: '1', description: 'One-character quality code defined by the root category; 0 means unclassified.' }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[A-Z0-9]$/i),
+    __metadata("design:type", String)
+], InventoryTransferDto.prototype, "qualityCode", void 0);
 __decorate([
     (0, swagger_1.ApiProperty)(),
     (0, class_validator_1.IsString)(),

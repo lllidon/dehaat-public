@@ -9,11 +9,47 @@ var __metadata = (this && this.__metadata) || function (k, v) {
     if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.UpdateProductDto = exports.UpdateBrandDto = exports.UpdateCategoryDto = exports.ProductDto = exports.UpdateProductAttributeDefinitionDto = exports.ProductAttributeDefinitionDto = exports.ProductAttributeValueDto = exports.ProductPriceDto = exports.BrandDto = exports.CategoryDto = void 0;
+exports.UpdateProductDto = exports.UpdateBrandDto = exports.UpdateCategoryDto = exports.ProductDto = exports.UpdateProductAttributeDefinitionDto = exports.ProductAttributeDefinitionDto = exports.ProductAttributeValueDto = exports.ProductPriceDto = exports.BrandDto = exports.CategoryDto = exports.CategoryQualityLevelDto = void 0;
 const openapi = require("@nestjs/swagger");
 const swagger_1 = require("@nestjs/swagger");
 const class_transformer_1 = require("class-transformer");
 const class_validator_1 = require("class-validator");
+class CategoryQualityLevelDto {
+    code;
+    label;
+    sortOrder;
+    isActive;
+    static _OPENAPI_METADATA_FACTORY() {
+        return { code: { required: true, type: () => String, pattern: "^[A-Z1-9]$" }, label: { required: true, type: () => String, minLength: 1, maxLength: 40 }, sortOrder: { required: false, type: () => Number, minimum: 0, maximum: 10000 }, isActive: { required: false, type: () => Boolean } };
+    }
+}
+exports.CategoryQualityLevelDto = CategoryQualityLevelDto;
+__decorate([
+    (0, swagger_1.ApiProperty)({ example: '1' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Matches)(/^[A-Z1-9]$/),
+    __metadata("design:type", String)
+], CategoryQualityLevelDto.prototype, "code", void 0);
+__decorate([
+    (0, swagger_1.ApiProperty)({ example: 'عالی' }),
+    (0, class_validator_1.IsString)(),
+    (0, class_validator_1.Length)(1, 40),
+    __metadata("design:type", String)
+], CategoryQualityLevelDto.prototype, "label", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsInt)(),
+    (0, class_validator_1.Min)(0),
+    (0, class_validator_1.Max)(10000),
+    __metadata("design:type", Number)
+], CategoryQualityLevelDto.prototype, "sortOrder", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)(),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsBoolean)(),
+    __metadata("design:type", Boolean)
+], CategoryQualityLevelDto.prototype, "isActive", void 0);
 class CategoryDto {
     name;
     slug;
@@ -21,8 +57,9 @@ class CategoryDto {
     imageUrl;
     thumbnailUrl;
     description;
+    qualityLevels;
     static _OPENAPI_METADATA_FACTORY() {
-        return { name: { required: true, type: () => String, minLength: 2, maxLength: 160 }, slug: { required: true, type: () => String, minLength: 2, maxLength: 160, pattern: "^[\\p{L}\\p{M}\\p{N}]+(?:-[\\p{L}\\p{M}\\p{N}]+)*$" }, parentId: { required: false, type: () => String }, imageUrl: { required: false, type: () => String, minLength: 1, maxLength: 2048 }, thumbnailUrl: { required: false, type: () => String, minLength: 1, maxLength: 2048 }, description: { required: false, type: () => String, minLength: 1, maxLength: 3000 } };
+        return { name: { required: true, type: () => String, minLength: 2, maxLength: 160 }, slug: { required: true, type: () => String, minLength: 2, maxLength: 160, pattern: "^[\\p{L}\\p{M}\\p{N}]+(?:-[\\p{L}\\p{M}\\p{N}]+)*$" }, parentId: { required: false, type: () => String }, imageUrl: { required: false, type: () => String, minLength: 1, maxLength: 2048 }, thumbnailUrl: { required: false, type: () => String, minLength: 1, maxLength: 2048 }, description: { required: false, type: () => String, minLength: 1, maxLength: 3000 }, qualityLevels: { required: false, type: () => [require("./catalog.dto").CategoryQualityLevelDto], maxItems: 9 } };
     }
 }
 exports.CategoryDto = CategoryDto;
@@ -66,6 +103,15 @@ __decorate([
     (0, class_validator_1.Length)(1, 3000),
     __metadata("design:type", String)
 ], CategoryDto.prototype, "description", void 0);
+__decorate([
+    (0, swagger_1.ApiPropertyOptional)({ type: [CategoryQualityLevelDto], maxItems: 9 }),
+    (0, class_validator_1.IsOptional)(),
+    (0, class_validator_1.IsArray)(),
+    (0, class_validator_1.ArrayMaxSize)(9),
+    (0, class_validator_1.ValidateNested)({ each: true }),
+    (0, class_transformer_1.Type)(() => CategoryQualityLevelDto),
+    __metadata("design:type", Array)
+], CategoryDto.prototype, "qualityLevels", void 0);
 class BrandDto {
     name;
     slug;

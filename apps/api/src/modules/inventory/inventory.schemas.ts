@@ -35,6 +35,8 @@ WarehouseSchema.index({ location: '2dsphere' });
 export const InventoryBalanceSchema = new Schema({
   productId: { type: Schema.Types.ObjectId, required: true },
   warehouseId: { type: Schema.Types.ObjectId, required: true },
+  qualityCode: { type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' },
+  qualityLabel: { type: String, trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده' },
   quantityBase: { type: Number, required: true, default: 0 },
   reservedQuantityBase: { type: Number, required: true, default: 0, min: 0 },
   reservationKeys: { type: [String], default: [] },
@@ -43,13 +45,15 @@ export const InventoryBalanceSchema = new Schema({
   lockToken: { type: String },
   lockExpiresAt: { type: Date },
 }, { collection: 'inventory_balances', timestamps: true, strict: 'throw' });
-InventoryBalanceSchema.index({ productId: 1, warehouseId: 1 }, { unique: true });
+InventoryBalanceSchema.index({ productId: 1, warehouseId: 1, qualityCode: 1 }, { unique: true, name: 'uniq_inventory_product_warehouse_quality' });
 InventoryBalanceSchema.index({ warehouseId: 1, quantityBase: 1 });
 
 export const InventoryMovementSchema = new Schema({
   financialPostingRequired:{type:Boolean,default:false},
   productId: { type: Schema.Types.ObjectId, required: true, index: true },
   warehouseId: { type: Schema.Types.ObjectId, required: true, index: true },
+  qualityCode: { type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' },
+  qualityLabel: { type: String, trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده' },
   type: { type: String, enum: ['opening', 'receipt', 'adjustment', 'sale', 'return', 'transfer_in', 'transfer_out', 'reversal', 'reserve', 'release'], required: true },
   quantityDeltaBase: { type: Number, required: true },
   reservedDeltaBase: { type: Number, required: true, default: 0 },
@@ -65,4 +69,4 @@ export const InventoryMovementSchema = new Schema({
   reason: { type: String, trim: true, maxlength: 500 },
 }, { collection: 'inventory_movements', timestamps: true, strict: 'throw' });
 InventoryMovementSchema.index({ idempotencyKey: 1 }, { unique: true });
-InventoryMovementSchema.index({ productId: 1, warehouseId: 1, createdAt: -1 });
+InventoryMovementSchema.index({ productId: 1, warehouseId: 1, qualityCode: 1, createdAt: -1 });

@@ -3108,6 +3108,35 @@
           "procurement"
         ]
       }
+    },
+    "/api/integration/marketplace/business-offers/{coreProductId}": {
+      "get": {
+        "operationId": "BusinessMarketplaceIntegrationController_list",
+        "parameters": [
+          {
+            "name": "coreProductId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "service-integration": []
+          }
+        ],
+        "summary": "Search live business product prices and available inventory across active tenant databases.",
+        "tags": [
+          "Integration / Marketplace Offers"
+        ]
+      }
     }
   },
   "info": {
@@ -4243,6 +4272,16 @@
             "type": "string",
             "default": "retail"
           },
+          "qualityCode": {
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "type": "string",
+            "default": "1",
+            "description": "کیفیت انتخابی؛ فقط در SKU ردیف سفارش و فاکتور اعمال می‌شود."
+          },
           "discountMinor": {
             "type": "number",
             "minimum": 0,
@@ -4275,6 +4314,15 @@
               "contract"
             ],
             "type": "string"
+          },
+          "qualityCode": {
+            "enum": [
+              "1",
+              "2",
+              "3"
+            ],
+            "type": "string",
+            "default": "1"
           },
           "discountMinor": {
             "type": "number",

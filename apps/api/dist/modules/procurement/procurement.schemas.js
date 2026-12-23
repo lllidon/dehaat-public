@@ -6,6 +6,8 @@ const PurchaseInvoiceItemSchema = new mongoose_1.Schema({
     productId: { type: mongoose_1.Schema.Types.ObjectId, required: true },
     name: { type: String, required: true, trim: true, maxlength: 180 },
     sku: { type: String, required: true, trim: true, maxlength: 80 },
+    qualityCode: { type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' },
+    qualityLabel: { type: String, trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده' },
     imageUrl: { type: String, maxlength: 2000 },
     quantity: { type: Number, required: true, min: 0.000001 },
     unitCode: { type: String, required: true, maxlength: 30 },

@@ -2,16 +2,18 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BusinessProductSchema = exports.BusinessBrandSchema = exports.BusinessProductAttributeSchema = exports.BusinessCategorySchema = void 0;
 const mongoose_1 = require("mongoose");
+const media_reference_1 = require("../../common/media-reference");
 exports.BusinessCategorySchema = new mongoose_1.Schema({
     source: { type: String, enum: ['core', 'custom'], required: true },
     coreId: { type: String },
     name: { type: String, required: true, trim: true, maxlength: 160 },
     slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
-    code: { type: String, trim: true, match: /^\d{2}$/ },
+    code: { type: String, trim: true, uppercase: true, match: /^[A-Z]\d{2}$/ },
     parentId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'BusinessCategory', default: null },
-    level: { type: Number, required: true, min: 1, max: 3 },
-    imageUrl: { type: String, trim: true, maxlength: 2048 },
-    thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
+    level: { type: Number, required: true, min: 1, max: 2 },
+    qualityLevels: { type: [{ _id: false, code: { type: String, required: true, uppercase: true, trim: true, maxlength: 1, match: /^[A-Z1-9]$/ }, label: { type: String, required: true, trim: true, maxlength: 40 }, sortOrder: { type: Number, default: 0 }, isActive: { type: Boolean, default: true } }], default: [] },
+    imageUrl: { type: String, trim: true, maxlength: 2048, set: media_reference_1.normalizeStoredCoreMediaReference },
+    thumbnailUrl: { type: String, trim: true, maxlength: 2048, set: media_reference_1.normalizeStoredCoreMediaReference },
     description: { type: String, trim: true, maxlength: 3000 },
     isActive: { type: Boolean, default: true },
     archivedAt: { type: Date, default: null },
@@ -20,6 +22,18 @@ exports.BusinessCategorySchema.index({ source: 1, slug: 1 }, { unique: true });
 exports.BusinessCategorySchema.index({ coreId: 1 }, { unique: true, sparse: true });
 exports.BusinessCategorySchema.index({ code: 1 }, { unique: true, sparse: true });
 exports.BusinessCategorySchema.index({ parentId: 1, isActive: 1, name: 1 });
+exports.BusinessCategorySchema.pre('validate', function () {
+    if ((Number(this.level) === 1) !== (this.parentId == null)) {
+        this.invalidate('parentId', 'Only root categories may have no parent.');
+    }
+    if (Number(this.level) === 2 && this.qualityLevels?.length) {
+        this.invalidate('qualityLevels', 'Quality levels are defined only on root categories and inherited by children.');
+    }
+    const codes = (this.qualityLevels ?? []).map((item) => String(item.code).toUpperCase());
+    if (new Set(codes).size !== codes.length || codes.includes('0')) {
+        this.invalidate('qualityLevels', 'Quality codes must be unique; code 0 is reserved for unclassified stock.');
+    }
+});
 exports.BusinessProductAttributeSchema = new mongoose_1.Schema({
     code: { type: String, required: true, trim: true, lowercase: true, match: /^[a-z0-9][a-z0-9_-]*$/ },
     name: { type: String, required: true, trim: true, maxlength: 100 },
@@ -39,8 +53,8 @@ exports.BusinessBrandSchema = new mongoose_1.Schema({
     coreId: { type: String },
     name: { type: String, required: true, trim: true, maxlength: 160 },
     slug: { type: String, required: true, trim: true, lowercase: true, maxlength: 160 },
-    imageUrl: { type: String, trim: true, maxlength: 2048 },
-    thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
+    imageUrl: { type: String, trim: true, maxlength: 2048, set: media_reference_1.normalizeStoredCoreMediaReference },
+    thumbnailUrl: { type: String, trim: true, maxlength: 2048, set: media_reference_1.normalizeStoredCoreMediaReference },
     description: { type: String, trim: true, maxlength: 3000 },
     isActive: { type: Boolean, default: true },
     archivedAt: { type: Date, default: null },
@@ -67,9 +81,9 @@ exports.BusinessProductSchema = new mongoose_1.Schema({
     sku: { type: String, required: true, trim: true, uppercase: true, maxlength: 64, match: /^[A-Z0-9][A-Z0-9._-]*$/ },
     barcode: { type: String, trim: true, maxlength: 64 },
     description: { type: String, trim: true, maxlength: 5000 },
-    imageUrl: { type: String, trim: true, maxlength: 2048 },
-    thumbnailUrl: { type: String, trim: true, maxlength: 2048 },
-    gallery: { type: [String], default: [] },
+    imageUrl: { type: String, trim: true, maxlength: 2048, set: media_reference_1.normalizeStoredCoreMediaReference },
+    thumbnailUrl: { type: String, trim: true, maxlength: 2048, set: media_reference_1.normalizeStoredCoreMediaReference },
+    gallery: { type: [String], default: [], set: media_reference_1.normalizeStoredCoreMediaReferences },
     categoryId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'BusinessCategory', required: true },
     brandId: { type: mongoose_1.Schema.Types.ObjectId, ref: 'BusinessBrand', default: null },
     baseUnitCode: { type: String, required: true, trim: true, lowercase: true, default: 'kg' },

@@ -336,7 +336,9 @@ export class SalesService {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     let product = await products.findOne({ _id: input.productId, isActive: true, archivedAt: null }).lean().exec();
     if (!product) throw new NotFoundException('محصول فعال پیدا نشد.');
-    if (!await request.tenantConnection.collection('business_categories').findOne({ _id: product.categoryId, isActive: true, archivedAt: null })) throw new NotFoundException('دسته‌بندی محصول فعال نیست.');
+    const quality = await this.inventory.resolveProductQuality(request, product, input.qualityCode);
+    const qualityCode = quality.code;
+    const qualityLabel = quality.label;
     const quantity = Number(input.quantity);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, input.unitCode);
     const tierCode = input.priceTierCode ?? 'retail';
@@ -378,7 +380,10 @@ export class SalesService {
     cart.items.push({
       productId: product._id,
       name: product.name,
-      sku: product.sku,
+      productSku: product.sku,
+      sku: product.sku + qualityCode,
+      qualityCode,
+      qualityLabel,
       imageUrl: product.imageUrl,
       quantity,
       unitCode: input.unitCode,
@@ -414,6 +419,9 @@ export class SalesService {
     const quantity = input.quantity ?? Number(item.quantity);
     const unitCode = input.unitCode ?? item.unitCode;
     const tierCode = input.priceTierCode ?? item.priceTierCode;
+    const quality = await this.inventory.resolveProductQuality(request, product, input.qualityCode ?? item.qualityCode);
+    const qualityCode = quality.code;
+    const qualityLabel = quality.label;
     const discountMinor = input.discountMinor ?? Number(item.discountMinor);
     const baseQuantity = this.inventory.toBaseQuantity(product, quantity, unitCode);
     const tier = this.resolveProductPrice(product, tierCode, baseQuantity, String(cart.customerId), String(cart.warehouseId));
@@ -430,6 +438,10 @@ export class SalesService {
     item.taxRateBps = taxRateBps;
     item.quantity = quantity;
     item.unitCode = unitCode;
+    item.productSku = product.sku;
+    item.sku = product.sku + qualityCode;
+    item.qualityCode = qualityCode;
+    item.qualityLabel = qualityLabel;
     item.baseQuantity = baseQuantity;
     item.conversionNumerator = unitCode === product.baseUnitCode ? 1 : Number(product.secondaryToBaseNumerator);
     item.conversionDenominator = unitCode === product.baseUnitCode ? 1 : Number(product.secondaryToBaseDenominator);
@@ -467,6 +479,21 @@ export class SalesService {
     if (existing) return existing;
     this.assertOpenCart(cart);
     if (!cart.items?.length) throw new BadRequestException('سبد خرید خالی است.');
+
+    // Refresh line snapshots at conversion so carts created before quality support
+    // also receive the current immutable base SKU plus their selected quality code.
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
+    for (const item of cart.items as any[]) {
+      const product = await products.findOne({ _id: item.productId, isActive: true, archivedAt: null }).select('sku categoryId').lean().exec();
+      if (!product) throw new NotFoundException('یکی از محصولات سبد دیگر فعال نیست؛ سبد را به‌روزرسانی کنید.');
+      const quality = await this.inventory.resolveProductQuality(request, product, item.qualityCode, true);
+      item.productSku = product.sku;
+      item.sku = product.sku + quality.code;
+      item.qualityCode = quality.code;
+      item.qualityLabel = quality.label;
+    }
+    cart.markModified('items');
+    await cart.save();
 
     const customers = tenantModel<any>(request.tenantConnection, 'BusinessCustomer', CustomerSchema, 'customers');
     const customer = await customers.findById(cart.customerId).lean().exec();
@@ -877,6 +904,7 @@ export class SalesService {
     const exchangeRates = new Set<number>();
     const productIds = new Set<string>();
     const warehouseIds = new Set<string>();
+    await this.inventory.ensureQualitySchema(request);
 
     for (const line of order.items) {
       const businessProductId = String(line.businessProductId ?? '');
@@ -905,6 +933,9 @@ export class SalesService {
       }).lean().exec();
       if (!warehouse) throw new NotFoundException('انبار بارگیری سفارش در پنل کسب‌وکار پیدا نشد: ' + warehouseId);
 
+      const quality = await this.inventory.resolveProductQuality(request, product, line.qualityCode, true);
+      const qualityCode = quality.code;
+      const qualityLabel = quality.label;
       const grossMinor = Math.round(quantity * unitPriceMinor);
       const commissionRateBps = Number(line.commissionRateBps ?? 0);
       const exchangeRateTomanPerKarsha = Number(line.exchangeRateTomanPerKarsha);
@@ -919,7 +950,7 @@ export class SalesService {
       }
       commissionTotalMinor += commissionMinor;
       exchangeRates.add(exchangeRateTomanPerKarsha);
-      const stockKey = businessProductId + ':' + warehouseId;
+      const stockKey = businessProductId + ':' + warehouseId + ':' + qualityCode;
       requiredStock.set(stockKey, (requiredStock.get(stockKey) ?? 0) + quantity);
       productIds.add(businessProductId);
       warehouseIds.add(warehouseId);
@@ -927,7 +958,10 @@ export class SalesService {
         productId: product._id,
         warehouseId: warehouse._id,
         name: product.name,
-        sku: product.sku,
+        productSku: product.sku,
+        sku: product.sku + qualityCode,
+        qualityCode,
+        qualityLabel,
         imageUrl: product.imageUrl,
         quantity,
         unitCode: product.baseUnitCode,
@@ -955,9 +989,10 @@ export class SalesService {
     const balanceRows = await balances.find({
       productId: { $in: [...productIds].map(id => new Types.ObjectId(id)) },
       warehouseId: { $in: [...warehouseIds].map(id => new Types.ObjectId(id)) },
-    }).select('productId warehouseId quantityBase').lean().exec();
+    }).select('productId warehouseId qualityCode quantityBase reservedQuantityBase').lean().exec();
     const availableByKey = new Map(balanceRows.map(row => [
-      String(row.productId) + ':' + String(row.warehouseId), Number(row.quantityBase ?? 0),
+      String(row.productId) + ':' + String(row.warehouseId) + ':' + String(row.qualityCode ?? '0'),
+      Math.max(0, Number(row.quantityBase ?? 0) - Number(row.reservedQuantityBase ?? 0)),
     ]));
     for (const [key, quantity] of requiredStock) {
       if ((availableByKey.get(key) ?? 0) + 0.000001 < quantity) {
@@ -1166,6 +1201,8 @@ export class SalesService {
             warehouseId: String(item.warehouseId ?? invoice.warehouseId),
             type: 'sale',
             quantityDeltaBase: -Number(item.baseQuantity),
+            qualityCode: String(item.qualityCode ?? '0'),
+            qualityLabel: String(item.qualityLabel ?? 'طبقه‌بندی‌نشده'),
             unitCostMinor: 0,
             idempotencyKey: 'invoice:' + String(invoice._id) + ':' + invoice.issueAttemptId + ':' + String(item._id),
             referenceType: 'invoice',
@@ -1173,8 +1210,13 @@ export class SalesService {
             reason: 'صدور فاکتور ' + invoice.number,
             actorId: request.actor.id,
           });
-      cogsMinor += Math.round(Number(item.baseQuantity) * Number(movement.unitCostMinor ?? 0));
+      const lineCogsMinor = Math.round(Number(item.baseQuantity) * Number(movement.unitCostMinor ?? 0));
+      item.cogsUnitCostMinor = Number(movement.unitCostMinor ?? 0);
+      item.cogsMinor = lineCogsMinor;
+      cogsMinor += lineCogsMinor;
     }
+    invoice.markModified('items');
+    await invoice.save();
 
     await this.accounting.postInvoiceIssue(request, invoice, cogsMinor);
     await invoices.updateOne(

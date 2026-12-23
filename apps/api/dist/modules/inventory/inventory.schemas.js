@@ -34,6 +34,8 @@ exports.WarehouseSchema.index({ location: '2dsphere' });
 exports.InventoryBalanceSchema = new mongoose_1.Schema({
     productId: { type: mongoose_1.Schema.Types.ObjectId, required: true },
     warehouseId: { type: mongoose_1.Schema.Types.ObjectId, required: true },
+    qualityCode: { type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' },
+    qualityLabel: { type: String, trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده' },
     quantityBase: { type: Number, required: true, default: 0 },
     reservedQuantityBase: { type: Number, required: true, default: 0, min: 0 },
     reservationKeys: { type: [String], default: [] },
@@ -42,12 +44,14 @@ exports.InventoryBalanceSchema = new mongoose_1.Schema({
     lockToken: { type: String },
     lockExpiresAt: { type: Date },
 }, { collection: 'inventory_balances', timestamps: true, strict: 'throw' });
-exports.InventoryBalanceSchema.index({ productId: 1, warehouseId: 1 }, { unique: true });
+exports.InventoryBalanceSchema.index({ productId: 1, warehouseId: 1, qualityCode: 1 }, { unique: true, name: 'uniq_inventory_product_warehouse_quality' });
 exports.InventoryBalanceSchema.index({ warehouseId: 1, quantityBase: 1 });
 exports.InventoryMovementSchema = new mongoose_1.Schema({
     financialPostingRequired: { type: Boolean, default: false },
     productId: { type: mongoose_1.Schema.Types.ObjectId, required: true, index: true },
     warehouseId: { type: mongoose_1.Schema.Types.ObjectId, required: true, index: true },
+    qualityCode: { type: String, trim: true, uppercase: true, maxlength: 1, match: /^[A-Z0-9]$/, default: '0' },
+    qualityLabel: { type: String, trim: true, maxlength: 40, default: 'طبقه‌بندی‌نشده' },
     type: { type: String, enum: ['opening', 'receipt', 'adjustment', 'sale', 'return', 'transfer_in', 'transfer_out', 'reversal', 'reserve', 'release'], required: true },
     quantityDeltaBase: { type: Number, required: true },
     reservedDeltaBase: { type: Number, required: true, default: 0 },
@@ -63,5 +67,5 @@ exports.InventoryMovementSchema = new mongoose_1.Schema({
     reason: { type: String, trim: true, maxlength: 500 },
 }, { collection: 'inventory_movements', timestamps: true, strict: 'throw' });
 exports.InventoryMovementSchema.index({ idempotencyKey: 1 }, { unique: true });
-exports.InventoryMovementSchema.index({ productId: 1, warehouseId: 1, createdAt: -1 });
+exports.InventoryMovementSchema.index({ productId: 1, warehouseId: 1, qualityCode: 1, createdAt: -1 });
 //# sourceMappingURL=inventory.schemas.js.map

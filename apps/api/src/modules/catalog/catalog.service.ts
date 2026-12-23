@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
@@ -19,6 +19,8 @@ const areUnitDimensionsCompatible = (baseDimension: string, secondaryDimension: 
 
 @Injectable()
 export class CatalogService {
+  private readonly categoryMigrations = new Map<string, Promise<void>>();
+
   constructor(
     private readonly core: CoreIntegrationService,
     private readonly config: ConfigService,
@@ -40,10 +42,24 @@ export class CatalogService {
   }
 
   async listCategories(request: TenantRequest, page = 1, limit = 100, search?: string) {
+    await this.ensureCategoryHierarchy(request);
+    await this.syncImportedRootQualities(request);
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
-    const filter = { archivedAt: null, ...(pattern && { name: pattern }) };
+    const producerScope = await this.getProducerCategoryScope(request);
+    if (producerScope) {
+      // Import only the central categories explicitly approved for this producer,
+      // including their parent chain, so the tenant category picker is ready on first entry.
+      for (const coreCategoryId of producerScope.allowedCoreCategoryIds) {
+        await this.importCoreCategory(request, coreCategoryId);
+      }
+    }
+    const filter: any = {
+      archivedAt: null,
+      ...(producerScope ? { source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] } } : {}),
+      ...(pattern && { name: pattern }),
+    };
     const [items, total] = await Promise.all([
       categories.find(filter).sort({ level: 1, name: 1 }).skip((Math.max(1, page) - 1) * safeLimit).limit(safeLimit).lean().exec(),
       categories.countDocuments(filter).exec(),
@@ -52,18 +68,107 @@ export class CatalogService {
     return { items: codedItems, total, page: Math.max(1, page), limit: safeLimit };
   }
 
+  private async syncImportedRootQualities(request: TenantRequest) {
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    try {
+      const result = await this.core.listCoreCatalog('categories', 1, 100) as any;
+      for (const item of result?.items ?? []) {
+        if (Number(item.level) !== 1 || !Array.isArray(item.qualityLevels)) continue;
+        await categories.updateOne(
+          { coreId: String(item._id), source: 'core' },
+          { $set: { qualityLevels: this.normalizeQualityLevels(item.qualityLevels) } },
+        ).exec();
+      }
+    } catch {
+      // Local category browsing must remain available when the central catalog is temporarily offline.
+    }
+  }
+
+  private async ensureCategoryHierarchy(request: TenantRequest) {
+    const key = String(request.tenant.businessId);
+    const existing = this.categoryMigrations.get(key);
+    if (existing) return existing;
+    const migration = (async () => {
+      const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+      // Resolve the actual root by walking the complete parent chain. This repairs
+      // both legacy level > 2 records and malformed level-2 records parented to children.
+      const allCategories = await categories.find({}).select('_id parentId level slug qualityLevels').lean().exec();
+      const byId = new Map<string, any>(allCategories.map((item: any) => [String(item._id), item]));
+
+      for (const item of allCategories as any[]) {
+        if (!item.parentId) {
+          if (Number(item.level) !== 1) {
+            await categories.updateOne({ _id: item._id }, {
+              $set: { parentId: null, level: 1 },
+            }).exec();
+          }
+          continue;
+        }
+
+        const visited = new Set<string>([String(item._id)]);
+        let parent = byId.get(String(item.parentId));
+        let root: any = null;
+        while (parent) {
+          const parentId = String(parent._id);
+          if (visited.has(parentId)) break;
+          visited.add(parentId);
+          if (!parent.parentId) {
+            root = parent;
+            break;
+          }
+          parent = byId.get(String(parent.parentId));
+        }
+        // Keep orphaned/cyclic rows untouched so they can be repaired explicitly.
+        if (!root) continue;
+
+        const rootId = root._id;
+        const duplicate = await categories.exists({
+          _id: { $ne: item._id }, parentId: rootId, slug: item.slug, archivedAt: null,
+        });
+        const slug = duplicate ? String(item.slug) + '-' + String(item._id).slice(-4) : item.slug;
+        const needsUpdate = Number(item.level) !== 2 ||
+          String(item.parentId) !== String(rootId) ||
+          (item.qualityLevels ?? []).length > 0 ||
+          slug !== item.slug;
+        if (needsUpdate) {
+          await categories.updateOne({ _id: item._id }, {
+            $set: { parentId: rootId, level: 2, qualityLevels: [], slug },
+          }).exec();
+        }
+      }
+    })();
+    this.categoryMigrations.set(key, migration);
+    try { await migration; }
+    catch (error) { this.categoryMigrations.delete(key); throw error; }
+  }
+
+  private normalizeQualityLevels(values: any[]) {
+    if (!Array.isArray(values) || values.length > 9) throw new BadRequestException('حداکثر ۹ سطح کیفیت برای هر دسته‌بندی ریشه مجاز است.');
+    const seen = new Set<string>();
+    return values.map((value, index) => {
+      const code = String(value?.code ?? '').trim().toUpperCase();
+      const label = String(value?.label ?? '').trim();
+      if (!/^[A-Z1-9]$/.test(code) || !label || label.length > 40 || seen.has(code)) {
+        throw new BadRequestException('کد کیفیت باید یک کاراکتر یکتا از A-Z یا 1-9 باشد؛ کد صفر برای موجودی طبقه‌بندی‌نشده رزرو شده است.');
+      }
+      seen.add(code);
+      return { code, label, sortOrder: Number.isInteger(Number(value.sortOrder)) ? Number(value.sortOrder) : index, isActive: value.isActive !== false };
+    }).sort((left, right) => left.sortOrder - right.sortOrder || left.code.localeCompare(right.code));
+  }
+
   async createCategory(request: TenantRequest, input: CategoryDto) {
+    await this.ensureCategoryHierarchy(request);
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     let parent: any = null;
     if (input.parentId) {
       parent = await categories.findOne({ _id: input.parentId, archivedAt: null, isActive: true }).lean().exec();
-      if (!parent) throw new BadRequestException('دسته‌بندی والد پیدا نشد.');
-      if (parent.parentId || Number(parent.level) !== 1) throw new BadRequestException('فقط دسته‌بندی ریشه می‌تواند والد باشد.');
+      if (!parent || Number(parent.level) !== 1) throw new BadRequestException('والد دسته‌بندی فقط می‌تواند یک دسته‌بندی ریشه باشد.');
     }
-    const level = parent ? Number(parent.level) + 1 : 1;
-    if (level > 2) throw new BadRequestException('دسته‌بندی حداکثر دو سطح دارد.');
+    const level = parent ? 2 : 1;
+    const qualityLevels = this.normalizeQualityLevels(input.qualityLevels ?? []);
+    if (parent && qualityLevels.length) throw new BadRequestException('سطوح کیفیت فقط در دسته‌بندی ریشه تعریف می‌شوند.');
     try {
-      const created = await categories.create({ ...input, source: 'custom', parentId: parent?._id ?? null, level });
+      const created = await categories.create({ ...input, qualityLevels: parent ? [] : qualityLevels, source: 'custom', parentId: parent?._id ?? null, level });
       return this.ensureCategoryCode(request, created.toObject());
     } catch (error) {
       if (this.isDuplicateKey(error)) throw new ConflictException('نامک این دسته‌بندی قبلاً استفاده شده است.');
@@ -72,16 +177,28 @@ export class CatalogService {
   }
 
   async importCoreCategory(request: TenantRequest, id: string, depth = 0): Promise<any> {
+    await this.ensureCategoryHierarchy(request);
     if (!isObjectIdOrHexString(id) || depth > 1) throw new BadRequestException('شناسه یا عمق دسته‌بندی معتبر نیست.');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-    const existing = await categories.findOne({ coreId: id }).lean().exec();
-    if (existing) return this.ensureCategoryCode(request, existing);
     const item = await this.core.getCoreCatalogItem('categories', id) as any;
+    const level = Number(item.level ?? (item.parentId ? 2 : 1));
+    if (level < 1 || level > 2) throw new BadRequestException('کاتالوگ مرکزی باید حداکثر دو سطح دسته‌بندی داشته باشد.');
     let parentId: unknown = null;
     if (item.parentId) {
       const parent = await this.importCoreCategory(request, String(item.parentId), depth + 1);
       if (parent.parentId || Number(parent.level) !== 1) throw new BadRequestException('دسته‌بندی حداکثر دو سطح دارد.');
       parentId = parent._id;
+    }
+    const qualityLevels = level === 1 ? this.normalizeQualityLevels(item.qualityLevels ?? []) : [];
+    const existing = await categories.findOne({ coreId: id }).lean().exec();
+    if (existing) {
+      await categories.updateOne({ _id: existing._id }, { $set: {
+        name: item.name, slug: item.slug, parentId, level, qualityLevels,
+        imageUrl: item.imageUrl, thumbnailUrl: item.thumbnailUrl,
+        description: item.description, isActive: item.isActive !== false,
+      } }).exec();
+      const refreshed = await categories.findById(existing._id).lean().exec();
+      return this.ensureCategoryCode(request, refreshed ?? existing);
     }
     try {
       const created = await categories.create({
@@ -129,7 +246,18 @@ export class CatalogService {
         }
       }
     }
-    category.set(Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== 'parentId' && value !== undefined)));
+    if (input.qualityLevels !== undefined && Number(category.level) !== 1) {
+      throw new BadRequestException('سطوح کیفیت فقط در دسته‌بندی ریشه قابل تعریف هستند.');
+    }
+    const update = Object.fromEntries(Object.entries(input).filter(([key, value]) => key !== 'parentId' && value !== undefined));
+    if (input.qualityLevels !== undefined) {
+      const nextQualityLevels = this.normalizeQualityLevels(input.qualityLevels);
+      const nextCodes = new Set(nextQualityLevels.map((item: any) => item.code));
+      const removedCodes = (category.qualityLevels ?? []).map((item: any) => item.code).filter((code: string) => !nextCodes.has(code));
+      if (removedCodes.length) throw new BadRequestException('کدهای کیفیت ثبت‌شده قابل حذف نیستند؛ برای توقف استفاده، آن‌ها را غیرفعال کنید.');
+      update.qualityLevels = nextQualityLevels;
+    }
+    category.set(update);
     try {
       return await category.save();
     } catch (error) {
@@ -309,34 +437,52 @@ export class CatalogService {
     return { success: true };
   }
 
-  async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string, includeInactive = false) {
+  async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string) {
+    await this.ensureCategoryHierarchy(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
-    tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
     tenantModel<any>(request.tenantConnection, 'BusinessBrand', BusinessBrandSchema, 'business_brands');
     await this.ensureKilogramUnit(request);
     await products.updateMany(
       { baseUnitCode: { $in: ['', null] } },
       { $set: { baseUnitCode: 'kg', updatedAt: new Date() } },
     ).exec();
+    await this.ensureProductSkuMigration(request);
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const pattern = search?.trim() ? new RegExp(escapeRegex(search.trim()), 'iu') : undefined;
-    let categoryFilter: Record<string, unknown> = {};
+    const producerScope = await this.getProducerCategoryScope(request);
+    const authorizedCategoryIds = producerScope
+      ? await categories.find({ source: 'core', coreId: { $in: [...producerScope.allowedCoreCategoryIds] }, archivedAt: null }).distinct('_id')
+      : null;
+    let selectedCategoryIds: string[] | null = null;
     if (categoryId) {
-      if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('دسته‌بندی معتبر نیست.');
-      const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-      const children = await categories.find({ parentId: categoryId, archivedAt: null }).select('_id').lean().exec();
-      categoryFilter = { categoryId: { $in: [new Types.ObjectId(categoryId), ...children.map((c:any)=>c._id)] } };
+      if (!isObjectIdOrHexString(categoryId)) throw new BadRequestException('شناسه دسته‌بندی معتبر نیست.');
+      const selectedCategory = await categories.findById(categoryId).select('_id level').lean().exec();
+      if (!selectedCategory) throw new NotFoundException('دسته‌بندی پیدا نشد.');
+      if (Number(selectedCategory.level) === 1) {
+        const children = await categories.find({ parentId: selectedCategory._id, isActive: true, archivedAt: null }).select('_id').lean().exec();
+        selectedCategoryIds = children.map((item: any) => String(item._id));
+      } else {
+        selectedCategoryIds = [String(selectedCategory._id)];
+      }
     }
-    const filter = {
+    const authorizedIds = (authorizedCategoryIds ?? []).map((id: any) => String(id));
+    const categoryFilter = producerScope
+      ? { $in: authorizedIds.filter((id: string) => !selectedCategoryIds || selectedCategoryIds.includes(id)) }
+      : selectedCategoryIds ? { $in: selectedCategoryIds } : undefined;
+    const filter: any = {
       archivedAt: null,
-      ...(includeInactive ? {} : { isActive: true }),
-      ...categoryFilter,
+      isActive: true,
+      ...(producerScope || categoryFilter ? { categoryId: categoryFilter } : {}),
       ...(brandId && { brandId }),
       ...(pattern && { $or: [{ name: pattern }, { sku: pattern }, { barcode: pattern }] }),
     };
+    if (producerScope && categoryId && !selectedCategoryIds?.some(id => authorizedIds.includes(id))) {
+      filter.categoryId = { $in: [] };
+    }
     const [items, total] = await Promise.all([
-      products.find(filter).populate('categoryId', 'name slug source').populate('brandId', 'name slug source')
+      products.find(filter).populate('categoryId', 'name slug source code parentId level qualityLevels').populate('brandId', 'name slug source')
         .sort({ name: 1, _id: 1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean().exec(),
       products.countDocuments(filter).exec(),
     ]);
@@ -417,8 +563,40 @@ export class CatalogService {
     if (!isObjectIdOrHexString(id)) throw new BadRequestException('شناسه محصول دهات معتبر نیست.');
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const existing = await products.findOne({ coreProductId: id }).lean().exec();
-    if (existing) return existing;
+    if (existing) {
+      if (existing.source !== 'core') {
+        throw new ConflictException('این شناسه مرکزی قبلاً به محصولی با منبع محلی متصل شده است؛ نگاشت را دستی اصلاح کنید.');
+      }
+      const coreItem = await this.core.getCoreCatalogItem('products', id) as any;
+      const canonicalCoreSku = String(coreItem.sku ?? '').trim().toUpperCase();
+      if (!canonicalCoreSku) throw new ConflictException('شناسه پایه محصول در کاتالوگ دهات معتبر نیست.');
+      const coreCategoryId = this.referenceId(coreItem.categoryId) || this.referenceId(coreItem.category) || this.referenceId(coreItem.category_id);
+      if (!isObjectIdOrHexString(coreCategoryId)) throw new ConflictException('دسته‌بندی مرجع محصول در کاتالوگ دهات معتبر نیست.');
+      const importedCategory = await this.importCoreCategory(request, coreCategoryId);
+      await this.syncImportedRootQualityOptions(request, importedCategory, coreItem.qualityOptions ?? []);
+      // Re-import repairs only central references; preserve the business's local
+      // category, SKU, prices, and inventory assignments.
+      const updates: Record<string, unknown> = {};
+      if (String(existing.coreSku ?? '').trim().toUpperCase() !== canonicalCoreSku) updates.coreSku = canonicalCoreSku;
+      if (String(existing.coreCategoryId ?? '').trim() !== coreCategoryId) updates.coreCategoryId = coreCategoryId;
+      if (!String(existing.baseUnitCode ?? '').trim()) {
+        const coreBaseUnitCode = this.normalizeBaseUnitCode(coreItem.baseUnitCode ?? 'kg');
+        if (coreBaseUnitCode === 'kg') await this.ensureKilogramUnit(request);
+        updates.baseUnitCode = coreBaseUnitCode;
+      }
+      if (Object.keys(updates).length) {
+        updates.updatedAt = new Date();
+        await products.updateOne({ _id: existing._id, coreProductId: id, source: 'core' }, { $set: updates }).exec();
+      }
+      return { ...existing, ...updates };
+    }
     const item = await this.core.getCoreCatalogItem('products', id) as any;
+    const coreCategoryId = this.referenceId(item.categoryId) || this.referenceId(item.category) || this.referenceId(item.category_id);
+    if (!isObjectIdOrHexString(coreCategoryId)) {
+      throw new BadRequestException('محصول مرکزی دسته‌بندی مرجع معتبر ندارد.');
+    }
+    const importedCoreCategory = await this.importCoreCategory(request, coreCategoryId);
+    await this.syncImportedRootQualityOptions(request, importedCoreCategory, item.qualityOptions ?? []);
     let category: any;
     if (overrides.categoryId) {
       if (!isObjectIdOrHexString(overrides.categoryId)) {
@@ -462,7 +640,7 @@ export class CatalogService {
       name: overrides.name ?? item.name,
       categoryId: String(category._id),
       brandId: overrides.brandId ?? brandId,
-      baseUnitCode: item.baseUnitCode,
+      baseUnitCode: overrides.baseUnitCode ?? item.baseUnitCode ?? 'kg',
       secondaryUnitCode: overrides.secondaryUnitCode,
       secondaryToBaseNumerator: overrides.secondaryToBaseNumerator,
       secondaryToBaseDenominator: overrides.secondaryToBaseDenominator,
@@ -473,13 +651,14 @@ export class CatalogService {
       purchasePriceMinor: overrides.purchasePriceMinor ?? 0,
       prices: overrides.prices ?? [],
     };
-    const result = await this.saveProduct(request, data, 'core', id, String(item.sku ?? ''));
+    const result = await this.saveProduct(request, data, 'core', id, String(item.sku ?? ''), coreCategoryId);
 
     return { ...result.toObject(), importedFrom: 'دهات', currencyCode: settings?.currencyCode ?? 'IRR' };
   }
 
   async updateProduct(request: TenantRequest, id: string, input: Partial<ProductDto>, initializePriceOnly = false) {
     if (!isObjectIdOrHexString(id)) throw new NotFoundException('محصول پیدا نشد.');
+    await this.ensureProductSkuMigration(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
@@ -559,7 +738,11 @@ export class CatalogService {
   async listProductPriceHistory(request: TenantRequest, id: string, page = 1, limit = 50) {
     if (!isObjectIdOrHexString(id)) throw new NotFoundException('محصول پیدا نشد.');
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
-    if (!await products.exists({ _id: id })) throw new NotFoundException('محصول پیدا نشد.');
+    const product = await products.findOne({ _id: id, archivedAt: null }).lean().exec();
+    if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    const productCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const productCategory = await productCategories.findById(product.categoryId).lean().exec();
+    if (productCategory) await this.assertProducerCategoryAllowed(request, productCategory);
     const safePage = Math.max(1, page);
     const safeLimit = Math.min(100, Math.max(1, limit));
     const collection = request.tenantConnection.collection<any>('product_price_history');
@@ -572,9 +755,13 @@ export class CatalogService {
   }
 
   async archiveProduct(request: TenantRequest, id: string) {
+    await this.ensureProductSkuMigration(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const product = await products.findOne({ _id: id, archivedAt: null }).exec();
     if (!product) throw new NotFoundException('محصول پیدا نشد.');
+    const productCategories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const productCategory = await productCategories.findById(product.categoryId).lean().exec();
+    if (productCategory) await this.assertProducerCategoryAllowed(request, productCategory);
     const carts = request.tenantConnection.collection('carts');
     const invoices = request.tenantConnection.collection('invoices');
     const usedInCart = await carts.countDocuments({ 'items.productId': product._id, status: 'open' });
@@ -593,7 +780,14 @@ export class CatalogService {
     return { success: true, archived: true };
   }
 
-  private async saveProduct(request: TenantRequest, input: ProductDto, source: 'core' | 'custom', coreProductId?: string, coreSku?: string) {
+  private async saveProduct(
+    request: TenantRequest,
+    input: ProductDto,
+    source: 'core' | 'custom',
+    coreProductId?: string,
+    coreSku?: string,
+    coreCategoryId?: string,
+  ) {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const settings = await request.tenantConnection.collection<TenantBusinessSettings>('business_settings').findOne({ _id: 'default' });
     const normalizedInput: ProductDto = {
@@ -613,8 +807,11 @@ export class CatalogService {
       }
     }
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    await this.ensureProductSkuMigration(request);
     const selectedCategory = await categories.findOne({ _id: normalizedInput.categoryId, isActive: true, archivedAt: null }).lean().exec();
     if (!selectedCategory) throw new BadRequestException('دسته‌بندی محصول معتبر نیست.');
+    if (Number(selectedCategory.level) !== 2) throw new BadRequestException('محصول باید به دسته‌بندی سطح دوم متصل شود؛ انتخاب دسته‌بندی ریشه مجاز نیست.');
+    await this.assertProducerCategoryAllowed(request, selectedCategory);
     const codedCategory = await this.ensureCategoryCode(request, selectedCategory);
     const sku = await this.generateProductSku(request, codedCategory);
     const attributes = await this.normalizeProductAttributes(request, normalizedInput.attributes ?? []);
@@ -628,7 +825,11 @@ export class CatalogService {
       purchasePriceMinor: normalizedInput.purchasePriceMinor ?? 0,
     };
     if (coreProductId) {
+      if (!coreCategoryId || !isObjectIdOrHexString(coreCategoryId)) {
+        throw new BadRequestException('نگاشت دسته‌بندی مرجع برای محصول واردشده از دهات معتبر نیست.');
+      }
       payload.coreProductId = coreProductId;
+      payload.coreCategoryId = coreCategoryId;
       payload.coreSku = coreSku;
     }
     try {
@@ -721,33 +922,154 @@ export class CatalogService {
     return value;
   }
 
-  private async ensureCategoryCode(request: TenantRequest, category: any) {
-    if (/^\d{2}$/.test(String(category.code ?? ''))) return category;
+  private async getProducerCategoryScope(request: TenantRequest): Promise<{ allowedCoreCategoryIds: Set<string> } | null> {
+    const actor = request.actor;
+    if (actor.authMethod !== 'sso' || !actor.coreMemberId || !actor.coreOrganizationId) return null;
+    const authorization = await this.core.getProducerAuthorization(actor.coreMemberId, actor.coreOrganizationId);
+    if (!authorization.isProducer) return null;
+    if (!authorization.approved || !authorization.productCategoryCodes.length) {
+      throw new ForbiddenException('مجوز تولیدکنندگی یا دسته‌بندی‌های مجاز این سازمان تأیید نشده است.');
+    }
+
+    const firstPage = await this.core.listCoreCatalog('categories', 1, 100) as any;
+    const coreCategories = [...(Array.isArray(firstPage?.items) ? firstPage.items : [])];
+    const total = Number(firstPage?.total ?? coreCategories.length);
+    const pageCount = Math.ceil(total / 100);
+    for (let page = 2; page <= pageCount; page++) {
+      const result = await this.core.listCoreCatalog('categories', page, 100) as any;
+      if (Array.isArray(result?.items)) coreCategories.push(...result.items);
+    }
+
+    const allowedCodes = new Set(authorization.productCategoryCodes.map(code => String(code).toUpperCase()));
+    const allowedRoots = new Set(coreCategories
+      .filter((category: any) => allowedCodes.has(String(category.code ?? '').toUpperCase()))
+      .map((category: any) => String(category._id)));
+    if (!allowedRoots.size) {
+      throw new ForbiddenException('دسته‌بندی‌های تأییدشده تولیدکننده در کاتالوگ مرکزی پیدا نشدند.');
+    }
+    const allowedCoreCategoryIds = new Set(coreCategories
+      .filter((category: any) => allowedRoots.has(String(category._id)) ||
+        (category.ancestorIds ?? []).some((id: unknown) => allowedRoots.has(String(id))))
+      .map((category: any) => String(category._id)));
+    return { allowedCoreCategoryIds };
+  }
+
+  private async assertProducerCategoryAllowed(request: TenantRequest, category: any) {
+    const scope = await this.getProducerCategoryScope(request);
+    if (!scope) return;
+    if (category?.source !== 'core' || !category.coreId || !scope.allowedCoreCategoryIds.has(String(category.coreId))) {
+      throw new ForbiddenException('ثبت یا ویرایش محصول فقط در دسته‌بندی‌های تأییدشده تولیدکننده مجاز است.');
+    }
+  }
+
+  private async ensureProductSkuMigration(request: TenantRequest) {
+    const db = request.tenantConnection.db;
+    if (!db) throw new Error('Tenant database is not connected.');
+    const migrations = db.collection<any>('business_migrations');
+    const migrationId = 'product-sku-category-code-v2';
+    if (await migrations.findOne({ _id: migrationId, completedAt: { $exists: true } })) return;
+
+    const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
-    const last = await categories.findOne({ code: /^\d{2}$/ }).sort({ code: -1 }).lean().exec();
-    const next = await this.nextSequence(request, 'category-code', Number(last?.code ?? 0));
-    if (next > 99) throw new BadRequestException('ظرفیت کدهای دو رقمی دسته‌بندی تکمیل شده است.');
-    const code = String(next).padStart(2, '0');
+    const rows = await products.find({ categoryId: { $exists: true, $ne: null } })
+      .sort({ categoryId: 1, createdAt: 1, _id: 1 }).lean().exec();
+    const groups = new Map<string, { categoryId: any; items: any[] }>();
+    for (const product of rows) {
+      const categoryId = String(product.categoryId);
+      if (!groups.has(categoryId)) groups.set(categoryId, { categoryId: product.categoryId, items: [] });
+      groups.get(categoryId)!.items.push(product);
+    }
+
+    for (const group of groups.values()) {
+      const category = await categories.findById(group.categoryId).lean().exec();
+      if (!category) continue;
+      const codedCategory = await this.ensureCategoryCode(request, category);
+      const code = String(codedCategory.code ?? '');
+      if (!/^[A-Z]\d{2}$/.test(code)) throw new BadRequestException('کد سه‌کاراکتری دسته‌بندی برای مهاجرت شناسه محصولات معتبر نیست.');
+      if (group.items.length > 999) {
+        throw new ConflictException('تعداد محصولات این دسته‌بندی از ظرفیت شناسه سه‌رقمی بیشتر است؛ پیش از مهاجرت باید ظرفیت شناسه تعیین تکلیف شود.');
+      }
+
+      const skuPattern = new RegExp('^' + code + '(\\d{3})$');
+      const used = new Set<number>();
+      for (const product of group.items) {
+        const match = String(product.sku ?? '').match(skuPattern);
+        if (match) used.add(Number(match[1]));
+      }
+      let maxCounter = used.size ? Math.max(...used) : 0;
+
+      for (const product of group.items) {
+        if (skuPattern.test(String(product.sku ?? ''))) continue;
+        let counter = 1;
+        while (counter <= 999 && used.has(counter)) counter += 1;
+        while (counter <= 999) {
+          const candidate = code + String(counter).padStart(3, '0');
+          const conflict = await products.exists({ sku: candidate, _id: { $ne: product._id } });
+          if (!conflict) break;
+          used.add(counter);
+          counter += 1;
+          while (counter <= 999 && used.has(counter)) counter += 1;
+        }
+        if (counter > 999) throw new ConflictException('ظرفیت شناسه محصولات این دسته‌بندی تکمیل شده است.');
+        const sku = code + String(counter).padStart(3, '0');
+        const result = await products.collection.updateOne(
+          { _id: product._id, sku: product.sku },
+          { $set: { sku, updatedAt: new Date() } },
+        );
+        if (result.modifiedCount !== 1) {
+          const current = await products.findById(product._id).select('sku').lean().exec();
+          if (String(current?.sku ?? '') !== sku) {
+            throw new ConflictException('مهاجرت شناسه محصول هم‌زمان تغییر کرده است؛ دوباره تلاش کنید.');
+          }
+        }
+        used.add(counter);
+        maxCounter = Math.max(maxCounter, counter);
+      }
+      await this.nextSequence(request, 'product:' + String(group.categoryId), maxCounter);
+    }
+
+    await migrations.updateOne(
+      { _id: migrationId },
+      { $set: { version: 2, completedAt: new Date() } },
+      { upsert: true },
+    );
+  }
+
+  private async ensureCategoryCode(request: TenantRequest, category: any) {
+    if (/^[A-Z]\d{2}$/.test(String(category.code ?? ''))) return category;
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const last = await categories.findOne({ code: /^[A-Z]\d{2}$/ }).sort({ code: -1 }).lean().exec();
+    const lastCode = String(last?.code ?? '');
+    const lastSequence = /^[A-Z]\d{2}$/.test(lastCode)
+      ? (lastCode.charCodeAt(0) - 64) * 99 + Number(lastCode.slice(1))
+      : 0;
+    const next = await this.nextSequence(request, 'category-code', lastSequence);
+    if (next > 26 * 99) throw new BadRequestException('ظرفیت کدهای سه‌کاراکتری دسته‌بندی تکمیل شده است.');
+    const letter = String.fromCharCode(65 + Math.floor((next - 1) / 99));
+    const suffix = String(((next - 1) % 99) + 1).padStart(2, '0');
+    const code = letter + suffix;
     await categories.collection.updateOne(
-      { _id: category._id, $or: [{ code: { $exists: false } }, { code: null }] },
+      { _id: category._id, $or: [{ code: { $exists: false } }, { code: null }, { code: /^\d{2}$/ }] },
       { $set: { code, updatedAt: new Date() } },
     );
     const updated = await categories.findById(category._id).lean().exec();
-    if (!updated?.code) throw new ConflictException('تخصیص کد دسته‌بندی هم‌زمان انجام شده است؛ دوباره تلاش کنید.');
+    if (!updated?.code || !/^[A-Z]\d{2}$/.test(String(updated.code))) {
+      throw new ConflictException('تخصیص کد یکتای دسته‌بندی هم‌زمان انجام شده است؛ دوباره تلاش کنید.');
+    }
     return updated;
   }
 
   private async generateProductSku(request: TenantRequest, category: any): Promise<string> {
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const code = String(category.code ?? '');
-    if (!/^\d{2}$/.test(code)) throw new BadRequestException('کد دسته‌بندی محصول معتبر نیست.');
-    const pattern = new RegExp('^' + code + '\\d{4}$');
+    if (!/^[A-Z]\d{2}$/.test(code)) throw new BadRequestException('کد سه‌کاراکتری دسته‌بندی محصول معتبر نیست.');
+    const pattern = new RegExp('^' + code + '\\d{3}$');
     const last = await products.findOne({ categoryId: category._id, sku: pattern }).sort({ sku: -1 }).lean().exec();
     const key = 'product:' + String(category._id);
-    let next = await this.nextSequence(request, key, Number(String(last?.sku ?? '').slice(2)) || 0);
-    for (let attempt = 0; attempt < 10000; attempt += 1) {
-      if (next > 9999) throw new BadRequestException('ظرفیت شناسه چهاررقمی این دسته‌بندی تکمیل شده است.');
-      const sku = code + String(next).padStart(4, '0');
+    let next = await this.nextSequence(request, key, Number(String(last?.sku ?? '').slice(code.length)) || 0);
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      if (next > 999) throw new BadRequestException('ظرفیت شمارنده سه‌رقمی محصولات این دسته‌بندی تکمیل شده است.');
+      const sku = code + String(next).padStart(3, '0');
       if (!await products.exists({ sku })) return sku;
       next = await this.nextSequence(request, key, next);
     }

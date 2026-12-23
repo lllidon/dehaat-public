@@ -73,6 +73,12 @@ export class UpdateCartItemDto {
   @IsIn(['retail', 'wholesale', 'contract'])
   priceTierCode?: 'retail' | 'wholesale' | 'contract';
 
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Z0-9]$/i)
+  qualityCode?: string;
+
   @ApiPropertyOptional({ minimum: 0 })
   @IsOptional()
   @IsInt()

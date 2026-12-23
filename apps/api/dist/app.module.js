@@ -9,7 +9,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.AppModule = void 0;
 const common_1 = require("@nestjs/common");
 const data_exchange_module_1 = require("./modules/data-exchange/data-exchange.module");
+const notifications_module_1 = require("./modules/notifications/notifications.module");
+const core_1 = require("@nestjs/core");
 const config_1 = require("@nestjs/config");
+const core_media_url_interceptor_1 = require("./common/core-media-url.interceptor");
 const environment_1 = require("./config/environment");
 const accounting_module_1 = require("./modules/accounting/accounting.module");
 const auth_module_1 = require("./modules/auth/auth.module");
@@ -25,6 +28,7 @@ const producer_integration_module_1 = require("./modules/producer-integration/pr
 const customers_module_1 = require("./modules/customers/customers.module");
 const health_module_1 = require("./modules/health/health.module");
 const integrations_module_1 = require("./modules/integrations/integrations.module");
+const marketplace_module_1 = require("./modules/marketplace/marketplace.module");
 const inventory_module_1 = require("./modules/inventory/inventory.module");
 const procurement_module_1 = require("./modules/procurement/procurement.module");
 const reports_module_1 = require("./modules/reports/reports.module");
@@ -57,6 +61,7 @@ exports.AppModule = AppModule = __decorate([
             inventory_module_1.InventoryModule,
             warehouses_module_1.WarehousesModule,
             sales_module_1.SalesModule,
+            notifications_module_1.NotificationsModule,
             accounting_module_1.AccountingModule,
             users_module_1.BusinessUsersModule,
             roles_module_1.BusinessRolesModule,
@@ -66,8 +71,10 @@ exports.AppModule = AppModule = __decorate([
             settings_module_1.SettingsModule,
             audit_module_1.AuditModule,
             integrations_module_1.IntegrationsModule,
+            marketplace_module_1.MarketplaceModule,
             reports_module_1.ReportsModule,
         ],
+        providers: [{ provide: core_1.APP_INTERCEPTOR, useClass: core_media_url_interceptor_1.CoreMediaUrlInterceptor }],
     })
 ], AppModule);
 //# sourceMappingURL=app.module.js.map

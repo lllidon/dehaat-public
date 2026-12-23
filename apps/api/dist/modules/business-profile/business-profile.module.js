@@ -7,6 +7,7 @@ var __decorate = (this && this.__decorate) || function (decorators, target, key,
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.BusinessProfileModule = void 0;
+const storefront_snapshot_service_1 = require("./storefront-snapshot.service");
 const storefront_controller_1 = require("./storefront.controller");
 const common_1 = require("@nestjs/common");
 const core_integration_module_1 = require("../core-integration/core-integration.module");
@@ -20,7 +21,7 @@ exports.BusinessProfileModule = BusinessProfileModule = __decorate([
     (0, common_1.Module)({
         imports: [core_integration_module_1.CoreIntegrationModule, tenancy_module_1.TenancyModule],
         controllers: [business_profile_controller_1.BusinessProfileController, storefront_controller_1.StorefrontController],
-        providers: [business_profile_service_1.BusinessProfileService],
+        providers: [business_profile_service_1.BusinessProfileService, storefront_snapshot_service_1.StorefrontSnapshotService],
         exports: [business_profile_service_1.BusinessProfileService],
     })
 ], BusinessProfileModule);
