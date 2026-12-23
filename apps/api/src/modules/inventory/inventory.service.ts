@@ -1,10 +1,6 @@
-<<<<<<< HEAD
 import { marketplaceAvailability } from './marketplace-availability';
 import { AccountingService } from '../accounting/accounting.service';
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-=======
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
->>>>>>> 064269a03e593452ea0fc80a6464d98011ee0693
 import { randomUUID } from 'node:crypto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import { tenantModel } from '../../common/tenant-model';
@@ -718,13 +714,9 @@ export class InventoryService {
       warehouseId: input.warehouseId,
       type: 'adjustment',
       quantityDeltaBase: quantityBase,
-<<<<<<< HEAD
-      unitCostMinor: cost,
-=======
       qualityCode: quality.code,
       qualityLabel: quality.label,
-      unitCostMinor: 0,
->>>>>>> 064269a03e593452ea0fc80a6464d98011ee0693
+      unitCostMinor: cost,
       idempotencyKey: input.idempotencyKey,
       reason: input.reason,
       actorId: request.actor.id,
