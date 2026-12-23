@@ -211,6 +211,7 @@ export class CatalogService {
         imageUrl: item.imageUrl,
         thumbnailUrl: item.thumbnailUrl,
         description: item.description,
+        qualityLevels,
         isActive: true,
       });
       return this.ensureCategoryCode(request, created.toObject());
@@ -437,7 +438,7 @@ export class CatalogService {
     return { success: true };
   }
 
-  async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string) {
+  async listProducts(request: TenantRequest, page = 1, limit = 25, search?: string, categoryId?: string, brandId?: string, includeInactive = false) {
     await this.ensureCategoryHierarchy(request);
     const products = tenantModel<any>(request.tenantConnection, 'BusinessProduct', BusinessProductSchema, 'business_products');
     const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
@@ -473,7 +474,7 @@ export class CatalogService {
       : selectedCategoryIds ? { $in: selectedCategoryIds } : undefined;
     const filter: any = {
       archivedAt: null,
-      isActive: true,
+      ...(includeInactive ? {} : { isActive: true }),
       ...(producerScope || categoryFilter ? { categoryId: categoryFilter } : {}),
       ...(brandId && { brandId }),
       ...(pattern && { $or: [{ name: pattern }, { sku: pattern }, { barcode: pattern }] }),
@@ -487,6 +488,27 @@ export class CatalogService {
       products.countDocuments(filter).exec(),
     ]);
     return { items, total, page: safePage, limit: safeLimit };
+  }
+
+  private async syncImportedRootQualityOptions(request: TenantRequest, category: any, options: any[]) {
+    if (!Array.isArray(options) || !options.length) return;
+    const rootId = category?.parentId ?? category?._id;
+    if (!rootId) return;
+    const categories = tenantModel<any>(request.tenantConnection, 'BusinessCategory', BusinessCategorySchema, 'business_categories');
+    const root = await categories.findOne({ _id: rootId, level: 1, archivedAt: null }).lean().exec();
+    if (!root) return;
+    const merged = new Map<string, any>();
+    for (const item of root.qualityLevels ?? []) merged.set(String(item.code).toUpperCase(), item);
+    for (const option of options) {
+      const code = String(option?.code ?? option?.qualityCode ?? '').trim().toUpperCase();
+      const label = String(option?.label ?? option?.name ?? option?.title ?? '').trim();
+      if (/^[A-Z1-9]$/.test(code) && label) {
+        merged.set(code, { code, label, sortOrder: Number.isInteger(Number(option?.sortOrder)) ? Number(option.sortOrder) : merged.size, isActive: option?.isActive !== false });
+      }
+    }
+    if (merged.size) {
+      await categories.updateOne({ _id: root._id }, { $set: { qualityLevels: this.normalizeQualityLevels([...merged.values()]) } }).exec();
+    }
   }
 
   async createProduct(request: TenantRequest, input: ProductDto) {
